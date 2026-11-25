@@ -674,6 +674,62 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(waitEnd).toBeDefined();
   });
 
+  it('block 10 (the woman died): camera_release 1 lets the second moving fight start at once; the block goes on to block 3', () => {
+    const s = loadScene(dir!, 1, 10, Infinity, true);
+    for (let f = 0; f < 60 * 25 && s.player.block === 10; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+    }
+    expect(s.player.block).toBe(3);
+  });
+
+  it('the first civilian never jumps across (motion start with root motion off: the blend starts at the new root)', () => {
+    const s = loadScene(dir!, 1, 1, Infinity);
+    let prev: number[] | undefined, worst = 0, seen416 = false;
+    for (let f = 0; f < 2800; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const c = s.objects.map((o) => o.obj).find((o): o is Civilian => o instanceof Civilian && o.kind === 0);
+      if (!c) continue;
+      if (c.rig.motion === 416) seen416 = true;
+      const r = c.rig.rootPosition();
+      if (prev) worst = Math.max(worst, Math.hypot(r[0] - prev[0]!, r[2] - prev[2]!));
+      prev = r;
+    }
+    expect(seen416).toBe(true);
+    expect(worst).toBeLessThan(1.5);
+  });
+
+  it('block 1, the woman saved: camera_release 2 runs the stored path and mode 0x60 and starts fight 6 at once; no sudden turn before her line', () => {
+    const s = loadScene(dir!, 1, 1, Infinity, true);
+    let fight6At = -1, lastYaw = -1, worst = 0, sayAt = -1;
+    for (let f = 0; f < 3300; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      if (fight6At < 0) {
+        const rel = s.player.log.find((e) => e.text === 'after the fight: path 55 366–433');
+        if (rel && s.player.log.some((e) => e.frame >= rel.frame && e.text.startsWith('fight 6'))) fight6At = f;
+      }
+      if (sayAt < 0 && s.player.log.some((e) => /Please, help him/.test(e.text))) sayAt = f;
+      const yaw = s.world.camYaw & 0xffff;
+      if (fight6At >= 0 && lastYaw >= 0 && (sayAt < 0 || f < sayAt + 60)) worst = Math.max(worst, Math.abs((((yaw - lastYaw + 0x8000) & 0xffff) - 0x8000)));
+      lastYaw = yaw;
+    }
+    expect(fight6At).toBeGreaterThan(2900);
+    expect(fight6At).toBeLessThan(2940); // at camera time 360, not after the fight
+    expect(sayAt).toBeGreaterThan(fight6At);
+    expect(worst).toBeLessThan(400); // no cut (a few degrees a frame at most)
+  });
+
   it('frogs (type 0x11, block 3): hop about, one leaps at the camera and hits for 9; a typed one is knocked back and sinks; the fight ends when all are gone', () => {
     const s = loadScene(dir!, 1, 3, Infinity);
     const seen = new Set<number>();

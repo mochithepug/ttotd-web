@@ -248,11 +248,14 @@ export class CharacterRig {
     return { pos: [p[0], p[1], p[2]], rot: [r[0]!, r[1]!, r[2]!] };
   }
 
-  /** The root reference of root motion (+0x6c..+0x74): set x / z (and y when given). */
-  setRootRef(x: number, z: number, y?: number) {
-    this.lastRoot[0] = x;
-    this.lastRoot[2] = z;
-    if (y !== undefined) this.lastRoot[1] = y;
+  /**
+   * The current root (+0x6c..+0x74 — what a blend starts from; the root-motion reference is +0x1160): set x / z (and
+   * y when given). FUN_00481970 sets it to the new motion's frame so the blend does not slide the root across.
+   */
+  setRoot(x: number, z: number, y?: number) {
+    this.rootCur[0] = x;
+    this.rootCur[2] = z;
+    if (y !== undefined) this.rootCur[1] = y;
   }
 
   /** One frame: step the motion, apply root motion to `obj`, pose every joint. Call before `counter++`. */

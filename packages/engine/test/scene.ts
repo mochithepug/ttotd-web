@@ -35,7 +35,7 @@ import {
 } from '@ttotd/formats';
 import { CrtRand, FrameStepper, hurtPlayer, startLives, WordBoxes, WordDeck, type MotionLib, type World } from '../src/index.ts';
 
-export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60) {
+export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false) {
   const pe = new PeImage(new Uint8Array(readFileSync(join(dir, 'Tod_e.exe'))));
   const ef = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', STAGE_EVENT_FILES[stage - 1]!))));
   const common = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', 'comevtbl.bin'))), EVT_COM_BASE);
@@ -76,7 +76,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60) {
       return propCache.get(key) ?? undefined;
     },
   };
-  const player = new EventPlayer(ef, { rules: readBlockRules(pe, stage - 1), dialogue: (id) => readDialogue(pe, id, 0), common, followBlocks: false, holdFrames, enemyCounts: () => ({ enemies: world.enemies, attackers: world.attackers, civilians: world.civilians ?? 0 }) });
+  const player = new EventPlayer(ef, { rules: readBlockRules(pe, stage - 1), dialogue: (id) => readDialogue(pe, id, 0), common, followBlocks, holdFrames, enemyCounts: () => ({ enemies: world.enemies, attackers: world.attackers, civilians: world.civilians ?? 0 }) });
   player.bands = readApproachBands(pe);
   const rng = new CrtRand();
   const hits: { frame: number; player: number; hit: number; damage: number }[] = [];

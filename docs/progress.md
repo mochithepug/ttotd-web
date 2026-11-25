@@ -574,3 +574,24 @@ time up → TIME OVER; it counts as an enemy until its end screen is over, and 0
 plain readout (time / remaining, then the result). The other unidentified ops turned out to be display / word
 settings (0x14 / 0x15 / 0x1D / 0x1F globals, 0x3D / 0x3E / 0x3F no-ops, 0x62 a sign, 0x66 scenery words on, 0x68 word
 timings, 0x58 / 0x5F sound, 0x2B score, 0x2F a boss flag for other stages).
+
+**Fix (user playtest): block 10 stuck after the woman dies.** The camera queue only released a held command for
+`camera_release 2`; the exe (`FUN_0040ca70`) pops one for 1 as well (1 also runs it in the same frame). Block 10's
+`camera_release 1 −1` therefore never started its second moving fight; that fight ran only after op 0x31, empty,
+and the next script waited for the camera forever, while the next two zombies (waiting for a camera time that never
+came) showed only their word boxes. Test: block 10 goes on to block 3.
+
+**Fix (user playtest): the first civilian jumped aside and slid back before "I don't wanna die".** Two mistakes in
+the civilian motion start: (1) its "root reset" writes rig +0x6c / +0x74 — the current root, where a blend starts —
+not the root-motion reference (+0x1160), which is what the port had set; (2) the segment advance (`FUN_00480860`)
+tests the next segment's flags in a local, so the run that starts the motion still has the old flags — the port left
+the tested flags in place, so the reset (old flags with 0x100000) never applied. Starting motion 416 with root motion
+off then blended the drawn root from the fall's end (9 units away) back to the body. Test: no frame-to-frame jump.
+
+**Fix (user playtest): the camera turned left and back before the saved woman's "Please, help him!".** At camera
+time 360 block 1 releases the camera queue (op 0x33 2) and queues: store path 55 366–433, mode 0x60, fight 6. The
+exe's queue (`FUN_0040ca70`) pops the store, whose handler (like 0x60's) goes straight on to the next command, so
+fight 7 becomes fight 6 following path 55 on, framed on her. The port only accepted a fight command at the release,
+so fight 7 stayed parked at t 366 and, when she stopped registering, the camera glided to that stale view (left)
+and cut back with block 9. Now the release runs stored paths and 0x60 up to the fight: the camera follows her, then
+eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot continues. Test: no sudden turn.

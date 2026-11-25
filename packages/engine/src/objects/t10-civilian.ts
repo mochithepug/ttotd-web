@@ -127,7 +127,7 @@ export class Civilian implements GameObject {
    * difference between the current facing (root · joint 1 angles, +0x7c / +0x10c) and the new frame's, and with
    * 0x8000 joints 1 and 9 are turned back by it (seen from the root) so the blend starts from the same pose;
    * 0x20000 — the object moves so joint 1 stays where it is (the root reference = the frame's root); 0x200000 — no
-   * blend (else the blend frames, op 3). The run's starting flags with 0x100000: the root reference x / z = the frame's.
+   * blend (else the blend frames, op 3). The run's starting flags with 0x100000: the current root x / z = the frame's (the blend starts there).
    */
   private startMotion(id: number, start: number) {
     const r = this.rig, f = this.segFlags, place = this.place;
@@ -157,7 +157,7 @@ export class Civilian implements GameObject {
         m = rotateXLocal(rotateYLocal(rotateZLocal(m, f0.rot[2]), f0.rot[1]), f0.rot[0]);
         const n = transformPoint(m, [off[0] * s, off[1] * s, off[2] * s]);
         for (let k = 0; k < 3; k++) place.pos[k] = Math.fround(j1[12 + k]! - n[k]! + place.pos[k]!);
-        r.setRootRef(f0.pos[0], f0.pos[2], f0.pos[1]);
+        r.setRoot(f0.pos[0], f0.pos[2], f0.pos[1]);
       }
     }
     if (!(f & 0x200000)) {
@@ -175,7 +175,7 @@ export class Civilian implements GameObject {
           r.cur.set(anglesFromMatrix(m), j * 3);
         }
       } else if (f & 0x10000 && f0) r.cur.set(f0.rot, 0);
-      if (this.runFlags & 0x100000 && f0) r.setRootRef(f0.pos[0], f0.pos[2]);
+      if (this.runFlags & 0x100000 && f0) r.setRoot(f0.pos[0], f0.pos[2]);
       r.blendTo(id, start, this.blend);
     } else r.blendTo(id, start, 0);
   }
@@ -356,6 +356,9 @@ export class Civilian implements GameObject {
     const pe = w.pe;
     if (!pe) return this.next;
     const saved = [this.loops, this.attackersAt, this.countLimit, this.civiliansAt, this.cuePath, this.cueTime, this.frameTarget, this.flagIndex] as const;
+    // FUN_00480860 tests a segment's flags in a local: the state keeps the old ones until the run's 0x2C (so the
+    // motion start FUN_00481970 sees the flags the run began with)
+    const oldFlags = this.segFlags;
     let seg = this.next;
     for (let guard = 0; guard < 32; guard++) {
       if (pe.i32(seg) !== 0x2c) break;
@@ -369,6 +372,7 @@ export class Civilian implements GameObject {
       seg = after;
     }
     [this.loops, this.attackersAt, this.countLimit, this.civiliansAt, this.cuePath, this.cueTime, this.frameTarget, this.flagIndex] = saved;
+    this.segFlags = oldFlags;
     this.timer = -1;
     return seg;
   }

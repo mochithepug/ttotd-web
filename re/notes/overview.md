@@ -784,7 +784,9 @@ Characters have extra **skin models** whose vertices follow two joints, filling 
   camera function. A fight (mode 0x21, `FUN_0040de00`) sets it to 0: **the queue is held for the whole fight**.
 - **Op 0x31 n** (`FUN_0044f390`): back to path mode (FUN_0040e2a0(1, n), DAT_00a39448 = 1), DAT_00a10c10 = 1,
   pending − 1 → the fight ends and the next camera command runs. **Op 0x33 a n** (`FUN_0044f510`): DAT_00a10c10 = a,
-  pending += n (`2 −1` after a moving fight: take the next fight command now). **Op 0x44 n** (`FUN_0044f760`) /
+  pending += n (`2 −1` after a moving fight: take the next fight command now). **Correction (2026-11-25):** 1 releases one
+  command too (block 10: `1 −1`) — `FUN_0040ca70` pops while DAT_00a10c10 is 1 or 2. A popped stored path (0x40 flag 2) or mode 0x60 hands on
+  to the next command at once, so a release reaches the fight command behind them (block 1: fight 7 → fight 6). **Op 0x44 n** (`FUN_0044f760`) /
   **0x43 n** (`FUN_0044f6e0`): wait until DAT_00a3ba4a (0x44) / DAT_00a39546 (0x43) ≤ n, DAT_00816f7c ≠ 0 and the fight
   camera is finished (DAT_00a3946d, set when FUN_0040cda0's rule ended the fight and the camera is back); 0x44 also
   passes when DAT_00816f8c = 1.
@@ -1194,7 +1196,9 @@ Ops 0 / 1 (`FUN_00481060`), when the motion changes: rig +0x64 bit 2 (root motio
   as R_root⁻¹·Ry(−d)·R_root·R_j so the blend starts from the same pose; else 0x10000: root angles = the frame's.
 - 0x20000: object pos += joint 1 now (world) − where the new frame puts it (obj T·rotX·rotZ·rotY, frame root pos ·
   scale, frame root angles, the root node's child offset · scale); rig root ref (+0x6c..) = the frame root.
-- The run's starting flags with 0x100000: rig root ref x / z = the frame's (no jump).
+- The run's starting flags with 0x100000: rig +0x6c / +0x74 (the current root — the blend's start, `FUN_00475b80` case
+  0xC copies it; the root-motion reference is +0x1160) = the frame's x / z, so the blend does not slide the body. The
+  run's starting flags are the previous segment's: `FUN_00480860` tests the next segment's flags in a local only.
 - Blend: 0 with 0x200000, else state +0xe (10 at set-up `FUN_0047fa70`; op 3 sets it).
 
 ## Continue and game over (ported 2026-11-25)

@@ -84,7 +84,10 @@ export class EventPlayer {
   pendingCamera = 0;
   /** The fight camera is finished (DAT_00a3946d): set by `endFight()` (or the viewer hold), cleared by a new fight. */
   fightDone = true; // 1 outside fights (the path camera sets it every frame: FUN_0040da30); a fight clears it
-  /** Camera queue release (DAT_00a10c10 via op 0x33): 2 = take one more command while a fight holds the queue. */
+  /**
+   * Camera queue release (DAT_00a10c10 via op 0x33): while a fight holds the queue, 1 or 2 take one more command
+   * (`FUN_0040ca70`: 1 also runs it in the same frame, 2 from the next).
+   */
   private release = 0;
   /** Path stored by a flag-2 shot, for a moving fight (6 / 7) to follow. */
   resume?: { pathId: number; from: number; to: number };
@@ -700,15 +703,33 @@ export class EventPlayer {
           this.remaining = s.to - s.t;
         } else this.remaining = -1; // FUN_004526f0: DAT_00a39468 = −1
         if (--s.fight <= 0) this.endFight(); // viewers without gameplay
-        // the queue stays held (DAT_00a10c10 = 0) unless op 0x33 released one command
-        if (this.release !== 2 || !this.queue.length) return;
+        // the queue stays held (DAT_00a10c10 = 0) unless op 0x33 released one command (1 or 2)
+        if ((this.release !== 1 && this.release !== 2) || !this.queue.length) return;
         this.release = 0;
-        const c = this.queue.shift()!;
-        if (c.mode !== 0x21) {
-          this.queue.unshift(c);
+        // FUN_0040ca70 pops the next command; a stored path (mode 0x40 flag 2) and mode 0x60 hand on to the next one
+        // at once (block 1: release 2, then store path 55 366–433, 0x60, fight 6 — fight 7 becomes fight 6)
+        for (let k = 0; k < 8 && this.queue.length; k++) {
+          const c = this.queue.shift()!;
+          if (c.mode === 0x21) {
+            this.startFight(c.params[0]!);
+            return;
+          }
+          if (c.mode === 0x40 && (c.params[3]! & 2) && c.params[0] !== c.params[1]) {
+            const [a, b, path] = c.params as [number, number, number];
+            this.resume = { pathId: path, from: a < 0 ? this.timer + 1 : a, to: b };
+            this.pendingCamera--;
+            this.add('camera', `after the fight: path ${path} ${this.resume.from}–${b}`);
+            continue;
+          }
+          if (c.mode === 0x60) {
+            this.pendingCamera--;
+            this.fightBase = [0, 2, 4].map((k2) => ({ time: c.params[k2] ?? 0, path: c.params[k2 + 1] ?? 0 }));
+            this.add('camera', `camera mode 0x60: a fight rests on (path, time) by route: ${this.fightBase.map((b) => `${b.path}@${b.time}`).join(', ')}`);
+            continue;
+          }
+          this.queue.unshift(c); // anything else waits for the fight's end
           return;
         }
-        this.startFight(c.params[0]!);
         return;
       }
       if (s && this.running) {
