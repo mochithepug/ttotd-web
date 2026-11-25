@@ -22,7 +22,8 @@
  * Not ported: the HUD message (FUN_0040b0b0 / FUN_0040b270), sounds, statistics (FUN_004581a0), score, the
  * item-4 / stage-4 draw variant (FUN_00454860), game modes other than 0 (mode 1's hidden items, sub-type 11).
  */
-import { identity, rotateXLocal, rotateYLocal, scaleLocal, translateLocal, type PeImage } from '@ttotd/formats';
+import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage } from '@ttotd/formats';
+import type { ShotTarget } from '../core/shot.ts';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, ItemState, World } from '../core/object.ts';
 
@@ -156,6 +157,7 @@ const SPARKLE = 0x11b3;
 /** FUN_00463ad0 / task FUN_00463bf0: a life. */
 class LifeUp implements GameObject {
   dead?: boolean;
+  flags = 0x80000009;
   private t = 0;
   private readonly pos: Vec3;
   private readonly yaw: number;
@@ -188,6 +190,11 @@ class LifeUp implements GameObject {
     this.items = [{ model: SPARKLE - 1 + this.t, world: rotateYLocal(translateLocal(identity(), x, y, z), this.yaw) }];
   }
 
+  /** FUN_0040f8c0: (x, y + 3, z), radius 4. */
+  shotTargets(w: World): ShotTarget[] {
+    return this.dead ? [] : [{ view: transformPoint(w.view, [this.pos[0], f32(this.pos[1] + 3), this.pos[2]]) as Vec3, radius: 4, obj: this }];
+  }
+
   draw(): DrawItem[] {
     return this.items;
   }
@@ -196,6 +203,7 @@ class LifeUp implements GameObject {
 /** FUN_00463de0 / task FUN_00463eb0: any other item. */
 class ItemPickup implements GameObject {
   dead?: boolean;
+  flags = 0x80000009;
   private t = 0;
   private readonly item: number;
   private readonly pos: Vec3;
@@ -233,6 +241,11 @@ class ItemPickup implements GameObject {
     // the model for 25 frames, then fading out (1 − t·0.02) — drawn without alpha until then
     if (this.t < 0x19) this.items.push({ model: this.model, world: scaleLocal(m, s, s, s) });
     this.items.push({ model: SPARKLE - 1 + this.t, world: translateLocal(identity(), x, f32(y - 2.5), z) });
+  }
+
+  /** FUN_0040f8c0: its position, radius 3. */
+  shotTargets(w: World): ShotTarget[] {
+    return this.dead ? [] : [{ view: transformPoint(w.view, this.pos) as Vec3, radius: 3, obj: this }];
   }
 
   draw(): DrawItem[] {

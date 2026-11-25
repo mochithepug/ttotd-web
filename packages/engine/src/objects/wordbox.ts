@@ -18,6 +18,7 @@ import type { DrawItem, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
 import { restartAttackTimer } from '../core/player.ts';
 import { itemWordSetup } from './items.ts';
+import { cursorAt } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -175,6 +176,8 @@ export class WordBox {
       return;
     }
     this.typed += t[this.typed] === ' ' && key !== ' ' ? 2 : 1; // a skipped space
+    // FUN_004b31f0: the cursor on the owner; a correct letter pulls the trigger (DAT_00839c70) — core/shot.ts
+    if (this.owner.anchor) (w.shots ??= []).push({ player: 0, ...cursorAt(this.owner.anchor, w.projScale) });
     this.owner.letterHit?.(w, 0);
     if (this.typed >= t.length) {
       w.targets[0] = -1;
@@ -350,12 +353,22 @@ export class WordBoxes {
   add(obj: unknown, type: number) {
     // a placed prop's set-up adds its own box (FUN_004bec00(FUN_004b2a30) with the kind's flags)
     if (!readWordFlags(this.pe, type) && !(isWordOwner(obj) && obj.wordFlags)) return;
+    // spawn_record marks every owner of the type (+0x33 |= 0xdc) — civilians too, whose box never shows
+    if (typeof obj === 'object' && obj !== null) this.owners.add(obj);
     this.attach(obj);
+  }
+
+  /** Owners that got a box (+0x33 = 0xdc, FUN_004ae920): they take no stray shots. */
+  private readonly owners = new WeakSet<object>();
+
+  hasWordBox(o: unknown): boolean {
+    return typeof o === 'object' && o !== null && this.owners.has(o);
   }
 
   /** A box for an owner that brings its own word flags (FUN_004bec00(FUN_004b2a30) — e.g. a thrown item). */
   attach(obj: unknown) {
     if (!isWordOwner(obj)) return;
+    this.owners.add(obj as object);
     const used = new Set(this.boxes.map((b) => b.slot));
     let slot = 0;
     while (used.has(slot) && slot < 13) slot++;

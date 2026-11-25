@@ -21,6 +21,7 @@ import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transla
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { boxBroken, outlived, setUpItem, type LifeTime } from './items.ts';
 import type { WordOwner } from './wordbox.ts';
+import type { ShotTarget } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -131,6 +132,11 @@ export class Breakable implements GameObject, WordOwner {
     this.hp = 0;
   }
 
+  /** FUN_0040f8c0 while intact: the anchor, radius +0x124 (@005b5b10 radius) — a shot breaks a box without a word. */
+  shotTargets(): ShotTarget[] {
+    return this.frame === 0 && this.anchor && !this.dead ? [{ view: this.anchor, radius: this.spec.radius, obj: this }] : [];
+  }
+
   draw(): DrawItem[] {
     return this.items;
   }
@@ -208,6 +214,11 @@ export class OilDrum implements GameObject, WordOwner {
   wordDone(_w: World, player: number) {
     this.flags = (((this.flags | (1 << (player + 1)) | 8) & ~0x1001) | 0x4000000) >>> 0;
     this.hp = 0;
+  }
+
+  /** FUN_0040f8c0 while hp > 0: its origin, radius 8. */
+  shotTargets(): ShotTarget[] {
+    return this.hp > 0 && this.anchor && !this.dead ? [{ view: this.anchor, radius: 8, obj: this }] : [];
   }
 
   draw(): DrawItem[] {

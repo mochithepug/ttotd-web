@@ -237,6 +237,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     bands: player.bands,
     motionSet: (sk, kind) => readMotionSet(a.pe, sk, kind),
     rand: () => rng.next(),
+    // the shot's body-part spheres (FUN_0040efd0): the model's bounds once loaded
+    modelBounds: (id) => {
+      const m = modelCache.get(id);
+      if (m === undefined) void loadModel(a, id);
+      return m ? { center: m.model.center, radius: m.model.radius } : undefined;
+    },
     attackTable: (sk, set) => readAttackTable(a.pe, sk, set),
     attackSlots: [0, 0],
     hitPlayer: (p) => void hurtPlayer(world, p), // FUN_004846d0: a life, rank −2 (core/player.ts)

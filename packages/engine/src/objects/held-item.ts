@@ -11,7 +11,8 @@
  *     ahead or back, a slow spin; no longer harmful).
  *   3 `FUN_004308d0` flying: pos += vel, gravity −0.0272, spin; hits the civilian (`FUN_00430b40`: within her
  *     joint-2 sphere + the hit radius) → her dead flag; off the screen (FUN_00433140) → gone.
- *   On the floor (flag 8 from the collision pass — here: World.floorAt) `FUN_0042f970`: hp 0 → it breaks into its
+ *   Flag 8 from the player's shot (core/shot.ts; held: flag 0x100 keeps it whole) `FUN_0042f970`: hp 0 → it breaks
+ *   (the port also breaks it on reaching the floor, which the exe does not do — see the doubts) into its
  *     prop (`FUN_004324f0`: prop type / motion from the kind, until the motion ends), the zombie sees hp < 1.
  * In Stage 1 (DAT_00a10c08 = 0) the item gets no word box and no attack slot.
  * Not ported: modes 4 (thrown at the player) and 5, the tumble about the contact point after hitting her (state
@@ -22,6 +23,7 @@ import { identity, invert, mul, rotateXLocal, rotateYLocal, rotateZLocal, transf
 import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { CharacterRig } from '../core/rig.ts';
+import type { ShotTarget } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -131,6 +133,11 @@ export class HeldItem implements GameObject {
   }
 
   update(w: World) {
+    // FUN_0042f970: hit by the player's shot (core/shot.ts) — once let go (no flag 0x100) it breaks
+    if (this.flags & 8 && this.state !== 7) {
+      this.flags = (this.flags & 0xfffffff1) >>> 0;
+      if (!(this.flags & 0x100)) return this.hitFloor(w, -Infinity);
+    }
     if (this.state === 1) return this.held(w);
     if (this.state === 7) return this.breaking(w);
     // flying (3, FUN_004308d0) or dropped (6, FUN_00432390)
@@ -233,6 +240,13 @@ export class HeldItem implements GameObject {
       .filter((n) => n.node.model > 0)
       .map((n) => ({ model: n.node.model, world: n.matrix }));
     if (++this.breakFrame >= w.motions.frames(this.breakMotion) - 1) this.dead = true;
+  }
+
+  /** FUN_0040f8c0 (held, flying, dropped): its position, radius = the kind's screen radius. */
+  shotTargets(w: World): ShotTarget[] {
+    const m = this.items[0]?.world;
+    if (this.state === 7 || this.dead || !m) return [];
+    return [{ view: transformPoint(w.view, [m[12]!, m[13]!, m[14]!]) as Vec3, radius: this.screenR, obj: this }];
   }
 
   draw(): DrawItem[] {

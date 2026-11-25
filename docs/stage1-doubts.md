@@ -6,9 +6,13 @@ found / not ported. Each line: what, where to look in the game, what the port do
 ## Open
 
 0. **Placed props (2026-11-26).**
-   - The player's shot: in the exe every correct letter fires a shot at the aim point that can hit scenery near the
-     target (books fall, signs swing, shutters open, bottles fly). Not ported — scenery stays intact. *Check:* do
-     props near a zombie react while you type its word?
+   - The player's shot (ported): every correct letter fires at the target's screen point and the nearest prop on
+     that ray is hit — books fall, stacks slide, shutters open, empty urns break. Characters are tested by joint
+     model spheres (the exe's per-node radius +0x288 is assumed to be the model's bounding radius). Signs (kind 66)
+     take shots but do not swing yet. *Check:* do props in front of a zombie react like this in the original?
+   - Block 6's barrel: in the exe it breaks only when shot after it is let go (flag 8, `FUN_0042f970`); the port
+     also breaks it when it reaches the floor (an earlier guess, kept so the ledge zombie never waits forever).
+     *Check:* does the barrel shatter on the ground when you don't type anything near it?
    - Item boxes show **single letters** (word flags 0x400018 → category 0, as for frogs). *Check:* what an item
      box / urn / drum shows in the original.
    - Fields the exe never sets for these objects are taken as 0: the item's yaw (+0x1d8), the drum pieces' start

@@ -612,3 +612,13 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   item timer). PLAY dev option `autotype` types every shown word during the `at` fast-forward.
 - Not ported: kind 0 (block 3's stacked barrels, item 3 = score), kind 40, kind 3 (car vertex patch), the player's
   shot hit test (letters knock scenery about), the break bursts / sounds, the item fade.
+
+## The player's shot (2026-11-26)
+
+- Every correct letter fires a shot at the target's screen point (FUN_004b31f0 cursor, DAT_00839c70 trigger); the
+  next frame the hit test (FUN_0040ed70, core/shot.ts) gives it to the nearest object on the ray — registered props
+  (radius +0x124), characters by body part (each joint model's bounding sphere), walls (area collision meshes).
+  Word owners (zombies, civilians, item boxes) absorb it unless already hit; anything else gets flag 8.
+- So typing at a zombie behind scenery knocks the scenery: church books jump and fall (kind 38), book stacks slide
+  off the desk (39), kind-44 props break, shutters swing open (41), kind 57 shakes, urns / drums without an item
+  break, the held barrel breaks once let go. Signs (66) take shots but their swing is not ported.

@@ -11,6 +11,7 @@ import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
 import { itemTimerTick } from '../objects/items.ts';
+import { collectTargets, resolveShot } from './shot.ts';
 import { createObject } from '../registry.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
@@ -65,6 +66,8 @@ export class FrameStepper {
   camera?: GameCamera;
   private spawned = 0;
   private fightEnds = 0;
+  /** What the last shot hit (tests). */
+  lastShot?: unknown;
   private challenged = 0;
   private readonly fightCam: FightCamera;
   /** Last frame's registrations and whether its fight had no enemies left (FUN_0040cda0). */
@@ -137,6 +140,13 @@ export class FrameStepper {
     w.active = 0;
     w.aims = [];
     for (const o of this.objects) if (!o.obj.dead) o.obj.update(w);
+    // FUN_0040ed70: last frame's shots against what registered this frame
+    const shots = w.shots ?? [];
+    w.shots = [];
+    if (shots.length) {
+      const targets = collectTargets(this.objects.map((o) => o.obj), w);
+      for (const s of shots) this.lastShot = resolveShot(s, targets, w, (o) => this.boxes.hasWordBox(o));
+    }
     this.boxes.update(w);
     tickPlayers(w); // FUN_00451f20: rank update, grace timers
     // FUN_0040cda0: the fight is over once no enemy is left (not dying, nothing registered) — the camera then turns

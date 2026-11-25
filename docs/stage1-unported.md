@@ -1,7 +1,7 @@
 # Stage 1 — what is not ported yet (audit 2026-11-24)
 
 **Status 2026-11-26:** placed props ported (breakables with items, the oil drum, scenery kinds) except kind 0 (block
-3's stacked barrels), 40, 3 and the player's shot hit test (FUN_0040ed70: typed letters knock scenery about).
+3's stacked barrels), 40, 3; the player's shot hit test is ported (core/shot.ts) except the signs' swing (kind 66).
 **Status 2026-11-25:** every gameplay item of the audit below is ported (struck through), except the scenery
 objects of section 6 — the placed props (type 0x41, 19 kinds; kinds 0 / 4 / 34 are breakables with words that may
 hold items) and the other scenery types — and the presentation of section 7 (sound / music / voices, score / HUD /

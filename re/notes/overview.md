@@ -1285,4 +1285,14 @@ its distance)`; 0x400 toggled to hide the box).
 - **The player's shot** in typing modes: every correct letter sets DAT_00839c70[p] (`FUN_004b32f0`) → the trigger
   (`FUN_004b14e0` in `FUN_00452e70`) → `FUN_004840a0` fires at the aim point DAT_00a143d0 / d4; `FUN_0040ed70` tests
   every object queued by `FUN_0040f8c0` (view position +0x70, radius +0x124; `FUN_004109b0`) and the nearest gets
-  flag 8 (`FUN_0040f5b0`). That is how scenery (books, signs, shutters) gets knocked about — **not ported**.
+  flag 8 (`FUN_0040f5b0`). That is how scenery (books, signs, shutters) gets knocked about — ported 2026-11-26
+  (core/shot.ts): cursor = trunc(−P·anchor.xy / anchor.z) of the targeted owner (`FUN_004b31f0`); keys trunc(−z·10);
+  walls = the area meshes from the eye along the ray over 1000 (`FUN_0040f380` / `FUN_0040f4b0`, impact effect
+  `FUN_0040f980` not ported); word owners (+0x33 = 0xdc, `FUN_004ae920`) absorb unless flag 8 is already set.
+  Book (kind 38, `FUN_0045e8e0`): hit → model 0x127f, vy 0.75, gravity 0.04083, spins ±(rand % 129 + 128) about y / z;
+  a hull point (@005b5d68) below its rest height → lands on it (spins ×−2), spins ×1.05 a frame until yaw 0 / z
+  0x4000, rest. Stack (kind 39, `FUN_0045ee20`): hit → books slide −z 0.3 a frame, book k turning 0x300 and falling
+  0.4083 from frame 2k, down at the default floor + 0.463 (first) / + 1.6205 (1.2 apart, turned 0x17c0 − k); then
+  blinks 0x3c frames and goes. Registration points: 38 (x, y − 1, z) r 3; 39 (x, y + 3, z) r 5 while intact; 41
+  (x, y + 5, z) r 7; 44 (x, y + 5, z) r 5 while intact; 57 (−697.04, −9.861, −529.24) r 5; 66 (x, y − 3.5 / −5, z)
+  r 4 / 6.5; held items their position, r = kind's screen radius.

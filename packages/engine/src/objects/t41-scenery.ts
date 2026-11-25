@@ -35,6 +35,7 @@
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, poseProp, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { outlived, type LifeTime } from './items.ts';
+import type { ShotTarget } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -52,7 +53,7 @@ interface Part {
   m: Mat4;
   /** Shown only once this returns true. */
   when?: (w: World) => boolean;
-  /** A prop skeleton pose instead of a model. */
+  /** A prop skeleton pose instead of a model (at the object's break frame). */
   prop?: { type: number; motion: number };
   /** A round shadow at (x, default floor + 0.2, z), scale (s, 1, s). */
   shadow?: { x: number; z: number; s: number };
@@ -60,6 +61,16 @@ interface Part {
 
 export class Scenery implements GameObject {
   dead?: boolean;
+  /** +0x34: flag 8 = hit by the player's shot (core/shot.ts). */
+  flags = 0x80000001;
+  /** Separate exe objects made by one record (books, stacks, signs): updated and drawn with it. */
+  children: Scenery[] = [];
+  /** Where it registers for the shot (FUN_0040f8c0): a world point and the radius +0x124, while `on` allows. */
+  target?: { at: Vec3; radius: number; on?: () => boolean };
+  /** Per frame before drawing: the reaction to a hit (kinds 41, 44, 57). */
+  react?: (w: World) => void;
+  /** +0x334: the break frame of a prop part. */
+  breakFrame = 0;
   /** Script changes allowed (FUN_00454a20); undefined = no lifetime. */
   life?: LifeTime;
   /** Removed at these camera (path, time) pairs. */
@@ -76,10 +87,12 @@ export class Scenery implements GameObject {
   glass?: { frame: number };
 
   update(w: World) {
+    for (const c of this.children) if (!c.dead) c.update(w);
     if (this.life && outlived(w, this.life)) return this.remove();
     if (this.removeAt.some(([p, t]) => w.camPath === p && w.camTime === t)) return this.remove();
     if (this.removeInBlock !== undefined && w.block === this.removeInBlock) return this.remove();
     if (w.camPath === 0x3a && w.camTime === 500) this.late = true;
+    this.react?.(w);
     this.items = [];
     for (const p of this.parts) {
       if (p.when && !p.when(w)) continue;
@@ -88,7 +101,8 @@ export class Scenery implements GameObject {
         this.items.push({ model: p.model, world: scaleLocal(translateLocal(identity(), x, f32((w.defaultFloor ?? 0) + f32(0.2)), z), k, 1, k) });
       } else if (p.prop) {
         const m = w.motions.prop?.(p.prop.motion, p.prop.type);
-        if (m) for (const n of poseProp(m, m.wrapFrame(0), p.m, 0, () => w.rand())) if (n.node.model > 0) this.items.push({ model: n.node.model, world: n.matrix });
+        const f = m?.wrapFrame(this.breakFrame) ?? 0;
+        if (m) for (const n of poseProp(m, f, p.m, f - 1, () => w.rand())) if (n.node.model > 0) this.items.push({ model: n.node.model, world: n.matrix });
       } else this.items.push({ model: p.model, world: p.m });
     }
     const a = this.anim;
@@ -126,8 +140,16 @@ export class Scenery implements GameObject {
     this.items = [];
   }
 
-  draw(): DrawItem[] {
-    return this.items;
+  shotTargets(w: World): ShotTarget[] {
+    const out: ShotTarget[] = [];
+    const t = this.target;
+    if (t && !this.dead && (!t.on || t.on())) out.push({ view: transformPoint(w.view, t.at) as Vec3, radius: t.radius, obj: this });
+    for (const c of this.children) if (!c.dead) out.push(...c.shotTargets(w));
+    return out;
+  }
+
+  draw(w: World): DrawItem[] {
+    return this.children.length ? [...this.items, ...this.children.flatMap((c) => (c.dead ? [] : c.draw(w)))] : this.items;
   }
 }
 
@@ -156,42 +178,195 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
       s.anim = { base: rec.hp & 0xffff, last: ang[2], frame: 0, m: place(pos, ang, [1, 1, 1]) };
       return s;
     case 38:
-      s.life = lifetime(w, rec.hp);
+      // one object per book (FUN_004567f0 / FUN_0045e8e0): shot → model 0x127f, it jumps (0.75, gravity 0.04083)
+      // spinning about y and z (±(rand % 129 + 128)); falling, a hull point (@005b5d68, 8 · 0.001) below its rest
+      // height → it lands on that point (spins ×−2), rocks back (spins ×1.05 a frame) to yaw 0 / z 0x4000 and rests
       for (let a = 0x005b5bd0; a < 0x005b5cac - 4; a += 24) {
         const v = [0, 4, 8, 12, 16, 20].map((k) => pe.f32(a + k));
-        s.parts.push({ model: 0x1280, m: place(v.slice(0, 3), v.slice(3).map((d) => Math.trunc(f32(d * DEG)))) });
+        const hull = Array.from({ length: 8 }, (_, i) => [0, 2, 4].map((k) => f32(pe.i16(0x005b5d68 + i * 6 + k) * f32(0.001))) as Vec3);
+        const c = new Scenery();
+        c.life = lifetime(w, rec.hp);
+        const pos: Vec3 = [v[0]!, v[1]!, v[2]!], rest = v[1]!;
+        const an = v.slice(3).map((d) => Math.trunc(f32(d * DEG))) as Vec3;
+        const st = { state: 0, model: 0x1280, vy: 0, sy: 0, sz: 0, n: 0, idx: 0, pivot: [0, 0, 0] as Vec3 };
+        const sign = (w2: World) => 1 - 2 * (w2.rand() & 1);
+        c.react = (w2) => {
+          if (c.flags & 8 && st.state === 0) {
+            st.model = 0x127f;
+            st.state = 1;
+            st.vy = 0.75;
+            const s1 = sign(w2);
+            st.sy = s1 * ((w2.rand() % 0x81) + 0x80);
+            const s2 = sign(w2);
+            st.sz = s2 * ((w2.rand() % 0x81) + 0x80);
+          }
+          c.flags = (c.flags & 0xfffffff1) >>> 0;
+          if (st.state === 1) {
+            st.vy = f32(st.vy - f32(0.04083));
+            an[1] += st.sy;
+            an[2] += st.sz;
+            pos[1] = f32(st.vy + pos[1]);
+            if (st.vy < 0) {
+              const R = place([0, 0, 0], an);
+              hull.forEach((p, i) => {
+                const q = transformPoint(R, p);
+                if (f32(q[1] + pos[1]) < rest) {
+                  st.state = 2;
+                  st.pivot = [f32(q[0] + pos[0]), rest, f32(q[2] + pos[2])];
+                  st.sy = Math.trunc(f32(st.sy * -2));
+                  st.sz = Math.trunc(f32(st.sz * -2));
+                  st.n = 0;
+                  st.idx = i;
+                }
+              });
+            }
+          } else if (st.state === 2) {
+            st.sy = Math.trunc(f32(st.sy * f32(1.05)));
+            st.sz = Math.trunc(f32(st.sz * f32(1.05)));
+            an[1] += st.sy;
+            an[2] += st.sz;
+            if ((st.sy > 0 && an[1] > 0) || (st.sy < 0 && an[1] < 0)) {
+              st.sy = 0;
+              an[1] = 0;
+              st.n++;
+            }
+            if ((st.sz > 0 && an[2] > 0x4000) || (st.sz < 0 && an[2] < 0x4000)) {
+              st.sz = 0;
+              an[2] = 0x4000;
+              st.n++;
+            }
+            if (st.n === 2) {
+              st.state = 0;
+              pos[1] = rest;
+            }
+          }
+          let m: Mat4;
+          if (st.state === 2) {
+            const h = hull[st.idx]!;
+            m = translateLocal(place([st.pivot[0], f32(st.pivot[1] - 0.5), st.pivot[2]], an), -h[0], -h[1], -h[2]);
+            pos[0] = m[12]!;
+            pos[1] = m[13]!;
+            pos[2] = m[14]!;
+          } else m = place(pos, an);
+          c.parts = [{ model: st.model, m }];
+          c.target = { at: [pos[0], f32(pos[1] - 1), pos[2]], radius: 3 };
+        };
+        c.target = { at: [pos[0], f32(pos[1] - 1), pos[2]], radius: 3 };
+        c.parts = [{ model: 0x1280, m: place(pos, an) }];
+        s.children.push(c);
       }
       return s;
     case 39: {
-      s.life = lifetime(w, rec.hp);
+      // one object per stack (FUN_004568e0 / FUN_0045ee20): shot → the books slide off towards −z (0.3 a frame)
+      // one after another (book k from frame 2k: turning 0x300 a frame, falling 0.4083), landing on the default
+      // floor (the first + 0.463, the others + 1.6205, 1.2 apart, turned 0x17c0 − k); once the last is down the
+      // stack blinks for 0x3c frames and goes
       let i = 0;
       for (let a = 0x005b5ca8; a < 0x005b5d6c - 4; a += 24, i++) {
         const v = [0, 4, 8, 12, 16, 20].map((k) => pe.f32(a + k));
         const an = v.slice(3).map((d) => Math.trunc(f32(d * DEG)));
-        const tilt = Array.from({ length: 8 }, () => (w.rand() % 0x1001) - 0x800);
+        const books = Array.from({ length: 8 }, (_, k) => ({ p: [v[0]!, f32(f32(k * f32(0.926)) + v[1]!), v[2]!] as Vec3, tx: (w.rand() % 0x1001) - 0x800, ty: 0 }));
         const n = Math.trunc(f32(8 - f32(i * f32(0.4))));
-        for (let k = 0; k < n; k++) {
-          const p = [v[0]!, f32(f32(k * f32(0.926)) + v[1]!), v[2]!];
-          s.parts.push({ model: 0x1280, m: place(p, [an[0]! + tilt[k]!, an[1]!, an[2]!]) });
-        }
+        const c = new Scenery();
+        c.life = lifetime(w, rec.hp);
+        const st = { state: 0, t: 0, gone: 0 };
+        c.react = (w2) => {
+          if (st.gone !== 0 && st.gone++ > 0x3c) {
+            c.dead = true;
+            return;
+          }
+          if (c.flags & 8 && st.state === 0) {
+            st.state = 1;
+            st.t = 0;
+          }
+          c.flags = (c.flags & ~8) >>> 0;
+          const floor = w2.defaultFloor ?? 0;
+          if (st.state === 1) {
+            st.t++;
+            for (let k = 0; k < n; k++) {
+              const b = books[k]!;
+              let landed = false;
+              if (k === 0 ? b.p[1] <= f32(floor + f32(0.463)) : !(b.p[1] > f32(floor + f32(1.6205)))) {
+                landed = true;
+                if (k === 0) {
+                  b.p[1] = f32(floor + f32(0.463));
+                  b.ty = 0;
+                } else {
+                  b.p[2] = f32(books[0]!.p[2] - f32(k * f32(1.2)));
+                  b.p[1] = f32(floor + f32(1.6205));
+                  b.ty = 0x17c0 - k;
+                }
+              } else {
+                b.p[2] = f32(b.p[2] - f32(0.3));
+                if (k * 2 < st.t) {
+                  b.ty = ((b.ty + 0x300) << 16) >> 16;
+                  b.p[1] = f32(b.p[1] - f32(0.4083));
+                }
+              }
+              if (landed && k === n - 1 && st.gone === 0) st.gone = 1;
+            }
+          }
+          c.parts = st.gone & 1 ? [] : books.slice(0, n).map((b) => ({ model: 0x1280, m: place(b.p, [an[0]! + b.tx, an[1]! + b.ty, an[2]!]) }));
+        };
+        c.target = { at: [v[0]!, f32(v[1]! + 3), v[2]!], radius: 5, on: () => st.state === 0 };
+        c.parts = books.slice(0, n).map((b) => ({ model: 0x1280, m: place(b.p, [an[0]! + b.tx, an[1]! + b.ty, an[2]!]) }));
+        s.children.push(c);
       }
       return s;
     }
     case 41: {
+      // FUN_0045f760: shot → the two shutters swing open about z (+0x208 to 0x3800, then +0x20e to 0x3f00)
       s.life = lifetime(w, rec.hp);
-      const leaf = (dx: number, dz: number) => rotateXLocal(rotateZLocal(rotateYLocal(translateLocal(identity(), f32(pos[0] + dx), pos[1], f32(pos[2] + dz)), ang[1]), 0), ang[0]);
-      s.parts.push({ model: 0x961, m: leaf(0, 0) }, { model: 0x961, m: leaf(8, -1) });
+      const st = { open: false, a1: 0, a2: 0, v1: 0, v2: 0, once: false };
+      const leaf = (dx: number, dz: number, a: number) => rotateXLocal(rotateZLocal(rotateYLocal(translateLocal(identity(), f32(pos[0] + dx), pos[1], f32(pos[2] + dz)), ang[1]), a), ang[0]);
+      s.react = () => {
+        if (s.flags & 8 && !st.open) {
+          st.open = true;
+          st.v1 = 0x200;
+        }
+        if (st.open) {
+          if (st.a1 < 0x3800) {
+            st.v1 += 0x30;
+            st.a1 = (((st.a1 + st.v1) << 16) >> 16);
+            if (st.a1 > 0x37ff) st.a1 = 0x3800;
+          }
+          if (st.a2 < 0x3f00) {
+            if (st.a1 > 0x800) {
+              if (!st.once) {
+                st.once = true;
+                st.v1 -= 0x200;
+              }
+              st.v2 += 0x20;
+              st.a2 = (((st.a2 + st.v2) << 16) >> 16);
+            }
+            if (st.a2 > 0x3eff) st.a2 = 0x3f00;
+          }
+        }
+        s.parts = [{ model: 0x961, m: leaf(0, 0, st.a1) }, { model: 0x961, m: leaf(8, -1, st.a2) }];
+      };
+      s.target = { at: [pos[0], f32(pos[1] + 5), pos[2]], radius: 7 };
       return s;
     }
     case 44:
-      s.life = lifetime(w, rec.hp);
+      // one object per entry (FUN_00456dc0); shot → the prop's break motion, held at its end (FUN_0045fe90)
       for (let i = 0; i < 7; i++) {
         const e = 0x005b6458 + i * 20;
         const p = [0, 2, 4].map((k) => f32(pe.i16(e + k) * f32(0.01)));
         const a = [8, 12, 16].map((k) => pe.i32(e + k));
         const m = place(p, a);
-        s.parts.push(i < 2 ? { model: 0, m, prop: { type: 0x13, motion: 0x1fb } } : { model: 0x10a1, m });
-        s.parts.push({ model: 0x110e, m, shadow: { x: p[0]!, z: p[2]!, s: 8 } });
+        const c = new Scenery();
+        c.life = lifetime(w, rec.hp);
+        c.parts.push(i < 2 ? { model: 0, m, prop: { type: 0x13, motion: 0x1fb } } : { model: 0x10a1, m });
+        c.parts.push({ model: 0x110e, m, shadow: { x: p[0]!, z: p[2]!, s: 8 } });
+        c.react = (w2) => {
+          if (c.breakFrame === 0 && c.flags & 8) {
+            c.breakFrame = 1;
+            c.flags &= ~8;
+          }
+          if (c.breakFrame > 0 && ++c.breakFrame > w2.motions.frames(0x1fb) - 2) c.breakFrame = w2.motions.frames(0x1fb) - 2;
+        };
+        c.target = { at: [p[0]!, f32(p[1]! + 5), p[2]!], radius: 5, on: () => c.breakFrame === 0 };
+        s.children.push(c);
       }
       return s;
     case 45: {
@@ -230,12 +405,29 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
       return s;
     }
     case 57: {
-      const m = rotateYLocal(translateLocal(identity(), f32(-697.042), f32(-12.7013), f32(-529.244)), -0xb00);
-      s.parts.push({ model: 0xd7f, m }, { model: 0xd80, m: translateLocal(m, 0, f32(5.68), 0) });
+      // FUN_004618b0: shot → a shake (1, ×0.85 a frame while above 0.01: offsets (rand % 101 − 50)·s·0.01)
+      const sh = { s: 0, o: [0, 0, 0, 0] };
+      s.react = (w2) => {
+        if (s.flags & 8) {
+          s.flags &= ~8;
+          sh.s = 1;
+        }
+        s.flags &= ~6;
+        sh.o = [0, 0, 0, 0];
+        if (sh.s > f32(0.01)) {
+          sh.o = sh.o.map(() => f32(f32(f32((w2.rand() % 0x65) - 50) * sh.s) * f32(0.01)));
+          sh.s = f32(sh.s * f32(0.85));
+        }
+        const [a, b, c, d] = sh.o as [number, number, number, number];
+        const m = rotateYLocal(translateLocal(identity(), f32(a - 697.042), f32(-12.701), f32(b - 529.244)), -0xb00);
+        s.parts = [{ model: 0xd7f, m }, { model: 0xd80, m: translateLocal(m, f32(c - a), f32(5.68), f32(d - b)) }];
+      };
       s.removeAt.push([0x3f, 0x96]);
+      s.target = { at: [f32(-697.042), f32(-9.861), f32(-529.244)], radius: 5 };
       return s;
     }
     case 66: {
+      // one object per sign (FUN_00457740); shot → it swings / falls (FUN_004622d0 — not ported)
       const [t, n] = rec.skeleton > 0 ? [0x005b71e8, 0x1d] : [0x005b6f68, 0x14];
       for (let i = 0; i < n; i++) {
         const e = t + i * 32, model = pe.u16(e);
@@ -244,9 +436,13 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         if (model === 0x111b) m = translateLocal(m, 0, 1.5, 0);
         m = rotateXLocal(rotateYLocal(rotateZLocal(m, 0), pe.i32(e + 16)), model === 0x10ee ? -0x4000 : 0);
         if (model === 0x111b) m = translateLocal(m, 0, -1.5, 0);
-        s.parts.push({ model, m: scaleLocal(m, sc[0]!, sc[1]!, sc[2]!) });
+        const c = new Scenery();
+        c.life = lifetime(w, rec.hp);
+        c.parts.push({ model, m: scaleLocal(m, sc[0]!, sc[1]!, sc[2]!) });
+        const big = model === 0x1119;
+        c.target = { at: [p[0]!, f32(p[1]! + (big ? -5 : -3.5)), p[2]!], radius: big ? 6.5 : 4 };
+        s.children.push(c);
       }
-      s.life = lifetime(w, rec.hp);
       return s;
     }
     case 77:

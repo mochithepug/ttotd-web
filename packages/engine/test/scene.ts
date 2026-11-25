@@ -2,6 +2,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  classifyBin,
+  modelRef,
+  parsePolFile,
+  type PolModel,
   CameraFile,
   CollisionFiles,
   coliFileName,
@@ -34,6 +38,23 @@ import {
   STAGE_EVENT_FILES,
 } from '@ttotd/formats';
 import { CrtRand, FrameStepper, hurtPlayer, startLives, WordBoxes, WordDeck, type MotionLib, type World } from '../src/index.ts';
+
+const polCache = new Map<string, PolModel[]>();
+
+/** A model's bounding sphere from `pol/` (the shot's body-part test). */
+function modelBounds(dir: string, pe: PeImage, id: number) {
+  const ref = modelRef(pe, id);
+  if (!ref) return undefined;
+  let ms = polCache.get(ref.file);
+  if (!ms) {
+    const p = join(dir, 'pol', ref.file);
+    const c = existsSync(p) ? classifyBin(`pol/${ref.file}`.toLowerCase(), new Uint8Array(readFileSync(p))) : undefined;
+    ms = c && (c.kind === 'lz' || c.kind === 'raw') ? parsePolFile(c.data) : [];
+    polCache.set(ref.file, ms);
+  }
+  const m = ms[ref.index];
+  return m ? { center: m.center, radius: m.radius } : undefined;
+}
 
 export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false) {
   const pe = new PeImage(new Uint8Array(readFileSync(join(dir, 'Tod_e.exe'))));
@@ -99,6 +120,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     bands: player.bands,
     motionSet: (sk, kind) => readMotionSet(pe, sk, kind),
     rand: () => rng.next(),
+    modelBounds: (id) => modelBounds(dir, pe, id),
     attackTable: (sk, set) => readAttackTable(pe, sk, set),
     attackSlots: [0, 0],
     hitPlayer: (player, hit, damage) => {
@@ -154,5 +176,6 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     boxItems: () => boxes.draw(world, (m) => mul(m, invert(world.view))),
     /** One 60 Hz frame — FrameStepper.step, exactly as PLAY runs it. */
     step: (enter = false) => stepper.step(enter),
+    stepper,
   };
 }

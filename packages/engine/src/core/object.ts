@@ -148,6 +148,10 @@ export interface World {
   block?: number;
   /** DAT_00a11850: the script-change counter (placed props' lifetime). */
   scene?: number;
+  /** A model's bounding sphere (model space), for the shot's body-part test; undefined while not loaded. */
+  modelBounds?(id: number): { center: [number, number, number]; radius: number } | undefined;
+  /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */
+  shots?: { player: number; x: number; y: number }[];
   /** Item state (objects/items.ts): DAT_00a3bac0 flags, DAT_00a3bac4 timer, DAT_00a3bac8 saved rank, counters. */
   items?: ItemState;
 }

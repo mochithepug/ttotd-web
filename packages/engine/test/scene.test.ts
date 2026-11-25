@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, Breakable, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
+import { AgileZombie, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -17,6 +17,27 @@ describe('title card timing (FUN_00422c00)', () => {
     for (let i = 0; i < 15; i++) k.tick(false);
     k.tick(true);
     expect(k.done).toBe(true);
+  });
+});
+
+describe('the player\'s shot (FUN_0040ed70)', () => {
+  const w = { projScale: 1000, eye: [0, 0, 0], view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } as never;
+  it('the nearest sphere on the ray takes it; a word owner not yet hit absorbs it; walls are not in this world', () => {
+    const zombie = { flags: 1 }, urn = { flags: 0x80000001 }, far = { flags: 1 };
+    const shot = { player: 0, ...cursorAt([2, 1, -40], 1000) };
+    expect(shot).toEqual({ player: 0, x: 50, y: 25 });
+    const targets = [
+      { view: [2, 1, -40] as [number, number, number], radius: 1, obj: zombie },
+      { view: [1.1, 0.5, -20] as [number, number, number], radius: 3, obj: urn },
+      { view: [4, 2, -80] as [number, number, number], radius: 5, obj: far },
+    ];
+    const owner = (o: unknown) => o === zombie;
+    expect(resolveShot(shot, targets, w, owner)).toBe(urn); // in front of the zombie
+    expect(urn.flags & 0xa).toBe(0xa); // player 1's hit bit 2 and 8
+    expect(resolveShot(shot, targets.filter((t) => t.obj !== urn), w, owner)).toBeUndefined(); // the zombie absorbs it
+    expect(zombie.flags & 8).toBe(0);
+    zombie.flags |= 8; // already hit by the letter: it takes it
+    expect(resolveShot(shot, targets.filter((t) => t.obj !== urn), w, owner)).toBe(zombie);
   });
 });
 
@@ -730,7 +751,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(worst).toBeLessThan(400); // no cut (a few degrees a frame at most)
   });
 
-  it('block 1: the item urn gets a word while op 0x66 allows it, breaks when typed and its random item comes out (rank −4 here)', () => {
+  it('block 1: the item urn gets a word while op 0x66 allows it, breaks when typed and its random item comes out', () => {
     const s = loadScene(dir!, 1, 1, Infinity, true);
     let shownAt = -1, brokeAt = -1, urn: Breakable | undefined;
     for (let f = 0; f < 3000; f++) {
@@ -744,11 +765,13 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       if (urn && brokeAt < 0 && urn.frame > 0) brokeAt = f;
     }
     expect(urn?.sub).toBe(6); // prop type 20, motion 515
-    expect(urn?.group).toBe(8); // item 16 → @005b80b4[0][0][0] (70 % with 3 lives) = 8: rank −4
+    expect([8, 5]).toContain(urn?.group); // item 16 → @005b80b4[0][0] = [8, 5, 5] (weights 30/40/30 with 3 lives)
     expect(shownAt).toBeGreaterThan(2800); // op 0x66 1 in script 8
     expect(brokeAt).toBeGreaterThan(shownAt);
-    expect(s.world.items?.savedRank).toBeGreaterThan(s.world.words!.rank);
-    expect(s.world.items?.timer).toBe(2); // two fight ends to go (FUN_0040b2d0)
+    if (urn?.group === 8) {
+      expect(s.world.items?.savedRank).toBeGreaterThan(s.world.words!.rank); // rank −4
+      expect(s.world.items?.timer).toBe(2); // two fight ends to go (FUN_0040b2d0)
+    } else expect(s.world.items!.flags & 2).toBe(2); // big heads
     // the urns without an item have no word and stay
     expect(s.boxes.boxes.some((b) => b.owner instanceof Breakable && b.owner.group === 0)).toBe(false);
   });
@@ -774,11 +797,27 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(s.objects.some((o) => o.obj.constructor.name === 'DrumPiece')).toBe(false);
   });
 
+  it('block 1: typing at a zombie behind the church books knocks a book (the shot hits the nearest prop on the ray)', () => {
+    const s = loadScene(dir!, 1, 1, Infinity, true);
+    let knocked = false;
+    for (let f = 0; f < 1000 && !knocked; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      knocked = s.objects.some((o) => o.obj instanceof Scenery && o.obj.children.some((c) => c.parts.some((p) => p.model === 0x127f)));
+    }
+    expect(knocked).toBe(true);
+  });
+
   it('scenery props (type 0x41): the church books, signs, banners and model sets come from the exe tables', () => {
     const s = loadScene(dir!, 1, 1, 0);
     const rec = (kind: number, skeleton = 0, hp = 4) => ({ type: 0x41, param: 0, pos: [0, 0, 0] as [number, number, number], angles: [0, 0, 0] as [number, number, number], hp, kind, skeleton, source: 'stage' as const });
-    const parts = (k: number, skel = 0) => (createScenery(rec(k, skel), s.world, s.world.pe!) as Scenery).parts.length;
+    const count = (o: Scenery): number => o.parts.length + o.children.reduce((n, c) => n + count(c), 0);
+    const parts = (k: number, skel = 0) => count(createScenery(rec(k, skel), s.world, s.world.pe!) as Scenery);
     expect(parts(38)).toBe(9);
+    expect(createScenery(rec(38), s.world, s.world.pe!)!.shotTargets(s.world).length).toBe(9); // one shot target per book
     expect(parts(39)).toBe(8 + 7 + 7 + 6 + 6 + 6 + 5 + 5); // trunc(8 − 0.4·i)
     expect(parts(44)).toBe(14); // 7 things and their shadows
     expect(parts(45)).toBe(13);

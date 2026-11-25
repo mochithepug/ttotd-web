@@ -407,3 +407,13 @@
 0040f8c0	fn	shot_queue_add	queue an object for the shot hit test
 0040ed70	fn	shot_hit_test	per player with a shot: test queued objects, flag 8 to the nearest
 004b14e0	fn	typing_trigger	DAT_00839c70[p]: a correct letter fires a shot
+004b31f0	fn	typing_cursor	cursor on the targeted owner's screen point; FUN_004b32f0
+004109b0	fn	shot_ray_distance	point-to-ray distance ≤ radius
+0040f380	fn	shot_wall_test	area collision meshes along the shot ray
+0040f5b0	fn	shot_apply	nearest entry: wall effect, or flag 8 unless an unhit word owner
+004ae920	fn	has_word_box	+0x33 == 0xdc
+0045e8e0	fn	book_task	kind 38: fall when shot, land on a hull point, rock back
+0045ee20	fn	book_stack_task	kind 39: books slide off when shot
+0045f760	fn	shutters_task	kind 41: open when shot
+0045fe90	fn	kind44_task	prop break when shot
+004618b0	fn	kind57_task	shake when shot
