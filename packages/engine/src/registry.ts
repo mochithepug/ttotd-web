@@ -5,6 +5,9 @@
 import type { SpawnRecord } from '@ttotd/formats';
 import type { GameObject, World } from './core/object.ts';
 import { Civilian } from './objects/t10-civilian.ts';
+import { Frog } from './objects/t11-frog.ts';
+import { BossBody, BossDaemon } from './objects/t22-boss.ts';
+import { AgileZombie } from './objects/t31-agile.ts';
 import { Daemon } from './objects/t22-daemon.ts';
 import { OpeningCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
@@ -14,10 +17,19 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
   switch (rec.type) {
     case 0x10:
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Civilian(rec, w) : undefined;
+    case 0x11: {
+      const t = rec.tail;
+      const skel = t && t.byteLength >= 2 ? new DataView(t.buffer, t.byteOffset).getInt16(0, true) : -1;
+      return rec.pos && w.skeletons[skel] ? new Frog(rec, w) : undefined;
+    }
     case 0x22:
-      return rec.kind === 0 ? new Daemon(rec, w) : undefined;
+      return rec.kind === 0 ? new Daemon(rec, w) : rec.kind === 1 ? new BossDaemon(rec, w) : undefined;
+    case 0x23:
+      return rec.kind === 0 && w.skeletons[0x44] ? new BossBody(rec, w) : undefined;
     case 0x26:
       return rec.hp === 1 ? new OpeningCar(rec) : undefined;
+    case 0x31:
+      return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new AgileZombie(rec, w) : undefined;
     case 0x30:
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:

@@ -29,6 +29,7 @@
 import { identity, invert, mul, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { HeldItem, onScreen } from './held-item.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -130,6 +131,12 @@ export class Zombie implements GameObject, WordOwner {
   private savedFlags = 0;
   private reachSignal = 0;
   private walkTo: Vec3 = [0, 0, 0];
+  /** Behaviour 37: the item in its hands (+0x13a0), the throw mode for it (+0x135c), the step value (+0x1358) and
+   *  the next step's offset in the raw list (+0x139c). Behaviour 38 keeps its mode in stepValue too. */
+  item?: HeldItem;
+  private itemMode = 0;
+  private stepValue = 0;
+  private stepOff = 0;
   private stepList: StepEntry[] = [];
   private stepIdx = 0;
   private stepMotion = 0;
@@ -459,6 +466,9 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 5) this.waitTurn(w);
     else if (this.behaviour === 33) this.throwItems(w);
     else if (this.behaviour === 0x2d) this.pauseOverVictim(w);
+    else if (this.behaviour === 36) this.stepsSettingFlags(w);
+    else if (this.behaviour === 37) this.holdAndThrow(w);
+    else if (this.behaviour === 38) this.walkOff(w);
   }
 
   /** Behaviour and state to go back to after behaviour 45 (+0x1358 / +0x135c). */
@@ -900,9 +910,12 @@ export class Zombie implements GameObject, WordOwner {
     this.state = 0;
     if (this.behaviour === 0x22) {
       if (!this.civilianGone()) this.state = 1;
-    } else if (this.behaviour === 0x23 || this.behaviour === 0x24) {
+    } else if (this.behaviour === 0x23) {
       this.stepList = this.listFor();
       this.stepIdx = 0;
+      this.state = 1;
+    } else if (this.behaviour === 0x24) {
+      this.stepOff = 0; // +0x139c = the raw list (FUN_0044c1c0)
       this.state = 1;
     } else if (this.behaviour === 0x28) {
       const L = this.rawList();
@@ -1022,6 +1035,169 @@ export class Zombie implements GameObject, WordOwner {
       }
     }
     if (!(this.flags & 0x40000000) && r.motion !== this.stepMotion && this.stepMotion > 0) r.blendTo(this.stepMotion, 0, 10);
+  }
+
+  /** The step motion keeps running (the tail of FUN_0044a310 / FUN_0044aaf0 / FUN_0044af70). */
+  private keepStepMotion(w: World) {
+    const r = this.rig;
+    if (this.flags & 0x40000000 || r.motion === this.stepMotion || this.stepMotion <= 0) return;
+    if (this.stepRepeats < 2) r.blendTo(this.stepMotion, w.motions.frames(r.motion) - 1, 1);
+    else {
+      r.blendTo(this.stepMotion, 0, 10);
+      this.stepRepeats--;
+    }
+  }
+
+  /**
+   * Behaviour 36 (FUN_0044a900): play steps {i16 motion, start, repeats, frame, flag} from the raw list; at the step's
+   * frame the global flag byte DAT_00a396c0[flag] = 1 (event scripts wait on these: op 0x45). At its last repeat:
+   * frame < 0 → the next step; else no step follows → the next behaviour, or 35 with the steps that follow.
+   * (Block 6: the zombie released when the woman is saved climbs up — motion 1024 — and sets flag 34.)
+   */
+  private stepsSettingFlags(w: World) {
+    const r = this.rig, L = this.rawList();
+    if (!L) return this.nextBehaviour();
+    const sh = (o: number) => (o + 2 <= L.byteLength ? L.getInt16(o, true) : -1);
+    if (this.state === 0 || this.state === 1) {
+      const o = this.state === 0 ? 0 : this.stepOff;
+      this.killFlags(sh(o + 6));
+      if (this.state === 0) r.blendTo(sh(o), sh(o + 2), 0);
+      else if (r.motion !== sh(o)) r.blendTo(sh(o), sh(o + 2), 10);
+      this.stepMotion = sh(o);
+      this.stepRepeats = sh(o + 4);
+      this.stepValue = sh(o + 6);
+      this.itemMode = sh(o + 8); // the flag (+0x135c)
+      this.stepOff = o + 10;
+      this.state = 2;
+    } else if (this.state === 2) {
+      if (r.frame === this.stepValue && this.itemMode >= 0 && this.itemMode < w.flags.length) w.flags[this.itemMode] = 1;
+      if (r.frame === w.motions.frames(r.motion) - 1 && --this.stepRepeats === 0) {
+        if (this.stepValue >= 0) {
+          if (sh(this.stepOff) < 1) {
+            this.nextBehaviour();
+            return this.keepStepMotion(w);
+          }
+          this.stepList = this.rawSteps(this.stepOff);
+          this.stepIdx = 0;
+          this.behaviour = 0x23;
+        }
+        this.state = 1;
+      }
+    }
+    this.keepStepMotion(w);
+  }
+
+  /**
+   * Behaviour 37 (FUN_0044aaf0): hold an item and throw it (block 6: the zombie on the ledge over the woman).
+   * List (+4 / +8 as FUN_0044c1c0): the item's data (objects/held-item.ts), i32 +8 the throw mode, then from +0x30
+   * steps {i16 motion, start, repeats, value}. State 0 makes the item and plays the first step; a step's value ≥ 0 is
+   * the frame that throws (the item's mode set); the step's repeats end at the motion's last frame: value < 0 → the
+   * next step; ≥ 0 → 35 if steps follow, else the next behaviour. Once the item has broken (hp < 1): the civilian's
+   * signal 0x800, then the next behaviour. It turns to the player all the while (0x34 a frame, 0xd0 on a throw step).
+   */
+  private holdAndThrow(w: World) {
+    const r = this.rig, L = this.rawList();
+    if (!L || !w.pe) return this.nextBehaviour();
+    const sh = (o: number) => (o + 2 <= L.byteLength ? L.getInt16(o, true) : -1);
+    if (this.state === 0) {
+      const civ = this.parent as unknown as { flags: number; rig?: CharacterRig } | undefined;
+      this.item = new HeldItem(w.pe, this, civ, L);
+      w.addObject?.(this.item);
+      this.killFlags(sh(0x36));
+      this.itemMode = L.getInt32(8, true);
+      if (r.motion !== sh(0x30)) r.blendTo(sh(0x30), sh(0x32), 0);
+      this.stepMotion = sh(0x30);
+      this.stepRepeats = sh(0x34);
+      this.stepValue = sh(0x36);
+      this.stepOff = 0x38;
+      this.state = 2;
+    } else if (this.state === 1 || this.state === 3) {
+      const o = this.stepOff;
+      this.killFlags(sh(o + 6));
+      if (r.motion !== sh(o)) r.blendTo(sh(o), sh(o + 2), 10);
+      this.stepMotion = sh(o);
+      this.stepRepeats = sh(o + 4);
+      this.stepValue = sh(o + 6);
+      this.stepOff = o + 8;
+      this.state++;
+    } else {
+      const clearLedge = () => {
+        if (this.flags & 0x1000000) {
+          this.flags = (this.flags & ~0x1000000) >>> 0;
+          this.flags2 = (this.flags2 | 1) >>> 0;
+        }
+      };
+      if (this.state === 2 && this.item) {
+        if (this.item.hp < 1) {
+          (this.parent as { signal?(b: number): void } | undefined)?.signal?.(0x800);
+          clearLedge();
+          this.state = 4;
+        } else if (r.frame === this.stepValue) {
+          this.item.mode = this.itemMode;
+          clearLedge();
+        }
+      }
+      const p = this.place.pos, e = w.eye;
+      this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0], p[2] - e[2]), this.stepValue < 0 ? 0x34 : 0xd0);
+      if (this.state === 4 && this.stepValue < 0) this.nextBehaviour();
+      else if (r.frame === w.motions.frames(r.motion) - 1 && --this.stepRepeats === 0) {
+        if (this.stepValue < 0) {
+          // throw mode 4 (at a player: the attack slot) is not in Stage 1
+          if (this.itemMode !== 4) this.state--;
+        } else if (sh(this.stepOff) > 0) {
+          this.stepList = this.rawSteps(this.stepOff);
+          this.stepIdx = 0;
+          this.behaviour = 0x23;
+          this.state = 1;
+        } else this.nextBehaviour();
+      }
+    }
+    this.keepStepMotion(w);
+  }
+
+  /**
+   * Behaviour 38 (FUN_0044af70): walk off. Not in the fight's aim list (0x10000). List: f32 point x y z, then steps
+   * {i16 motion, start, repeats, mode}; at a step's last repeat the next step, or (none) stay. Modes: 0 leave once
+   * off the screen (FUN_0044c210 at its anchor, radius @004e5460[skeleton]); 1 turn to the point (0x1a0) and the
+   * same; 2 turn only; 3 leave when the repeats run out. Leaving (FUN_0044b1f0): flags 0x4008001, counts, gone.
+   */
+  private walkOff(w: World) {
+    const r = this.rig, L = this.rawList();
+    if (!L) return this.nextBehaviour();
+    const sh = (o: number) => (o + 2 <= L.byteLength ? L.getInt16(o, true) : -1);
+    if (this.state === 0) {
+      this.flags = (this.flags | 0x10000) >>> 0;
+      this.walkTo = [L.getFloat32(0, true), L.getFloat32(4, true), L.getFloat32(8, true)];
+      r.blendTo(sh(12), sh(14), r.motion === sh(12) ? 0 : 10);
+      this.stepMotion = sh(12);
+      this.stepRepeats = sh(16);
+      this.stepValue = sh(18);
+      this.stepOff = 20;
+      this.state = 2;
+    } else if (this.state === 1) {
+      const o = this.stepOff;
+      if (r.motion !== sh(o)) r.blendTo(sh(o), sh(o + 2), 10);
+      this.stepMotion = sh(o);
+      this.stepRepeats = sh(o + 4);
+      this.stepValue = sh(o + 6);
+      this.stepOff = o + 8;
+      this.state = 2;
+    } else if (this.state === 2) {
+      if (r.frame === w.motions.frames(r.motion) - 1 && --this.stepRepeats === 0) this.state = sh(this.stepOff) < 1 ? 3 : 1;
+    }
+    const leave = () => {
+      this.flags = (this.flags | 0x4008001) >>> 0;
+      this.removeSelf(w);
+    };
+    const p = this.place.pos;
+    const turn = () => (this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - this.walkTo[0], p[2] - this.walkTo[2]), 0x1a0));
+    const visible = () => !this.anchor || onScreen(this.anchor, w.pe ? w.pe.f32(0x004e5460 + this.skeleton * 4) : 10, w.projScale);
+    if (this.stepValue === 1) turn();
+    if (this.stepValue === 0 || this.stepValue === 1) {
+      if (!visible() && !(this.flags & 0x4000000)) leave();
+    } else if (this.stepValue === 2) turn();
+    else if (this.stepValue === 3 && this.stepRepeats === 0) leave();
+    if (!this.dead) this.keepStepMotion(w);
   }
 
   /** Behaviour 35 (0x23, FUN_0044a310): the scripted attack on the civilian. */

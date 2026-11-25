@@ -8,7 +8,8 @@
 import { cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type GameCamera, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
-import { tickPlayers } from './player.ts';
+import { anyonePlaying, tickPlayers } from './player.ts';
+import { Challenge } from '../objects/challenge.ts';
 import { createObject } from '../registry.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
@@ -44,6 +45,16 @@ export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: num
   return hit.point[1];
 }
 
+/** FUN_0040fad0 on the area meshes (event op 0x10): the hit of segment a → b nearest b (props are not ported). */
+export function segmentAt(p: EventPlayer, coli: CollisionFiles | undefined, a: [number, number, number], b: [number, number, number]): CollisionHit | undefined {
+  let hit: CollisionHit | undefined;
+  for (const ptr of p.collision) {
+    const m = coli?.mesh(ptr);
+    if (m) hit = segmentHit(m, a, b, hit);
+  }
+  return hit && hit.material !== 0 ? hit : undefined;
+}
+
 export class FrameStepper {
   /** Live objects in spawn order (finished ones are dropped at the end of each frame). */
   objects: FrameObject[] = [];
@@ -52,6 +63,7 @@ export class FrameStepper {
   /** The camera of the last frame (undefined until the first shot). */
   camera?: GameCamera;
   private spawned = 0;
+  private challenged = 0;
   private readonly fightCam: FightCamera;
   /** Last frame's registrations and whether its fight had no enemies left (FUN_0040cda0). */
   private aims: AimEntry[] = [];
@@ -74,6 +86,8 @@ export class FrameStepper {
     this.sample = sample;
     this.fightCam = new FightCamera(pe);
     world.spawn = (rec, parent) => this.add(rec, parent);
+    world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z);
+    world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b);
     world.addObject = (obj) => {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
@@ -94,18 +108,22 @@ export class FrameStepper {
   step(enter = false) {
     const p = this.player, w = this.world;
     if (enter) p.skip();
+    p.holdWaits = !anyonePlaying(w);
     p.step();
     this.updateCamera();
     w.inFight = p.shot?.fight !== undefined;
     this.boxes.applySetup(p.words);
     w.key = this.keys.shift();
-    w.camPath = p.shot?.pathId ?? -1;
-    w.camTime = p.timer;
+    w.camPath = this.base ? this.base.path : (p.shot?.pathId ?? -1);
+    w.camTime = this.base ? this.base.time : p.timer;
     w.enter = enter;
+    w.defaultFloor = p.defaultFloor;
+    w.fightCamDone = p.fightDone;
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
+    for (; this.challenged < p.challenges.length; this.challenged++)
+      this.objects.push({ obj: new Challenge(p.challenges[this.challenged]!, w, () => (p.challengeOn = 0)), type: -1 });
     rankQueue(w);
     w.attackCounts = p.attackCounts;
-    w.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z);
     w.active = 0;
     w.aims = [];
     for (const o of this.objects) if (!o.obj.dead) o.obj.update(w);
@@ -119,14 +137,28 @@ export class FrameStepper {
     w.frame++;
   }
 
+  /** Camera mode 0x60's (path, time) in use this frame (FUN_0040e4a0). */
+  private base?: { time: number; path: number };
+
   private updateCamera() {
     const p = this.player, shot = p.shot, w = this.world;
-    const s = shot ? this.sample(shot.pathId, shot.t) : undefined;
+    let s = shot ? this.sample(shot.pathId, shot.t) : undefined;
+    this.base = undefined;
     if (!shot || !s) return;
     const mode = shot.fight !== undefined && !p.fightDone ? (this.over ? 'return' : 'fight') : 'path';
+    // FUN_0040cfe0 (held fights: DAT_00a39468 < 0) / FUN_0040ce90 (the glide back): mode 0x60's route pair
+    const b = p.fightBaseNow;
+    if (b && (mode === 'return' || (mode === 'fight' && shot.fightKind !== 6 && shot.fightKind !== 7))) {
+      const bs = this.sample(b.path, b.time);
+      if (bs) {
+        s = bs;
+        this.base = b;
+      }
+    }
     const r = this.fightCam.step(s, mode, this.aims);
     if (mode === 'return' && r.back) p.endFight();
-    const c = cameraFromSample(r.cam);
+    const o = w.cameraOverride;
+    const c = cameraFromSample(o ? { eye: [...o.eye], target: [...o.target], roll: 0 } : r.cam);
     this.camera = c;
     w.eye = c.eye;
     w.view = cameraView(c);

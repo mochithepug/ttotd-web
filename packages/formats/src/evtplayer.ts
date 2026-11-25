@@ -19,7 +19,7 @@
  * keep the view; game mode 0 and one player are assumed.
  */
 import type { BlockRule, EventFile, SpawnRecord } from './events.ts';
-import { evtOpName, readSpawnRecords } from './events.ts';
+import { evtOpName, readRecordAt, readSpawnRecords } from './events.ts';
 import type { Speech } from './dialogue.ts';
 import { DEFAULT_SCENE_LIGHT, type SceneLight } from './scenelight.ts';
 
@@ -92,6 +92,17 @@ export class EventPlayer {
   done = false;
   queue: CameraShot[] = [];
   shot?: ActiveShot;
+  /**
+   * Camera mode 0x60 [time, path, …] (FUN_0040df90, DAT_00a39518): one (time, path) per route; while set, a held
+   * fight and the glide back after any fight take the camera from the route's pair (FUN_0040e4a0, which also sets the
+   * camera path and time). Cleared by op 0x31 (fight over) and op 0x4D.
+   */
+  fightBase?: { time: number; path: number }[];
+
+  /** The route's (time, path) of camera mode 0x60, if one is set. */
+  get fightBaseNow(): { time: number; path: number } | undefined {
+    return this.fightBase?.[this.opts.choice ?? 0] ?? this.fightBase?.[0];
+  }
   subtitle?: { speech: Speech; remaining: number; line: number };
   skippable = false;
   /** Flag bytes DAT_00a396c0[N] that op 0x45 waits for; set by game objects (248: title card over). */
@@ -119,6 +130,13 @@ export class EventPlayer {
   light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   /** Spawned objects accumulated during playback. */
   spawns: SpawnRecord[] = [];
+  /**
+   * Timed challenges (op 0x60, FUN_00420a90 → task FUN_00496cd0): time limit, spawn delay, most attackers at once,
+   * how many to spawn, and the records with their weights (10 slots). The engine runs them (objects/challenge.ts).
+   */
+  challenges: { time: number; delay: number; maxAlive: number; count: number; records: SpawnRecord[]; slots: number[] }[] = [];
+  /** DAT_0087b95c: a challenge is on (op 0x60 sets it, its end clears it; op 0x63 waits for a value). */
+  challengeOn = 0;
   log: EvtLogEntry[] = [];
 
   constructor(ef: EventFile, opts: EvtPlayerOptions) {
@@ -255,9 +273,15 @@ export class EventPlayer {
   }
 
   /** Advance one 60 Hz frame. */
+  /**
+   * Nobody is playing (DAT_00816f7c = 0: every player out of lives, in the continue countdown): the script's wait
+   * ops do not pass. The port holds the interpreter (in a fight it is sitting at a wait anyway).
+   */
+  holdWaits = false;
+
   step() {
     if (this.done) return;
-    this.interpret();
+    if (!this.holdWaits) this.interpret();
     this.updateCamera();
     this.stepFades();
     if (this.subtitle) {
@@ -302,8 +326,41 @@ export class EventPlayer {
       switch (op) {
         case 0x4d:
           this.timer = 0;
+          this.fightBase = undefined; // FUN_0044eab0: DAT_00a39518 = 0
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
+          advance();
+          break;
+        case 0x48:
+          // FUN_0044f8e0: flag byte DAT_00a396c0[n] = 1
+          if (w(1) >= 0 && w(1) < this.flags.length) this.flags[w(1)] = 1;
+          this.add('flow', `flag ${w(1)} = 1`);
+          advance();
+          break;
+        case 0x60: {
+          // FUN_00420a90: a timed challenge — time, delay, most at once, count, then (weight, record) … −1
+          const records: SpawnRecord[] = [], slots: number[] = [];
+          for (let k = 5; w(k) !== -1 && k < 40; k += 2) {
+            const r = readRecordAt(this.ef, this.opts.common, w(k + 1));
+            if (!r) continue;
+            for (let n = 0; n < w(k); n++) slots.push(records.length);
+            records.push(r);
+          }
+          this.challenges.push({ time: w(1), delay: w(2), maxAlive: w(3), count: w(4), records, slots });
+          this.challengeOn = 1;
+          this.add('spawn', `challenge: ${w(1)} frames, one every ${w(2)} while under ${w(3)} attacking, ${w(4)} in all (${records.length} kinds)`);
+          advance();
+          break;
+        }
+        case 0x63:
+          // FUN_0044fad0: yield once, then until DAT_0087b95c = n
+          if (!this.yieldFlag) {
+            this.yieldFlag = true;
+            this.add('flow', `wait until the challenge flag is ${w(1)}`);
+            return;
+          }
+          if (this.challengeOn !== w(1)) return;
+          this.yieldFlag = false;
           advance();
           break;
         case 0x40:
@@ -393,7 +450,10 @@ export class EventPlayer {
           break;
         }
         case 0x31:
+        case 0x32:
           // FUN_0044f390: camera back to path mode (camera mode 1) — the fight is over for the camera queue
+          // (0x32 = FUN_0044f420: the same once a player is in play — the boss block)
+          this.fightBase = undefined; // DAT_00a39518 = 0
           if (this.shot?.fight !== undefined) {
             this.shot = { ...this.shot, fight: undefined, fightKind: undefined };
             this.pendingCamera--;
@@ -694,6 +754,11 @@ export class EventPlayer {
         return;
       }
       this.pendingCamera--;
+      if (c.mode === 0x60) {
+        this.fightBase = [0, 2, 4].map((k) => ({ time: c.params[k] ?? 0, path: c.params[k + 1] ?? 0 }));
+        this.add('camera', `camera mode 0x60: a fight rests on (path, time) by route: ${this.fightBase.map((b) => `${b.path}@${b.time}`).join(', ')}`);
+        continue;
+      }
       const what = { 0x11: 'screen/effect', 0x12: 'player state', 0x14: 'view player', 0x60: 'look-at set-up' }[c.mode] ?? 'not decoded yet';
       this.add('camera', `camera mode 0x${c.mode.toString(16)} [${c.params.join(', ')}] (${what})`);
     }

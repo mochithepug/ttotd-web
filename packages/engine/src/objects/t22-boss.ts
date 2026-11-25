@@ -1,0 +1,867 @@
+/**
+ * The Stage 1 boss (block 14): two objects.
+ * - The daemon: type 0x22 kind 1 (`FUN_004b4330` → behaviours @005eb3bc): 0 intro `FUN_004b48d0`, 1 phase one
+ *   `FUN_004b4b90`, 2 phase two `FUN_004b54f0`, 3 death `FUN_004b5f60`. Record: +2 motion, +6 / +8 the exit cue (camera
+ *   path / time), +0xA hp (300), +0xC hp at which it speeds up (210), +0xE hp of phase two (90), +0x10 its body's
+ *   record. Word flags 0x4000804: a completed word is a hit (35 hp, `FUN_004b6c90`); the box's danger is set by the
+ *   body (`FUN_004b3d90`: its distance, 70 → 0, 44 → 1).
+ * - Its body: type 0x23 kind 0 (`FUN_00489e30` → @005b9dec): 0 intro `FUN_00489f50`, 1 fight `FUN_0048a200` (walk
+ *   at the player — the walk motion's root motion, held back by (5 − rank)·0.005 + 0.1 a frame — swing within 50:
+ *   4 damage; back off to 70; flinch whenever the daemon does), 2 collapse `FUN_0048ad20` (when the daemon's hp
+ *   reaches the body's 90), 3 lying `FUN_0048ae70`. No word.
+ * Phase one: the daemon flies paths 0x126 + n around the body (relative to it; n from @0058fa84 by the body's
+ * distance and its aggression +0x1358), at 0.3 a frame (@0058faf4); while the body swings it swoops (paths 0x141+);
+ * typed words make it flinch and its box is hidden meanwhile. Phase two (hp ≤ 90): it rises, flies runs along
+ * camera-relative paths 0x162 / 0x163 (speed @005eb3dc[rank]) — only then can it be typed — and strikes (7) at the
+ * path's time @00598a90; a "3, 2, 1" before each run. Death: it falls (motion 1091), the camera circles it, and after
+ * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
+ * Not ported: sounds and voices, the banner sprites (0xb85…, 0xb89…, the countdown digits 0xb90 − n), the dust /
+ * shake effects, the death effect object (FUN_004b7480), the time display, score.
+ */
+import { identity, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
+import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { CharacterRig, type Placement } from '../core/rig.ts';
+import { Daemon } from './t22-daemon.ts';
+import { heading } from './t30-zombie.ts';
+import type { WordOwner } from './wordbox.ts';
+
+type Vec3 = [number, number, number];
+const f32 = Math.fround;
+const F = (bits: number) => new Float32Array(new Uint32Array([bits >>> 0]).buffer)[0]!;
+const i16 = (b: Uint8Array | undefined, o: number) => (b && o + 2 <= b.length ? new DataView(b.buffer, b.byteOffset + o, 2).getInt16(0, true) : 0);
+
+/** Daemon motions @0058f952: intro, idle flight, attack run, death, taunt, end of run, swoop end. */
+const M = { intro: 1098, idle: 1097, run: 1093, death: 1091, taunt: 1095, settle: 1094, back: 1103 };
+const FLINCH = [1089, 1090]; // @0058f96c
+const SWOOP = [1100, 1101]; // PTR @0058f964
+const SWOOP_AT = [15, 1]; // @0058fc2c
+
+/** FUN_0040c4c0: (b·1 + a·n) / (1 + n) — ease `a` towards `b`. */
+const ease = (a: number, b: number, n: number) => f32((b + n * a) / (1 + n));
+/** Ry(yaw) applied to a local vector (FUN_004c2360 then FUN_004c1320). */
+const rotY = (yaw: number, v: Vec3): Vec3 => transformDir(rotateYLocal(identity(), yaw), v) as Vec3;
+
+export class BossDaemon extends Daemon implements WordOwner {
+  wordFlags = 0x34000804;
+  hp = 300;
+  readonly maxHp: number;
+  flags = 1;
+  anchor?: Vec3;
+  worldAnchor?: Vec3;
+  danger?: number;
+  private readonly rec: SpawnRecord;
+  private readonly speedUpHp: number;
+  private readonly phase2Hp: number;
+  /** +0x1324 speed set, +0x1358 aggression, +0x135c hits, +0x1360, +0x1364 the body's hits, +0x1370 taunt. */
+  speedSet = 0;
+  private aggr = 8;
+  private hits = 0;
+  private aggrCount = 0;
+  bodyHits = 0;
+  private taunt = 0;
+  /** Path n (+0x1354), time on it (+0x1344), the step back / forward (+0x1348 for +0x1338 frames), swoop count. */
+  private pathN = 0;
+  private t = 0;
+  private dt = 0;
+  private stepsLeft = 0;
+  private swoopT = 0;
+  private i = 0;
+  /** Phase one: the target relative to the body; phase two: in world space (+0x13c4). */
+  private target: Vec3 = [0, 0, 0];
+  /** The body's distance to the player (+0x1374, written by the body). */
+  bodyDist = 100;
+  private vel: Vec3 = [0, 0, 0];
+  private accel: Vec3 = [0, 0, 0];
+  private runFrac = 0;
+  private bar = false;
+  private firstRun = true;
+
+  constructor(rec: SpawnRecord, w: World) {
+    super(rec, w);
+    this.rec = rec;
+    this.maxHp = i16(rec.tail, 10) || 300;
+    this.hp = this.maxHp;
+    this.speedUpHp = i16(rec.tail, 12);
+    this.phase2Hp = i16(rec.tail, 14);
+    this.awake = true;
+    this.wingState = 0;
+  }
+
+  /** A completed word (word flags 4): a hit from the player. */
+  wordDone(_w: World, player: number) {
+    this.flags = (this.flags | (1 << (player + 1)) | 8) >>> 0;
+  }
+
+  // --- helpers -----------------------------------------------------------------------------------------------------
+  private len(n: number) {
+    return [130, 90, 120, 110, 110, 120, 120, 130, 120, 115, 80, 80, 115, 115, 95, 90, 130, 90, 110, 110, 120, 120, 130, 115, 80, 80, 95, 93, 93, 93, 99, 99, 99][n % 33]!;
+  }
+  private mid(n: number) {
+    return [65, 90, 60, 110, 110, 60, 60, 65, 60, 115, 80, 80, 60, 60, 95, 90, 65, 90, 110, 110, 60, 60, 65, 115, 80, 80, 65, 93, 93, 93, 99, 99, 99][n % 33]!;
+  }
+  /** FUN_004b7190: the phase-one target, path 0x126 + n at t, relative to the body (y − 3, z at most 25). */
+  private relTarget(w: World, n: number, t: number) {
+    const s = w.path(0x126 + n, t);
+    if (!s) return;
+    this.target = [s.pos[0], f32(s.pos[1] - 3), s.pos[2] > 25 ? 25 : s.pos[2]];
+  }
+  /** FUN_004b7200: path `id` at t, 10 ahead of the camera, turned with it. */
+  private camTarget(w: World, id: number, t: number) {
+    const s = w.path(id, t);
+    if (!s) return;
+    const v = rotY((w.camYaw) & 0xffff, [s.pos[0], s.pos[1], s.pos[2] - 10]);
+    this.target = [w.eye[0] + v[0], w.eye[1] + v[1], w.eye[2] + v[2]];
+  }
+  /** FUN_004b72b0: a new phase-one path by the body's distance and the aggression. */
+  private choosePath(w: World) {
+    const r1 = w.rand();
+    const p = w.pe;
+    const pct = p ? p.i16(0x0058fad4 + this.aggr * 2) : 50;
+    const r2 = w.rand();
+    const row = (this.bodyDist <= 60 ? 1 : 0) + (pct <= r1 % 100 ? 2 : 0);
+    const n = p ? p.i16(0x0058fa84 + ((r2 % 10) + row * 10) * 2) : 1;
+    this.t = 0;
+    this.pathN = n + (w.rand() & 1) * 33;
+  }
+  /** FUN_004b73b0: ease the path time back to its middle / on to the end over 20 frames. */
+  private prepReturn() {
+    const len = this.len(this.pathN), mid = this.mid(this.pathN);
+    this.stepsLeft = 20;
+    if (mid <= this.t) {
+      if (this.t < (mid + len) * 0.5) this.dt = f32((this.t - mid) * -0.05);
+      else this.dt = f32((len - this.t) * 0.05);
+    } else if (this.t < mid * 0.5) this.dt = f32(this.t * -0.05);
+    else this.dt = f32((mid - this.t) * 0.05);
+  }
+  /** FUN_004b67d0: aggression −1 per hit, +1 per 8, +3 when the body hits the player (then a taunt). */
+  private aggression() {
+    if (this.hits) {
+      this.hits = 0;
+      this.aggr--;
+    }
+    if (this.aggrCount > 7) {
+      this.aggr++;
+      this.aggrCount -= 8;
+    }
+    if (this.bodyHits) {
+      this.aggr += 3;
+      this.bodyHits = 0;
+      this.taunt = 1;
+    }
+    this.aggr = Math.max(0, Math.min(15, this.aggr));
+  }
+  /** FUN_004b6c90: each typed word's hit — 35 hp (40 with two players). */
+  private takeWords(): boolean {
+    if (!(this.flags & 8)) return false;
+    for (const bit of [2, 4]) {
+      if (!(this.flags & bit)) continue;
+      this.hp -= 0x23;
+      this.hits++;
+    }
+    this.flags = (this.flags & ~0xe) >>> 0;
+    return true;
+  }
+  private flinch(w: World) {
+    this.flags = (this.flags | 0x40000100) >>> 0;
+    this.body.blendTo(FLINCH[w.rand() & 1]!, 0, 3);
+  }
+  private facePlayer(w: World) {
+    this.place.angles[1] = heading(this.place.pos[0] - w.eye[0], this.place.pos[2] - w.eye[2]) & 0xffff;
+  }
+  private showBox(on: boolean) {
+    this.wordFlags = on ? (this.wordFlags & ~0x400) >>> 0 : (this.wordFlags | 0x400) >>> 0;
+  }
+  private get flinching() {
+    return (this.flags & 0x40000000) !== 0;
+  }
+  private motionEnded() {
+    return this.body.frame >= this.lib().frames(this.body.motion) - 1;
+  }
+  private lib() {
+    return this.libRef!;
+  }
+  private libRef?: World['motions'];
+
+  private finish(w: World) {
+    // FUN_004b6d70 + the counter; word anchor at joint 1 (view space for the box)
+    this.drawBoth(w);
+    this.body.counter++;
+    const j = this.body.joints[1]?.matrix;
+    if (j) {
+      this.worldAnchor = [j[12]!, j[13]! + 2, j[14]!];
+      this.anchor = transformPoint(w.view, this.worldAnchor) as Vec3;
+    }
+    w.bossBar = this.bar ? Math.max(0, this.hp) / this.maxHp : undefined;
+  }
+
+  override update(w: World) {
+    this.libRef = w.motions;
+    this.items = [];
+    if (this.behaviour === 0) this.intro(w);
+    else if (this.behaviour === 1) this.phaseOne(w);
+    else if (this.behaviour === 2) this.phaseTwo(w);
+    else this.death(w);
+  }
+
+  /** Behaviour 0 (FUN_004b48d0): along object path 0x125 at camera time, then in place; the life bar. */
+  private intro(w: World) {
+    const b = this.body, t = w.camTime;
+    if (this.state === 0) {
+      const rec = this.rec.children?.[0];
+      const body = rec && w.spawn?.(rec, this);
+      if (body instanceof BossBody) {
+        this.bodyObj = body;
+        body.daemon = this;
+      }
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      this.follow(w, 0x125);
+      this.place.angles[1] = 0xc6dd;
+      if (t === 310) b.blendTo(M.intro, 0, 8);
+      if (t === 410) {
+        this.talking = 1;
+        this.talkCount = 0;
+      }
+      if (t === 591) this.talking = 0;
+      if (t === 830) {
+        this.place.pos = [-1054, 30, F(0xc3ef8ccd)];
+        this.state = 2;
+        this.i = 0;
+      }
+    } else if (this.state === 2) {
+      if (++this.i >= 300) {
+        this.hp = this.maxHp;
+        this.speedSet = 0;
+        this.bar = true; // FUN_00423ca0
+        w.enemies++;
+        w.attackers++;
+        b.blendTo(M.idle, 0, 3);
+        this.state = 3;
+        this.i = 0;
+      }
+    } else if (this.state === 3) {
+      if (++this.i < 0xb4) this.showBox(false); // the banner (sprites 0xb85…) — not drawn
+      else {
+        this.behaviour = 1;
+        this.showBox(true);
+        this.i = 0;
+        this.state = 0;
+      }
+    }
+    this.finish(w);
+  }
+
+  /** The body object (the base class's `body` is the daemon's rig). */
+  bodyObj?: BossBody;
+
+  /** Behaviour 1 (FUN_004b4b90): fly around the body. */
+  private phaseOne(w: World) {
+    const b = this.body, bo = this.bodyObj;
+    this.aggression();
+    if (this.damageOne(w)) return;
+    switch (this.state) {
+      case 0:
+        this.taunt = 0;
+        this.aggr = 8;
+        this.hits = this.aggrCount = this.bodyHits = 0;
+        this.t = 0;
+        w.words?.setup(0, 500); // FUN_004b1510(0, 500)
+        this.choosePath(w);
+        this.relTarget(w, this.pathN, this.t);
+        this.state = 1;
+      // falls through
+      case 1:
+        if (this.flinching) break;
+        this.relTarget(w, this.pathN, this.t);
+        this.t = f32(this.t + 0.3); // @0058faf4[rank + speed set·16]
+        if (bo?.state === 2) {
+          if (this.t < this.len(this.pathN)) {
+            this.prepReturn();
+            this.state = 5;
+            this.taunt = 0;
+          } else {
+            this.flags = (this.flags & ~0x40000100) >>> 0;
+            this.attackPath(w);
+            this.state = 7;
+            this.taunt = 0;
+          }
+        } else if (this.len(this.pathN) <= this.t) this.choosePath(w);
+        break;
+      case 2:
+        this.relTarget(w, this.pathN, this.t);
+        if (this.motionEnded()) {
+          this.flags = (this.flags & ~0x40000000) >>> 0;
+          b.blendTo(M.idle, 0, 3);
+          this.prepReturn();
+          this.state = 3;
+        }
+        break;
+      case 3:
+        if (this.stepsLeft < 1) {
+          this.choosePath(w);
+          this.state = 4;
+        } else this.stepAlong(w);
+        break;
+      case 4:
+        this.relTarget(w, this.pathN, this.t);
+        if (!(bo && bo.flags & 0x40000000)) {
+          this.state = 1;
+          this.flags = (this.flags & ~0x100) >>> 0;
+        }
+        break;
+      case 5:
+        if (this.flinching) break;
+        if (this.stepsLeft !== 0) this.stepAlong(w);
+        else {
+          this.flags = (this.flags & ~0x40000100) >>> 0;
+          this.attackPath(w);
+          this.swoopT = 0;
+          this.state = 7;
+        }
+        break;
+      case 6:
+      case 8:
+      case 12:
+        this.relTarget(w, this.pathN, this.t);
+        if (b.ended && this.flinching) {
+          this.flags = (this.flags & ~0x40000000) >>> 0;
+          b.blendTo(M.idle, 0, 3);
+          this.state = this.state === 6 ? 3 : this.state + 1; // (6 → 3 keeps the earlier return steps)
+        }
+        break;
+      case 7:
+        if (this.flinching) break;
+        if (this.swoopT === SWOOP_AT[this.speedSet]) b.blendTo(SWOOP[this.speedSet]!, 0, 3);
+        if (b.motion === SWOOP[this.speedSet] && this.motionEnded()) b.blendTo(M.idle, 0, 3);
+        this.relTarget(w, this.pathN, this.t);
+        this.t = f32(this.t + (this.speedSet === 0 ? 1 : 1.3));
+        if (this.len(this.pathN) <= this.t) {
+          this.choosePath(w);
+          this.state = 10;
+        }
+        this.swoopT++;
+        break;
+      case 9:
+      case 13:
+        if (this.t < this.len(this.pathN)) {
+          this.relTarget(w, this.pathN, this.t);
+          this.t = f32(this.t + 2);
+        } else {
+          this.choosePath(w);
+          this.state = 4;
+        }
+        break;
+      case 10:
+        this.relTarget(w, this.pathN, this.t);
+        if (!(bo && bo.flags & 0x10000000)) {
+          this.flags = (this.flags & ~0x100) >>> 0;
+          if (this.taunt !== 0) {
+            b.blendTo(M.taunt, 0, 3);
+            this.taunt = 0;
+            this.t = 0;
+            this.pathN = (w.rand() % 3) + 0x1e; // FUN_004b7380
+            this.state = 1;
+          }
+        }
+        break;
+      case 11:
+        if (this.flinching) break;
+        if (b.motion === M.taunt && this.motionEnded()) b.blendTo(M.idle, 0, 3);
+        this.relTarget(w, this.pathN, this.t);
+        this.t = f32(this.t + 1);
+        if (this.len(this.pathN) <= this.t) {
+          b.blendTo(M.idle, 0, 3);
+          this.choosePath(w);
+          this.state = 1;
+        }
+        break;
+    }
+    // the box: shown in 1 / 5 / 7 while the body walks or swings; 10 cancels the word
+    const bs = bo?.state ?? 0;
+    this.showBox((this.state === 1 || this.state === 5 || this.state === 7) && (bs === 1 || bs === 2));
+    this.facePlayer(w);
+    if (bo) {
+      const v = rotY((bo.place.angles[1] + 0x8000) & 0xffff, this.target);
+      this.place.pos = [bo.place.pos[0] + v[0], bo.place.pos[1] + v[1], bo.place.pos[2] + v[2]];
+    }
+    this.finish(w);
+  }
+
+  private attackPath(w: World) {
+    this.t = 0;
+    this.pathN = (w.rand() % 3) + 0x1b; // FUN_004b7350
+  }
+  private stepAlong(w: World) {
+    this.relTarget(w, this.pathN, this.t);
+    this.stepsLeft--;
+    this.t = f32(this.t + this.dt);
+  }
+
+  /** FUN_004b6870: typed words in phase one; at the phase-two hp → behaviour 2. Returns whether it switched. */
+  private damageOne(w: World): boolean {
+    if (this.takeWords()) {
+      if (this.phase2Hp < this.hp) {
+        if (this.speedSet === 0 && this.hp <= this.speedUpHp) this.speedSet = 1;
+        this.flinch(w);
+        this.state++;
+        return false;
+      }
+    } else if (this.phase2Hp < this.hp) return false;
+    this.flinch(w);
+    this.behaviour = 2;
+    this.state = 0;
+    this.facePlayer(w);
+    this.hp = this.phase2Hp;
+    this.finish(w);
+    return true;
+  }
+
+  /** Behaviour 2 (FUN_004b54f0): alone, runs at the camera. */
+  private phaseTwo(w: World) {
+    const b = this.body, p = this.place.pos;
+    this.aggr = Math.max(0, Math.min(15, this.aggr));
+    if (this.damageTwo(w)) return;
+    const newRun = () => {
+      const pe = w.pe;
+      const row = pe ? pe.i16(0x0058fb74 + this.aggr * 2) : 0;
+      this.pathN = pe ? pe.i16(0x0058fb94 + ((w.rand() % 10) + row * 10) * 2) : 0;
+      this.camTarget(w, this.pathN + 0x162, this.i);
+    };
+    const easeTo = (frames: number) => {
+      for (let k = 0; k < 3; k++) p[k] = ease(p[k]!, this.target[k]!, frames - this.i);
+      return this.i++ >= frames;
+    };
+    switch (this.state) {
+      case 0:
+        this.i = 0;
+        this.accel = [0, f32(0.15), 0];
+        this.vel = [0, 0, 0];
+        w.words?.setup(0, 400);
+        this.state = 1;
+        this.wordFlags = (this.wordFlags & ~0x4000000) >>> 0;
+        break;
+      case 1:
+        this.vel[1] = f32(this.vel[1] + this.accel[1]);
+        p[1] = f32(p[1] + this.vel[1]);
+        if (60 <= p[1]) {
+          this.vel = [0, 0, 0];
+          this.i = 0;
+          newRun();
+          this.state = 2;
+        }
+        break;
+      case 2:
+        if (!easeTo(0x3c)) break;
+        this.place.pos = [...this.target];
+        b.blendTo(M.settle, 0, 3);
+        this.flags = (this.flags & ~0x40000000) >>> 0;
+        this.i = 0;
+        if (this.firstRun) {
+          // Stage 1, the first time (DAT_00846d38): a 180-frame banner (sprites 0xb89…, not drawn) first
+          this.firstRun = false;
+          this.state = 3;
+          break;
+        }
+        this.state = 8;
+        break;
+      case 3:
+        if (++this.i < 0xb4) break;
+        this.accel = [0, f32(0.15), 0];
+        this.vel = [0, 0, 0];
+        this.i = 0;
+        newRun();
+        this.state = 8;
+        break;
+      case 4: {
+        // the run: path time at @005eb3dc[rank] a frame; the strike at @00598a90[n]
+        const rank = w.words?.effectiveRank ?? 0;
+        this.runFrac += w.pe ? w.pe.f32(0x005eb3dc + rank * 4) : 0.4;
+        if (1 < this.runFrac) {
+          this.runFrac -= 1;
+          this.i++;
+        }
+        this.camTarget(w, this.pathN + 0x162, this.i + this.runFrac);
+        this.place.pos = [...this.target];
+        if (this.i === (w.pe ? w.pe.i32(0x00598a90 + this.pathN * 4) : 130)) {
+          w.hitPlayer(0, 1, 7);
+          this.i = 0;
+          this.aggr += 4;
+          newRun();
+          this.state = 6;
+        }
+        break;
+      }
+      case 5:
+        this.i = 0;
+      // falls through
+      case 7:
+        this.camTarget(w, 0x166, 0);
+        this.state = 10;
+        break;
+      case 6:
+        if (!easeTo(0x3c)) break;
+        this.place.pos = [...this.target];
+        b.blendTo(M.back, 0, 3);
+        this.i = 0;
+        this.state = 8;
+        break;
+      case 8:
+        // "3, 2, 1" (sprites 0xb90 − n, not drawn), then the run
+        if (this.i++ > 0xb3) {
+          w.targets[0] = -1;
+          b.blendTo(M.run, 0, 3);
+          this.flags = (this.flags & ~0x100) >>> 0;
+          this.i = 0;
+          this.state = 4;
+        }
+        break;
+      case 9:
+        b.blendTo(M.settle, 0, 3);
+        this.flags = (this.flags & ~0x40000100) >>> 0;
+        this.i = 0;
+        this.camTarget(w, 0x166, 0);
+        this.state = 11;
+        break;
+      case 10:
+        if (!easeTo(0x3c)) break;
+        this.place.pos = [...this.target];
+        b.blendTo(M.settle, 0, 3);
+        this.state = 11;
+        this.flags = (this.flags & ~0x40000100) >>> 0;
+        this.i = 0;
+        break;
+      case 11:
+        this.camTarget(w, 0x166, this.i);
+        this.place.pos = [...this.target];
+        if (this.i++ < 0x3d) break;
+        b.blendTo(M.run, 0, 3);
+        this.flags = (this.flags | 0x40000000) >>> 0;
+        this.i = 0;
+        newRun();
+        this.state = 13;
+        break;
+      case 12:
+        b.blendTo(M.run, 0, 3);
+        this.i = 0;
+        newRun();
+        this.state = 13;
+        break;
+      case 13:
+        if (!easeTo(10)) break;
+        this.place.pos = [...this.target];
+        this.i = 0;
+        this.flags = (this.flags & ~0x40000100) >>> 0;
+        b.blendTo(M.settle, 0, 3);
+        this.state = 8;
+        break;
+    }
+    this.flags = this.state === 4 ? (this.flags & ~0x100) >>> 0 : (this.flags | 0x100) >>> 0;
+    this.facePlayer(w);
+    this.finish(w);
+    if (!(this.flags & 0x100) && this.worldAnchor) {
+      // FUN_00436f00(2.0)
+      w.active++;
+      w.aims?.push({ pos: [...p], aim: [...this.worldAnchor], slot: -1 });
+    }
+  }
+
+  /** FUN_004b6ae0: typed words in phase two; hp gone → behaviour 3. Returns whether it switched. */
+  private damageTwo(w: World): boolean {
+    if (!(this.flags & 8) || this.flinching) return false;
+    this.takeWords();
+    this.flinch(w);
+    if (this.hp < 1) {
+      this.behaviour = 3;
+      this.state = 0;
+      this.finish(w);
+      return true;
+    }
+    this.state++;
+    this.aggr -= 2;
+    return false;
+  }
+
+  /** Behaviour 3 (FUN_004b5f60): falls; the camera circles it; then flag 3. */
+  private death(w: World) {
+    const b = this.body, p = this.place.pos;
+    if (w.camPath === this.endPath && this.endTime <= w.camTime) {
+      w.cameraOverride = undefined;
+      this.dead = true;
+      return;
+    }
+    this.drawBoth(w);
+    switch (this.state) {
+      case 0:
+        this.bar = false;
+        w.bossBar = 0;
+        w.attackers--;
+        w.enemies--;
+        this.showBox(false);
+        this.state = 1;
+        this.i = 0;
+      // falls through
+      case 1:
+        b.counter++;
+        if (w.fightCamDone) {
+          b.play(M.death);
+          this.state = 2;
+          this.place.pos = [F(0xc4854666), 40, F(0xc3f5199a)];
+        }
+        break;
+      case 2:
+        this.i = 0;
+        this.state = 3;
+      // falls through
+      case 3:
+        if (b.counter > 0x1b) {
+          w.say?.(0x1d);
+          this.talking = 2;
+          this.vel = [0, 0, 0];
+          this.accel = [0, 0, 0];
+          this.state = 4;
+        }
+        b.counter++;
+        break;
+      case 4: {
+        const floor = w.defaultFloor ?? 0;
+        if (b.counter < 0x84) b.counter++;
+        if (floor + 7.4 < p[1]) {
+          this.accel[1] = f32(this.accel[1] - 0.0001361111111111111);
+          this.vel[1] = f32(this.vel[1] + this.accel[1]);
+          p[1] = f32(p[1] + this.vel[1]);
+        } else {
+          const fall = [4.55, 4, 3.1, 2.8, 2.4, 1.8, 1.1, 1.1, 1.1];
+          if (b.counter < 0x8d) p[1] = floor + (fall[b.counter - 0x84] ?? 1.1);
+          b.counter++;
+          if (b.counter === this.lib().frames(b.motion)) {
+            this.state = 5;
+            this.talking = 0;
+          }
+        }
+        if (p[1] <= floor + 1.1) p[1] = floor + 1.1;
+        break;
+      }
+      case 5:
+        if (this.i > 299) {
+          w.cameraOverride = undefined;
+          w.flags[3] = 1; // DAT_00a396c3 — the event script's wait_flag 3
+          this.state = 6;
+        }
+        break;
+    }
+    if (this.state > 1 && this.state < 6) {
+      this.i++;
+      const v = rotY((this.place.angles[1] + this.i * 8) & 0xffff, [10, 0, -20]);
+      w.cameraOverride = { eye: [p[0] + v[0], 30, p[2] + v[2]], target: [p[0], p[1], p[2]] };
+    }
+  }
+}
+
+/** The boss's body: type 0x23 kind 0. */
+export class BossBody implements GameObject {
+  readonly rig: CharacterRig;
+  readonly place: Placement = { pos: [0, 0, 0], angles: [0, 0, 0] };
+  daemon?: BossDaemon;
+  behaviour = 0;
+  state = 0;
+  flags = 1;
+  hp: number;
+  dead?: boolean;
+  private speedSet = 0;
+  private variant = 0;
+  private saved = 0;
+  private items: DrawItem[] = [];
+  private readonly exitPath: number;
+  private readonly exitTime: number;
+
+  constructor(rec: SpawnRecord, w: World) {
+    this.rig = new CharacterRig(w.skeletons[0x44]!, 0x44, 0x3b8, w.motions, w.skins[0x44]);
+    this.rig.order = 1;
+    this.hp = rec.hp;
+    this.exitPath = i16(rec.tail, 6);
+    this.exitTime = i16(rec.tail, 8);
+    w.enemies++;
+    w.attackers++;
+  }
+
+  private ended(w: World) {
+    return this.rig.frame >= w.motions.frames(this.rig.motion) - 1;
+  }
+  private t(ss: number[]) {
+    return ss[this.speedSet]!;
+  }
+
+  update(w: World) {
+    const r = this.rig;
+    if (this.behaviour === 0) this.intro(w);
+    else if (this.behaviour === 1) this.fight(w);
+    else if (this.behaviour === 2) {
+      // FUN_0048ad20: collapse
+      if (r.frame !== w.motions.frames(r.motion)) r.counter++;
+      else {
+        w.enemies--;
+        this.state = 0;
+        this.behaviour = 3;
+        this.flags = (this.flags | 0x8000) >>> 0;
+      }
+    } else if (w.camPath === this.exitPath && this.exitTime <= w.camTime) {
+      this.dead = true;
+      return;
+    }
+    r.pose(this.place);
+    this.items = r.draw();
+  }
+
+  /** Behaviour 0 (FUN_00489f50). */
+  private intro(w: World) {
+    const r = this.rig, t = w.camTime, floor = w.defaultFloor ?? 0;
+    switch (this.state) {
+      case 0:
+        if (w.camPath === 0x3f && t < 0x203) return;
+        this.place.pos = [-1061, floor, -476];
+        this.place.angles = [0, 0xc6dd, 0];
+        this.state = 1;
+      // falls through
+      case 1:
+        if (w.camPath === 0x3f && 600 < t) {
+          r.blendTo(0x3b1, 0, 2);
+          this.state = 2;
+        }
+        break;
+      case 2:
+        if (r.frame === w.motions.frames(r.motion) - 0x19) {
+          r.blendTo(0x3b9, 0, 5);
+          this.state = 3;
+        }
+        break;
+      case 3:
+        if (w.camPath === 0x3f && t === 830) {
+          r.play(0x3b8);
+          this.place.pos = [F(0xc482599a), floor, F(0xc3edd99a)];
+          this.state = 4;
+        }
+        break;
+      case 4:
+        if (this.daemon?.behaviour === 1) {
+          this.behaviour = 1;
+          this.state = 0;
+        }
+        break;
+    }
+    r.counter++;
+  }
+
+  /** Behaviour 1 (FUN_0048a200). */
+  private fight(w: World) {
+    const r = this.rig, p = this.place.pos, e = w.eye, dm = this.daemon;
+    const d = f32(Math.hypot(p[2] - e[2], p[0] - e[0]));
+    if (dm) dm.bodyDist = d;
+    if (dm && dm.hp <= this.hp) {
+      w.attackers--;
+      r.blendTo(0x3b5, 0, 3);
+      this.behaviour = 2;
+      this.state = 0;
+      r.counter++;
+      return;
+    }
+    if (dm && dm.flags & 0x40000000 && !(this.flags & 0x40000000)) {
+      this.flags = (this.flags | 0x40000000) >>> 0;
+      r.blendTo(this.t([947, 948]), 0, 3);
+      this.saved = this.state;
+      this.state = 6;
+    }
+    const pe = w.pe;
+    const row = (k: number) => {
+      const a = 0x00518ac0 + k * 12;
+      return pe ? { motion: pe.i16(a), hit: pe.i16(a + 2), range: pe.f32(a + 4), damage: (pe.u8(a + 10) << 24) >> 24 } : { motion: 942, hit: 164, range: 50, damage: 4 };
+    };
+    const ahead = () => rotY((this.place.angles[1] + 0x8000) & 0xffff, [0, 0, -1]);
+    switch (this.state) {
+      case 0:
+        this.variant = w.rand() & 1;
+        r.blendTo(this.t([958, 959]), 0, 5);
+        this.state = 1;
+      // falls through
+      case 1: {
+        this.place.angles[1] = heading(p[0] - e[0], p[2] - e[2]) & 0xffff;
+        const rank = w.words?.effectiveRank ?? 0;
+        const k = (5 - rank) * 0.005 + 0.1, v = ahead();
+        p[0] = f32(k * v[0] + p[0]);
+        p[2] = f32(k * v[2] + p[2]);
+        const a = row(this.speedSet + this.variant * 2);
+        if (a.range < d || this.flags & 0x40000000) break;
+        r.blendTo(a.motion, 0, 5);
+        this.state = 2;
+        this.flags = (this.flags | 0x10000000) >>> 0;
+        break;
+      }
+      case 2: {
+        const a = row(this.speedSet + this.variant * 2);
+        if (r.frame === a.hit && !(this.flags & 0x40000000)) {
+          if (dm) dm.bodyHits++;
+          w.hitPlayer(0, 1, a.damage);
+        }
+        if (r.ended) {
+          this.flags = (this.flags & ~0x10000000) >>> 0;
+          r.blendTo(this.t([955, 956]), this.t([28, 23]), 5);
+          this.state = 3;
+        }
+        break;
+      }
+      case 3: {
+        const v = ahead();
+        p[0] = f32(v[0] * 0.1 + p[0]);
+        p[2] = f32(v[2] * 0.1 + p[2]);
+        if (70 <= d) {
+          r.blendTo(this.t([953, 954]), 0, 5);
+          this.state = 4;
+        }
+        break;
+      }
+      case 4:
+        if ((r.motion === 953 && r.frame === 0x72) || (r.motion === 954 && r.frame === 0x5b)) this.state = 5;
+        break;
+      case 5:
+        this.variant = w.rand() & 1;
+        if (dm && dm.speedSet === 1) this.speedSet = 0; // FUN_0048b6d0
+        r.blendTo(this.t([958, 959]), this.t([175, 141]), 0xf);
+        this.flags = (this.flags & ~0x40000000) >>> 0;
+        this.state = 1;
+        break;
+      case 6: {
+        const fl = this.t([947, 948]), back = this.t([950, 951]);
+        if (r.motion === fl && this.ended(w)) r.blendTo(back, 0, 5);
+        if (r.motion !== back || !this.ended(w)) break;
+        if (this.saved >= 1 && this.saved <= 3) {
+          this.flags = (this.flags & ~0x10000000) >>> 0;
+          r.blendTo(this.t([955, 956]), this.t([60, 49]), 0x14);
+          this.state = 3;
+        } else if (this.saved === 4) {
+          r.blendTo(this.t([958, 959]), 0, 5);
+          this.state = 1;
+        } else if (this.saved === 5) {
+          r.blendTo(this.t([953, 954]), 0, 5);
+          this.state = 5;
+        }
+        break;
+      }
+    }
+    this.flags = this.state < 1 || this.state > 4 ? (this.flags | 0x100) >>> 0 : (this.flags & ~0x100) >>> 0;
+    if (dm) dm.danger = this.state === 2 ? 0 : d < 44 ? 0 : d > 70 ? 1 : (d - 44) / (70 - 44); // FUN_004b3da0(70, 44, d)
+    // the arena (kind 0)
+    if (p[0] < -1040) p[0] = -1040;
+    if (-462 < p[2]) p[2] = -462;
+    if (p[2] < -500) p[2] = -500;
+    r.counter++;
+    // FUN_00436f00(6.0)
+    const h = r.rootPosition();
+    w.active++;
+    w.aims?.push({ pos: [...p], aim: [h[0], h[1] + 6, h[2]], slot: -1 });
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+

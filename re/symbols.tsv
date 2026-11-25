@@ -301,3 +301,83 @@
 00451ff0	fn	rank_update	per frame: +1/+2 every 0x708, + DAT_00a11d14, clamp 0–15
 00451f20	fn	rank_task	rank update, rank timer, grace countdown
 00409f70	fn	stage_start_rank	rank = @004f43cc[clear count] + 4·players
+004279f0	fn	frog_setup	type 0x11 set-up: state 0x38, commands at extra +10, default floor
+00427b50	fn	frog_task	per frame: distance, typed check, commands, behaviour @005a1c98, move, pose
+00428080	fn	frog_commands	command list 0 (wait) / 3 (turn) / n; at the end: attack < 50, else random hop / turn / croak
+004283a0	fn	frog_hop	behaviours 1-3: turning hop 0x166/0x167 or hop 0x164; velocity at frame 18, stop at 44
+00428a70	fn	frog_turn	behaviours 4/5: motion 0x168, turn <= 0x40 a frame (5: towards the player)
+00428c00	fn	frog_leap	behaviour 6: leap 0x162 at a point 12.5 in front of the camera; hit (p,1,9); drop off
+00429250	fn	frog_croak	behaviour 7: motion 0x165 for 64-89 frames
+00429360	fn	frog_typed	behaviour 8: motion 0x163, knocked 0.5/frame away from the camera, bounce, sink 180 frames
+00428320	fn	frog_floor	returns the default floor DAT_00a3b80c
+0044a900	fn	zombie_b36_flag_steps	behaviour 36: steps {motion,start,repeats,frame,flag}; at frame DAT_00a396c0[flag]=1
+0044aaf0	fn	zombie_b37_hold_throw	behaviour 37: make the item (FUN_0042fcd0), steps; at a step's frame set the item's mode (throw)
+0044af70	fn	zombie_b38_walk_off	behaviour 38: steps with modes 0-3: leave off screen / turn to a point / leave when done
+0044b1f0	fn	zombie_leave	flags |0x4008001, counts down, attack slot freed, state 4 (removed next frame)
+0044c210	fn	obj_on_screen	sphere (+0x10c view pos, +0x124 radius) overlaps the 640x480 screen
+00433140	fn	item_on_screen	same test on +0x70 view pos and +0x124
+0042fcd0	fn	held_item_setup	item task: kind @004e5170, state fn @005a1ce0[list+4], pos/spin/vel from the zombie's list
+0042fdc0	fn	held_item_held	at the grip (FUN_004304b0); holder dead -> FUN_0042ff30 drop; mode set -> FUN_00430180 let go
+004304b0	fn	held_item_grip	grip between joint 4 and 7 matrices (4 below each): midpoint, x along, roll from both
+00430180	fn	held_item_let_go	world pos/angles; mode 3: velocity turned by the holder; 4: at the player; 5: thrown along
+0042ff30	fn	held_item_drop	holder died: falls 0.15/frame ahead or back, slow spin (FUN_00432390)
+004308d0	fn	held_item_fly	fly with gravity and spin; hit the civilian (FUN_00430b40) -> her dead flag; off screen -> gone
+00430b40	fn	item_hit_civilian	sphere vs the civilian's node-2 sphere; slows (0.8 / 0.7 normal) and tumbles about the contact
+0042f970	fn	item_floor_hit	collision flag 8: hp 0 -> break into its prop (FUN_004324f0) or kind 2 skid
+004324f0	fn	item_break	draws the break prop (FUN_00454650) until its motion ends
+004383c0	fn	agile_setup	type 0x31 set-up: skeleton 0x16-0x19, +0x124/+0x128, side bits from record word 8, global DAT_00a115a0
+00438780	fn	agile_hits	per hit: not dead -> flinch (1, standing in 7) or knocked down (2); dead -> 2
+00439120	fn	agile_b1_flinch	motion @005a20e4[kind][@004e79f0[part]], then decide
+00439210	fn	agile_b2_knockdown	knocked back (FUN_0043bf50, twice at most), fall, bounce, get up 0x138 / dead -> FUN_0043bed0
+00439790	fn	agile_b4_sink	sink 0.04/frame for 120 frames, removed
+00439fb0	fn	agile_b7_stand	turn to the player (0x200 twice), FUN_00439b70 decide
+00439b70	fn	agile_decide	within 30 -> 8; else pick @005a20d4[kind][40-50 ? 1 : 2][(rand>>4)%10] via FUN_00439d70
+00439d70	fn	agile_try	switch to a behaviour if its condition holds (attack granted, wall found...)
+0043a210	fn	agile_b8_approach	walk (root motion) until FUN_0043b860 grants the attack -> 9
+0043a4a0	fn	agile_b9_leap	leap 15.5 in front of the camera (FUN_0043b9d0), strike at the row frame (FUN_0043bc90), then 10
+0043a6b0	fn	agile_b10_jump_back	jump to 50 in front of the player +-5, then 7
+0043aaa0	fn	agile_b11_fall	no floor: fall, land (hard over 10/15), then 7 / 10
+0043afa0	fn	agile_b14_16_cling	jump onto the wall (14 left / 15 right) or ceiling (16) found; flags2 0x80/0x40/0x100 | 0x20
+0043ad20	fn	agile_find_wall	segment from 60 to the side back to it at a random height 9-28 above the floor
+0043aee0	fn	agile_find_ceiling	segment from 1000 above down to it
+0043b860	fn	agile_request_attack	attack timer 0 and a free player slot
+0043bc90	fn	agile_hit_check	at row frame (or -1 at phase 4): FUN_004846d0(p,1,damage)
+0043c950	fn	agile_jump	jump from/to, frames = max(min, h*min/30), min 15 (10 with flags2 0x2000000)
+0043cbe0	fn	agile_jump_vel	jump step as velocity (gravity 0.0272)
+0043cb00	fn	agile_jump_pos	jump step as position
+0043c690	fn	agile_jump_anim	take-off / flight / landing phases from DAT_00a3b460 slot (12 values)
+0043cf40	fn	agile_fit_anim	skeleton 0x19: stretch blends/starts so the phases fit the jump frames
+0043be80	fn	agile_leave_fight	dead or hp<1: off the aim list, attackers -1 once
+0043bed0	fn	agile_death_end	flags |0xc001, enemies -1 once, -> 4
+00436c50	fn	hit_damage	hp -= n unless flags 0x1000
+0040fad0	fn	collision_segment	segment vs props (FUN_0040fc70) and the area meshes; hit DAT_00a3f334/338/330, material DAT_00a3f320
+0040aa90	fn	word_finish_popup	90 frames rating popup; then box +0x4c &~0x10 and the word cleared
+0040df90	fn	cam_mode_60	camera mode 0x60: (time, path) x3 by route -> DAT_00a3951c.., DAT_00a39518 = 1
+0040e4a0	fn	cam_fight_base	DAT_00a39518: camera path/time = the route's pair; samples the fight's base eye/target
+00481970	fn	civ_motion_start	root alignment by segment flags 0x8000/0x10000 (turn), 0x20000 (keep joint 1), 0x200000 (no blend), root ref reset
+00483770	fn	player_task	per player: state fn, lives 0 -> players-in-play -1, state 4 (continue)
+00484430	fn	player_set_state	DAT_00a143c2[p] = state, task fn = @005b9738[state*5]
+00483970	fn	player_continue	countdown DAT_00a14428 from 0x9fff, -0x2d/frame (key below 8: to the digit's end); start -> continue; 0 -> state 6
+00484350	fn	player_try_continue	start pressed with a credit (FUN_004114f0) -> state 1 (or 10)
+00483690	fn	player_state1_continue	rank -1, FUN_00483e50(p, 1): lives refilled
+0044e8b0	fn	evt_run_playing	DAT_00816f7c = someone in state 5 with lives; the wait ops pass only then
+004b48d0	fn	boss_intro	daemon kind 1 behaviour 0: spawns its body (record +0x10), path 0x125 at camera time, then hp / bar / banner
+004b4b90	fn	boss_phase1	flies paths 0x126+n relative to the body; swoops (0x141+) while the body swings; taunts after a body hit
+004b54f0	fn	boss_phase2	alone: rises, camera-relative runs on paths 0x162/0x163 at @005eb3dc[rank], strike 7 at @00598a90[n]
+004b5f60	fn	boss_death	falls (1091), camera circles it, after 300 frames DAT_00a396c3 = 1 (flag 3)
+004b6870	fn	boss_damage1	word hits; hp <= record +0xE -> phase two; <= +0xC -> speed set 1; flinch 1089/1090
+004b6ae0	fn	boss_damage2	word hits in phase two; hp < 1 -> death
+004b6c90	fn	boss_take_words	35 hp (40 with 2 players) per player hit bit; +0x135c, +0x1368
+004b67d0	fn	boss_aggression	+0x1358: -1 per hit, +1 per 8, +3 when the body hits (then a taunt)
+004b72b0	fn	boss_choose_path	n = @0058fa84[rand%10 + ((body dist <= 60) + (@0058fad4[aggr] <= rand%100)*2)*10] + (rand&1)*33
+004b7190	fn	boss_rel_target	object path 0x126+n at t: (x, y-3, min(z,25)) relative to the body
+004b7200	fn	boss_cam_target	object path at t, 10 ahead of the camera, turned with it
+00489e30	fn	boss_body_setup	type 0x23: skeleton 0x44, motion 0x3b8, no word
+00489f50	fn	boss_body_intro	waits for camera 63/515, steps in (945), stands (953), place at t 830
+0048a200	fn	boss_body_fight	walk (root motion, held back (5-rank)*0.005+0.1), swing within 50 (rows @00518ac0, 4 damage), back off to 70
+0048ad20	fn	boss_body_collapse	motion 949 to its end; enemies -1
+0044f420	fn	evt_op_32	fight over (path mode) once a player is in play
+0044f8e0	fn	evt_op_48	flag byte DAT_00a396c0[n] = 1
+00420a90	fn	evt_op_60	timed challenge task FUN_00496cd0: time, delay, max attacking, count, (weight, record)... -1
+0044fad0	fn	evt_op_63	yield, then wait until DAT_0087b95c == n (challenge over)
+00496cd0	fn	challenge_task	states 0 spawn / 1 all out / 2 time over / 3 clear / 6 end (enemies -1)

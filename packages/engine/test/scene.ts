@@ -17,6 +17,9 @@ import {
   EVT_COM_BASE,
   Motion,
   motionFits,
+  PropMotion,
+  propMotionFits,
+  readPropTypes,
   pathLength,
   PeImage,
   readBlockRules,
@@ -43,6 +46,8 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60) {
   const infos = readMotionTable(pe);
   const byId = new Map(infos.map((m) => [m.id, m]));
   const cache = new Map<string, Motion | null>();
+  const propCache = new Map<string, PropMotion | null>();
+  const propTypes = readPropTypes(pe);
   const motions: MotionLib = {
     frames: (id) => byId.get(id)?.frames ?? 1,
     get(id, joints) {
@@ -53,6 +58,22 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60) {
         cache.set(key, info && file && motionFits(file, info, joints) ? new Motion(file, info, joints) : null);
       }
       return cache.get(key) ?? undefined;
+    },
+    prop(id, type) {
+      const key = `p${id}/${type}`;
+      if (!cache.has(key)) {
+        const info = byId.get(id), t = propTypes[type], p = info && join(dir, 'mot', info.file);
+        const file = p && t && existsSync(p) ? new Uint8Array(readFileSync(p)) : undefined;
+        let m: PropMotion | null = null;
+        try {
+          if (info && t && file && propMotionFits(file, info, t.n)) m = new PropMotion(file, info, t);
+        } catch {
+          /* no block */
+        }
+        propCache.set(key, m);
+        cache.set(key, null);
+      }
+      return propCache.get(key) ?? undefined;
     },
   };
   const player = new EventPlayer(ef, { rules: readBlockRules(pe, stage - 1), dialogue: (id) => readDialogue(pe, id, 0), common, followBlocks: false, holdFrames, enemyCounts: () => ({ enemies: world.enemies, attackers: world.attackers, civilians: world.civilians ?? 0 }) });
@@ -84,7 +105,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60) {
       hits.push({ frame: world.frame, player, hit, damage });
       hurtPlayer(world, player);
     },
-    players: [{ lives: startLives(pe), grace: 0, hits: 0 }],
+    players: [{ lives: startLives(pe), grace: 0, hits: 0, startLives: startLives(pe) }],
     civilians: 0,
     view: identity(),
     projScale: 240 * cameraProjection(0x1d3b, 4 / 3)[5]!,

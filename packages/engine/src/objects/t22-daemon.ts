@@ -31,14 +31,14 @@ export class Daemon implements GameObject {
   awake = false;
   /** Talking: 0 no, 1/2 mouth tables (+0x133c); counter +0x1340. */
   talking = 0;
-  private talkCount = 0;
+  protected talkCount = 0;
   /** Wing state (+0x1354) and the one shown (+0x1358). */
   wingState = 1;
   private wingShown = 1;
   /** Disappears once camera path `endPath` reaches `endTime` (record +0x2a, +0x2c). */
-  private readonly endPath: number;
-  private readonly endTime: number;
-  private items: DrawItem[] = [];
+  protected readonly endPath: number;
+  protected readonly endTime: number;
+  protected items: DrawItem[] = [];
   dead?: boolean;
 
   constructor(rec: SpawnRecord, w: World) {
@@ -52,7 +52,7 @@ export class Daemon implements GameObject {
     this.endTime = i16(tail, 8);
   }
 
-  private follow(w: World, id: number) {
+  protected follow(w: World, id: number) {
     const s = w.path(id, w.camTime);
     if (!s) return;
     this.place.pos = [...s.pos];
@@ -140,7 +140,7 @@ export class Daemon implements GameObject {
   }
 
   /** FUN_004b6d70: body, then the wings on the body's joint 1. */
-  private drawBoth(w: World) {
+  protected drawBoth(w: World) {
     const b = this.body;
     b.pose(this.place);
     const items: DrawItem[] = [];
@@ -160,7 +160,7 @@ export class Daemon implements GameObject {
   }
 
   /** FUN_004b6f80: per-node draw (talking mouth on node 2, eyes on model 0x2ec). */
-  private drawNode(j: number): DrawItem[] {
+  protected drawNode(j: number): DrawItem[] {
     const b = this.body, p = b.joints[j];
     if (!p) return [];
     const base = b.model(j);

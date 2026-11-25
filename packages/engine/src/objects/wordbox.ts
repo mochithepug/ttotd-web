@@ -35,6 +35,8 @@ export interface WordOwner {
   /** Object flags (+0x34). */
   flags: number;
   dead?: boolean;
+  /** With word flag 0x4000000: the box's danger, set by the owner (the boss: FUN_004b3d90). */
+  danger?: number;
   /** A correct letter from `player` reached it (the +0x34 hit bits, part +0x190). */
   letterHit?(w: World, player: number): void;
   /** The word is complete (hp 0, dead flag 0x4000000). */
@@ -72,6 +74,8 @@ export class WordBox {
   targeted = false;
   /** Wrong keys while targeted (not used by the game logic yet). */
   misses = 0;
+  /** Frames of the finish popup left (FUN_0040aa90, box +0x4c & 0x10): then the word is cleared for a new one. */
+  finish = 0;
   dead?: boolean;
   private readonly pe: PeImage;
   private readonly deck: WordDeck;
@@ -92,6 +96,15 @@ export class WordBox {
       this.dead = true;
       return;
     }
+    if (this.finish > 0) {
+      // FUN_0040aa90: 0x5a frames, then +0x4c & ~0x10 and the word cleared (FUN_00401260) — an owner that lives on
+      // (word flag 4: the agile zombie) gets a new word
+      if (--this.finish === 0) {
+        this.word = undefined;
+        this.typed = 0;
+      }
+      return;
+    }
     const f = o.wordFlags;
     // FUN_004b2a30: the usual conditions, or word flag 0x200 (always — thrown items)
     const may = (!(f & 0x400000) && !(f & 0x8000) && w.inFight && o.hp !== 0 && !(o.flags & 0x8100) && !(f & 0x400) && (o.flags & 1) !== 0) || (f & 0x200) !== 0;
@@ -110,6 +123,7 @@ export class WordBox {
       return;
     }
     if (!(f & 0x4000000)) this.danger = dangerOf(o, w);
+    else if (o.danger !== undefined) this.danger = o.danger;
     if (f & 0x508000) this.pos = [a[0], a[1], a[2]];
     const az = f32(a[2] + 5);
     const scale = this.pos[2] === 0 ? 1 : f32(f32(az - this.pos[2]) / az + 1);
@@ -163,6 +177,7 @@ export class WordBox {
       this.owner.wordDone?.(w, 0);
       restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
       this.deck.release(this.slot); // FUN_004b23e0
+      this.finish = 0x5b; // FUN_0040aef0(box, 3)
     }
   }
 

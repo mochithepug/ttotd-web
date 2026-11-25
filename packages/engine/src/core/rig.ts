@@ -239,6 +239,22 @@ export class CharacterRig {
     return [p[0], p[1], p[2]];
   }
 
+  /** Stored frame `frame` (60 Hz) of motion `id`: root position and the angles of joint `j`; undefined if not loaded. */
+  frameData(id: number, frame: number, j: number): { pos: Vec3; rot: [number, number, number] } | undefined {
+    const m = this.data(id);
+    if (!m) return undefined;
+    const i = Math.trunc(frame / 2);
+    const p = m.framePos(i), r = m.frameRot(i, j);
+    return { pos: [p[0], p[1], p[2]], rot: [r[0]!, r[1]!, r[2]!] };
+  }
+
+  /** The root reference of root motion (+0x6c..+0x74): set x / z (and y when given). */
+  setRootRef(x: number, z: number, y?: number) {
+    this.lastRoot[0] = x;
+    this.lastRoot[2] = z;
+    if (y !== undefined) this.lastRoot[1] = y;
+  }
+
   /** One frame: step the motion, apply root motion to `obj`, pose every joint. Call before `counter++`. */
   pose(obj: Placement): PosedJoint[] {
     if (!this.setup()) return this.joints;

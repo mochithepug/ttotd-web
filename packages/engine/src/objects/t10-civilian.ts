@@ -12,14 +12,16 @@
  * she turns towards it by at most 0x100 (FUN_00481eb0 → FUN_00481ff0) and her motion's root motion walks her;
  * flags 0x10 (within a distance), 0x20 (facing it), 0x40 (walked past it). She leaves (FUN_00437090) a countdown
  * (record i16 +6) after the camera reaches record path +2 / time +4, once no attacker is left.
- * Not yet: being hit / killed (0x13 / 0x14 scripts — steps 2–3), the off-screen exit (flag 0x2000000),
+ * Off the screen with segment flag 0x2000000 (no fight, no attacker left) she is gone. Not yet: being hit / killed
+ * (0x13 / 0x14 scripts — steps 2–3),
  * the rescue reward (segment flag 0x10000000: +400, rescue count), sounds, voice lines (0x1D), callbacks (0x10),
- * the motion start's root alignment (FUN_00481970).
+ * (the motion start FUN_00481970 is ported: root motion by segment flag 0x100000, turn / position alignment, blend).
  */
-import { civilianAttackerHpPercent, civilianStartScript, identity, readCivilianCommand, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, type SpawnRecord } from '@ttotd/formats';
-import { toAngle } from '../core/angles.ts';
+import { civilianAttackerHpPercent, civilianStartScript, identity, readCivilianCommand, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
+import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { onScreen } from './held-item.ts';
 
 export class Civilian implements GameObject {
   readonly rig: CharacterRig;
@@ -31,6 +33,10 @@ export class Civilian implements GameObject {
   /** Script state (DAT_00818d98 block). */
   segFlags = 0; // [0]
   private loops = 0; // [3] low
+  /** Blend frames of a motion start ([3] high, +0xe: 10 at set-up, op 3). */
+  private blend = 10;
+  /** The segment flags when this command run started (FUN_00481060's uVar3). */
+  private runFlags = 0;
   private frameLimit = 0; // [2]
   private frameTarget = 0; // +0x16
   private timer = -1; // [5] (op 9)
@@ -99,6 +105,7 @@ export class Civilian implements GameObject {
     const pe = w.pe;
     if (!pe || !addr) return;
     const old = this.segFlags;
+    this.runFlags = old;
     let a = addr;
     for (let guard = 0; guard < 64; guard++) {
       const c = readCivilianCommand(pe, a);
@@ -115,22 +122,92 @@ export class Civilian implements GameObject {
     this.next = a;
   }
 
+  /**
+   * FUN_00481970: start motion `id` at `start`. Segment flags (now): 0x8000 / 0x10000 — the object turns by the
+   * difference between the current facing (root · joint 1 angles, +0x7c / +0x10c) and the new frame's, and with
+   * 0x8000 joints 1 and 9 are turned back by it (seen from the root) so the blend starts from the same pose;
+   * 0x20000 — the object moves so joint 1 stays where it is (the root reference = the frame's root); 0x200000 — no
+   * blend (else the blend frames, op 3). The run's starting flags with 0x100000: the root reference x / z = the frame's.
+   */
+  private startMotion(id: number, start: number) {
+    const r = this.rig, f = this.segFlags, place = this.place;
+    const f0 = r.frameData(id, start, 0), f1 = r.frameData(id, start, 1);
+    let turn = 0;
+    if (f & 0x18000 && f0 && f1) {
+      const facing = (a: readonly number[], b: readonly number[]) => {
+        let m = identity();
+        m = rotateXLocal(rotateYLocal(rotateZLocal(m, a[2]!), a[1]!), a[0]!);
+        m = rotateXLocal(rotateYLocal(rotateZLocal(m, b[2]!), b[1]!), b[0]!);
+        const d = transformDir(m, [0, 0, 1]);
+        return toAngle(Math.atan2(d[0]!, d[2]!));
+      };
+      const cur0 = Array.from(r.cur.subarray(0, 3)), cur1 = Array.from(r.cur.subarray(3, 6));
+      turn = ((facing(cur0, cur1) - facing(f0.rot, f1.rot)) << 16) >> 16;
+      place.angles[1] = (place.angles[1] + turn) & 0xffff;
+    }
+    if (f & 0x20000 && f0) {
+      // joint 1 now (world) and where the new frame would put it
+      const j1 = r.joints[1]?.matrix;
+      const off = r.type.root.children[0]?.offset ?? [0, 0, 0];
+      if (j1) {
+        const s = r.scale;
+        let m = translateLocal(identity(), ...place.pos);
+        m = rotateYLocal(rotateZLocal(rotateXLocal(m, place.angles[0]), place.angles[2]), place.angles[1]);
+        m = translateLocal(m, f0.pos[0] * s, f0.pos[1] * s, f0.pos[2] * s);
+        m = rotateXLocal(rotateYLocal(rotateZLocal(m, f0.rot[2]), f0.rot[1]), f0.rot[0]);
+        const n = transformPoint(m, [off[0] * s, off[1] * s, off[2] * s]);
+        for (let k = 0; k < 3; k++) place.pos[k] = Math.fround(j1[12 + k]! - n[k]! + place.pos[k]!);
+        r.setRootRef(f0.pos[0], f0.pos[2], f0.pos[1]);
+      }
+    }
+    if (!(f & 0x200000)) {
+      if (f & 0x8000 && turn !== 0) {
+        // the blend's starting pose: joints 1 and 9 turned by −turn about the root's vertical
+        const root = Array.from(r.cur.subarray(0, 3));
+        for (const j of [1, 9]) {
+          if (j * 3 + 3 > r.cur.length) continue;
+          let m = identity();
+          m = rotateZLocal(rotateYLocal(rotateXLocal(m, -root[0]!), -root[1]!), -root[2]!);
+          m = rotateYLocal(m, -turn);
+          m = rotateXLocal(rotateYLocal(rotateZLocal(m, root[2]!), root[1]!), root[0]!);
+          const cj = r.cur.subarray(j * 3, j * 3 + 3);
+          m = rotateXLocal(rotateYLocal(rotateZLocal(m, cj[2]!), cj[1]!), cj[0]!);
+          r.cur.set(anglesFromMatrix(m), j * 3);
+        }
+      } else if (f & 0x10000 && f0) r.cur.set(f0.rot, 0);
+      if (this.runFlags & 0x100000 && f0) r.setRootRef(f0.pos[0], f0.pos[2]);
+      r.blendTo(id, start, this.blend);
+    } else r.blendTo(id, start, 0);
+  }
+
   private exec(w: World, op: number, a: number[]) {
     const r = this.rig;
     switch (op) {
       case 0x00:
       case 0x01: {
-        // play a motion (loops a[1]; op 1: from frame a[2]) — FUN_00481970's root alignment not ported
+        // play a motion (loops a[1]; op 1: from frame a[2]); a new motion: root motion on with segment flag 0x100000,
+        // then FUN_00481970
         this.loops = (a[1]! << 16) >> 16;
         this.frameLimit = 0;
         if (r.motion !== a[0]) {
-          if (op === 1) r.blendTo(a[0]!, a[2]! >> 1, 4);
-          else r.blendTo(a[0]!, 0, 4);
+          r.rootMotion = (this.segFlags & 0x100000) !== 0;
+          this.startMotion(a[0]!, op === 1 ? a[2]! : 0);
         }
         this.log.push(`motion ${a[0]} ×${this.loops}`);
         break;
       }
       case 0x02: this.frameLimit = a[0]!; break;
+      case 0x03: this.blend = (a[0]! << 16) >> 16; break;
+      case 0x18: {
+        // jump to a point: {f32 x y z, i32 angles x y z} (block 6's man, where he lands)
+        const pe = w.pe;
+        if (pe) {
+          const q = a[0]! >>> 0;
+          this.place.pos = [pe.f32(q), pe.f32(q + 4), pe.f32(q + 8)];
+          this.place.angles = [pe.i32(q + 12), pe.i32(q + 16), pe.i32(q + 20)];
+        }
+        break;
+      }
       case 0x05:
         this.moving = a[0]!;
         this.moveDist = a[1]!;
@@ -377,6 +454,11 @@ export class Civilian implements GameObject {
     // leaving (FUN_0047ffc0's end): a countdown from the record's camera cue, once no attacker is left
     if (this.leaving === 0) {
       if (w.camPath === this.exitPath && w.camTime === this.exitTime) this.leaving = Math.max(1, this.exitCount);
+      else if (this.segFlags & 0x2000000 && !w.inFight && this.attackersLeft === 0 && !this.visible(w)) {
+        // segment flag 0x2000000: gone once off the screen (FUN_0044c210), outside a fight, no attacker left
+        this.leaveCount(w);
+        this.dead = true;
+      }
     } else if (--this.leaving === 0) {
       if (this.attackersLeft !== 0) this.leaving = 1;
       else {
@@ -384,6 +466,14 @@ export class Civilian implements GameObject {
         this.dead = true;
       }
     }
+  }
+
+  /** FUN_0044c210 at joint 1 (view space), radius @004e5460[skeleton]. */
+  private visible(w: World): boolean {
+    const j = this.rig.joints[1]?.matrix;
+    if (!j) return true;
+    const v = transformPoint(w.view, [j[12]!, j[13]!, j[14]!]);
+    return onScreen(v, w.pe ? w.pe.f32(0x004e5460 + this.skeleton * 4) : 10, w.projScale);
   }
 
   draw(): DrawItem[] {

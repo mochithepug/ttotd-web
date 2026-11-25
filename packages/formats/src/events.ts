@@ -144,6 +144,11 @@ function readPositionedRecord(src: EventFile, off: number, source: 'stage' | 'co
     };
     rec.lists = [raw(dv.getUint32(off + 0x24 + 4, true)), raw(dv.getUint32(off + 0x24 + 8, true))];
   }
+  if (rec.type === 0x22 && depth === 0 && (rec.kind === 1 || rec.kind === 2) && off + 0x24 + 0x14 <= src.data.length) {
+    // the boss daemon's body (record +0x10 → spawn_record in its intro, FUN_004b48d0 / FUN_004b6460)
+    const c = src.offsetOf(dv.getUint32(off + 0x24 + 0x10, true));
+    if (c !== undefined) rec.children = [readPositionedRecord(src, c, source, depth + 1)];
+  }
   if (rec.type === 0x10 && depth === 0 && off + 0x24 + 0x10 <= src.data.length) {
     const n = dv.getInt32(off + 0x24 + 0xc, true);
     rec.children = [];
@@ -156,6 +161,15 @@ function readPositionedRecord(src: EventFile, off: number, source: 'stage' | 'co
 }
 
 /** Decode the spawn records in a positioned (0x09, 0x03, 0x07, 0x0B) or simple (0x0A) command's −1-terminated pointer list. */
+/** The positioned spawn record at DC pointer `ptr` (stage file first, then the common one). */
+export function readRecordAt(ef: EventFile, common: EventFile | undefined, ptr: number): SpawnRecord | undefined {
+  const u = ptr >>> 0;
+  const o = ef.offsetOf(u);
+  if (o !== undefined) return readPositionedRecord(ef, o, 'stage');
+  const c = common?.offsetOf(u);
+  return c !== undefined && common ? readPositionedRecord(common, c, 'common') : undefined;
+}
+
 export function readSpawnRecords(ef: EventFile, common: EventFile | undefined, cmdOffset: number): SpawnRecord[] {
   const op = ef.word(cmdOffset);
   // 0x0B (FUN_00420120) creates each record with spawn_record @00420050 — same layout as 0x09; 0x0C

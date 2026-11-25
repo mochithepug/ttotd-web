@@ -1,0 +1,116 @@
+/**
+ * A timed challenge (event op 0x60 → task `FUN_00496cd0`; Stage 1 block 4's second part: zombies keep coming for
+ * 30 seconds). Counts as one enemy (DAT_00a39546) until it ends, so the script's `wait_enemies_alive 0` waits for it.
+ * States (+0x34):
+ *   0 `FUN_00496d60` spawning: every `delay` frames (after the first: @[90, 70, 50, 30][rank / 4]) one record from the
+ *     weighted slots, while fewer than `maxAlive` attack (DAT_00a3ba4a); all `count` spawned → 1; time up → 2
+ *     (not all spawned) or 3.
+ *   1 `FUN_004971b0` all spawned: none left → 3 (clear); time up → 2.
+ *   2 `FUN_00497210` time over / 3 `FUN_004973a0` clear: the flag DAT_0087b95c = 0 (op 0x63 waits for it), the
+ *     players can't be hit (grace 10), 180 frames of "TIME OVER" / "CLEAR" (sprites — here `w.challengeHud`) → 6.
+ *   6 `FUN_004975e0` after ~61 more frames (FUN_004b27e0): enemies −1, the task ends.
+ * The timer and the "remaining" count (FUN_00496a80) are shown in typing modes — here through `w.challengeHud`.
+ * Not ported: the clear bonus (FUN_00467570), sounds, the other stages' special picks.
+ */
+import type { SpawnRecord } from '@ttotd/formats';
+import type { DrawItem, GameObject, World } from '../core/object.ts';
+
+export interface ChallengeSpec {
+  time: number;
+  delay: number;
+  maxAlive: number;
+  count: number;
+  records: SpawnRecord[];
+  slots: number[];
+}
+
+export class Challenge implements GameObject {
+  state = 0;
+  dead?: boolean;
+  private time: number;
+  private delay: number;
+  private t: number;
+  private spawned = 0;
+  private wait = 0;
+  private readonly spec: ChallengeSpec;
+  private readonly onEnd: () => void;
+
+  constructor(spec: ChallengeSpec, w: World, onEnd: () => void) {
+    this.spec = spec;
+    this.time = spec.time;
+    this.delay = spec.delay;
+    this.t = spec.delay - 1;
+    this.onEnd = onEnd;
+    w.enemies++;
+  }
+
+  update(w: World) {
+    const s = this.spec;
+    if (this.state === 0) {
+      this.t++;
+      if (this.t === this.delay) {
+        if (w.attackers < s.maxAlive) {
+          this.t = 0;
+          const rank = w.words?.effectiveRank ?? 0;
+          this.delay = [90, 70, 50, 30][Math.trunc(rank / 4)] ?? 30;
+          const slot = s.slots[w.rand() % 10] ?? 0;
+          const rec = s.records[slot];
+          if (rec) w.spawn?.(rec);
+          if (s.count !== 0) {
+            this.spawned++;
+            this.hud(w);
+            return;
+          }
+        } else this.t--;
+      }
+      if (s.count !== 0 && s.count === this.spawned) {
+        this.state = 1;
+        this.t = 0;
+      }
+      if (this.time !== -1 && this.time-- === 0) {
+        this.t = 0;
+        this.end(w, s.count !== 0 && this.spawned < s.count ? 2 : 3);
+      }
+    } else if (this.state === 1) {
+      if (this.time === -1 || --this.time !== 0) {
+        if (w.attackers === 0) this.end(w, 3);
+      } else this.end(w, 2);
+    } else if (this.state === 2 || this.state === 3) {
+      for (const p of w.players ?? []) p.grace = Math.max(p.grace, 10);
+      if (++this.t === 0xb4) {
+        this.state = 6;
+        this.wait = 0;
+      }
+    } else if (this.state === 6) {
+      if (++this.wait >= 0x3d) {
+        w.enemies--;
+        w.challengeHud = undefined;
+        this.dead = true;
+        return;
+      }
+    }
+    this.hud(w);
+  }
+
+  private end(w: World, state: 2 | 3) {
+    this.state = state;
+    this.t = 0;
+    this.onEnd(); // DAT_0087b95c = 0
+    void w;
+  }
+
+  private hud(w: World) {
+    const remaining = this.spec.count - this.spawned + w.attackers;
+    w.challengeHud = {
+      time: this.state <= 1 ? Math.max(0, this.time) : 0,
+      remaining: Math.max(0, remaining),
+      result: this.state === 2 || (this.state === 6 && this.lastResult === 2) ? 'time over' : this.state === 3 || (this.state === 6 && this.lastResult === 3) ? 'clear' : undefined,
+    };
+    if (this.state === 2 || this.state === 3) this.lastResult = this.state;
+  }
+  private lastResult = 0;
+
+  draw(): DrawItem[] {
+    return [];
+  }
+}

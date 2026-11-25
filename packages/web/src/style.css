@@ -199,3 +199,9 @@ main.wide { max-width: none; padding: 0 20px 20px; }
 
 #play-from input { width: 3.5em; }
 #game-debug { position: absolute; left: 1%; top: 1%; color: #cfc; font: 500 1.8cqh/1.2 ui-monospace, monospace; text-shadow: 0 0 3px #000; pointer-events: none; opacity: 0.85; }
+#game-continue { position: absolute; left: 0; right: 0; top: 38%; text-align: center; color: #fe4; font: 800 7cqh/1.2 system-ui, sans-serif; text-shadow: 0 0 6px #000, 0 0 2px #000; pointer-events: none; }
+#game-continue small { display: block; font-size: 2.6cqh; font-weight: 600; color: #fff; }
+#game-bossbar { position: absolute; left: 30%; right: 30%; top: 6%; height: 1.6cqh; border: 2px solid #fff; background: #300; box-shadow: 0 0 4px #000; pointer-events: none; }
+#game-bossbar div { height: 100%; background: linear-gradient(#f44, #a00); }
+#game-challenge { position: absolute; left: 0; right: 0; top: 12%; text-align: center; color: #fff; font: 700 3.2cqh/1.3 system-ui, sans-serif; text-shadow: 0 0 5px #000; pointer-events: none; }
+#game-challenge b { display: block; font-size: 7cqh; color: #fe4; }

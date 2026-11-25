@@ -6,7 +6,7 @@
 import type { AimEntry } from './fightcam.ts';
 import type { PlayerStatus } from './player.ts';
 import type { WordDeck } from './words.ts';
-import type { PeImage, AttackTable, CharacterType, Mat4, Motion, ObjectPathSample, SkinPiece, SpawnRecord } from '@ttotd/formats';
+import type { PeImage, AttackTable, CharacterType, Mat4, Motion, ObjectPathSample, PropMotion, SkinPiece, SpawnRecord } from '@ttotd/formats';
 
 /** New position and normal for some vertex records of a skin model (FUN_00490870 / FUN_004908c0). */
 export interface VertexPatch {
@@ -41,6 +41,8 @@ export interface MotionLib {
   frames(id: number): number;
   /** Motion data for a skeleton with `joints` joints, or undefined while loading / missing. */
   get(id: number, joints: number): Motion | undefined;
+  /** A prop skeleton's motion (prop type @004f7f0c[type], motion id), or undefined while loading / missing. */
+  prop?(id: number, type: number): PropMotion | undefined;
 }
 
 /** Shared game state the objects read (exe globals). */
@@ -114,6 +116,18 @@ export interface World {
    * the default floor (event op 0x1A).
    */
   floorAt?(x: number, y: number, z: number): number;
+  /** FUN_0040fad0: the collision meshes' hit of segment a → b nearest b (point DAT_00a3f334/338/330, material DAT_00a3f320). */
+  segment?(a: [number, number, number], b: [number, number, number]): { point: [number, number, number]; material: number } | undefined;
+  /** A running challenge's readout (FUN_00496a80: time and remaining; then CLEAR / TIME OVER). */
+  challengeHud?: { time: number; remaining: number; result?: 'clear' | 'time over' };
+  /** The boss's life bar, 0–1 (DAT_00a3b7d0; FUN_00423ca0 shows it), undefined when there is none. */
+  bossBar?: number;
+  /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
+  cameraOverride?: { eye: [number, number, number]; target: [number, number, number] };
+  /** The default floor (event op 0x1A, DAT_00a3b80c). */
+  defaultFloor?: number;
+  /** The fight camera is back on the path (DAT_00a3946d). */
+  fightCamDone?: boolean;
   /** Add an object made by another object (a thrown item); it gets a word box if it is a word owner. */
   addObject?(obj: GameObject): void;
   /** Civilians still in play (DAT_00a3e7a8): +1 at set-up, −1 once at a 0x80000 segment or when removed. */

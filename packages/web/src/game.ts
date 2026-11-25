@@ -19,6 +19,9 @@ import {
   identity,
   Motion,
   motionFits,
+  PropMotion,
+  propMotionFits,
+  readPropTypes,
   modelRef,
   mul,
   pathLength,
@@ -82,6 +85,8 @@ interface Game {
   bars: number;
   /** Frozen on a frame (debug `at`): keep drawing, no stepping. */
   frozen?: boolean;
+  /** Frames since every player's game ended (state 6). */
+  overFrames: number;
   /** A status line to keep showing (e.g. a debug start that fell back). */
   note?: string;
   view?: { view: Mat4; eye: [number, number, number]; game: Mat4 };
@@ -122,6 +127,8 @@ function motionLibrary(a: Assets): MotionLib & { preload(): Promise<void> } {
   const infos = new Map(readMotionTable(a.pe).map((m) => [m.id, m]));
   const cache = new Map<string, Motion | null>();
   const files = new Map<string, Uint8Array>();
+  const props = new Map<string, PropMotion | null>();
+  const propTypes = readPropTypes(a.pe);
   return {
     async preload() {
       const names = [...new Set([...infos.values()].map((m) => m.file))].filter((f) => !files.has(f) && a.fs.has(`mot/${f}`));
@@ -146,6 +153,20 @@ function motionLibrary(a: Assets): MotionLib & { preload(): Promise<void> } {
         void load.finally(() => pendingLoads.delete(load));
       }
       return undefined;
+    },
+    prop(id, type) {
+      const key = `p${id}/${type}`;
+      if (props.has(key)) return props.get(key) ?? undefined;
+      const info = infos.get(id), t = propTypes[type], file = info && files.get(info.file);
+      if (!info || !t || !file) return undefined; // not preloaded: try again later
+      let m: PropMotion | null = null;
+      try {
+        if (propMotionFits(file, info, t.n)) m = new PropMotion(file, info, t);
+      } catch {
+        /* no block */
+      }
+      props.set(key, m);
+      return m ?? undefined;
     },
   };
 }
@@ -219,7 +240,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     attackTable: (sk, set) => readAttackTable(a.pe, sk, set),
     attackSlots: [0, 0],
     hitPlayer: (p) => void hurtPlayer(world, p), // FUN_004846d0: a life, rank −2 (core/player.ts)
-    players: [{ lives: startLives(a.pe), grace: 0, hits: 0 }],
+    players: [{ lives: startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
     civilians: 0,
     view: identity(),
     projScale: 240 * cameraProjection(0x1d3b, 4 / 3)[5]!,
@@ -265,7 +286,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     get objects() {
       return stepper.objects.map((o) => o.obj);
     },
-    acc: 0, last: performance.now(), enter: false, bars: 0, note,
+    acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0,
   };
   // debug: the running game for inspection from the console / test scripts
   if (new URLSearchParams(location.search).has('dev')) (window as unknown as { ttotdGame?: Game }).ttotdGame = game;
@@ -339,6 +360,11 @@ function stepFrame(g: Game, enter: boolean) {
   const p = g.player;
   g.bars = Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE));
   g.stepper.step(enter);
+  // game over (player state 6): shown for 3 s, then back to the menu (the results / title flow is not ported)
+  if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 180) {
+    quitGame();
+    return;
+  }
   const c = g.stepper.camera;
   if (c) {
     g.view = { view: mul(g.world.view, D3D_VIEW_FLIP), eye: c.eye, game: g.world.view };
@@ -425,7 +451,18 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   $('game-subtitle').textContent = sub ? sub.speech.lines[sub.line]?.text ?? '' : '';
   // debug line until the real HUD (lives display, score) is ported
   const me = g.world.players?.[0], deck = g.world.words;
-  $('game-debug').textContent = me && deck ? `lives ${me.lives}${me.lives <= 0 ? ' (game over not ported)' : ''} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
+  // the boss's life bar (FUN_00423ae0 draws DAT_00a3b7d0) — a plain bar for now
+  const bar = $('game-bossbar'), boss = g.world.bossBar;
+  bar.hidden = boss === undefined;
+  if (boss !== undefined) (bar.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, boss)) * 100}%`;
+  const ch = g.world.challengeHud, chEl = $('game-challenge');
+  chEl.hidden = !ch;
+  if (ch) chEl.innerHTML = ch.result ? `<b>${ch.result === 'clear' ? 'CLEAR!' : 'TIME OVER'}</b>` : `TIME ${Math.ceil(ch.time / 60)} · REMAINING ${ch.remaining}`;
+  const cont = $('game-continue');
+  cont.hidden = !me || (me.state ?? 'playing') === 'playing';
+  if (me?.state === 'continue') cont.innerHTML = `CONTINUE? ${Math.max(0, (me.countdown ?? 0) >> 12)}<small>Enter: continue · any key: count faster</small>`;
+  else if (me?.state === 'over') cont.textContent = 'GAME OVER';
+  $('game-debug').textContent = me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
   if (p.done) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
   else setStatus(g.note ?? '');
 }

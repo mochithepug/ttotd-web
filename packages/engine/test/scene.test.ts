@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { blendAngles, Civilian, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
+import { AgileZombie, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -498,6 +498,205 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(motion).toBe(0x432);
     expect(landed).toBeCloseTo(s.player.defaultFloor, 1); // the canal (block 3's default floor, carried on)
     expect(fromY - landed!).toBeGreaterThan(10);
+  });
+
+  it('block 6: the ledge zombie (37) throws its box at frame 15 of 295 and it kills the woman; then it walks off (38)', () => {
+    const s = loadScene(dir!, 1, 6, Infinity);
+    let thrownAt = -1, deadAt = -1, walkOff = false;
+    for (let f = 0; f < 400; f++) {
+      s.step();
+      const os = s.objects.map((o) => o.obj);
+      const it = os.find((o): o is HeldItem => o instanceof HeldItem);
+      const civ = os.find((o): o is Civilian => o instanceof Civilian)!;
+      if (it && it.state === 3 && thrownAt < 0) thrownAt = f;
+      if (civ && civ.flags & 0x4000000 && deadAt < 0) deadAt = f;
+      if (os.some((o) => o instanceof Zombie && o.behaviour === 38)) walkOff = true;
+    }
+    expect(thrownAt).toBeGreaterThan(150);
+    expect(deadAt).toBeGreaterThan(thrownAt);
+    expect(deadAt - thrownAt).toBeLessThan(10);
+    expect(walkOff).toBe(true);
+  });
+
+  it('block 6: typed in time, the ledge zombie falls off (12) and drops the box; the woman lives, the route goes to block 11; the zombie she then releases (36) sets flag 34', () => {
+    const s = loadScene(dir!, 1, 6, Infinity);
+    let dropped = false, fell = false;
+    for (let f = 0; f < 700; f++) {
+      s.step();
+      const os = s.objects.map((o) => o.obj);
+      if (f === 140) {
+        const b = s.boxes.boxes.find((x) => x.shown && x.owner instanceof Zombie && (x.owner as Zombie).behaviour === 37)!;
+        s.type(b.word!);
+      }
+      if (os.some((o) => o instanceof HeldItem && o.state === 6)) dropped = true;
+      if (os.some((o) => o instanceof Zombie && o.behaviour === 12)) fell = true;
+      if (f === 300) expect((os.find((o) => o instanceof Civilian) as Civilian).flags & 0x4000000).toBe(0);
+    }
+    expect(dropped && fell).toBe(true);
+    expect(s.player.log.some((e) => e.text === 'block 6 done → block 11')).toBe(true);
+    expect(s.world.flags[34]).toBe(1);
+  });
+
+  it('block 4: the agile zombie (type 0x31) jumps onto a wall and leaps at the camera; three words kill it and the fight ends', () => {
+    const s = loadScene(dir!, 1, 4, Infinity);
+    const seen = new Set<number>();
+    let hp: number[] = [], gone = false, spawned = false;
+    for (let f = 0; f < 60 * 70 && !gone; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const a = s.objects.map((o) => o.obj).find((o): o is AgileZombie => o instanceof AgileZombie);
+      if (a) {
+        spawned = true;
+        seen.add(a.behaviour);
+        if (hp.at(-1) !== a.hp) hp.push(a.hp);
+      } else if (spawned) gone = true;
+    }
+    expect(hp).toEqual([100, 65, 30, -5]);
+    for (const b of [19, 7, 2, 4]) expect(seen.has(b)).toBe(true);
+    expect(gone).toBe(true);
+  });
+
+  it('block 4: left alone, the agile zombie leaps at the camera and hits', () => {
+    const s = loadScene(dir!, 1, 4, Infinity);
+    const seen = new Set<number>();
+    for (let f = 0; f < 60 * 70; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && !(b.owner instanceof AgileZombie) && f % 40 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const a = s.objects.map((o) => o.obj).find((o): o is AgileZombie => o instanceof AgileZombie);
+      if (a) seen.add(a.behaviour);
+    }
+    expect(seen.has(9) || seen.has(13)).toBe(true);
+    expect(seen.has(10)).toBe(true);
+    expect(s.hits.length).toBeGreaterThan(0);
+  });
+
+  it('camera mode 0x60 (block 3 script 1): the held fight rests on path 57 at time 270, cleared by fight over', () => {
+    const s = loadScene(dir!, 1, 3, Infinity);
+    const inFight = new Set<string>();
+    for (let f = 0; f < 600; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      if (s.world.inFight) inFight.add(`${s.world.camPath}@${s.world.camTime}`);
+    }
+    expect(inFight.has('57@270')).toBe(true);
+    expect(s.player.fightBase).toBeUndefined();
+  });
+
+  it('out of lives: the continue countdown holds the script; Enter continues with full lives and rank − 1; letting it run out is game over', () => {
+    const run = (enterAt: number) => {
+      const s = loadScene(dir!, 1, 1, Infinity);
+      const me = s.world.players![0]!;
+      let contAt = -1, digits = new Set<number>(), logAt = 0;
+      for (let f = 0; f < 60 * 60; f++) {
+        const enter = contAt >= 0 && f === contAt + enterAt;
+        s.step(enter);
+        if (me.state === 'continue' && contAt < 0) {
+          contAt = f;
+          logAt = s.player.log.length;
+        }
+        if (me.state === 'continue') digits.add((me.countdown ?? 0) >> 12);
+        if (me.state === 'over' || (contAt >= 0 && f > contAt + enterAt + 5)) break;
+      }
+      return { s, me, contAt, digits, held: s.player.log.length === logAt };
+    };
+    const over = run(10_000);
+    expect(over.contAt).toBeGreaterThan(0);
+    expect(over.me.state).toBe('over');
+    expect([...over.digits].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(over.held).toBe(true);
+    const cont = run(100);
+    expect(cont.me.state).toBe('playing');
+    expect(cont.me.lives).toBe(3);
+  });
+
+  it('the boss (block 14): six words end phase one (the body collapses), three more kill the daemon; then flag 3', () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    const hp: number[] = [];
+    let collapsed = false;
+    for (let f = 0; f < 60 * 120 && s.world.flags[3] !== 1; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const os = s.objects.map((o) => o.obj);
+      const d = os.find((o): o is BossDaemon => o instanceof BossDaemon);
+      const body = os.find((o): o is BossBody => o instanceof BossBody);
+      if (d && hp.at(-1) !== d.hp) hp.push(d.hp);
+      if (body && body.behaviour >= 2) collapsed = true;
+    }
+    expect(hp).toEqual([300, 265, 230, 195, 160, 125, 90, 55, 20, -15]);
+    expect(collapsed).toBe(true);
+    expect(s.world.flags[3]).toBe(1);
+  });
+
+  it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    let swoop = false;
+    for (let f = 0; f < 60 * 50; f++) {
+      s.step();
+      const d = s.objects.map((o) => o.obj).find((o): o is BossDaemon => o instanceof BossDaemon);
+      if (d && d.body.motion === 1100) swoop = true;
+    }
+    expect(s.hits.some((h) => h.damage === 4)).toBe(true);
+    expect(swoop).toBe(true);
+  });
+
+  it('block 4 challenge (op 0x60): 10 zombies, one every 90 frames while under 2 attack; all killed → clear; the script waits for it (op 0x63)', () => {
+    const s = loadScene(dir!, 1, 4, Infinity);
+    const zs = new Set<unknown>();
+    let clear = false, onAt = -1, offAt = -1;
+    for (let f = 0; f < 60 * 50; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 25 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      if (s.player.challengeOn && onAt < 0) onAt = f;
+      if (onAt >= 0 && !s.player.challengeOn && offAt < 0) offAt = f;
+      if (onAt >= 0 && offAt < 0) for (const o of s.objects) if (o.obj instanceof Zombie) zs.add(o.obj);
+      if (s.world.challengeHud?.result === 'clear') clear = true;
+    }
+    expect(onAt).toBeGreaterThan(0);
+    expect(clear).toBe(true);
+    expect(zs.size).toBeGreaterThanOrEqual(10);
+    expect(s.player.log.some((e) => e.text === 'flag 26 = 1')).toBe(true);
+    const waitEnd = s.player.log.find((e) => e.frame > offAt && e.text.startsWith('wait until at most 0 enemies'));
+    expect(waitEnd).toBeDefined();
+  });
+
+  it('frogs (type 0x11, block 3): hop about, one leaps at the camera and hits for 9; a typed one is knocked back and sinks; the fight ends when all are gone', () => {
+    const s = loadScene(dir!, 1, 3, Infinity);
+    const seen = new Set<number>();
+    let typed: Frog | undefined, typedGone = false, maxFrogs = 0, ended = false;
+    for (let f = 0; f < 60 * 30 && !ended; f++) {
+      s.step();
+      const frogs = s.objects.map((o) => o.obj).filter((o): o is Frog => o instanceof Frog);
+      maxFrogs = Math.max(maxFrogs, frogs.length);
+      frogs.forEach((x) => seen.add(x.behaviour));
+      if (f === 700 && !typed) {
+        const b = s.boxes.boxes.find((x) => x.shown && x.owner instanceof Frog && x.typed === 0)!;
+        expect(b.word).toMatch(/^[A-Z0-9]$/);
+        typed = b.owner as unknown as Frog;
+        s.type(b.word!);
+      }
+      if (typed && !frogs.includes(typed)) typedGone = true;
+      if (f > 300 && !s.world.inFight && frogs.length === 0) ended = true;
+    }
+    expect(maxFrogs).toBe(3);
+    for (const b of [0, 1, 3, 6, 7, 8]) expect(seen.has(b)).toBe(true);
+    expect(s.hits.some((h) => h.damage === 9)).toBe(true);
+    expect(typedGone).toBe(true);
+    expect(ended).toBe(true);
   });
 
   it('word boxes: the first wave gets three category-1 words with different first letters, shown in the fight', () => {

@@ -1,5 +1,10 @@
 # Stage 1 — what is not ported yet (audit 2026-11-24)
 
+**Status 2026-11-25:** every gameplay item of the audit below is ported (struck through), except the scenery
+objects of section 6 — the placed props (type 0x41, 19 kinds; kinds 0 / 4 / 34 are breakables with words that may
+hold items) and the other scenery types — and the presentation of section 7 (sound / music / voices, score / HUD /
+results, the boss's banners and countdown, death and hit effects). Uncertain readings: `docs/stage1-doubts.md`.
+
 How this list was made: every script of all 15 blocks of `evt/st1evtbl.bin`, every spawn record they create
 (civilian attackers included) and every civilian script reachable from the civilians in it, compared with what the
 port's code handles (`evtplayer.ts` op cases, `registry.ts` types, zombie behaviour dispatch, civilian `exec`
@@ -20,12 +25,12 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | ~~Stage collision meshes (op 0x10, coli files, FUN_004c3620)~~ | all | done 2026-11-25 | floor lookup uses them; props with collision (FUN_0040fc70) not ported |
 | ~~Behaviour 12 — falling off a ledge after death (flag 0x1000000, motion 0x432)~~ | block 4 | done 2026-11-25 | landing effects not ported |
 | Death effects at set frames (@005a2238 `FUN_00445ad0`: blood / dust; `FUN_00445a40`: water splash) | all | P | |
-| Zombie behaviours 37 → 38 (`FUN_0044aaf0`, `FUN_0044af70`) | block 6 (civilian attacker) | G | holds and throws an item object (task `FUN_0042fcd0`, functions @005a1ce0) at the civilian or a player |
+| ~~Zombie behaviours 37 → 38 (`FUN_0044aaf0`, `FUN_0044af70`)~~ | block 6 (civilian attacker) | G | **done** (2026-11-25): held barrel (objects/held-item.ts), behaviour 36 too |
 | ~~Zombie behaviour 39 (`FUN_0044b280`)~~ | blocks 6, 9 | done 2026-11-24 | hidden until the civilian's op 0x1A releases it |
 | ~~Zombie behaviour 0x2D (`FUN_0044bf80`)~~ | after 34 / 35 | done 2026-11-24 | short pause after the victim dies, then the next behaviour |
-| Type 0x11 — frog (`FUN_004279f0`), single-letter words | block 3 (×3) | G | not spawned |
-| Type 0x31 — enemy, hp 100, word flags 4 | block 4 (×2) | G ? | not identified |
-| Type 0x22 kind 1 — the boss (daemon) | block 14 | G | only kind 0 (opening fly-by) is ported |
+| ~~Type 0x11 — frog (`FUN_004279f0`), single-letter words~~ | block 3 (×3) | G | **done** (2026-11-25, t11-frog.ts) |
+| ~~Type 0x31 — agile zombie~~ (`FUN_004383c0`), skeleton 25 "zstin" | block 4 (1 for one player) | G | **done** (2026-11-25, t31-agile.ts): behaviours 19, 7, 8, 9/12/13, 10, 11, 14–16, 1, 2, 4, 17 |
+| ~~Type 0x22 kind 1 — the boss (daemon) + its body (type 0x23)~~ | block 14 | **done** (2026-11-25, t22-boss.ts): intro, both phases, death → flag 3; banners / sounds / effects not drawn |
 
 ## 2. Event script commands (only logged by our player)
 
@@ -35,29 +40,29 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | 0x0D spawn variant | 1 (block 1) | ? | spawns a type 0x25 object (scenery) |
 | ~~0x10~~ | 15 | done | the area's collision meshes (DC pointers into coli1.bin) |
 | ~~0x1A~~ | 14 | done | default floor height (the float it points at, DAT_00a3b80c) |
-| 0x14, 0x15 | 1 each (block 0) | ? | |
+| 0x14, 0x15 | 1 each (block 0) | P | display globals (DAT_00a11852, DAT_00a3b70e) |
 | 0x19, 0x24, 0x27 | 4 / 3 / 3 (1, 14) | P | second light set (@00a14140) |
 | 0x1D, 0x1E, 0x1F | 6 / 5 / 22 | P ? | display globals (DAT_00a3b804, a3b438, a3e7b4) |
 | 0x28 stage_area_load | 10 | P | area preload (we load everything up front — harmless) |
-| 0x2B, 0x2F, 0x32 | 1 each (block 14) | ? | boss block |
+| 0x2B, 0x2F, ~~0x32~~ | 1 each (block 14) | 0x32 **done** (fight over, like 0x31); 0x2B end-of-stage score, 0x2F a boss flag used only by other stages |
 | 0x2E stop_voice_if_skipping | 4 | P | voices not ported |
 | 0x38 / 0x3A / 0x39 sound | 22 / 2 / 1 | P | sound not ported (0x38/0x3A have a case but only log) |
-| 0x3D, 0x3E, 0x3F | 9 / 2 / 2 | ? | |
+| 0x3D, 0x3E, 0x3F | 9 / 2 / 2 | — | no-ops in the PC exe (skip 3 / 1 / 0 words) |
 | ~~0x46~~ | 8 | done | wait until ≤ N civilians in play (DAT_00a3e7a8) and the fight camera is done |
-| 0x48 | 23 | ? | |
+| ~~0x48~~ | 23 | **done**: flag byte n = 1 |
 | 0x50–0x59 | ~250 | P | sound bank / sound commands |
 | 0x5D, 0x5F | 1 each | P | music / stream |
-| 0x60 | 1 (block 4) | ? | `1800 90 2 10` + list |
-| 0x62, 0x63 | 1 each (block 4) | ? | |
-| 0x66 | 11 (1,4,6,8) | ? | |
-| 0x68 | 2 (3,4) | ? | |
-| 0x45 wait_flag 3 | block 14 | G | nothing ported sets flag 3 (boss) |
+| ~~0x60~~ / ~~0x63~~ | 1 (block 4) | **done** (2026-11-25, objects/challenge.ts): the 30-second horde; op 0x63 waits for it |
+| 0x62, ~~0x63~~ | 1 each (block 4) | 0x62 P: an animated sign (FUN_004968a0); 0x63 **done** |
+| 0x66 | 11 (1,4,6,8) | P | DAT_00839c90: word boxes on scenery owners (flags 0x8000 / 0x400000) — no such owners ported |
+| 0x68 | 2 (3,4) | P | word timing values (FUN_004b3d50) — not used by the port's word code |
+| ~~0x45 wait_flag 3~~ | block 14 | **done**: the boss's death sets flag 3 |
 
 ## 3. Camera
 
 | Item | Where | Status |
 |---|---|---|
-| Mode 0x60 — camera list / look-at (`FUN_0040df90`, `FUN_0040e4a0`) | blocks 1, 3, 11 | G ? — shots use the plain path instead |
+| ~~Mode 0x60~~ — a fight's resting view by route (`FUN_0040df90`, `FUN_0040e4a0`) | blocks 1, 3, 11 | **done** (2026-11-25) |
 | Modes 0x10, 0x11, 0x12, 0x14 (screen effect, player state, view) | block 0 | P ? |
 | Mode 0x15 | block 3 | ? |
 | Exact aim point on a body (object +0x100) | all fights | P — hips + 4 used |
@@ -70,24 +75,24 @@ Script commands used in Stage 1 but not ported:
 | Op | Uses | What it does |
 |---|---|---|
 | 0x03 | 5 | motion blend length for the next motion start |
-| 0x10 | 1 | calls an exe function (a special behaviour) |
-| 0x14, 0x15 | 1 each | `FUN_004821c0` / `FUN_00482250` — not identified |
-| 0x16 | 1 | fade a value (+0x128) over N frames |
-| 0x17, 0x2A | 3 / 1 | set a byte (+0x80 / +0x81) — not identified |
-| 0x18 | 1 | jump to a point |
+| ~~0x10~~ | 1 | Stage 1's only use has no function: resets the callback (nothing to do) |
+| 0x14, 0x15 | 1 each | P: voice lists (add / pick at random, sound ids 0x10e0+) — sound |
+| 0x16 | 1 | P: fades the wall-push radius (+0x128) — wall push not ported |
+| 0x17, 0x2A | 3 / 1 | P: 0x17 which point the wall push uses (+0x12c); 0x2A the voice set (FUN_004827a0) |
+| ~~0x18~~ | 1 | **done**: jump to a point (block 6's man) |
 | ~~0x1A~~ | 6 | done: releases hidden attackers (behaviour, count); 0x31 = remove them |
 | 0x1B | 7 | global DAT_00a3e7b4 (display/sound state?) |
 | 0x21, 0x22 | 10 / 5 | voice clip sequences (sound) |
-| 0x25 | 5 | a timed value (+0xa4 / +0xa8) |
+| 0x25 | 5 | ? sets state +0xa0..+0xa8 — no reader found in the civilian code |
 | 0x2B | 1 | drill-mode only |
 
 Segment flags used but not handled:
 
 | Bit | Uses | What it does |
 |---|---|---|
-| 0x100000, 0x200000, 0x8000, 0x20000 | 40 / 12 / 4 / 3 | motion start (`FUN_00481970`): root motion on/off, root reset, blend from the segment, alignment turns |
+| ~~0x100000, 0x200000, 0x8000, 0x20000~~ | 40 / 12 / 4 / 3 | **done** (2026-11-25): motion start `FUN_00481970` (root motion, root reset, blend, turn and position alignment); op 3 (blend) too |
 | ~~0x80000~~ | 13 | done: civilian count −1 (also condition 8, event op 0x46) |
-| 0x2000000 | 5 | off-screen exit |
+| ~~0x2000000~~ | 5 | **done** (2026-11-25): gone once off the screen (no fight, no attackers) |
 | 0x800000, 0x1000000 | 1 / 7 | not read by the civilian code — meaning unknown |
 
 Also not ported: rescue reward (+400, rescue count), −100 when a civilian dies, the player hitting a civilian
@@ -109,7 +114,7 @@ Also not ported: rescue reward (+400, rescue count), −100 when a civilian dies
 
 | Item | Status |
 |---|---|
-| Game over / continue at 0 lives | G |
+| ~~Game over / continue at 0 lives~~ | **done** (2026-11-25): countdown, Enter continues, game over → menu; the real continue / game over screens and credits are not ported (a plain overlay) |
 | Score (kills, −100 per hit, rescue +400) and the results screen | P (G for ranking) |
 | Health display (HUD), hit flash | P — debug line only |
 | Sound effects, music, voices | P |

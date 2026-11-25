@@ -516,3 +516,61 @@ no floor (only a wall). Zombies do not yet follow the floor while walking (FUN_0
 **+ Falling off the bridge (user screenshots, block 4):** behaviour 12 and death motion 0x432 for zombies flagged
 0x1000000; the motion swaps of FUN_00445320. A bridge thrower typed tips over the railing and falls into the canal.
 The test runner now primes like PLAY when it starts part-way. Test: motion 0x432, lands on the canal level.
+
+**+ Frogs (type 0x11, block 3):** t11-frog.ts ports the frog's command list (`FUN_00428080`) and its behaviours:
+wait for the camera, hop (wander / approach / turn), turn in place, croak, the leap at the camera (sticks on the
+screen, hit 9, then drops off) and the typed knock-back and sink. Single-letter words (flags 0x14). Test: three frogs,
+one leaps and hits for 9, a typed one goes, the fight ends when all are gone.
+
+**+ Block 6, the barrel on the ledge (behaviours 36, 37, 38):** the zombie on the ledge holds a barrel overhead
+(the item task `FUN_0042fcd0`, objects/held-item.ts: gripped between its joints 4 and 7), plays its hold steps and
+drops it at frame 15 of motion 295 — straight down at 1.5 a frame — on the man climbing the wall; a hit sets his
+dead flag. It then walks off (38) and leaves once off the screen. Typed in time it falls off the ledge and drops
+the barrel harmlessly; the man lives and the route goes to block 11. Behaviour 36 (5-short steps that set a global
+flag at a frame — block 6's released zombie sets flag 34) was wrongly treated like 35 before; fixed. Break-apart
+props (prop type / prop motion) now have a lookup in the motion library (PLAY and the test runner). Tests: both
+outcomes.
+
+**+ The agile zombie (type 0x31, block 4):** t31-agile.ts ports its own AI (behaviour table @005a1fd4): an entrance,
+standing and deciding by distance (tables @005a20d4), jumps onto a wall or the ceiling (a collision segment test,
+now `World.segment`), walking along it, leaping into the camera to strike (attack rows @005a2084: jump phases and the
+hit frame), jumping back 50, falling, flinching, being knocked down and back. Its words (word flag 4) are hits of 35
+hp each: three words kill it. The word box now waits out the 90-frame finish popup and then takes a new word (only
+matters for owners that live on). Tests: three words kill it and the fight ends; left alone it leaps and hits.
+
+**+ Camera mode 0x60 (blocks 1, 3, 11):** not a look-at: it stores one (time, path) per route; while set, a held
+fight and the glide back after a fight take the camera from the route's pair, and the camera path / time become it
+(objects waiting on them see it). Cleared by fight over (op 0x31) and segment start. Block 3: the second fight rests
+at path 57 t 270 (the shot stopped at 265); block 1: after its moving fight the camera glides to the start of the
+chosen route's path (62, or 61 at t 70). Test: block 3.
+
+**+ Civilian motion start (`FUN_00481970`):** a civilian's new motion now follows the exe: root motion only with
+segment flag 0x100000; the blend is the segment's (10 by default, op 3 sets it; none with 0x200000); flags 0x8000 /
+0x10000 turn the body so the new motion's facing matches the old one (joints 1 and 9 compensated for the blend);
+0x20000 moves the body so joint 1 stays put (block 6: the man's fall off the wall is continuous — checked in PLAY).
+Blocks 1 and 4 are unchanged (same positions frame by frame); 9 and 13 differ only by the longer blend.
+
+**+ Civilians:** the off-screen exit (segment flag 0x2000000: gone once off the screen, outside a fight, with no
+attacker left — block 13's woman runs off to the left) and op 0x18 (jump to a point — block 6's man). The other
+remaining civilian ops turned out to be voice / wall-push settings (see the unported list).
+
+**+ Continue / game over:** out of lives, the player goes into the exe's continue countdown (9 → 0, 1.5 s a digit;
+a typed key jumps to the next digit below 8); Enter continues with full lives (rank − 1); at 0 it is game over (PLAY
+returns to the menu after 3 s). While nobody plays, the event script's waits hold (DAT_00816f7c) and hits are
+ignored. The screens themselves are a plain overlay for now. Test: both endings.
+
+**+ The boss (block 14):** two objects (t22-boss.ts). The body (type 0x23, the armoured axe-man) walks at the player
+and swings (4 a hit); the daemon (type 0x22 kind 1) flies paths around it, swooping while the body swings, and
+carries the words — each completed word takes 35 of its 300 hp and makes both flinch. At 90 the body collapses and
+the daemon flies alone: a pause, then runs along camera-relative paths at rank speed, typeable only during a run,
+striking for 7 at the run's end. At 0 it falls (the camera circles it) and sets flag 3, which the event script
+waits for. A plain life bar shows its hp. Event op 0x32 (fight over) handled. Tests: typing kills it in 9 words and
+sets flag 3; left alone the body hits and the daemon swoops. Checked in PLAY screenshots.
+
+**+ Event ops 0x48, 0x60, 0x63:** 0x48 n sets flag byte n (block 4, 6, 14 set flags the scripts may wait for; it
+was only logged). 0x60 starts a timed challenge — block 4's horde: zombies from three records (weights 3 / 3 / 4)
+one every 90 frames (sooner at higher rank) while fewer than 2 attack, 10 in all within 30 s; all killed → CLEAR,
+time up → TIME OVER; it counts as an enemy until its end screen is over, and 0x63 waits for its flag. PLAY shows a
+plain readout (time / remaining, then the result). The other unidentified ops turned out to be display / word
+settings (0x14 / 0x15 / 0x1D / 0x1F globals, 0x3D / 0x3E / 0x3F no-ops, 0x62 a sign, 0x66 scenery words on, 0x68 word
+timings, 0x58 / 0x5F sound, 0x2B score, 0x2F a boss flag for other stages).

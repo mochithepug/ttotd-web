@@ -7,8 +7,13 @@
  * pending change DAT_00a11d14 −= 2, score −100 (FUN_00484b00 — score not ported), grace 0x5A frames; outside a
  * fight a player keeps at least one life. Every frame (`FUN_00451f20`): the rank update (WordDeck.tick,
  * FUN_00451ff0), then the grace timers count down.
- * Not ported: game over / continue at 0 lives, the hit screen effect (DAT_00a14430), the hit statistics, the
- * extra conditions (FUN_00484850 in mode 6, DAT_00a3b858 = 5, the no-damage flag DAT_00a3c22d).
+ * Out of lives (the player task `FUN_00483770`): state 4, the continue countdown (`FUN_00483970`): DAT_00a14428
+ * from 0x9fff down 0x2d a frame (a digit 9…0 every 0x1000 — about 1.5 s); a typed key while below 8 jumps to the end
+ * of the current digit; Start (Enter here — `FUN_00484350`) continues: state 1 (`FUN_00483690`: rank −1, lives refilled
+ * by `FUN_00483e50`), then play; at 0 → state 6, game over. While nobody is playing (DAT_00816f7c = 0, set by the
+ * event interpreter `FUN_0044e8b0`) the event script's waits hold.
+ * Not ported: the hit screen effect (DAT_00a14430), the hit statistics, score, credits, the extra conditions
+ * (FUN_00484850 in mode 6, DAT_00a3b858 = 5, the no-damage flag DAT_00a3c22d).
  */
 import type { PeImage } from '@ttotd/formats';
 import type { World } from './object.ts';
@@ -20,6 +25,18 @@ export interface PlayerStatus {
   grace: number;
   /** Hits taken (for tests and the debug line). */
   hits: number;
+  /** Player state DAT_00a143c2: 'playing' (5), 'continue' (4: the countdown), 'over' (6). Undefined = playing. */
+  state?: 'playing' | 'continue' | 'over';
+  /** DAT_00a14428: the continue countdown (digit = countdown >> 12). */
+  countdown?: number;
+  /** DAT_00a11a5c: lives after a continue. */
+  startLives?: number;
+}
+
+/** Someone is playing (DAT_00816f7c): a player in play with lives left. */
+export function anyonePlaying(w: World): boolean {
+  const ps = w.players ?? [];
+  return ps.length === 0 || ps.some((s) => (s.state ?? 'playing') === 'playing' && s.lives >= 1);
 }
 
 /** Starting lives (@004f2ba0[life setting]; the default setting is 2). */
@@ -42,7 +59,7 @@ export function restartAttackTimer(w: World) {
 /** FUN_004846d0: an attack reaches player `p`. Returns whether it counted. */
 export function hurtPlayer(w: World, p: number): boolean {
   const s = w.players?.[p];
-  if (!s || s.grace > 0) return false;
+  if (!s || s.grace > 0 || (s.state ?? 'playing') !== 'playing') return false;
   s.lives--;
   s.hits++;
   w.words?.adjustRank(-2);
@@ -56,5 +73,31 @@ export function hurtPlayer(w: World, p: number): boolean {
 export function tickPlayers(w: World) {
   w.words?.tick(w.players?.[0]?.lives ?? 0);
   w.attackTimer = Math.max(0, (w.attackTimer ?? 0) - 1); // FUN_004b1410(1)
-  for (const s of w.players ?? []) s.grace = Math.max(0, s.grace - 1);
+  for (const s of w.players ?? []) {
+    s.grace = Math.max(0, s.grace - 1);
+    const state = s.state ?? 'playing';
+    if (state === 'playing' && s.lives <= 0) {
+      // FUN_00483770: no lives → state 4 (FUN_004838f0: countdown 0x9fff)
+      s.lives = 0;
+      s.state = 'continue';
+      s.countdown = 0x9fff;
+    } else if (state === 'continue') {
+      // FUN_00483970
+      let c = s.countdown ?? 0;
+      if (w.key !== undefined && c < 0x8000) c = (c & ~0xfff) + 1;
+      c -= 0x2d;
+      s.countdown = c;
+      if (w.enter) {
+        // FUN_00484350 → state 1 (FUN_00483690): rank −1, lives refilled (FUN_00483e50), then play
+        if (w.words) w.words.rank = Math.max(0, w.words.rank - 1);
+        s.lives = s.startLives ?? 3;
+        s.state = 'playing';
+        s.countdown = 0;
+        s.grace = 0;
+      } else if (c < 1) {
+        s.countdown = 0;
+        s.state = 'over'; // state 6
+      }
+    }
+  }
 }

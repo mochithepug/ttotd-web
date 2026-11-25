@@ -1065,3 +1065,174 @@ Every spawn in st1evtbl.bin (ops 0x03 / 0x09 / 0x0A / 0x0B / 0x0C), by type — 
   motion (it has tipped over), then +0x1370 −0x10000 | 0x20000000; falls; on reaching the floor: y = floor, v ×−0.25,
   (not in water) landing effect @005a223c and motion 0x431 (blend 10, rand % 10); |v| ≤ 0.15 → the death end.
   Stage 1 block 4's bridge throwers (param 0x1020000): fall into the canal (default floor −15.5, carried from block 3).
+
+## Frogs, type 0x11 (ported 2026-11-25)
+
+Set-up `FUN_004279f0` (skeleton 27 "frog", 15 joints): a 0x38-byte state; record extra shorts: +0 skeleton, +2 motion,
++4 / +6 the camera path and time to wait for, +10 on the command list. y snapped to the default floor (`FUN_00428320`
+just returns DAT_00a3b80c); gravity −0.0272 a frame. Counts as an enemy and an attacker; word flags 0x14 (one letter).
+
+Per frame `FUN_00427b50`: distance to the player; typed (`FUN_00427c50`, flag 8) → behaviour 8; the command
+interpreter `FUN_00428080` when the behaviour sets its done flag; behaviour @005a1c98[n]; move; pose (joint 2's model
+is 0xBCB + the mouth frame while flag 2: the mouth opens over 30 frames, closes, a 59-frame cycle, flag 4 at its end);
+registration (FUN_00436f00 → the fight camera's aim list).
+
+Commands: `0 path time motion` (behaviour 0: play the motion until the camera reaches path / time), `3 angle`
+(behaviour 3: hop to face the angle), other n (behaviour n); −1 ends. After the list: within 50 (@4de45c) → the leap
+(6) if the attack timer is 0 and the attack slot is free, else croak (7). Otherwise after 0 / 4 / 7 a hop; after a hop
+rand % 6: 0 croak, 1–2 turn, else hop. A wander hop (1) within 53 (@4dee7c) becomes a turn to the player (5), within
+76 (@4dee78) an approach hop (2).
+
+Hop `FUN_004283a0`: a turn over ±0x1556 first plays the 90° turning hop 0x166 (left) / 0x167 and adds ±0x2000 at its
+end; then 0x164; at frame 18 the velocity along the heading: 1 (approach: slower, (d − 40)·(1/26), if the hop would end
+within 40 of the player; wander: 0.6–1.0); the rest of the turn eased in by halves; stopped at frame 44; done at the
+motion's end. Turn `FUN_00428a70`: 0x168, ≤ 0x40 a frame. Croak `FUN_00429250`: 0x165, 64–89 frames.
+
+Leap `FUN_00428c00`: target = the camera matrix × (0, (rand%3 − 1)·3 − 3, −12.5), moved 3 along the frog's heading;
+turning hops if over ±0x1000; motion 0x162; at frame 30 velocity (target − pos)/30 with y + 14.5 frames of gravity
+lift, mouth on; at frame 60 it stops (stuck on the screen, no gravity), motion 0x165, hit `FUN_004846d0(p, 1, 9)`;
+at the end of a mouth cycle 0x162 from frame 61 (it drops), and on reaching the floor it leaves (slot freed, counts −1).
+
+Typed `FUN_00429360`: motion 0x163; flag 0x10000 (off the aim list) unless it is the last attacker of a fight that
+keeps its camera on the last killed (0x800000); velocity = the camera's −z × 0.5 (knocked away); on the floor: bounce
+×−0.3 (y), friction ×0.6 / ×0.8, below 0.05 → 0; at rest and the motion ended: sinks 0.035 a frame for 180 frames, gone.
+
+Not ported: the hop direction's view clamp in `FUN_004283a0` case 0 (it keeps hops within the camera's view; here:
+towards the player ± 0x1800, within ±0x2000 of the heading), the wall push `FUN_00410230`, sounds, score.
+
+## Block 6: the barrel on the ledge — behaviours 36, 37, 38 and the held item (ported 2026-11-25)
+
+Behaviour 37 `FUN_0044aaf0` (block 6's civilian attacker, the zombie on the ledge over the man climbing the wall):
+its raw list (FUN_0044c1c0) starts with the item's data, i32 +8 the throw mode, then steps from +0x30 of
+{i16 motion, start, repeats, value}. State 0 creates the item task `FUN_0042fcd0` (no word box or attack slot in
+Stage 1: DAT_00a10c08 = 0; other stages in game modes 5 / 6 / 9 give it a word and a slot). A step's value ≥ 0 is the
+frame at which the item's state +0x10 gets the throw mode (block 6: 3 at frame 15 of motion 295). The zombie turns to
+the player (FUN_00437360, 0x34 a frame, 0xd0 on a throw step). Steps end at the motion's last frame when the repeats
+run out: value < 0 → the next step; ≥ 0 → 35 with the steps that follow, or the next behaviour. The item broken
+(hp +0x11c < 1) → the civilian's signal 0x800 and the next behaviour.
+
+Item kinds @004e5170[kind] → {i16 prop type, i16 prop motion (its break-apart), f32 screen radius (+0x124), f32 hit
+radius (+0x128), …, +0x20 i16 count then the models}: kind 0 = the barrel (models 0x1a9b / 0x1a9d, breaks into prop
+type 4 with motion 0x201). From the list: +4 the first state (@005a1ce0[n]; 1 = held), +12 position in the grip,
++24 spin per frame (x y z), +36 throw velocity (block 6: (0, −1.5, 0): dropped straight down).
+Held `FUN_0042fdc0`: the grip `FUN_004304b0(holder, −4)` takes the view-space matrices of the holder's joints 4 and 7
+(object +0x478 / +0x628: node k is at +0x210 + k·0x90, matrix at +0x28), the points 4 below each, x along the line
+between them (FUN_0040bd80 → angles a (y), b (z)), a roll from both joints' up vectors in that frame
+(s16(−a1 − a2)/2 + 0x8000 + a2), the midpoint. Matrix: T(mid)·Ry(a)·Rz(b)·Rx(roll)·T(pos)·Rx·Rz·Ry(angles).
+The holder dead → `FUN_0042ff30`: falls 0.15 a frame ahead (or back), spin ∓0x200 x / ∓0x100 z, harmless
+(`FUN_00432390`). Its mode set → `FUN_00430180`: world position and angles (FUN_0040c040), mode 3: velocity turned by
+the holder's angles (rotX·rotZ·rotY), 4: at the player (12.5 in front of the camera), 5: along. Flying
+`FUN_004308d0`: pos += vel, vel.y −0.0272, angles += spin; `FUN_00430b40`: within the civilian's node-2 sphere (object
++0x330: +0x68 view centre, +0x78 radius) + the hit radius → her dead flag; the velocity ×0.8 along her surface, ×0.7
+along the normal, a tumble about the contact. Off the screen (`FUN_00433140`) → gone. The collision pass's flag 8
+(`FUN_0040f8c0` queues it) → `FUN_0042f970`: hp 0 (the first hit after letting go) → break (`FUN_004324f0`: the prop at
+its position, facing like the camera's x axis, until the prop motion ends).
+
+Behaviour 38 `FUN_0044af70`: flag 0x10000; list: f32 point, then steps {motion, start, repeats, mode}; modes: 0 leave
+once off the screen (`FUN_0044c210`, the anchor and @004e5460[skeleton]), 1 turn to the point (0x1a0) and the same,
+2 turn only, 3 leave when the repeats run out. Leaving `FUN_0044b1f0`: flags |0x4008001, counts, slot, state 4.
+
+Behaviour 36 `FUN_0044a900` (the zombie the civilian releases in block 6): steps of five shorts {motion, start,
+repeats, frame, flag}: at the frame the global flag byte DAT_00a396c0[flag] = 1 (block 6: flag 34 at frame 63 of
+motion 1024, the climb). At its last repeat: frame < 0 → the next step; else none follows → the next behaviour, or 35.
+
+## The agile zombie, type 0x31 (ported 2026-11-25)
+
+Set-up `FUN_004383c0` (block 4: one record, skeleton 25 "zstin", kind 0, behaviour 19 with record +4 = motion 325;
+the second record is op 0x07's two-player copy). Also the global DAT_00a115a0 / DAT_00a3b800 ("the" agile zombie —
+the helpers use it, not their argument). +0x1370 = record word 8 | 0x180000; bits 0x40 / 0x80 / 0x100 = on the left
+/ right wall / ceiling (with 0x20: clinging, no turning). Task @004386f0: hits (`FUN_00438780`), behaviour
+@005a1fd4[+0x1314], vel += accel (+0x58..), pos += vel, pose (hooks: FUN_00438d40 animated parts 0x23dd / 0x2410 →
++1 + frame % 50; FUN_00438b20 surface following in 7 / 8), FUN_00436f00(0).
+
+Typing: word flag 4 → a completed word only sets the hit bits (FUN_004b32f0); the hit part +0x190 is never written
+for this object and task memory (FUN_004beb60) clears only its first 0x34 bytes, so it is whatever the last object
+there left — taken as 2. `FUN_00436890` then takes 35 hp (`FUN_00436c50(0x23)`, unless +0x34 & 0x1000) — hp 100:
+three words. `FUN_00438780`: alive → (not flagged 0x2000) flinch 1 when standing in 7 on the ground, else knocked down
+2; dead → +0x1370 |= 0x200000, 2.
+
+Decisions (`FUN_00439b70`, in 7 every frame and after 1 / 2 / 17): ground distance d ≤ 30 → 8; else (not decided,
++0x1370 & 0x2000) pick @005a20d4[kind][d in (40, 50] ? 1 : 2][(rand >> 4) % 10] (kind 0: class 1 mostly 14 / 15 / 16
+/ 12 / 7, class 2 mostly 7 / 13) and try it (`FUN_00439d70`: 7 always; 8 if the attack is refused; 9 / 12 / 13 if
+granted — `FUN_0043b860`: attack timer 0 and the slot; 14 / 15 a wall 60 to the side, 16 a ceiling); success marks
+it decided for that distance class.
+Jumps: `FUN_0043c950` (frames = max(min, horizontal distance · min / 30), min 15), as velocity (`FUN_0043cbe0`) or
+position (`FUN_0043cb00`), gravity 0.0272; animation phases (`FUN_0043c690`) from 12 values {take-off motion, start,
+blend, frame; flight …; landing …, end frame} — leap rows @005a2084[kind][row + side·4] {phase table, hit frame,
+damage, part mask} (kind 0 row 0: 332, hit at 62, 2 damage; row 1: 331, 64, 3; row 3: 313, 41, 7), jump back
+@004efcf0 (row 3: @004efd20), wall jumps @004efc90 / @004efc60, ceiling @004efcc0; skeleton 0x19 stretches them to
+the jump (`FUN_0043cf40`).
+- 9 / 12 / 13 `FUN_0043a4a0`: face the camera (DAT_00a396b0 = camera yaw − 0x8000), jump to 15.5 in front of the
+  camera and 7.75 (at 640 wide) below its centre (`FUN_0043b9d0`), strike at the row's frame, stay there to the
+  motion's end → 10.
+- 10 `FUN_0043a6b0`: jump (facing away from the point, −0x100 a frame) to 50 in front of the player ±5 on the floor
+  found by a vertical segment, motion set[4]; after 90 frames or at 50 → 7.
+- 14 / 15 / 16 `FUN_0043afa0` with `FUN_0043ad20` (while facing the camera ±0x2000: a segment from 60 to its side,
+  at 9–28 above the floor, back to it; the target 4.5 off the wall) / `FUN_0043aee0` (from 1000 above down).
+- 2 `FUN_00439210`: motion set[5] (977); knocked back away from the camera by 10·15/distance (×1.5 dead) — not after
+  two knock-downs (then +0x34 0x2000: no more flinching); falls (−0.0545), bounces ×−0.5 until under 0.15, waits 3–30
+  frames, gets up (0x138) → decide; dead (or landed on material 0x5a) → at the motion's end `FUN_0043bed0` → 4.
+- 11 `FUN_0043aaa0` (no floor within reach, from `FUN_0043b460`): motion 0x3d0, falls; lands with 0x3d4 (over 10)
+  or 0x3d0 (over 15); then 7 (10 if it was jumping back); material 0x5a → dead.
+
+## Camera mode 0x60 (ported 2026-11-25)
+
+`FUN_0040df90`: params [t0, p0, t1, p1, t2, p2] → one (time, path) per route (DAT_00a3b264), DAT_00a39518 = 1.
+`FUN_0040e4a0` (called by the held-fight aim `FUN_0040cfe0` when DAT_00a39468 < 0, and by the glide back
+`FUN_0040ce90`): camera path DAT_00a11a18 = the route's path, camera time = its time, and the fight's base eye /
+target (DAT_00a39620 / 38) sampled there. Cleared by op 0x31 (`FUN_0044f390`), op 0x4D (`FUN_0044eab0`) and the
+camera reset `FUN_0040c920`. Stage 1: block 1 [0, 62, 70, 61] (after the moving fight: path 62, or 61 from t 70 on
+route 1), block 3 [270, 57] and [555, 57], block 11 [120, 63].
+
+## Civilian motion start FUN_00481970 (ported 2026-11-25)
+
+Ops 0 / 1 (`FUN_00481060`), when the motion changes: rig +0x64 bit 2 (root motion) = segment flag 0x100000, then
+`FUN_00481970(task, flags at the start of the command run, start frame)`. The frame record of the new motion
+(`FUN_00476d40`: root pos, then per joint i16 x y z angles). Segment flags (current):
+- 0x8000 / 0x10000: d = yaw of (0,0,1) through the current root + joint 1 angles (rig +0x7c / +0x10c) − the same for
+  the new frame; object yaw += d. 0x8000: joints 1 and 9 (rig +0x10c, +0x58c — node stride 0x90) are re-expressed
+  as R_root⁻¹·Ry(−d)·R_root·R_j so the blend starts from the same pose; else 0x10000: root angles = the frame's.
+- 0x20000: object pos += joint 1 now (world) − where the new frame puts it (obj T·rotX·rotZ·rotY, frame root pos ·
+  scale, frame root angles, the root node's child offset · scale); rig root ref (+0x6c..) = the frame root.
+- The run's starting flags with 0x100000: rig root ref x / z = the frame's (no jump).
+- Blend: 0 with 0x200000, else state +0xe (10 at set-up `FUN_0047fa70`; op 3 sets it).
+
+## Continue and game over (ported 2026-11-25)
+
+Player state DAT_00a143c2 + p·0x208 (functions @005b9738[state·5]): 1 continue accepted (`FUN_00483690`: rank −1,
+`FUN_00483e50(p, 1)` refills lives to DAT_00a11a5c), 4 continue countdown (`FUN_004838f0` → `FUN_00483970`), 5 playing,
+6 game over (`FUN_00483b90`). The player task `FUN_00483770` sends a player with no lives to state 4 (players in
+play DAT_00a3b840 −1). Countdown DAT_00a14428: 0x9fff − 0x2d a frame, the digit is the value >> 12 (≈ 91 frames
+each); a key (FUN_00453ee0 / FUN_00454270) while below 0x8000 → (value & ~0xfff) + 1; `FUN_00484350`: Start with a
+credit → continue; below 1 → state 6. The event interpreter `FUN_0044e8b0` sets DAT_00816f7c = 1 only while a player
+is in state 5 with lives (or in another mode check); every wait op (`FUN_0044f5a0`…`FUN_0044fbc0`) passes only then.
+
+## The Stage 1 boss (ported 2026-11-25)
+
+Two objects. The daemon, type 0x22 kind 1 (`FUN_004b4330`; behaviours @005eb3bc: 0 `FUN_004b48d0` intro, 1
+`FUN_004b4b90`, 2 `FUN_004b54f0`, 3 `FUN_004b5f60`), record: +2 motion 1092, +6 / +8 exit cue (path 65, t 400),
++0xA hp 300, +0xC 210, +0xE 90, +0x10 the body's record (type 0x23 kind 0, skeleton 0x44 — `FUN_00489e30`, behaviours
+@005b9dec: 0 `FUN_00489f50`, 1 `FUN_0048a200`, 2 `FUN_0048ad20`, 3 `FUN_0048ae70`). Word flags 0x4000804 (0x4: a
+completed word is a hit; 0x4000000: the box's danger comes from the owner — the body sets it, `FUN_004b3da0(70, 44,
+its distance)`; 0x400 toggled to hide the box).
+- Intro: the daemon follows object path 0x125 at camera time (motion 1098 at 310, talking 410–591), at t 830 it is
+  placed at (−1054, 30, −479.1); 300 frames later hp, the life bar (`FUN_00423ca0`, DAT_00a3b7d0 = hp / max), counts
+  +1, motion 1097, a 180-frame banner (sprites 0xb85…); then phase one. The body waits for camera 63 / 515, steps in
+  at t 600 (945), stands (953) and is placed at t 830 (motion 952).
+- Phase one: words set up FUN_004b1510(0, 500). The daemon flies path 0x126 + n relative to the body (rotated by its
+  yaw + 0x8000), n by `FUN_004b72b0` (the body's distance ≤ 60, the aggression +0x1358 against @0058fad4), at 0.3 a
+  frame; while the body swings (its state 2) it swoops (paths 0x141–0x143, motion 1100 / 1101 at 15 / 1 frames);
+  after a body hit it taunts (1095, paths 0x144–0x146). The box shows only in states 1 / 5 / 7 while the body walks
+  or swings. A word: 35 hp, flinch (1089 / 1090), the body flinches with it (947 / 948 then 950 / 951); at hp ≤ 210 the
+  speed set 1, at ≤ 90 phase two. The body walks at the player (its walk's root motion, held back by
+  (5 − rank)·0.005 + 0.1 a frame), swings within 50 (@00518ac0 rows {motion, hit frame, range, voice frame,
+  damage}: 942 / 943 / 944, hit 164 / 132 / 150, 4 damage) and backs off to 70 (955 / 956, then 953 / 954).
+- Phase two (the body collapses: 949, enemies −1): words FUN_004b1510(0, 400); it rises 0.15 a frame² to y 60, then
+  eases (60 frames) to the start of a run; the first time a 180-frame banner; then "3, 2, 1" (180 frames, sprites
+  0xb90 − n), a run along path 0x162 / 0x163 (n from @0058fb94 by @0058fb74[aggression]) 10 ahead of the camera at
+  @005eb3dc[rank] (0.33–0.77) frames a frame, typeable only then; at @00598a90[n] (130 / 120) it strikes (7).
+  A word: 35 hp, flinch, back to path 0x166 and around again; hp < 1 → death.
+- Death: once the fight camera is back (DAT_00a3946d), motion 1091 at (−1066.2, 40, −490.2); after 0x1b frames its
+  line 0x1d; it falls to the floor; the camera circles it (eye = pos + Ry(yaw + 8·i)·(10, 0, −20), y 30); after 300
+  frames the camera returns and DAT_00a396c3 = 1 (flag 3 — the script's wait_flag 3). Event op 0x32 (`FUN_0044f420`)
+  ends the fight like 0x31.
