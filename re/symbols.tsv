@@ -381,3 +381,29 @@
 00420a90	fn	evt_op_60	timed challenge task FUN_00496cd0: time, delay, max attacking, count, (weight, record)... -1
 0044fad0	fn	evt_op_63	yield, then wait until DAT_0087b95c == n (challenge over)
 00496cd0	fn	challenge_task	states 0 spawn / 1 all out / 2 time over / 3 clear / 6 end (enemies -1)
+00454d10	fn	placed_prop_setup	type 0x41: set-up @005b5198[kind]
+00454d30	fn	placed_prop_generic	kinds 6–0x4d: object, word box, switch on the kind
+00454a20	fn	prop_lifetime	removed once DAT_00a11850 changed more than +0x11c times
+0044ec10	fn	evt_next_script	script counter DAT_00a11850 +1; block change by the rules
+00456070	fn	breakable_setup	kind 4: sub-type @005b5b10, item counter
+004590c0	fn	breakable_task	kind 4: break on flag 8, debris / gone, shadow
+0045d3b0	fn	oil_drum_task	kind 34: two pieces and the item
+0045d990	fn	drum_piece_task	kind 34's pieces: fly, land, rock, blink
+0045dcd0	fn	prop_hull_floor	hull points against the floor; contact pivot
+00458220	fn	item_release	saved rank, FUN_00454b50, life / item object
+00454b50	fn	item_apply	item effects (flags DAT_00a3bac0, rank, timer, pieces)
+004674c0	fn	random_item	item 16: stage table, weights by lives
+00463ad0	fn	life_up_spawn	item 1
+00463bf0	fn	life_up_task	life +1 (FUN_00484aa0), sparkle
+00463de0	fn	item_spawn	other items
+00463eb0	fn	item_task	score, model 25 frames then fade, sparkle
+00484aa0	fn	add_life	+1 up to DAT_00a11340 (5), else +300 points
+0040b2d0	fn	item_timer_tick	DAT_00a3bac4 −1; at 0 rank back, flags & 0xe6
+004b29d0	fn	enemy_wait_cleared	targets dropped, DAT_00839c90 = 0, item timer
+004b2a20	fn	scenery_words	DAT_00839c90 = n (event op 0x66)
+004b3c30	fn	scenery_on_screen	view position inside ±320 × ±240 and DAT_00839c90 = 1
+0045a800	fn	static_model_task	translate · rotZ · rotY · rotX · scale, model +0x294
+00464260	fn	church_window_task	kind 9: 0x1284, shards after flag 31
+0040f8c0	fn	shot_queue_add	queue an object for the shot hit test
+0040ed70	fn	shot_hit_test	per player with a shot: test queued objects, flag 8 to the nearest
+004b14e0	fn	typing_trigger	DAT_00839c70[p]: a correct letter fires a shot

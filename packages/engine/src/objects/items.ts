@@ -1,0 +1,241 @@
+/**
+ * Items released by breakable props (re/notes/overview.md "Breakable props and items").
+ *
+ * A breakable that holds an item (its record's skeleton byte, obj +0x1a0 / +0x19a) shares a counter with every
+ * box of the same item (DAT_00a39560[item]: 1, or rand % angle x + 1 when the record's angle x is above 1). Each
+ * box broken counts it down; at 0 the item comes out (`FUN_00458220`):
+ *   - the rank is remembered (DAT_00a3bac8 = DAT_00a3b856) and `FUN_00454b50(item)` applies the item:
+ *       5 → flags | 2 (big heads: zombies draw node 2 ×2), 6 → | 4 (the next word set-up of group 0 uses the
+ *       bonus lists ZE05, once), 7 / 8 / 9 → rank −2 / −4 / −6, 10 → +2 (each for two fights: timer += 2),
+ *       11 → | 8 (word set-ups of group 0 use ZE03, for two fights), 12–15 → | 0x10 / 0x20 / 0x40 / 0x80 (other
+ *       stages' effects), 0x11–0x15 → the player's list of collected pieces;
+ *   - item 1 → a life (`FUN_00463ad0` → task `FUN_00463bf0`: FUN_00484aa0 — +1 up to 5, else score), other items
+ *     → `FUN_00463de0` → task `FUN_00463eb0` (score from @005b6dba / @005b6ec0[item]: 3 → +50, 4 → +100 — score
+ *     not ported); both are collected at once (they start with flag 8) and show for 0x31 frames: the item model
+ *     (@005b6db8[item]: model, scale, y offset) for 25 frames (then fading — alpha not drawn here) and the
+ *     pickup sparkle, models 0x11b3 + frame (player 1);
+ *   - the rank is clamped to 0–15.
+ * Random items (16, `FUN_004674c0`): from @005b80b4[stage][angle x] (three items) with weights by the lowest
+ * lives of the players in play: 0–1 lives 70/20/10, 2 → 50/30/20, 3 → 30/40/30, 4 → 20/30/50, 5 → 10/20/70.
+ * The timer (DAT_00a3bac4) counts down when an enemy wait ends with none left (`FUN_004b29d0` → `FUN_0040b2d0`):
+ * at 0 the rank goes back to the saved one and flags & 0xe6.
+ * Not ported: the HUD message (FUN_0040b0b0 / FUN_0040b270), sounds, statistics (FUN_004581a0), score, the
+ * item-4 / stage-4 draw variant (FUN_00454860), game modes other than 0 (mode 1's hidden items, sub-type 11).
+ */
+import { identity, rotateXLocal, rotateYLocal, scaleLocal, translateLocal, type PeImage } from '@ttotd/formats';
+import { toAngle } from '../core/angles.ts';
+import type { DrawItem, GameObject, ItemState, World } from '../core/object.ts';
+
+type Vec3 = [number, number, number];
+const f32 = Math.fround;
+
+export function itemState(w: World): ItemState {
+  return (w.items ??= { flags: 0, timer: 0, savedRank: 0, counts: new Int8Array(32), collected: [] });
+}
+
+/** FUN_004674c0: a random item for record angle x `a` (from the stage's table, weighted by lives). */
+export function randomItem(w: World, pe: PeImage, stage: number, a: number): number {
+  const table = pe.u32(pe.u32(0x005b80b4 + stage * 4) + a * 4);
+  let low = 5;
+  for (const p of w.players ?? []) if ((p.state ?? 'playing') === 'playing' && p.lives < low) low = p.lives;
+  const weights = low === 0 ? 0x005b80cc : low < 5 ? 0x005b80c9 + low * 3 : 0x005b80d8;
+  const r = w.rand() % 100;
+  let k = a & 0xff, sum = 0;
+  for (let i = 0; i < 3; i++) {
+    sum += pe.u8(weights + i);
+    if (r < sum) {
+      k = i;
+      break;
+    }
+  }
+  const item = (pe.u8(table + ((k << 24) >> 24)) << 24) >> 24;
+  return item < 1 || item > 20 ? 1 : item;
+}
+
+/** The box's counter set-up (FUN_00456070 / FUN_00454d30 case 0x22): returns the item group (+0x19a). */
+export function setUpItem(w: World, pe: PeImage, item: number, angleX: number, stage = 0): number {
+  const s = itemState(w);
+  if (item === 16) {
+    const it = randomItem(w, pe, stage, angleX);
+    s.counts[it] = 1;
+    return it;
+  }
+  if (item > 0) s.counts[item] = angleX > 1 ? (w.rand() % angleX) + 1 : 1;
+  return item;
+}
+
+/** A broken box of item group `group`: counts down, and at 0 releases the item at `pos`. */
+export function boxBroken(w: World, pe: PeImage, group: number, pos: Vec3, lifetime: LifeTime) {
+  if (group <= 0) return;
+  const s = itemState(w);
+  if (--s.counts[group]! !== 0) return;
+  release(w, pe, group, pos, lifetime);
+}
+
+/** FUN_00458220. */
+function release(w: World, pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime) {
+  const s = itemState(w);
+  const deck = w.words;
+  s.savedRank = deck?.rank ?? 0;
+  applyItem(w, item);
+  if (item === 1) w.addObject?.(new LifeUp(w, pos, lifetime));
+  else w.addObject?.(new ItemPickup(pe, item, pos, lifetime));
+  if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
+}
+
+/** FUN_00454b50. */
+function applyItem(w: World, item: number) {
+  const s = itemState(w);
+  const deck = w.words;
+  const rank = (d: number) => {
+    if (deck) deck.rank += d;
+    s.timer += 2;
+  };
+  switch (item) {
+    case 5: s.flags |= 2; break;
+    case 6: s.flags |= 4; break;
+    case 7: rank(-2); break;
+    case 8: rank(-4); break;
+    case 9: rank(-6); break;
+    case 10: rank(2); break;
+    case 11: s.timer += 2; s.flags |= 8; break;
+    case 12: s.flags |= 0x10; break;
+    case 13: s.flags |= 0x20; break; // FUN_004119c0(1) not ported (other stages)
+    case 14: s.flags = (s.flags & ~0x80) | 0x40; break;
+    case 15: s.flags = (s.flags & ~0x40) | 0x80; break;
+    case 0x11: case 0x12: case 0x13: case 0x14: case 0x15:
+      s.collected.push(item);
+      if (s.collected.length > 4) s.collected.shift();
+      break;
+  }
+}
+
+/** FUN_0040b2d0: an enemy wait ended with none left — the item timer ticks. */
+export function itemTimerTick(w: World) {
+  const s = itemState(w);
+  if (s.timer === 0 || --s.timer !== 0) return;
+  if (w.words && w.words.rank !== s.savedRank) w.words.rank = s.savedRank;
+  s.flags &= 0xe6;
+}
+
+/**
+ * FUN_004b1510's item branch for an event word set-up (group, budget): flag 8 → group 5 (−2); flag 4 → group 7
+ * (−2) once (flag 0x100; while it is set further group-0 set-ups are skipped). Undefined = skip the set-up.
+ */
+export function itemWordSetup(w: World, group: number, budget: number): [number, number] | undefined {
+  const s = w.items;
+  if (!s) return [group, budget];
+  if (s.flags & 8 && group === 0) [group, budget] = [5, -2];
+  if (s.flags & 4 && group === 0) {
+    if (s.flags & 0x100) return undefined;
+    s.flags |= 0x100;
+    [group, budget] = [7, -2];
+  }
+  return [group, budget];
+}
+
+/** A prop's lifetime in script changes (FUN_00454a20: obj +0x11c, +0x19c, +0x19d). */
+export interface LifeTime {
+  hp: number;
+  scene: number;
+  count: number;
+}
+
+/** FUN_00454a20: true once the scene counter has changed more than `hp` times. */
+export function outlived(w: World, l: LifeTime): boolean {
+  const scene = w.scene ?? 0;
+  if (scene === l.scene) return false;
+  l.count = ((l.count + 1) << 24) >> 24;
+  l.scene = scene;
+  return l.hp < l.count;
+}
+
+/** Pickup sparkle of player 1 (models 0x11b3 + frame − 1; player 2's 0x11e5 not used). */
+const SPARKLE = 0x11b3;
+
+/** FUN_00463ad0 / task FUN_00463bf0: a life. */
+class LifeUp implements GameObject {
+  dead?: boolean;
+  private t = 0;
+  private readonly pos: Vec3;
+  private readonly yaw: number;
+  private readonly life: LifeTime;
+  private items: DrawItem[] = [];
+
+  constructor(w: World, pos: Vec3, lifetime: LifeTime) {
+    this.pos = [pos[0], f32(pos[1] + 1), pos[2]];
+    // faces the player (atan2 of the offset from the eye, + 0x8000)
+    this.yaw = (toAngle(Math.atan2(pos[0] - w.eye[0], pos[2] - w.eye[2])) + 0x8000) & 0xffff;
+    this.life = { ...lifetime };
+  }
+
+  update(w: World) {
+    if (outlived(w, this.life)) {
+      this.dead = true;
+      return;
+    }
+    if (this.t === 0) {
+      // collected at once (flag 8): FUN_00484aa0 — a life up to DAT_00a11340 = 5 (else +300 points, not ported)
+      const p = w.players?.[0];
+      if (p && p.lives < 5) p.lives++;
+      this.t = 1;
+    }
+    if (this.t > 0 && ++this.t > 0x31) {
+      this.dead = true;
+      return;
+    }
+    const [x, y, z] = this.pos;
+    this.items = [{ model: SPARKLE - 1 + this.t, world: rotateYLocal(translateLocal(identity(), x, y, z), this.yaw) }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_00463de0 / task FUN_00463eb0: any other item. */
+class ItemPickup implements GameObject {
+  dead?: boolean;
+  private t = 0;
+  private readonly item: number;
+  private readonly pos: Vec3;
+  private readonly model: number;
+  private readonly scale: number;
+  private readonly yOffset: number;
+  private readonly life: LifeTime;
+  private items: DrawItem[] = [];
+
+  constructor(pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime) {
+    const e = 0x005b6db8 + item * 12;
+    this.item = item;
+    this.model = pe.u16(e);
+    this.scale = pe.f32(e + 4);
+    this.yOffset = pe.f32(e + 8);
+    this.pos = [pos[0], f32(this.yOffset + pos[1]), pos[2]];
+    this.life = { ...lifetime };
+  }
+
+  update(w: World) {
+    if (outlived(w, this.life)) {
+      this.dead = true;
+      return;
+    }
+    // collected at once (flag 8): score from the item tables — not ported
+    if (this.t === 0) this.t = 1;
+    if (this.t > 0 && ++this.t > 0x31) {
+      this.dead = true;
+      return;
+    }
+    const [x, y, z] = this.pos, s = this.scale;
+    this.items = [];
+    let m = translateLocal(identity(), x, y, z); // rotY(+0x1d8): never set for these (0)
+    if (this.item === 3) m = rotateXLocal(m, 0x4000); // FUN_004c2270
+    // the model for 25 frames, then fading out (1 − t·0.02) — drawn without alpha until then
+    if (this.t < 0x19) this.items.push({ model: this.model, world: scaleLocal(m, s, s, s) });
+    this.items.push({ model: SPARKLE - 1 + this.t, world: translateLocal(identity(), x, f32(y - 2.5), z) });
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}

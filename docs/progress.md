@@ -595,3 +595,20 @@ fight 7 becomes fight 6 following path 55 on, framed on her. The port only accep
 so fight 7 stayed parked at t 366 and, when she stopped registering, the camera glided to that stale view (left)
 and cut back with block 9. Now the release runs stored paths and 0x60 up to the fight: the camera follows her, then
 eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot continues. Test: no sudden turn.
+
+## Placed props: breakables, items, scenery (2026-11-26)
+
+- **Breakable boxes / urns (type 0x41 kind 4)** and the **oil drum (kind 34)**: drawn intact (fixed model or the
+  prop skeleton), and the ones holding an item get a word box while event op 0x66 allows it (the box shows outside
+  fights, on screen). Typed → the break motion (debris stays for empty ones), the drum splits into two pieces that
+  fly, land and rock; the item comes out once all boxes of its group are broken.
+- **Items**: a life (item 1, up to 5), rank down / up for two fights (7–10), big heads (5: zombies' head node ×2),
+  bonus word lists for the next word set-up (6: ZE05 once; 11: ZE03), random items (16) weighted by lives; the pickup
+  sparkle and the item model. Score items (3, 4) give no score yet (score not ported).
+- **Scenery** without words: the church's books and stacks, the church window the zombies smash through (block 1's
+  flag 31), the fountain splash, signs, shutters, banners, model sets (kinds 6, 7, 9, 31, 38, 39, 41, 44, 45, 50, 52,
+  57, 66, 77). Lifetime = record hp script changes (DAT_00a11850, now `EventPlayer.sceneCount`).
+- Event player: op 0x66 (`sceneryWords`), the script counter, enemy waits cleared at 0 (`fightEnds`: targets dropped,
+  item timer). PLAY dev option `autotype` types every shown word during the `at` fast-forward.
+- Not ported: kind 0 (block 3's stacked barrels, item 3 = score), kind 40, kind 3 (car vertex patch), the player's
+  shot hit test (letters knock scenery about), the break bursts / sounds, the item fade.

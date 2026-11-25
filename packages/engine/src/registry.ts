@@ -12,6 +12,8 @@ import { Daemon } from './objects/t22-daemon.ts';
 import { OpeningCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
+import { Breakable, OilDrum } from './objects/t41-breakable.ts';
+import { createScenery } from './objects/t41-scenery.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -34,6 +36,12 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:
       return new TitleCard();
+    case 0x41:
+      // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts)
+      if (!rec.pos || !w.pe) return undefined;
+      if (rec.kind === 4) return new Breakable(rec, w, w.pe);
+      if (rec.kind === 34) return new OilDrum(rec, w, w.pe);
+      return createScenery(rec, w, w.pe);
   }
   return undefined;
 }

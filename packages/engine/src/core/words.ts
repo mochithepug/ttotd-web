@@ -11,7 +11,8 @@
  *                         @004f43cc[0] −3 + 4 per player), +1 every 0x708 frames (+2 with ≥ 4 lives), plus
  *                         the pending change DAT_00a11d14 (−2 per hit, core/player.ts); 0–15; when it drops the
  *                         0x708 timer restarts; read capped at 12 in Stage 1.
- * Not ported: category 0's special picks (FUN_004b1f80 for hp-1 enemies), the event-mode list (DAT_00a3bac0),
+ * Item word lists (DAT_00a3bac0 & 4 / 8) are applied by WordBoxes.applySetup (objects/items.ts).
+ * Not ported: category 0's special picks (FUN_004b1f80 for hp-1 enemies),
  * DAT_00839d08 filters, the starting rank from the save's clear count (DAT_00a118b0[stage] → @004f43cc).
  */
 import { readBuiltinWords, readWordLevelTables, wordFileName, wordLevel, type PeImage, type WordEntry } from '@ttotd/formats';
@@ -107,7 +108,11 @@ export class WordDeck {
     this.forceDefault = false;
     if (budget === -2) {
       const files = this.groupSize(group);
-      const level = this.randomIndex(0, files) + 1;
+      // group 7 (the item-6 bonus lists): a level from @0058ed50 (stages 1–3; 40 entries @0058eec4)
+      const level =
+        group === 7 && this.stageIndex < 3
+          ? this.pe.i32(0x0058ed50 + (this.rng.next() % this.pe.i32(0x0058eec4)) * 4)
+          : this.randomIndex(0, files) + 1;
       this.level = level;
       if (group === 2) this.forceDefault = true;
       this.useFile(group, level);

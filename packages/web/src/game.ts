@@ -290,7 +290,13 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   };
   // debug: the running game for inspection from the console / test scripts
   if (new URLSearchParams(location.search).has('dev')) (window as unknown as { ttotdGame?: Game }).ttotdGame = game;
+  // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames)
+  const autotype = new URLSearchParams(location.search).has('autotype');
   for (let i = 0; i < at; i++) {
+    if (autotype && i % 30 === 0 && !game.stepper.keys.length) {
+      const b = game.boxes.boxes.find((x) => x.shown && x.typed === 0 && x.word);
+      if (b?.word) game.stepper.keys.push(...[...b.word].filter((c) => c !== ' ').map((c) => c.toUpperCase()));
+    }
     stepFrame(game, false);
     // a motion requested this frame: wait for it, as real-time play would have it a frame or two later
     if (pendingLoads.size) await Promise.all([...pendingLoads]);

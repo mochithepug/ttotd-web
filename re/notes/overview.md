@@ -1240,3 +1240,49 @@ its distance)`; 0x400 toggled to hide the box).
   line 0x1d; it falls to the floor; the camera circles it (eye = pos + Ry(yaw + 8·i)·(10, 0, −20), y 30); after 300
   frames the camera returns and DAT_00a396c3 = 1 (flag 3 — the script's wait_flag 3). Event op 0x32 (`FUN_0044f420`)
   ends the fight like 0x31.
+
+## Breakable props, items and scenery, type 0x41 (ported 2026-11-26)
+
+- **Placed props** `FUN_00454d10` → set-up @005b5198[kind] (most kinds: `FUN_00454d30`, a switch on the kind —
+  case values are the kinds), task @005b52d4[kind]. Common set-up: 0x380-byte object, pos +0x1a4, angles +0x1d4..,
+  +0x294 = record hp, lifetime +0x11c = record hp with +0x19c = DAT_00a11850 and +0x19d = 0 (kind 4: −1). A word box
+  (`FUN_004bec00(FUN_004b2a30)`, flags @005b5410[kind]) only when that is non-zero **and** the record's skeleton
+  byte (the item) is non-zero — Stage 1: kinds 0, 4, 34 (0x400018).
+- **DAT_00a11850** = the script counter of the block (`FUN_0044ec10`, evt_next_script: +1, 1 at a new block): the
+  props' lifetime counts its changes (`FUN_00454a20`: removed once the count passes +0x11c).
+- **Scenery word boxes** (word flags 0x8000 / 0x400000): shown while DAT_00839c90 = 1 (**event op 0x66**,
+  `FUN_0044fb10` → `FUN_004b2a20`) and the owner's view position projects inside ±320 × ±240 (`FUN_004b3c30`) — no
+  fight needed. An enemy wait (ops 0x43 / 0x44) that passes with none left → `FUN_004b29d0`: targets dropped,
+  DAT_00839c90 = 0, the item timer ticks (`FUN_0040b2d0`). A targeted scenery box loses the target when 0x66 is off.
+  Completing the word (flags 0x18 path of `FUN_004b32f0`): +0x34 |= hit bit | 8, hp 0, dead flag.
+- **Kind 4** (`FUN_00456070` / `FUN_004590c0`): sub-type = record angle z → @005b5b10 {i16 prop type, i16 break
+  motion, u32 sound, i16 radius, i16 anchor height}; intact models 2 / 3 / 8 / 9 → 0x185d / 0x1a9c / 0x185e / 0x185f
+  (+0.8 up unless 0x1a9c), else the prop skeleton at frame 0. Flag 8 → +0x334 = 1, the item counter, break motion;
+  at frames − 2 a box with an item goes, one without stays as debris. Shadow 0x110d ×10 / 0x110e ×8 at the default
+  floor + 0.2. Stage 1 removals: camera path 0x39 time 0x14a, path 0x3f time 0x96. Sub-type 11 is game mode 1's
+  hidden item (its spawns are behind `branch_mode 101`).
+- **Kind 34** oil drum (case 0x22 / `FUN_0045d3b0`): 0xa81, hp 2, lifetime +0x19f, floor +0x2e8 = y − 7.35; broken →
+  two pieces 0xa86 (`FUN_0045d990`: vx / vz (rand % 11 · 0.01 + 0.1)·±1, vy i·0.5 + rand % 21 · 0.01 + 1.5, x angle
+  ±0x4000 springing back ((a + v) / 32), z spin −0x40 − rand % 65; gravity 0.05444; hull @005b6608 (0x37 points ·
+  0.001, `FUN_0045dcd0`) below floor − 0.1 while falling → state 2: rocks about its lowest hull point; blinks after
+  0x96, gone after 0xb4) and the item at the floor.
+- **Items** (`FUN_00458220`): counters DAT_00a39560[item] (1, or rand % angle x + 1); item 16 → `FUN_004674c0`:
+  @005b80b4[stage][angle x] three items, weights by the lowest lives in play (0–1: 70/20/10, 2: 50/30/20, 3: 30/40/30,
+  4: 20/30/50, 5: 10/20/70); Stage 1 tables [8 5 5], [9 8 14], [3 3 4]. `FUN_00454b50`: 5 → DAT_00a3bac0 | 2 (big
+  heads: zombie node 2 drawn ×2, skeleton 14 ×1.8 / 1.8 / 1 — `FUN_00442bc0`, `FUN_004390b0`), 6 → | 4 (word set-up of
+  group 0 → group 7 (ZE05, level @0058ed50[rand % 40]) once, | 0x100; cleared by the challenge's end), 7 / 8 / 9 / 10 →
+  rank −2 / −4 / −6 / +2 and DAT_00a3bac4 += 2, 11 → +2 and | 8 (group 0 → group 5 −2), 12–15 → 0x10 / 0x20 / 0x40 /
+  0x80, 0x11–0x15 → DAT_00a145b4 (last four). Saved rank DAT_00a3bac8; DAT_00a3bac4 at 0 → rank back, flags & 0xe6.
+  Item 1 → `FUN_00463ad0` (life +1 up to DAT_00a11340 = 5, else +300); others `FUN_00463de0` (@005b6db8[item] {model,
+  points, scale, y}, @005b6ec0 bonus: 3 → 50, 4 → 100). Both collected at once and shown 0x31 frames with the pickup
+  sparkle 0x11b3 + frame (player 2: 0x11e5).
+- **Scenery kinds** (no words): 6 fountain splash (0x106f… loop), 7 sign 0x17ea, 9 the church window (0x1284 at
+  world z −5; flag 31 → 0x1285 + shards: prop types 8 / 9, motions 0x1f7 / 0x1f8, offset (−0.7741, −0.0591, −171.08)),
+  31 animated loop, 38 / 39 church books (0x1280, tables @005b5bd0 / @005b5ca8 with angles in degrees ×182.044),
+  41 shutters 0x961, 44 @005b6458, 45 banners at y 65, 50 model sets @005b6c68, 52 two models, 57 two models, 66 signs
+  @005b6f68 / @005b71e8, 77 nothing; 3 patches the opening car's models (not ported); 0 (stacked barrels,
+  `FUN_00455ca0` / `FUN_00457860`) and 40 (`FUN_00456a70` / `FUN_0045f100`) not ported.
+- **The player's shot** in typing modes: every correct letter sets DAT_00839c70[p] (`FUN_004b32f0`) → the trigger
+  (`FUN_004b14e0` in `FUN_00452e70`) → `FUN_004840a0` fires at the aim point DAT_00a143d0 / d4; `FUN_0040ed70` tests
+  every object queued by `FUN_0040f8c0` (view position +0x70, radius +0x124; `FUN_004109b0`) and the nearest gets
+  flag 8 (`FUN_0040f5b0`). That is how scenery (books, signs, shutters) gets knocked about — **not ported**.

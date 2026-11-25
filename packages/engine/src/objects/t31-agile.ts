@@ -369,7 +369,7 @@ export class AgileZombie implements GameObject, WordOwner {
         if (m === 0x23dd || m === 0x2410) this.rig.modelOverride.set(j, m + 1 + (w.frame % 0x32));
       }
     }
-    this.items = this.rig.draw();
+    this.items = this.rig.draw(w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
     // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface (on the ground: the floor within 10, else fall)
     if ((this.behaviour === 7 || this.behaviour === 8) && !(this.flags2 & 0x20)) {
       const p = this.place.pos, fl = w.floorAt?.(p[0], p[1] + 10, p[2]) ?? p[1];

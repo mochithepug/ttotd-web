@@ -333,12 +333,14 @@ export class CharacterRig {
   }
 
   /** Default per-node draw (FUN_00474fb0): each non-root node's model at its matrix, then the skins. */
-  draw(): DrawItem[] {
+  /** `scale`: one joint's own model drawn scaled in its frame (the big-heads item: node 2 ×2, FUN_00442bc0). */
+  draw(scale?: { joint: number; s: [number, number, number] }): DrawItem[] {
     const out: DrawItem[] = [];
     for (let j = 1; j < this.joints.length; j++) {
       const p = this.joints[j];
       const model = this.model(j);
-      if (p && model > 0) out.push({ model, world: p.matrix });
+      if (!p || model <= 0) continue;
+      out.push({ model, world: scale && j === scale.joint ? scaleLocal(p.matrix, ...scale.s) : p.matrix });
     }
     out.push(...this.skinItems());
     return out;

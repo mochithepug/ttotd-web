@@ -440,7 +440,9 @@ export class Zombie implements GameObject, WordOwner {
     this.runBehaviour(w);
     for (let k = 0; k < 3; k++) this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
     this.rig.pose(this.place);
-    this.items = this.hidden ? [] : this.rig.draw();
+    // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
+    const big = w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
+    this.items = this.hidden ? [] : this.rig.draw(big);
     this.afterPose(w);
   }
 

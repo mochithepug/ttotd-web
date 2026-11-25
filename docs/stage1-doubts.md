@@ -5,6 +5,18 @@ found / not ported. Each line: what, where to look in the game, what the port do
 
 ## Open
 
+0. **Placed props (2026-11-26).**
+   - The player's shot: in the exe every correct letter fires a shot at the aim point that can hit scenery near the
+     target (books fall, signs swing, shutters open, bottles fly). Not ported — scenery stays intact. *Check:* do
+     props near a zombie react while you type its word?
+   - Item boxes show **single letters** (word flags 0x400018 → category 0, as for frogs). *Check:* what an item
+     box / urn / drum shows in the original.
+   - Fields the exe never sets for these objects are taken as 0: the item's yaw (+0x1d8), the drum pieces' start
+     velocity terms and frame counter, the books' y tilt. *Check:* the pickup sparkle's facing; the pieces' flight.
+   - The item model fades after 25 frames in the exe (alpha 1 − 0.02·t); here it just disappears at 25.
+   - Not ported: block 3's stacked barrels (kind 0, holds item 3 = +50 score), kind 40 (blocks 0, 1, 5, 11), the
+     opening car's model patch (kind 3), banners' wave.
+
 1. **Aim point of zombies (+0x100).** Where the exe sets it was not found. The fight camera aims at the hips + 4;
    behaviour 9's knock-off target uses the feet + 4. *Check:* the camera framing in fights (too high / low?).
 2. **Props with collision** (`FUN_0040fc70`, objects flagged 0x10 | 0x40) are not ported — floors under objects

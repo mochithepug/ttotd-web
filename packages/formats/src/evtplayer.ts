@@ -140,6 +140,18 @@ export class EventPlayer {
   challenges: { time: number; delay: number; maxAlive: number; count: number; records: SpawnRecord[]; slots: number[] }[] = [];
   /** DAT_0087b95c: a challenge is on (op 0x60 sets it, its end clears it; op 0x63 waits for a value). */
   challengeOn = 0;
+  /**
+   * DAT_00839c90: word boxes on scenery owners (word flags 0x8000 / 0x400000 — breakable boxes) may show (op 0x66;
+   * cleared when an enemy wait ends at 0).
+   */
+  sceneryWords = 0;
+  /** DAT_00a11850: changes at every script change (evt_next_script FUN_0044ec10) — placed props' lifetime. */
+  sceneCount = 0;
+  /**
+   * `FUN_004b29d0` calls: an enemy wait (op 0x43 / 0x44) passed with no enemy left — the players' targets are
+   * dropped, scenery words go off and the item timer ticks (FUN_0040b2d0).
+   */
+  fightEnds = 0;
   log: EvtLogEntry[] = [];
 
   constructor(ef: EventFile, opts: EvtPlayerOptions) {
@@ -300,6 +312,7 @@ export class EventPlayer {
   private nextScript(): boolean {
     const b = this.ef.blocks()[this.block];
     this.scriptIndex++;
+    this.sceneCount++;
     this.pc = b?.scripts[this.scriptIndex];
     if (this.pc !== undefined) return true;
     const rule = this.opts.rules[this.block];
@@ -428,10 +441,20 @@ export class EventPlayer {
           }
           const c = this.opts.enemyCounts?.() ?? { enemies: 0, attackers: 0 };
           if (!((op === 0x43 ? c.enemies : c.attackers) <= n && this.fightDone)) return;
+          if ((op === 0x43 ? c.enemies : c.attackers) === 0) {
+            this.sceneryWords = 0; // FUN_004b29d0
+            this.fightEnds++;
+          }
           this.yieldFlag = false;
           advance();
           break;
         }
+        case 0x66:
+          // FUN_0044fb10 → FUN_004b2a20: DAT_00839c90 = n
+          this.sceneryWords = w(1);
+          this.add('other', `scenery words ${this.sceneryWords ? 'on' : 'off'}`);
+          advance();
+          break;
         case 0x46: {
           // FUN_0044f840: yield once, then wait until at most N civilians are still in play (DAT_00a3e7a8) and the
           // fight camera is finished (DAT_00a3946d)

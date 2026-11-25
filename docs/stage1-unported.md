@@ -1,5 +1,7 @@
 # Stage 1 — what is not ported yet (audit 2026-11-24)
 
+**Status 2026-11-26:** placed props ported (breakables with items, the oil drum, scenery kinds) except kind 0 (block
+3's stacked barrels), 40, 3 and the player's shot hit test (FUN_0040ed70: typed letters knock scenery about).
 **Status 2026-11-25:** every gameplay item of the audit below is ported (struck through), except the scenery
 objects of section 6 — the placed props (type 0x41, 19 kinds; kinds 0 / 4 / 34 are breakables with words that may
 hold items) and the other scenery types — and the presentation of section 7 (sound / music / voices, score / HUD /
@@ -54,7 +56,7 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | 0x5D, 0x5F | 1 each | P | music / stream |
 | ~~0x60~~ / ~~0x63~~ | 1 (block 4) | **done** (2026-11-25, objects/challenge.ts): the 30-second horde; op 0x63 waits for it |
 | 0x62, ~~0x63~~ | 1 each (block 4) | 0x62 P: an animated sign (FUN_004968a0); 0x63 **done** |
-| 0x66 | 11 (1,4,6,8) | P | DAT_00839c90: word boxes on scenery owners (flags 0x8000 / 0x400000) — no such owners ported |
+| ~~0x66~~ | 11 (1,4,6,8) | **done** (2026-11-26) | DAT_00839c90: word boxes on scenery owners (breakable boxes) |
 | 0x68 | 2 (3,4) | P | word timing values (FUN_004b3d50) — not used by the port's word code |
 | ~~0x45 wait_flag 3~~ | block 14 | **done**: the boss's death sets flag 3 |
 
@@ -107,7 +109,8 @@ Also not ported: rescue reward (+400, rescue count), −100 when a civilian dies
 ## 6. Other object types (no word box — scenery / effects)
 
 0x12 (block 6), 0x20 (×5), 0x24 (×3), 0x25 (×6), 0x28 (×4), 0x29 (×2), 0x33 (×10, a car type), 0x40 (×4),
-**0x41 placed props (×52, drawn in the stage viewer, not in PLAY)**, 0x44 (×10), 0x52 (×4, library), 0x61
+**0x41 placed props (×52): done 2026-11-26 except kinds 0 (stacked barrels), 3, 40 and the shot hit test —
+t41-breakable.ts, t41-scenery.ts, items.ts**, 0x44 (×10), 0x52 (×4, library), 0x61
 (block 14), 0x63 (×5 — the skip itself works through event op 0x2C).
 
 ## 7. Game systems

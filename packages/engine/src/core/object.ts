@@ -142,6 +142,28 @@ export interface World {
   pe?: PeImage;
   /** spawn_record for objects that create others (a civilian's attackers): created, listed, given a word box. */
   spawn?(rec: SpawnRecord, parent?: GameObject): GameObject | undefined;
+  /** DAT_00839c90 (event op 0x66): word boxes on scenery owners (breakable boxes) may show. */
+  sceneryWords?: number;
+  /** The event block (DAT_00a11874). */
+  block?: number;
+  /** DAT_00a11850: the script-change counter (placed props' lifetime). */
+  scene?: number;
+  /** Item state (objects/items.ts): DAT_00a3bac0 flags, DAT_00a3bac4 timer, DAT_00a3bac8 saved rank, counters. */
+  items?: ItemState;
+}
+
+/** What released items left behind (FUN_00454b50) and the per-item counters (DAT_00a39560). */
+export interface ItemState {
+  /** DAT_00a3bac0: 2 big heads, 4 / 8 special word lists, 0x10 / 0x20 / 0x40 / 0x80 other effects, 0x100 list used. */
+  flags: number;
+  /** DAT_00a3bac4: fights left before a temporary rank change ends (FUN_0040b2d0). */
+  timer: number;
+  /** DAT_00a3bac8: the rank before the last item. */
+  savedRank: number;
+  /** DAT_00a39560[item]: boxes left to break before the item comes out. */
+  counts: Int8Array;
+  /** DAT_00a145b4 (+ p·0x208): the last four collected pieces (items 0x11–0x15). */
+  collected: number[];
 }
 
 export interface GameObject {

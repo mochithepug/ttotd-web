@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
+import { AgileZombie, Breakable, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -728,6 +728,65 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(fight6At).toBeLessThan(2940); // at camera time 360, not after the fight
     expect(sayAt).toBeGreaterThan(fight6At);
     expect(worst).toBeLessThan(400); // no cut (a few degrees a frame at most)
+  });
+
+  it('block 1: the item urn gets a word while op 0x66 allows it, breaks when typed and its random item comes out (rank −4 here)', () => {
+    const s = loadScene(dir!, 1, 1, Infinity, true);
+    let shownAt = -1, brokeAt = -1, urn: Breakable | undefined;
+    for (let f = 0; f < 3000; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      urn ??= s.objects.map((o) => o.obj).find((o): o is Breakable => o instanceof Breakable && o.group > 0);
+      if (urn && shownAt < 0 && s.boxes.boxes.some((b) => b.owner === urn && b.shown)) shownAt = f;
+      if (urn && brokeAt < 0 && urn.frame > 0) brokeAt = f;
+    }
+    expect(urn?.sub).toBe(6); // prop type 20, motion 515
+    expect(urn?.group).toBe(8); // item 16 → @005b80b4[0][0][0] (70 % with 3 lives) = 8: rank −4
+    expect(shownAt).toBeGreaterThan(2800); // op 0x66 1 in script 8
+    expect(brokeAt).toBeGreaterThan(shownAt);
+    expect(s.world.items?.savedRank).toBeGreaterThan(s.world.words!.rank);
+    expect(s.world.items?.timer).toBe(2); // two fight ends to go (FUN_0040b2d0)
+    // the urns without an item have no word and stay
+    expect(s.boxes.boxes.some((b) => b.owner instanceof Breakable && b.owner.group === 0)).toBe(false);
+  });
+
+  it('the oil drum (kind 34, block 4): word in block 6, two pieces fly, land on the floor and go after 0xb4 frames', () => {
+    const s = loadScene(dir!, 1, 4, Infinity, true);
+    let drum: OilDrum | undefined, broke = -1, pieces = 0, lowest = Infinity;
+    for (let f = 0; f < 2800; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      drum ??= s.objects.map((o) => o.obj).find((o): o is OilDrum => o instanceof OilDrum && o.group > 0);
+      if (drum?.dead && broke < 0) broke = f;
+      const ps = s.objects.map((o) => o.obj).filter((o) => o.constructor.name === 'DrumPiece');
+      pieces = Math.max(pieces, ps.length);
+      for (const p of ps) for (const d of p.draw(s.world)) lowest = Math.min(lowest, d.world[13]!);
+    }
+    expect(broke).toBeGreaterThan(0);
+    expect(pieces).toBe(2);
+    expect(lowest).toBeGreaterThan(drum!.pos[1] - 7.35 - 6); // they come to rest about the drum's floor, not below the street
+    expect(s.objects.some((o) => o.obj.constructor.name === 'DrumPiece')).toBe(false);
+  });
+
+  it('scenery props (type 0x41): the church books, signs, banners and model sets come from the exe tables', () => {
+    const s = loadScene(dir!, 1, 1, 0);
+    const rec = (kind: number, skeleton = 0, hp = 4) => ({ type: 0x41, param: 0, pos: [0, 0, 0] as [number, number, number], angles: [0, 0, 0] as [number, number, number], hp, kind, skeleton, source: 'stage' as const });
+    const parts = (k: number, skel = 0) => (createScenery(rec(k, skel), s.world, s.world.pe!) as Scenery).parts.length;
+    expect(parts(38)).toBe(9);
+    expect(parts(39)).toBe(8 + 7 + 7 + 6 + 6 + 6 + 5 + 5); // trunc(8 − 0.4·i)
+    expect(parts(44)).toBe(14); // 7 things and their shadows
+    expect(parts(45)).toBe(13);
+    expect(parts(50, 3)).toBe(5);
+    expect(parts(66)).toBe(20);
+    expect(parts(66, 1)).toBe(29);
+    expect(createScenery(rec(77), s.world, s.world.pe!)?.parts.length).toBe(0);
+    expect(createScenery(rec(40), s.world, s.world.pe!)).toBeUndefined(); // not ported
   });
 
   it('frogs (type 0x11, block 3): hop about, one leaps at the camera and hits for 9; a typed one is knocked back and sinks; the fight ends when all are gone', () => {

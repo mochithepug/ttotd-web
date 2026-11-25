@@ -10,6 +10,7 @@ import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
+import { itemTimerTick } from '../objects/items.ts';
 import { createObject } from '../registry.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
@@ -63,6 +64,7 @@ export class FrameStepper {
   /** The camera of the last frame (undefined until the first shot). */
   camera?: GameCamera;
   private spawned = 0;
+  private fightEnds = 0;
   private challenged = 0;
   private readonly fightCam: FightCamera;
   /** Last frame's registrations and whether its fight had no enemies left (FUN_0040cda0). */
@@ -112,7 +114,15 @@ export class FrameStepper {
     p.step();
     this.updateCamera();
     w.inFight = p.shot?.fight !== undefined;
-    this.boxes.applySetup(p.words);
+    this.boxes.applySetup(p.words, w);
+    w.sceneryWords = p.sceneryWords;
+    w.scene = p.sceneCount;
+    w.block = p.block;
+    for (; this.fightEnds < p.fightEnds; this.fightEnds++) {
+      // FUN_004b29d0: the targets are dropped, the item timer ticks
+      w.targets[0] = -1;
+      itemTimerTick(w);
+    }
     w.key = this.keys.shift();
     w.camPath = this.base ? this.base.path : (p.shot?.pathId ?? -1);
     w.camTime = this.base ? this.base.time : p.timer;

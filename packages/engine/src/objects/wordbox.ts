@@ -17,6 +17,7 @@ import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotat
 import type { DrawItem, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
 import { restartAttackTimer } from '../core/player.ts';
+import { itemWordSetup } from './items.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -107,7 +108,10 @@ export class WordBox {
     }
     const f = o.wordFlags;
     // FUN_004b2a30: the usual conditions, or word flag 0x200 (always — thrown items)
-    const may = (!(f & 0x400000) && !(f & 0x8000) && w.inFight && o.hp !== 0 && !(o.flags & 0x8100) && !(f & 0x400) && (o.flags & 1) !== 0) || (f & 0x200) !== 0;
+    const may =
+      (!(f & 0x400000) && !(f & 0x8000) && w.inFight && o.hp !== 0 && !(o.flags & 0x8100) && !(f & 0x400) && (o.flags & 1) !== 0) ||
+      (f & 0x200) !== 0 ||
+      ((f & 0x408000) !== 0 && sceneryOnScreen(o, w));
     if (!may || !o.anchor) return;
     const a = o.anchor;
     if (this.word === undefined) {
@@ -319,6 +323,14 @@ export function separateBoxes(boxes: WordBox[], projScale: number) {
 /** Key code the exe gives Esc (scan code 1 → ')' in the key table @008479f0): cancels the target. */
 export const CANCEL_KEY = ')';
 
+/** FUN_004b3c30: a scenery owner's view position projects inside the 640×480 screen and op 0x66 allows boxes. */
+function sceneryOnScreen(o: WordOwner, w: World): boolean {
+  const a = o.anchor;
+  if (!a || w.sceneryWords !== 1) return false;
+  const x = f32(f32(w.projScale * a[0]) / a[2]), y = f32(f32(w.projScale * a[1]) / a[2]);
+  return x >= -320 && x <= 320 && y >= -240 && y <= 240;
+}
+
 const isWordOwner = (o: unknown): o is WordOwner => typeof o === 'object' && o !== null && 'wordFlags' in o;
 
 /** All word boxes: created with their owners (spawn_record), updated after the objects, drawn last. */
@@ -336,7 +348,8 @@ export class WordBoxes {
 
   /** spawn_record: a box for `obj` if its type has word flags (@005a2848; typing mode assumed). */
   add(obj: unknown, type: number) {
-    if (!readWordFlags(this.pe, type)) return;
+    // a placed prop's set-up adds its own box (FUN_004bec00(FUN_004b2a30) with the kind's flags)
+    if (!readWordFlags(this.pe, type) && !(isWordOwner(obj) && obj.wordFlags)) return;
     this.attach(obj);
   }
 
@@ -350,8 +363,12 @@ export class WordBoxes {
   }
 
   /** Event op 0x61 since the last frame → FUN_004b1510. */
-  applySetup(words: { group: number; budget: number; count: number }) {
-    for (; this.setups < words.count; this.setups++) this.deck.setup(words.group, words.budget);
+  applySetup(words: { group: number; budget: number; count: number }, w?: World) {
+    for (; this.setups < words.count; this.setups++) {
+      // FUN_004b1510's item branch (objects/items.ts)
+      const gb = w ? itemWordSetup(w, words.group, words.budget) : [words.group, words.budget];
+      if (gb) this.deck.setup(gb[0]!, gb[1]!);
+    }
   }
 
   update(w: World) {
@@ -362,6 +379,14 @@ export class WordBoxes {
       if (t) t.typed = 0;
       w.targets[0] = -1;
       w.key = undefined;
+    }
+    // FUN_004b2a30: a targeted scenery box (flags 0x408000) loses the target once op 0x66 turned boxes off
+    if (w.sceneryWords !== 1) {
+      const t = this.boxes.find((b) => b.slot === w.targets[0]);
+      if (t && t.owner.wordFlags & 0x408000) {
+        t.typed = 0;
+        w.targets[0] = -1;
+      }
     }
     for (const b of this.boxes) b.update(w);
     this.boxes = this.boxes.filter((b) => !b.dead);
