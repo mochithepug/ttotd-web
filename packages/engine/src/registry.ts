@@ -12,7 +12,7 @@ import { Daemon } from './objects/t22-daemon.ts';
 import { OpeningCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
-import { Breakable, OilDrum } from './objects/t41-breakable.ts';
+import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
@@ -41,6 +41,10 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (!rec.pos || !w.pe) return undefined;
       if (rec.kind === 4) return new Breakable(rec, w, w.pe);
       if (rec.kind === 34) return new OilDrum(rec, w, w.pe);
+      if (rec.kind === 0) {
+        createBarrelStack(rec, w, w.pe);
+        return undefined;
+      }
       return createScenery(rec, w, w.pe);
   }
   return undefined;

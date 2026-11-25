@@ -622,3 +622,7 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - So typing at a zombie behind scenery knocks the scenery: church books jump and fall (kind 38), book stacks slide
   off the desk (39), kind-44 props break, shutters swing open (41), kind 57 shakes, urns / drums without an item
   break, the held barrel breaks once let go. Signs (66) take shots but their swing is not ported.
+- **Barrel stack (kind 0, block 3)** and **hanging signs (kind 66)**: the stack stands two-under-one; shots through it
+  burst barrels into 15 staves (the bottom row plays its break motion), a barrel losing its support topples, falls and
+  rolls onto its side on its hull points. Signs swing about x when shot (and, in the exe, when a screen shake starts —
+  the shake is not ported). Block 3 has no op 0x66, so the stack's item barrel (+100 score) never shows a word.

@@ -19,7 +19,8 @@
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, transformPoint, poseProp, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
-import { boxBroken, outlived, setUpItem, type LifeTime } from './items.ts';
+import { boxBroken, itemState, outlived, setUpItem, type LifeTime } from './items.ts';
+import { anglesFromMatrix } from '../core/angles.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
 
@@ -321,4 +322,293 @@ class DrumPiece implements GameObject {
   draw(): DrawItem[] {
     return this.items;
   }
+}
+
+/**
+ * Placed prop kind 0 — a stack of barrels (set-up `FUN_00455ca0`, task `FUN_00457860`; Stage 1 block 3, stack 0).
+ * The record hp picks the stack @005b5a48 (10-byte entries: i16 x, z ·0.1, item, ?, level, supports n, indices),
+ * count @005b5a6c; the record's skeleton byte is the lifetime (+0x19f). Each barrel: model 0x1a9c, hp 2, radius 5,
+ * y = default floor − 0.1 + level · 7.54, a random yaw; stack 0's barrel 3 falls one fixed way (flag 0x1000000, yaw
+ * 0, spin −0x80 − rand % 129). Items as kind 4 (a barrel with one gets a word box).
+ * States (+0x198): 0 standing — a barrel above loses a support (gone or falling) → 1: up 3.77, spin about x
+ * ±(rand % 129 + 128), sliding along its yaw (or opposite) at rand % 11 · 0.01 + 0.1, target lying angle ±0x4000;
+ * 1 falling (gravity 0.01361) until a hull point (@005b554c, 96 · 0.001, y − 3.77) is below the floor − 0.1 → 2;
+ * 2 rolling onto its side about the lowest hull point (spin += (target − angle − spin) / 16; angle += spin / 8 while
+ * |spin| > 0x20); 3 broken. Typed / shot (flag 8): a bottom barrel plays the prop break (type 0, motion 0x200) for
+ * 0x48 frames (`FUN_00458620`), any other bursts into 15 pieces (`FUN_00458290` → `FUN_004584d0`, 0x48 frames,
+ * bouncing on the floor + 1 at ×−0.8) and is gone. Shadow 0x110d ×10 under bottom / moving barrels.
+ * Not ported: the burst effect FUN_00458980, sounds, the shake (+0x2c8), other stacks' specials (4, 7).
+ */
+export class StackedBarrel implements GameObject, WordOwner {
+  dead?: boolean;
+  wordFlags = 0;
+  hp = 2;
+  flags = 0x80000001;
+  anchor?: Vec3;
+  worldAnchor?: Vec3;
+  state = 0;
+  pos: Vec3;
+  readonly level: number;
+  readonly group: number;
+  private yaw: number;
+  private ax = 0;
+  private spin = 0;
+  private lie = 0;
+  private vel: Vec3 = [0, 0, 0];
+  private pivot: Vec3 = [0, 0, 0];
+  private contact = 0;
+  private breakFrame = -1;
+  private readonly fixed: boolean;
+  private readonly supports: number[];
+  private readonly life: LifeTime;
+  private readonly hull: Vec3[];
+  private readonly pe: PeImage;
+  private items: DrawItem[] = [];
+
+  readonly slots: (StackedBarrel | undefined)[];
+  readonly index: number;
+
+  constructor(w: World, pe: PeImage, slots: (StackedBarrel | undefined)[], index: number, entry: number, stack: number, lifetime: number, group: number) {
+    this.pe = pe;
+    this.slots = slots;
+    this.index = index;
+    const i8 = (a: number) => (pe.u8(a) << 24) >> 24;
+    this.level = i8(entry + 6);
+    this.supports = Array.from({ length: Math.max(0, i8(entry + 7)) }, (_, k) => i8(entry + 8 + k));
+    this.pos = [f32(pe.i16(entry) * f32(0.1)), f32(f32((w.defaultFloor ?? 0) - f32(0.1)) + f32(this.level * f32(7.5402960777282715))), f32(pe.i16(entry + 2) * f32(0.1))];
+    const item = i8(entry + 4);
+    const words = pe.u32(0x005b5410);
+    if (words !== 0 && item !== 0) this.wordFlags = words;
+    const r = w.rand() & 0xffff;
+    this.yaw = (r << 16) >> 16;
+    this.fixed = stack === 0 && index === 3;
+    if (this.fixed) {
+      this.yaw = 0;
+      this.spin = -0x80 - (w.rand() % 0x81);
+    }
+    this.group = group;
+    this.life = { hp: lifetime, scene: w.scene ?? 0, count: 0 };
+    this.hull = Array.from({ length: 96 }, (_, i) => [f32(pe.i16(0x005b554c + i * 6) * f32(0.001)), f32(f32(pe.i16(0x005b554e + i * 6) * f32(0.001)) - f32(3.770148)), f32(pe.i16(0x005b5550 + i * 6) * f32(0.001))] as Vec3);
+  }
+
+  update(w: World) {
+    if (this.breakFrame >= 0) return this.breaking(w);
+    this.slots[this.index] = this.state === 3 ? undefined : this;
+    if (outlived(w, this.life)) return this.remove();
+    if (this.flags & 8 && this.state !== 3) {
+      this.slots[this.index] = undefined;
+      this.state = 3;
+      if (this.level === 0) this.breakFrame = 0; // the bottom row plays the break; the others burst
+      else w.addObject?.(new BarrelDebris(w, this.pe, this.lastWorld ?? identity()));
+      this.hp = this.life.hp;
+      if (this.group > 0) boxBroken(w, this.pe, this.group, [...this.pos], { ...this.life });
+      if (this.breakFrame === 0) return this.breaking(w);
+    }
+    this.flags = (this.flags & 0xfffffff1) >>> 0;
+    this.items = [];
+    let lift = 0;
+    const floor = w.defaultFloor ?? 0;
+    if (this.state === 0) {
+      lift = f32(3.770148);
+      if (this.level > 0 && this.supports.some((k) => !this.slots[k] || this.slots[k]!.state !== 0)) this.startFall(w);
+      if (this.state === 0) this.drawAt(rotateYLocal(translateLocal(identity(), ...this.pos), this.yaw));
+    }
+    if (this.state === 1) {
+      this.vel[1] = f32(this.vel[1] - f32(0.01361));
+      this.pos[1] = f32(this.vel[1] + this.pos[1]);
+      this.ax += this.spin;
+      this.pos[0] = f32(this.vel[0] + this.pos[0]);
+      this.pos[2] = f32(this.vel[2] + this.pos[2]);
+      if (this.collide(floor)) this.state = 2;
+      this.drawAt(translateLocal(this.rot(translateLocal(identity(), ...this.pos)), 0, f32(-3.770148), 0));
+    } else if (this.state === 2) {
+      const d = this.lie - this.ax - this.spin;
+      this.spin += (d + ((d >> 31) & 0xf)) >> 4;
+      if (Math.abs(this.spin) > 0x20) {
+        this.ax += (this.spin + ((this.spin >> 31) & 7)) >> 3;
+        this.collide(floor);
+      }
+      const h = this.hull[this.contact]!;
+      this.drawAt(translateLocal(this.rot(translateLocal(identity(), ...this.pivot)), -h[0], -h[1], -h[2]), -3.770148);
+    }
+    if (this.level === 0 || this.state !== 0) {
+      this.items.push({ model: 0x110d, world: scaleLocal(translateLocal(identity(), this.pos[0], f32(floor + f32(0.2)), this.pos[2]), 10, 1, 10) });
+    }
+    if (this.state !== 3) {
+      const a: Vec3 = [this.pos[0], f32(lift + this.pos[1]), this.pos[2]];
+      this.worldAnchor = a;
+      this.anchor = transformPoint(w.view, a) as Vec3;
+    }
+  }
+
+  private lastWorld?: ReturnType<typeof identity>;
+
+  private drawAt(m: ReturnType<typeof identity>, dy = 0) {
+    const at = dy ? translateLocal(m, 0, f32(dy), 0) : m;
+    this.lastWorld = at;
+    this.items.push({ model: 0x1a9c, world: at });
+  }
+
+  /** rotY(yaw) · rotZ(0) · rotX(angle) after `m` (FUN_004c2360, 2450, 2270). */
+  private rot(m: ReturnType<typeof identity>) {
+    return rotateXLocal(rotateZLocal(rotateYLocal(m, this.yaw), 0), this.ax);
+  }
+
+  /** State 0 → 1 (FUN_00457860): up 3.77, a spin about x and a slide. */
+  private startFall(w: World) {
+    this.state = 1;
+    this.vel[1] = 0;
+    this.pos[1] = f32(this.pos[1] + f32(3.770148));
+    if (!this.fixed) {
+      const s = w.rand() & 1;
+      this.spin = (1 - 2 * s) * ((w.rand() % 0x81) + 0x80);
+    } else this.yaw = 0;
+    const speed = () => f32(f32((w.rand() % 0xb) * f32(0.01)) + f32(0.1));
+    const RAD = (2 * Math.PI) / 65536;
+    if (this.spin < 1) {
+      this.lie = -0x4000;
+      const a = (this.yaw + 0x8000) * RAD;
+      this.vel[0] = f32(Math.sin(a) * speed());
+      this.vel[2] = f32(Math.cos(a) * speed());
+    } else {
+      this.lie = 0x4000;
+      const a = this.yaw * RAD;
+      this.vel[0] = f32(Math.sin(a) * speed());
+      this.vel[2] = f32(Math.cos(a) * speed());
+    }
+  }
+
+  /** FUN_004586b0: hull points against the default floor − 0.1; in state 2 it rests on its contact point. */
+  private collide(floor: number): boolean {
+    const R = this.rot(identity());
+    let hit = false, best = 10000;
+    this.hull.forEach((p, i) => {
+      const q = transformPoint(R, p);
+      if (f32(q[1] + this.pos[1]) >= f32(floor - f32(0.1))) return;
+      hit = true;
+      if (this.state === 1) {
+        this.contact = i;
+        this.pivot = [f32(q[0] + this.pos[0]), floor, f32(q[2] + this.pos[2])];
+      } else if (this.state === 2 && i !== this.contact && q[1] < best) {
+        best = q[1];
+        this.contact = i;
+        this.pivot = [f32(q[0] + this.pos[0]), floor, f32(q[2] + this.pos[2])];
+      }
+    });
+    if (this.state === 2) {
+      const h = this.hull[this.contact]!;
+      const m = translateLocal(this.rot(translateLocal(identity(), ...this.pivot)), -h[0], -h[1], -h[2]);
+      this.pos = [m[12]!, m[13]!, m[14]!];
+    }
+    return hit;
+  }
+
+  /** FUN_00458620: the bottom barrel's break motion (prop type 0, motion 0x200), 0x48 frames. */
+  private breaking(w: World) {
+    if (this.breakFrame < 0x48) this.breakFrame++;
+    else return this.remove();
+    this.items = [];
+    const m = w.motions.prop?.(0x200, 0);
+    if (m) {
+      const f = m.wrapFrame(this.breakFrame);
+      for (const n of poseProp(m, f, this.rot(translateLocal(identity(), ...this.pos)), f - 1, () => w.rand())) if (n.node.model > 0) this.items.push({ model: n.node.model, world: n.matrix });
+    }
+  }
+
+  private remove() {
+    this.dead = true;
+    this.items = [];
+    this.slots[this.index] = undefined;
+  }
+
+  wordDone(_w: World, player: number) {
+    this.flags = (((this.flags | (1 << (player + 1)) | 8) & ~0x1001) | 0x4000000) >>> 0;
+    this.hp = 0;
+  }
+
+  /** FUN_0040f8c0 unless broken: the anchor, radius 5. */
+  shotTargets(): ShotTarget[] {
+    return this.state !== 3 && this.breakFrame < 0 && this.anchor && !this.dead ? [{ view: this.anchor, radius: 5, obj: this }] : [];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_00458290 / FUN_004584d0: a burst barrel's 15 pieces (@005b57cc offsets, @005b5828 angles, models @005b578c). */
+class BarrelDebris implements GameObject {
+  dead?: boolean;
+  private t = 0;
+  private readonly pieces: { p: Vec3; a: Vec3; v: Vec3; s: Vec3; model: number }[] = [];
+  private items: DrawItem[] = [];
+
+  constructor(w: World, pe: PeImage, base: ReturnType<typeof identity>) {
+    const RAD = (2 * Math.PI) / 65536;
+    for (let i = 0; i < 15; i++) {
+      const o = (k: number) => f32(pe.i16(0x005b57cc + i * 6 + k) * f32(0.001));
+      const m = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(base, o(0), o(2), o(4)), pe.i16(0x005b582c + i * 6)), pe.i16(0x005b582a + i * 6)), pe.i16(0x005b5828 + i * 6));
+      const p: Vec3 = [m[12]!, m[13]!, m[14]!];
+      const [ax, ay, az] = anglesOf(m);
+      const a = i * 0x1000 * RAD;
+      const vx = f32(Math.sin(a) * f32(f32((w.rand() % 0x15) * f32(0.01)) + f32(0.1)));
+      const vz = f32(Math.cos(a) * f32(f32((w.rand() % 0x15) * f32(0.01)) + f32(0.1)));
+      const s: Vec3 = [(w.rand() % 0x801) - 0x400, (w.rand() % 0x801) - 0x400, (w.rand() % 0x801) - 0x400];
+      this.pieces.push({ p, a: [ax, ay, az], v: [vx, 1, vz], s, model: pe.u16(0x005b578c + i * 2) });
+    }
+  }
+
+  update(w: World) {
+    if (this.t++ > 0x48) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    const floor = w.defaultFloor ?? 0;
+    this.items = this.pieces.map((q) => {
+      q.v[1] = f32(q.v[1] - f32(0.06805));
+      for (let k = 0; k < 3; k++) {
+        q.p[k] = f32(q.v[k]! + q.p[k]!);
+        q.a[k] = (((q.a[k]! + q.s[k]!) << 16) >> 16);
+      }
+      if (q.p[1] < f32(floor + 1)) {
+        q.p[1] = f32(floor + 1);
+        q.v[1] = f32(q.v[1] * f32(-0.8));
+      }
+      return { model: q.model, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...q.p), q.a[2]), q.a[1]), q.a[0]) };
+    });
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_0040c040: x, y, z angles of a rotZ · rotY · rotX matrix. */
+function anglesOf(m: ArrayLike<number>): Vec3 {
+  const a = anglesFromMatrix(m as never);
+  return [a[0], a[1], a[2]];
+}
+
+/** FUN_00455ca0: the barrels of stack `rec.hp` (added through `w.addObject` so each gets its word box). */
+export function createBarrelStack(rec: SpawnRecord, w: World, pe: PeImage) {
+  const stack = rec.hp;
+  const n = (pe.u8(0x005b5a6c + stack) << 24) >> 24, t = pe.u32(0x005b5a48 + stack * 4);
+  const slots: (StackedBarrel | undefined)[] = [];
+  let holders = 0, item = 0;
+  const barrels: StackedBarrel[] = [];
+  for (let i = 0; i < n; i++) {
+    const e = t + i * 10;
+    const it = (pe.u8(e + 4) << 24) >> 24;
+    if (it > 0) {
+      holders++;
+      item = it;
+    }
+    barrels.push(new StackedBarrel(w, pe, slots, i, e, stack, rec.skeleton, it));
+  }
+  // the item's counter: one of the holders (rand % holders + 1) — or 1
+  const s = itemState(w);
+  if (holders > 1) s.counts[item] = (w.rand() % holders) + 1;
+  if (holders === 1) s.counts[item] = 1;
+  for (const b of barrels) w.addObject?.(b);
 }

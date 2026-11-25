@@ -427,7 +427,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
       return s;
     }
     case 66: {
-      // one object per sign (FUN_00457740); shot → it swings / falls (FUN_004622d0 — not ported)
+      // one object per sign (FUN_00457740 / FUN_004622d0); only the hanging ones (0x1119–0x111b) take shots
       const [t, n] = rec.skeleton > 0 ? [0x005b71e8, 0x1d] : [0x005b6f68, 0x14];
       for (let i = 0; i < n; i++) {
         const e = t + i * 32, model = pe.u16(e);
@@ -439,8 +439,32 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         const c = new Scenery();
         c.life = lifetime(w, rec.hp);
         c.parts.push({ model, m: scaleLocal(m, sc[0]!, sc[1]!, sc[2]!) });
-        const big = model === 0x1119;
-        c.target = { at: [p[0]!, f32(p[1]! + (big ? -5 : -3.5)), p[2]!], radius: big ? 6.5 : 4 };
+        if (model === 0x1119 || model === 0x111a || model === 0x111b) {
+          // the hanging signs swing about x: a shot → spin rand % 513 + 0x600; a screen shake just started
+          // (DAT_00a3b84c 0x17 / 0x2f — the shake is not ported) → ±(rand % 513 + 0x20·shake); v −= (a + v) / 24
+          const big = model === 0x1119, yaw = pe.i32(e + 16);
+          let ax = 0, v = 0;
+          c.react = (w2) => {
+            if (c.flags & 8) {
+              c.flags &= ~8;
+              v = (w2.rand() % 0x201) + 0x600;
+            }
+            const k = w2.shake ?? 0;
+            if (k === 0x17 || k === 0x2f) {
+              const sgn = 1 - 2 * (w2.rand() & 1);
+              v = sgn * ((w2.rand() % 0x201) + k * 0x20);
+            }
+            v -= Math.trunc((ax + v) / 0x18);
+            ax += v;
+            c.flags &= ~6;
+            let mm = translateLocal(identity(), p[0]!, p[1]!, p[2]!);
+            if (model === 0x111b) mm = translateLocal(mm, 0, 1.5, 0);
+            mm = rotateXLocal(rotateYLocal(rotateZLocal(mm, 0), yaw), ax);
+            if (model === 0x111b) mm = translateLocal(mm, 0, -1.5, 0);
+            c.parts = [{ model, m: scaleLocal(mm, sc[0]!, sc[1]!, sc[2]!) }];
+          };
+          c.target = { at: [p[0]!, f32(p[1]! + (big ? -5 : -3.5)), p[2]!], radius: big ? 6.5 : 4 };
+        }
         s.children.push(c);
       }
       return s;

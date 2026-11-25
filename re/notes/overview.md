@@ -1296,3 +1296,15 @@ its distance)`; 0x400 toggled to hide the box).
   blinks 0x3c frames and goes. Registration points: 38 (x, y − 1, z) r 3; 39 (x, y + 3, z) r 5 while intact; 41
   (x, y + 5, z) r 7; 44 (x, y + 5, z) r 5 while intact; 57 (−697.04, −9.861, −529.24) r 5; 66 (x, y − 3.5 / −5, z)
   r 4 / 6.5; held items their position, r = kind's screen radius.
+- **Kind 0 barrel stack** (`FUN_00455ca0` / `FUN_00457860`): stack = record hp → @005b5a48 (10 bytes: i16 x, z ·0.1,
+  item, ?, level, supports n, support indices; count @005b5a6c), lifetime = record skeleton byte; per barrel model
+  0x1a9c, hp 2, r 5, y = floor − 0.1 + level · 7.54, random yaw (stack 0 barrel 3: yaw 0, spin −0x80 − rand % 129).
+  Slots DAT_0081810c[stack · 9 + i]. A support gone / not standing → fall (y + 3.77, spin, slide 0.1–0.2 along the
+  yaw or opposite, target ±0x4000), gravity 0.01361, hull @005b554c (96, y − 3.77) below floor − 0.1 → roll (spin +=
+  (target − a − spin) / 16, a += spin / 8 while |spin| > 0x20). Hit → state 3: level 0 → `FUN_00458620` (prop 0,
+  motion 0x200, 0x48 frames), others → `FUN_00458290` debris (15 pieces @005b57cc / @005b5828 / models @005b578c,
+  v (sin, 1, cos)(i·0x1000)·(rand % 21 · 0.01 + 0.1), spins rand % 2049 − 0x400, gravity 0.06805, floor + 1 ×−0.8,
+  0x48 frames). Registered at (x, y + 3.77 standing, z), r 5.
+- **Kind 66 signs** (`FUN_004622d0`): only 0x1119 / 0x111a / 0x111b register; hit → spin x = rand % 513 + 0x600;
+  DAT_00a3b84c (the screen-shake counter, `FUN_00484640`) at 0x17 / 0x2f → ±(rand % 513 + 0x20·counter); spin −=
+  (a + spin) / 24, a += spin.

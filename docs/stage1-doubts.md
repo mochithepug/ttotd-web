@@ -8,8 +8,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
 0. **Placed props (2026-11-26).**
    - The player's shot (ported): every correct letter fires at the target's screen point and the nearest prop on
      that ray is hit — books fall, stacks slide, shutters open, empty urns break. Characters are tested by joint
-     model spheres (the exe's per-node radius +0x288 is assumed to be the model's bounding radius). Signs (kind 66)
-     take shots but do not swing yet. *Check:* do props in front of a zombie react like this in the original?
+     model spheres (the exe's per-node radius +0x288 is assumed to be the model's bounding radius). *Check:* do props in front of a zombie react like this in the original?
    - Block 6's barrel: in the exe it breaks only when shot after it is let go (flag 8, `FUN_0042f970`); the port
      also breaks it when it reaches the floor (an earlier guess, kept so the ledge zombie never waits forever).
      *Check:* does the barrel shatter on the ground when you don't type anything near it?
@@ -18,8 +17,10 @@ found / not ported. Each line: what, where to look in the game, what the port do
    - Fields the exe never sets for these objects are taken as 0: the item's yaw (+0x1d8), the drum pieces' start
      velocity terms and frame counter, the books' y tilt. *Check:* the pickup sparkle's facing; the pieces' flight.
    - The item model fades after 25 frames in the exe (alpha 1 − 0.02·t); here it just disappears at 25.
-   - Not ported: block 3's stacked barrels (kind 0, holds item 3 = +50 score), kind 40 (blocks 0, 1, 5, 11), the
-     opening car's model patch (kind 3), banners' wave.
+   - Not ported: kind 40 (blocks 0, 1, 5, 11), the opening car's model patch (kind 3), banners' wave, the screen
+     shake (DAT_00a3b84c — signs also swing when it starts).
+   - Fields never set for the barrel stack's objects (+0x40..+0x48, read when a falling barrel checks the others)
+     are taken as 0, which means a falling barrel never rests on another one. *Check:* block 3's top barrel.
 
 1. **Aim point of zombies (+0x100).** Where the exe sets it was not found. The fight camera aims at the hips + 4;
    behaviour 9's knock-off target uses the feet + 4. *Check:* the camera framing in fights (too high / low?).

@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
+import { AgileZombie, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -809,6 +809,29 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       knocked = s.objects.some((o) => o.obj instanceof Scenery && o.obj.children.some((c) => c.parts.some((p) => p.model === 0x127f)));
     }
     expect(knocked).toBe(true);
+  });
+
+  it('block 3: the barrel stack (kind 0) — shots at the zombies behind it break barrels, the top one falls and lies on its side', () => {
+    const s = loadScene(dir!, 1, 3, Infinity, true);
+    let fell = false, lay = false, broken = 0;
+    const seen = new Set<StackedBarrel>();
+    for (let f = 0; f < 1100; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      for (const o of s.objects) if (o.obj instanceof StackedBarrel) {
+        seen.add(o.obj);
+        if (o.obj.index === 3 && o.obj.state === 1) fell = true;
+        if (o.obj.index === 3 && o.obj.state === 2) lay = true;
+      }
+    }
+    for (const b of seen) if (b.state === 3) broken++;
+    expect(seen.size).toBe(4);
+    expect(fell).toBe(true);
+    expect(lay).toBe(true);
+    expect(broken).toBeGreaterThan(0);
   });
 
   it('scenery props (type 0x41): the church books, signs, banners and model sets come from the exe tables', () => {
