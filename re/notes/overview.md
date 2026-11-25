@@ -1335,3 +1335,18 @@ its distance)`; 0x400 toggled to hide the box).
 - Bit 0 cleared by ops 0x31 / 0x32 (`FUN_0044f390` / `FUN_0044f420`), 0x4D (`FUN_0044eab0`) and `FUN_0040d930`.
 - Note: 0x8c9 (car_pl #8) is the car's steering wheel and 0x8fd (char_adv00 #0) a thin rod (antenna) — the earlier
   "soft top" / "steering wheel" reading was wrong.
+
+## Doors (0x44), chairs (0x33), mice (0x52) (ported 2026-11-26)
+
+- **0x44** `FUN_00464550` → @005b78b8[record hp]: 0 `FUN_00464570` / `FUN_004655c0` church doors (prop type 2 for
+  0x1444 else 3, motion 0x1fe, drawn in world space, frame +1 while flag 18 up to frames − 2, flag 19 removes; node
+  +0x2a8's matrix → the collision transform); 1 `FUN_00464610` / `FUN_00465710` hinged doors (tail: +0 kind, +4 model,
+  +8 mesh, +0x10 direction, +0x14 swing phase, +0x20 open flag, +0x21 remove flag): opening 0x3c frames (kind 4:
+  0x82) from @005b7eb4[kind] {x, yaw, z} (kinds 0 / 2 / 3) or @005b7ec8[kind] yaw; ±x / ±yaw by the direction's sign;
+  drawn T · rotY(yaw) · rotZ · rotY · rotX · scale; hit after opening → swing (sin · ±1024 · direction);
+  3 `FUN_00464840` / `FUN_00465b10` prop type 0xb, motion 0x1fd, every node as 0x18a2 (Stage 1); 17 `FUN_004654a0` /
+  `FUN_00466950` a fixed model with tail scale.
+- **0x33** `FUN_004216f0` → by hp: 4 `FUN_00422280` chair (tail model, mesh or radius, flags +0xc push on, +0xd
+  remove; `FUN_004223e0` pushed by characters), 2 `FUN_00422120` fixed model (removed at camera time tail +0xc or
+  flag tail +0x11); 1 `FUN_004218f0` and others are other stages'.
+- **0x52** `FUN_0042d020` / `FUN_0042d100` mouse (mouse.bin, models 0x13d3–0x13dc).

@@ -14,6 +14,8 @@ import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
 import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
 import { createScenery } from './objects/t41-scenery.ts';
+import { Door } from './objects/t44-doors.ts';
+import { Furniture, Mouse } from './objects/t33-small.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -36,6 +38,14 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:
       return new TitleCard();
+    case 0x33:
+      // FUN_004216f0: hp 4 a chair, hp 2 a fixed model (the other variants are other stages')
+      return rec.pos && rec.tail && (rec.hp === 4 || rec.hp === 2) ? new Furniture(rec) : undefined;
+    case 0x52:
+      return rec.pos ? new Mouse(rec, w) : undefined;
+    case 0x44:
+      // doors and gates (FUN_00464550 → @005b78b8[hp])
+      return rec.pos && rec.tail && w.pe && [0, 1, 3, 17].includes(rec.hp) ? new Door(rec, w.pe) : undefined;
     case 0x41:
       // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts)
       if (!rec.pos || !w.pe) return undefined;

@@ -20,6 +20,8 @@ export * from './objects/items.ts';
 export * from './objects/player-body.ts';
 export * from './objects/t41-breakable.ts';
 export * from './objects/t41-scenery.ts';
+export * from './objects/t44-doors.ts';
+export * from './objects/t33-small.ts';
 export * from './objects/t60-titlecard.ts';
 export * from './registry.ts';
 export * from './objects/sky.ts';

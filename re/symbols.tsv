@@ -434,3 +434,10 @@
 0040de70	fn	cam_mode_12	the players' body routine @005b9900[n]
 0040df20	fn	cam_mode_10	player 1's body shown bit
 0040ded0	fn	cam_mode_14	DAT_00a39440 = n
+00464550	fn	door_setup	type 0x44 by record hp
+00465710	fn	hinged_door_task	opens by flag along angle tables
+004655c0	fn	church_door_task	prop motion 0x1fe, flags 18 / 19
+00465b10	fn	gate_task	prop motion 0x1fd
+004216f0	fn	type33_setup	by record hp: 4 chair, 2 fixed model
+00422280	fn	chair_task	draw, pushed by characters (FUN_004223e0)
+0042d100	fn	mouse_task	runs, stops, turns, 600 frames

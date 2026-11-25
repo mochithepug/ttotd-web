@@ -637,3 +637,13 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   0x34b, following the car's object path 0x120); on path 0x32 it gets out (motion 0x342) and stays; camera mode 0x10 0
   hides it before the first fight. Ops 0x31 / 0x32 / 0x4D and fight starts hide it too. Player 2 (two-player games)
   and the standing routine (mode 0x12 1, not used in Stage 1) are not ported.
+
+## Doors, chairs, mice (2026-11-26)
+
+- Type 0x44 doors and gates (objects/t44-doors.ts): block 0's library doors, block 1's church doors (prop motion,
+  open at flag 18, gone at 19), hinged doors opening by their flag along the exe's angle tables (blocks 1, 3, 4), block
+  4's gate (prop motion) and a fixed model.
+- Type 0x33 chairs (block 1) and fixed models (blocks 5, 11, 14); type 0x52 mice running about the church
+  (objects/t33-small.ts).
+- Not ported: the doors' collision meshes, characters pushing chairs, types 0x20 / 0x24 / 0x25 / 0x28 / 0x29 / 0x40 /
+  0x12 (not identified yet).
