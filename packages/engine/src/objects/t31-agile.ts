@@ -17,12 +17,13 @@
  * from the player, 14 / 15 jump onto a wall to the side, 16 onto the ceiling (`FUN_0043ad20` / `FUN_0043aee0`: a
  * collision segment test), 11 fall when no floor under it, 1 flinch, 2 knocked down, 17 recover, 4 sink.
  * Not ported: the per-part damage models and +0x131c (parts broken), hit effects and sounds, the head turn
- * (FUN_00442c60), the wall push / push-out (FUN_00410230 / FUN_0040ff10), the surface following on walls
+ * (FUN_00442c60), the wall push-out (FUN_0040ff10; its push between objects FUN_00410230 is ported, core/push.ts), the surface following on walls
  * (`FUN_0043b460` — on the ground: snapped to the floor here), props in the collision tests.
  */
 import { identity, invert, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import { restartAttackTimer } from '../core/player.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { pushTest, type Pushable } from '../core/push.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { heading, turnTowards } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -361,6 +362,7 @@ export class AgileZombie implements GameObject, WordOwner {
       this.vel[k] = f32(this.vel[k]! + this.accel[k]!);
       this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
     }
+    this.pushing(w);
     this.rig.pose(this.place);
     // FUN_00438d40: the animated-texture parts
     if (!(this.flags & 0x4000000)) {
@@ -729,6 +731,30 @@ export class AgileZombie implements GameObject, WordOwner {
     this.flags = (this.flags & ~0x100) >>> 0;
     this.flags2 &= ~0x4000000;
     this.decide(w);
+  }
+
+  /** +0x138 (the agile zombie is pushed by nothing it tests itself; others can still mark it). */
+  pushedBy?: Pushable['pushedBy'];
+
+  /** FUN_00438c30: (x, y + 1.4r, z) on the ground, (x, y − 1.4r, z) on the ceiling (0x100), (x, y, z) on a wall (0xc0); r = 4. */
+  pushSphere(): { centre: Vec3; radius: number } | undefined {
+    if (this.dead) return undefined;
+    const p = this.place.pos, r = 4;
+    const y = this.flags2 & 0x100 ? f32(p[1] - f32(r * f32(1.4))) : this.flags2 & 0xc0 ? p[1] : f32(f32(r * f32(1.4)) + p[1]);
+    return { centre: [p[0], y, p[2]], radius: r };
+  }
+
+  /** FUN_00438b20: with +0x1370 bit 0x100000, away from what it overlaps (radius ×2/3) unless that has flag 0x200000. */
+  private pushing(w: World) {
+    if (!(this.flags2 & 0x100000)) return;
+    const s = this.pushSphere();
+    if (!s) return;
+    const hit = pushTest(w, this, s.centre, f32(s.radius * f32(0.6666667)));
+    if (hit && (this.skeleton === 0x18 || !(hit.other.flags & 0x200000))) {
+      const k = f32(hit.depth * f32(0.1));
+      this.place.pos[0] = f32(hit.dir[0] * k + this.place.pos[0]);
+      this.place.pos[2] = f32(hit.dir[2] * k + this.place.pos[2]);
+    }
   }
 
   draw(): DrawItem[] {

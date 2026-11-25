@@ -16,7 +16,7 @@
  * hop — a wander hop within 53 becomes a turn to the player (5), within 76 an approach hop (2).
  * The floor is the default floor (`FUN_00428320` = DAT_00a3b80c); gravity −0.0272 while above it.
  * Not ported: the hop direction's view clamp (FUN_004283a0 case 0 keeps it in the camera's view — here: towards the
- * player ± 0x1800, within ±0x2000), the wall push (FUN_00410230), the turning hop's rig angle carry (FUN_0040c040),
+ * player ± 0x1800, within ±0x2000), the push between objects (FUN_00410230 via FUN_00427e70), the turning hop's rig angle carry (FUN_0040c040),
  * sounds, the score (+80), effects.
  */
 import { invert, transformPoint, type SpawnRecord } from '@ttotd/formats';

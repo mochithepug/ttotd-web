@@ -67,7 +67,7 @@ export function collectTargets(objects: readonly unknown[], w: World): ShotTarge
   const out: ShotTarget[] = [];
   for (const o of objects) {
     const x = o as { dead?: boolean; flags?: number; rig?: unknown; shotTargets?: (w: World) => ShotTarget[]; draw?: (w: World) => unknown[] };
-    if (x.dead) continue;
+    if (x.dead || (typeof x.flags === 'number' && x.flags & 0x8000)) continue; // FUN_0040f8c0: not flag 0x8000
     if (typeof x.shotTargets === 'function') out.push(...x.shotTargets(w).filter((t) => t.view[2] <= 0));
     else if (x.rig instanceof CharacterRig && typeof x.flags === 'number' && (x.draw?.(w).length ?? 0) > 0)
       out.push(...partTargets(x as { flags: number; rig: CharacterRig }, w));

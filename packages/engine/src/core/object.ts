@@ -150,6 +150,8 @@ export interface World {
   scene?: number;
   /** A model's bounding sphere (model space), for the shot's body-part test; undefined while not loaded. */
   modelBounds?(id: number): { center: [number, number, number]; radius: number } | undefined;
+  /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */
+  pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */
   shots?: { player: number; x: number; y: number }[];
   /** DAT_00a3b84c: the screen-shake counter (not ported yet — undefined). */

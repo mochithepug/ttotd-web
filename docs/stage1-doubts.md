@@ -29,7 +29,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
 3. **Death effects** (blood, dust, water splash, the green pool) are not drawn. *Check:* only cosmetic.
 4. **Frog hop direction.** `FUN_004283a0` case 0 limits a hop's direction by where the camera looks (an exact
    transcription was not finished); the port picks towards the player ± 45° (wander) / up to 45° (approach), within
-   ±45° of the heading. Frogs also do not get pushed off walls (`FUN_00410230`). *Check:* block 3's frogs hop off
+   ±45° of the heading. Frogs do not take part in the push between objects yet (`FUN_00427e70` → `FUN_00410230`; corrected: it is object against object, not walls). *Check:* block 3's frogs hop off
    the screen or into walls.
 5. **Agile zombie (block 4) — what a word does.** Its words (word flag 4) are "hits" whose body part is read from
    memory the exe never sets for it (left over from an earlier object); the port takes the head (2), which takes 35

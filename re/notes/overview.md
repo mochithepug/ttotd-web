@@ -1105,7 +1105,7 @@ keeps its camera on the last killed (0x800000); velocity = the camera's −z × 
 ×−0.3 (y), friction ×0.6 / ×0.8, below 0.05 → 0; at rest and the motion ended: sinks 0.035 a frame for 180 frames, gone.
 
 Not ported: the hop direction's view clamp in `FUN_004283a0` case 0 (it keeps hops within the camera's view; here:
-towards the player ± 0x1800, within ±0x2000 of the heading), the wall push `FUN_00410230`, sounds, score.
+towards the player ± 0x1800, within ±0x2000 of the heading), the push between objects `FUN_00410230` (corrected 2026-11-26: object against object, not walls — see "Pushing"), sounds, score.
 
 ## Block 6: the barrel on the ledge — behaviours 36, 37, 38 and the held item (ported 2026-11-25)
 
@@ -1350,3 +1350,19 @@ its distance)`; 0x400 toggled to hide the box).
   remove; `FUN_004223e0` pushed by characters), 2 `FUN_00422120` fixed model (removed at camera time tail +0xc or
   flag tail +0x11); 1 `FUN_004218f0` and others are other stages'.
 - **0x52** `FUN_0042d020` / `FUN_0042d100` mouse (mouse.bin, models 0x13d3–0x13dc).
+
+## Pushing between objects (ported 2026-11-26)
+
+- `FUN_00410230(sphere, r)`: against last frame's registrations (`FUN_0040f8c0`'s list, copied by `FUN_0040ec80`:
+  object, flags, sphere centre +0x12c..+0x134), skipping the caller (DAT_00a115a0), flags 0x80008000 and 0x10; the
+  other's radius +0x128 (0 → +0x124). Overlap |P − Q| ≤ r + R → A = P + r·dir(P→Q), B = Q + R·dir(Q→P), key
+  trunc(|P − Q|·10); nearest (`FUN_0040fe80`): n = B − A, |P − B| (DAT_00a3f328), |A − B| (DAT_00a3f32c), other
+  DAT_00a39684; depth = |A − B| ≤ R ? r − |P − B| : |P − B| + r; n normalised; the other's +0x138 = caller, +0x13c =
+  depth, +0x140 = −n. Registration needs no flag 0x8000 and the view z ≤ 0 (or flag 0x10).
+- Users: zombies `FUN_00443950` (the rig's +0x12f4 callback; +0x1370 bit 0x40000000 from the set-up): the push taken
+  (+0x138: pos += −n·depth·0.1, ×1.8 when the pusher has flags 0x18000000, x y z), then its own test (x, z; ×1.8 with
+  its own 0x18000000), bit 0x800000 marks a push, and every 0x3c frames while pushing bit 0x400000 flips (a turn
+  direction); sphere `FUN_00443b10` (x, y + 3.5 + 1 (0.5 with 0x2000000), z), radius 3.5 (+0x124 = @004e5460[skeleton]).
+  The agile zombie `FUN_00438b20` (bit 0x100000, radius ×2/3, centre `FUN_00438c30` y ± 1.4r), the chair
+  `FUN_004223e0` (sphere `FUN_00422500` (x, y + r, z)), the frog `FUN_00427e70`. Bit 0x20000000 / 0x80000 then
+  runs the mesh push-out `FUN_0040ff10` (not ported; the chair is kept on its floor instead).

@@ -647,3 +647,9 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   (objects/t33-small.ts).
 - Not ported: the doors' collision meshes, characters pushing chairs, types 0x20 / 0x24 / 0x25 / 0x28 / 0x29 / 0x40 /
   0x12 (not identified yet).
+
+## Pushing (2026-11-26)
+
+- core/push.ts (FUN_00410230): zombies keep apart and push what they walk into — the church chairs slide when a zombie
+  walks into them (once the script's flag 32 frees them). The agile zombie takes part. Not ported: the frog's push,
+  the mesh push-out FUN_0040ff10 (a pushed chair is kept on its floor instead).

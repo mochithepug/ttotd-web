@@ -29,6 +29,7 @@
 import { identity, invert, mul, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -439,6 +440,7 @@ export class Zombie implements GameObject, WordOwner {
     this.takeHits(w);
     this.runBehaviour(w);
     for (let k = 0; k < 3; k++) this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
+    this.pushing(w);
     this.rig.pose(this.place);
     // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
     const big = w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
@@ -542,6 +544,39 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /** After posing: anchors, sparks, registration, motion counter. */
+  /** +0x138: pushed by another object (core/push.ts). */
+  pushedBy?: Pushable['pushedBy'];
+  /** +0x133c: frames until bit 0x400000 may flip again. */
+  private pushTimer = 0;
+
+  /** FUN_00443b10: the sphere centre (x, y + 3.5 + 1 — + 0.5 with +0x1370 bit 0x2000000 —, z), radius +0x128 = 3.5. */
+  pushSphere(): { centre: Vec3; radius: number } | undefined {
+    if (this.hidden || this.dead) return undefined;
+    const p = this.place.pos;
+    return { centre: [p[0], f32(f32(f32(3.5) + p[1]) + (this.flags2 & 0x2000000 ? f32(0.5) : 1)), p[2]], radius: 3.5 };
+  }
+
+  /** FUN_00443950 (the +0x12f4 callback): pushed by others, pushing away from them; bit 0x400000 flips while pushing. */
+  private pushing(w: World) {
+    this.flags2 = (this.flags2 & ~0x800000) >>> 0;
+    if (this.flags2 & 0x40000000) {
+      takePush(this, this.place.pos);
+      const s = this.pushSphere();
+      const hit = s && pushTest(w, this, s.centre, s.radius);
+      if (hit) {
+        let k = f32(hit.depth * f32(0.1));
+        if (this.flags & 0x18000000) k = f32(k * f32(1.8));
+        this.place.pos[0] = f32(hit.dir[0] * k + this.place.pos[0]);
+        this.place.pos[2] = f32(hit.dir[2] * k + this.place.pos[2]);
+        this.flags2 = (this.flags2 | 0x800000) >>> 0;
+      }
+    }
+    if (--this.pushTimer < 0 && this.flags2 & 0x800000) {
+      this.pushTimer = 0x3c;
+      this.flags2 = (this.flags2 ^ 0x400000) >>> 0;
+    }
+  }
+
   private afterPose(w: World) {
     // FUN_00420720: join the queue (shown, not dead, +0x1370 bit 0x8000000 clear), key = trunc(distance × 10)
     if (this.flags & 1 && !(this.flags & 0x4000000) && !(this.flags2 & 0x8000000) && !this.dead)

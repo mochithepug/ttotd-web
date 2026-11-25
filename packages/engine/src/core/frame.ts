@@ -13,6 +13,7 @@ import { Challenge } from '../objects/challenge.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
+import { collectPushList } from './push.ts';
 import { createObject } from '../registry.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
@@ -170,6 +171,7 @@ export class FrameStepper {
     this.aims = w.aims;
     this.over = w.inFight && w.attackers === 0 && w.active === 0;
     this.objects = this.objects.filter((o) => !o.obj.dead);
+    w.pushList = collectPushList(this.objects.map((o) => o.obj), w); // for the next frame's FUN_00410230
     w.frame++;
   }
 

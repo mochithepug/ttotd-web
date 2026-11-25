@@ -16,6 +16,7 @@
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { ShotTarget } from '../core/shot.ts';
+import { pushTest, takePush, type Pushable } from '../core/push.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -32,6 +33,9 @@ export class Furniture implements GameObject {
   private readonly angles: Vec3;
   private readonly model: number;
   private readonly radius: number;
+  private readonly pushFlag: number;
+  /** +0x138 (core/push.ts). */
+  pushedBy?: Pushable['pushedBy'];
   private readonly removeFlag: number;
   private readonly removeTime: number;
   private readonly chair: boolean;
@@ -46,6 +50,7 @@ export class Furniture implements GameObject {
     this.chair = rec.hp === 4;
     this.radius = this.chair && dv.getInt32(4, true) === -1 ? dv.getFloat32(8, true) : 0;
     this.removeFlag = this.chair ? dv.getUint8(0xd) : dv.getUint8(0x11);
+    this.pushFlag = this.chair ? dv.getUint8(0xc) : -1;
     this.removeTime = this.chair ? -2 : dv.getInt32(0xc, true);
     this.flags = rec.param | 1;
   }
@@ -56,12 +61,35 @@ export class Furniture implements GameObject {
       this.items = [];
       return;
     }
+    if (this.chair) {
+      // FUN_00422280: flag tail +0xc clears 0x8000; then FUN_004223e0 — pushed, and pushing away (x, z)
+      if (w.flags[this.pushFlag] === 1) this.flags &= ~0x8000;
+      if (!(this.flags & 0x8000)) {
+        const y0 = this.pos[1];
+        takePush(this, this.pos);
+        const s = this.pushSphere();
+        const hit = s && pushTest(w, this, s.centre, s.radius);
+        if (hit) {
+          const k = f32(hit.depth * f32(0.1));
+          this.pos[0] = f32(hit.dir[0] * k + this.pos[0]);
+          this.pos[2] = f32(hit.dir[2] * k + this.pos[2]);
+        }
+        // the wall / floor test FUN_0040ff10 that follows is not ported: kept on its floor instead
+        const floor = w.floorAt?.(this.pos[0], f32(y0 + 2), this.pos[2]);
+        this.pos[1] = Math.max(this.pos[1], floor !== undefined && Number.isFinite(floor) ? floor : y0);
+      }
+    }
     this.items = [{ model: this.model, world: place(this.pos, this.angles) }];
+  }
+
+  /** FUN_00422500: the chair's sphere (x, y + r, z), radius tail +8. */
+  pushSphere(): { centre: Vec3; radius: number } | undefined {
+    return this.chair && this.radius > 0 && !this.dead ? { centre: [this.pos[0], f32(this.radius + this.pos[1]), this.pos[2]], radius: this.radius } : undefined;
   }
 
   /** FUN_0040f8c0 (the chair): its position, radius tail +8. */
   shotTargets(w: World): ShotTarget[] {
-    return this.chair && this.radius > 0 && !this.dead ? [{ view: transformPoint(w.view, this.pos) as Vec3, radius: this.radius, obj: this }] : [];
+    return this.chair && this.radius > 0 && !this.dead && !(this.flags & 0x8000) ? [{ view: transformPoint(w.view, this.pos) as Vec3, radius: this.radius, obj: this }] : [];
   }
 
   draw(): DrawItem[] {
