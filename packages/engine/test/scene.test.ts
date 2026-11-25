@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -832,6 +832,25 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(fell).toBe(true);
     expect(lay).toBe(true);
     expect(broken).toBeGreaterThan(0);
+  });
+
+  it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {
+    const s = loadScene(dir!, 1, 0, Infinity, true);
+    const body = s.stepper.body as PlayerBody;
+    let seatedAt = -1, gotOut = -1, hiddenAt = -1, maxGap = 0;
+    for (let f = 0; f < 2200 && hiddenAt < 0; f++) {
+      s.step();
+      const car = s.objects.map((o) => o.obj).find((o) => o instanceof OpeningCar) as OpeningCar | undefined;
+      if (seatedAt < 0 && body.shown) seatedAt = f;
+      if (body.shown && body.routine === 'seated' && body.place.pos[1] === 0 && car) maxGap = Math.max(maxGap, Math.hypot(body.place.pos[0] - car.pos[0], body.place.pos[2] - car.pos[2]));
+      if (gotOut < 0 && body.rig.motion === 0x342) gotOut = f;
+      if (seatedAt >= 0 && hiddenAt < 0 && !body.shown) hiddenAt = f;
+    }
+    expect(s.world.camPath === 0x32 || hiddenAt > 0).toBe(true);
+    expect(seatedAt).toBeGreaterThan(300); // after the title card
+    expect(maxGap).toBeLessThan(6); // in the driver's seat (−4.68, 0, 0.24 in the car's frame)
+    expect(gotOut).toBeGreaterThan(seatedAt);
+    expect(hiddenAt).toBeGreaterThan(gotOut); // camera mode 0x10 0 / the fight
   });
 
   it('scenery props (type 0x41): the church books, signs, banners and model sets come from the exe tables', () => {

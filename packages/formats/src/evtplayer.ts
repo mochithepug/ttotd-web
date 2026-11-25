@@ -140,6 +140,12 @@ export class EventPlayer {
   challenges: { time: number; delay: number; maxAlive: number; count: number; records: SpawnRecord[]; slots: number[] }[] = [];
   /** DAT_0087b95c: a challenge is on (op 0x60 sets it, its end clears it; op 0x63 waits for a value). */
   challengeOn = 0;
+  /** Camera mode 0x12 [n] (FUN_0040de70): the players' body routine @005b9900[n]; seq counts the commands. */
+  bodyRoutine = { n: -1, seq: 0 };
+  /** Camera mode 0x10 [n] (FUN_0040df20): player 1's body shown or not. */
+  bodyShown = { on: false, seq: 0 };
+  /** Ops 0x31 / 0x32 / 0x4D and fight starts: the players' bodies hidden, back at the eye. */
+  bodyHidden = 0;
   /**
    * DAT_00839c90: word boxes on scenery owners (word flags 0x8000 / 0x400000 — breakable boxes) may show (op 0x66;
    * cleared when an enemy wait ends at 0).
@@ -342,6 +348,7 @@ export class EventPlayer {
       switch (op) {
         case 0x4d:
           this.timer = 0;
+          this.bodyHidden++; // FUN_0044eab0: DAT_00a145c4 &= ~1
           this.fightBase = undefined; // FUN_0044eab0: DAT_00a39518 = 0
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
@@ -480,6 +487,7 @@ export class EventPlayer {
           // FUN_0044f390: camera back to path mode (camera mode 1) — the fight is over for the camera queue
           // (0x32 = FUN_0044f420: the same once a player is in play — the boss block)
           this.fightBase = undefined; // DAT_00a39518 = 0
+          this.bodyHidden++; // DAT_00a145c4 &= ~1; the players' body routine back to the eye (FUN_0040e2a0(1, n))
           if (this.shot?.fight !== undefined) {
             this.shot = { ...this.shot, fight: undefined, fightKind: undefined };
             this.pendingCamera--;
@@ -803,13 +811,26 @@ export class EventPlayer {
         this.add('camera', `camera mode 0x60: a fight rests on (path, time) by route: ${this.fightBase.map((b) => `${b.path}@${b.time}`).join(', ')}`);
         continue;
       }
-      const what = { 0x11: 'screen/effect', 0x12: 'player state', 0x14: 'view player', 0x60: 'look-at set-up' }[c.mode] ?? 'not decoded yet';
+      if (c.mode === 0x12) {
+        // FUN_0040de70: the players' body routine = @005b9900[n] (0: seated in the car, 1: standing at a set place)
+        this.bodyRoutine = { n: c.params[0] ?? 0, seq: this.bodyRoutine.seq + 1 };
+        this.add('camera', `camera mode 0x12: the players' body routine ${c.params[0]} (${c.params[0] === 0 ? 'seated in the car' : 'standing'})`);
+        continue;
+      }
+      if (c.mode === 0x10) {
+        // FUN_0040df20: player 1's body shown (DAT_00a145c4 bit 0 = DAT_00a147cc bit 0 = n)
+        this.bodyShown = { on: ((c.params[0] ?? 0) & 1) === 1, seq: this.bodyShown.seq + 1 };
+        this.add('camera', `camera mode 0x10: player 1's body ${this.bodyShown.on ? 'shown' : 'hidden'}`);
+        continue;
+      }
+      const what = { 0x11: 'screen effect', 0x14: 'view player', 0x60: 'look-at set-up' }[c.mode] ?? 'not decoded yet';
       this.add('camera', `camera mode 0x${c.mode.toString(16)} [${c.params.join(', ')}] (${what})`);
     }
   }
 
   /** Camera mode 0x21 [n] (FUN_0040de00): the fight holds the camera queue until op 0x31; 6 / 7 follow the path. */
   private startFight(n: number) {
+    this.bodyHidden++; // FUN_0040e2a0(2, n): the fight's routines put the players' bodies at the eye, not drawn
     const base = this.shot ?? { pathId: -1, from: 0, to: 0, t: 0 };
     const r = this.resume;
     if ((n === 6 || n === 7) && r) {

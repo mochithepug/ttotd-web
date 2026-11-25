@@ -352,10 +352,10 @@ Port: `packages/formats/src/events.ts`; viewer: Events tab.
     (@00598508[path]). `FUN_0040e9a0(path, t, out[6])` samples 6 channels (x, y, z, rx, ry, rz) via
     `FUN_0040e7c0` from @005f1cd8[path] (channel indices) into the data @005f2afc[@004ddcd4[path]] —
     not the cam/ slot ids, format not decoded yet. Draw (matrix: translate, rotZ, rotY, rotX): body
-    0x1603 + 0x1608, figures 0x8c9 and 0x8fd (head bobbing with sin(frame·0x200)), doors 0x1606/0x1607 and
+    0x1603 + 0x1608, the steering wheel 0x8c9 and a rod 0x8fd (wobbling with sin(frame·0x200)), doors 0x1606/0x1607 and
     0x1604/0x1605 (rotY by obj +0x1338), wheels 0x1609 spinning +0x2000 per frame — `char_adv00.bin`
-    #49–55 and #0, car_pl #8 (0x8fd = steering wheel: rotX(−0x1c00), rotZ(trunc(sin(frame·0x200)·10240)),
-    rotX(0x1c00); 0x8c9 = soft top; dust 0x8ff + frame % 12 at the four wheels, right side mirrored by scale
+    #49–55 and #0, car_pl #8 (0x8fd = a rod / antenna, char_adv00 #0: rotX(−0x1c00), rotZ(trunc(sin(frame·0x200)·10240)),
+    rotX(0x1c00); 0x8c9 = the steering wheel (car_pl #8); the players are not drawn by the car — see "The players' bodies"; dust 0x8ff + frame % 12 at the four wheels, right side mirrored by scale
     (−1, 1, 1)). Object paths are in **cam/op_stN.bin** (cam slots 15–23, same format as the camera files,
     6 channels); Stage 1 paths 0x11f–0x121 = op_st1 local 0–2, lengths @00598508 = 280 / 350 / 150.
     Ported: `packages/engine/src/opencar.ts`. Type 0x33 (`FUN_004216f0` → `FUN_004218f0`) is another car type.
@@ -385,6 +385,11 @@ Port: `packages/formats/src/events.ts`; viewer: Events tab.
       (FUN_0040dba0).
     - Mode 0x21 [n]: hand the camera to the fight (gameplay).
     - Modes 0x11 / 0x12 / 0x14 / 0x60: screen effect (FUN_0040e2c0), player state, view player, look-at.
+      Corrected 2026-11-26: the mode table @005a2a30 is indexed by the high nibble (sub-tables: 0x1X @005a2a08,
+      0x2X @005a2a20, 0x4X @005a2a28, 0x6X @005a2a2c). 0x10 `FUN_0040df20` player 1's body shown (bit 0),
+      0x11 `FUN_0040dda0` screen effect, 0x12 `FUN_0040de70` the players' body routine @005b9900[n], 0x13
+      `FUN_0040d9a0`, 0x14 `FUN_0040ded0` DAT_00a39440 = n, 0x15 `FUN_0040e020` eye glide, 0x20 `FUN_0040da30` path,
+      0x21 `FUN_0040de00` fight.
   - **Waits:**
     - 0x41 N: continue once N < camera time.
     - 0x41 0: wait until the shot has < 1 frame left (DAT_00a39468).
@@ -1313,3 +1318,20 @@ its distance)`; 0x400 toggled to hide the box).
   0x187b), sets ≥ 6 @005b634c / models @005b63a8[set − 6]; 40 shards 0xcdc + k (scale @005b63fc[set] · 0.01, gravity
   0.02722, floor + 1 ×−0.4, 100 frames); registered r 5.5 at y + 2.5 / 8 / 5 / 0; lifetime +0x11c counted at
   +0x1bb / +0x1bc; removed at path 0x74 time 0x50 and path 0x77 time 10.
+
+## The players' bodies (ported 2026-11-26)
+
+- `FUN_004872b0` (stage start): per player a 0x13f8 character DAT_00a14438[p] (stride 0x208), skeleton @005b99c0[p]
+  (57 "player1", 58 "player2"), motion @005181c4[p] (853), node draw callback `FUN_004873d0` (the node models, plus
+  extras for motions 0x353 / 0x37f), box slot 0xe + p.
+- The player task `FUN_00483770` runs the body routine DAT_00a14440[p], then `FUN_004844b0` → DAT_00a1443c[p]:
+  `FUN_004844d0` draws the rig (`FUN_00474ff0`) while DAT_00a145c4[p] bit 0, counter +1 always.
+- Body routines: `FUN_00486ca0` (via 486c60–90: at the eye DAT_00a396a0 with the player's angles; set by the
+  per-fight handlers FUN_0040e090–0040e180), `FUN_00486e60` → `FUN_00486ed0` seated (camera mode 0x12 0): shown,
+  motion 0x34b (2P player 2: 0x373); path 0x30 → object path 0x11f, 0x31 → 0x120 up to time 0x104 (yaw + 0x8000),
+  seat T(path) · rotY(yaw) · (@00518230[p + DAT_00a3b840·2], 0, 0.239) (1P: −4.6755), y 0; path 0x32 at time 0xc →
+  motion 0x342 (2P p2: 0x35d) blend 5 → `FUN_00487100` (hold the last frame). `FUN_00487140` standing (mode 0x12 1):
+  @00518248 position, yaw 0xee05 (2P p1 0xf8e3), motion @00518274 → `FUN_00487260` / `FUN_00487240`.
+- Bit 0 cleared by ops 0x31 / 0x32 (`FUN_0044f390` / `FUN_0044f420`), 0x4D (`FUN_0044eab0`) and `FUN_0040d930`.
+- Note: 0x8c9 (car_pl #8) is the car's steering wheel and 0x8fd (char_adv00 #0) a thin rod (antenna) — the earlier
+  "soft top" / "steering wheel" reading was wrong.

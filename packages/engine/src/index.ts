@@ -17,6 +17,7 @@ export * from './objects/t30-zombie.ts';
 export * from './objects/thrown-item.ts';
 export * from './objects/held-item.ts';
 export * from './objects/items.ts';
+export * from './objects/player-body.ts';
 export * from './objects/t41-breakable.ts';
 export * from './objects/t41-scenery.ts';
 export * from './objects/t60-titlecard.ts';

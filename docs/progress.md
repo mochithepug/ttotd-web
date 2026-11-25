@@ -629,3 +629,11 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - **Window panes (kind 40)**: the church windows (block 1), the pane rows of blocks 0, 5 and 11; a shot swaps in the
   broken pane and throws 40 glass shards for 100 frames. With this every placed-prop kind Stage 1 uses is ported
   except kind 3 (the opening car's vertex patch, cosmetic).
+
+## The player in the opening (2026-11-26)
+
+- The player's body (objects/player-body.ts): the character the exe makes for each player at the stage start
+  (skeleton 57 "player1"). After the title card camera mode 0x12 0 seats it in the driver's seat (sitting motion
+  0x34b, following the car's object path 0x120); on path 0x32 it gets out (motion 0x342) and stays; camera mode 0x10 0
+  hides it before the first fight. Ops 0x31 / 0x32 / 0x4D and fight starts hide it too. Player 2 (two-player games)
+  and the standing routine (mode 0x12 1, not used in Stage 1) are not ported.

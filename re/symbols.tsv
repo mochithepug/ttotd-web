@@ -425,3 +425,12 @@
 00456a70	fn	window_pane_setup	kind 40 sets
 0045f100	fn	window_pane_task	kind 40: break into 40 shards when shot
 00484640	fn	screen_shake	DAT_00a3b84c counter −1, camera offset
+004872b0	fn	player_bodies_create	DAT_00a14438[p]: skeleton 57 / 58, motion 853
+004844d0	fn	player_body_draw	rig drawn while DAT_00a145c4 bit 0; counter +1
+00486ca0	fn	player_body_at_eye	the default / fight body routine
+00486e60	fn	player_body_seat	shown, motion 0x34b, then FUN_00486ed0
+00486ed0	fn	player_body_seated	follows the car's path; gets out on path 0x32
+00487140	fn	player_body_stand	standing routine (mode 0x12 1)
+0040de70	fn	cam_mode_12	the players' body routine @005b9900[n]
+0040df20	fn	cam_mode_10	player 1's body shown bit
+0040ded0	fn	cam_mode_14	DAT_00a39440 = n

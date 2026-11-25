@@ -11,6 +11,7 @@ import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
 import { itemTimerTick } from '../objects/items.ts';
+import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
 import { createObject } from '../registry.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
@@ -66,6 +67,9 @@ export class FrameStepper {
   camera?: GameCamera;
   private spawned = 0;
   private fightEnds = 0;
+  /** Player 1's body and the event player's body commands seen so far. */
+  readonly body?: PlayerBody;
+  private bodySeq = { routine: 0, shown: 0, hidden: 0 };
   /** What the last shot hit (tests). */
   lastShot?: unknown;
   private challenged = 0;
@@ -93,6 +97,11 @@ export class FrameStepper {
     world.spawn = (rec, parent) => this.add(rec, parent);
     world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z);
     world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b);
+    // FUN_004872b0: the player's body (skeleton 57), run by the player task
+    if (world.skeletons[57]) {
+      this.body = new PlayerBody(world);
+      this.objects.push({ obj: this.body, type: -1 });
+    }
     world.addObject = (obj) => {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
@@ -116,6 +125,13 @@ export class FrameStepper {
     p.holdWaits = !anyonePlaying(w);
     p.step();
     this.updateCamera();
+    const b = this.body;
+    if (b) {
+      if (p.bodyHidden !== this.bodySeq.hidden) b.hide();
+      if (p.bodyRoutine.seq !== this.bodySeq.routine) b.setRoutine(p.bodyRoutine.n);
+      if (p.bodyShown.seq !== this.bodySeq.shown) b.shown = p.bodyShown.on;
+      this.bodySeq = { routine: p.bodyRoutine.seq, shown: p.bodyShown.seq, hidden: p.bodyHidden };
+    }
     w.inFight = p.shot?.fight !== undefined;
     this.boxes.applySetup(p.words, w);
     w.sceneryWords = p.sceneryWords;

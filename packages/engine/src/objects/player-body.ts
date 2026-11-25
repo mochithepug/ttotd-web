@@ -1,0 +1,109 @@
+/**
+ * The player's body (re/notes/overview.md "The players' bodies"): a character made for each player at the stage
+ * start (`FUN_004872b0`: DAT_00a14438[p], skeleton @005b99c0[p] = 57 "player1" / 58 "player2", motion
+ * @005181c4[p] = 853). Each frame the player task (`FUN_00483770`) runs the body routine DAT_00a14440[p], then the
+ * draw routine (`FUN_004844d0`): the rig is drawn while DAT_00a145c4[p] bit 0 is set, and its counter +1 always.
+ * Routines:
+ *   at the eye (`FUN_00486ca0`, the default and every fight's): placed at the player's eye — never shown.
+ *   seated (camera mode 0x12 0 → `FUN_00486e60`: shown, motion 0x34b, then `FUN_00486ed0` each frame): on camera
+ *     path 0x30 / 0x31 the car's object path 0x11f / 0x120 at camera time (0x31: up to time 0x104, then it stays),
+ *     the seat T(path) · rotY(yaw) · (@00518230[p + players·2], 0, 0.239) — one player: (−4.6755, 0, 0.239), the
+ *     driver's seat — y 0, yaw = the path's (0x31: + 0x8000); on path 0x32 it stays, and at time 0xc the get-out
+ *     motion 0x342 (blend 5) starts and is held at its last frame (`FUN_00487100`).
+ * Hidden (bit 0 cleared) by event ops 0x31 / 0x32 / 0x4D and when a fight starts; camera mode 0x10 sets the bit.
+ * Not ported: player 2, the standing routine (camera mode 0x12 1, `FUN_00487140` — not used in Stage 1), the node
+ * extras of motions 0x353 / 0x37f (`FUN_004873d0`).
+ */
+import { identity, rotateYLocal, transformPoint, translateLocal } from '@ttotd/formats';
+import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { CharacterRig, type Placement } from '../core/rig.ts';
+
+const f32 = Math.fround;
+type Routine = 'eye' | 'seatedStart' | 'seated' | 'hold';
+
+export class PlayerBody implements GameObject {
+  dead?: boolean;
+  shown = false;
+  routine: Routine = 'eye';
+  readonly rig: CharacterRig;
+  readonly place: Placement = { pos: [0, 0, 0], angles: [0, 0, 0] };
+  private items: DrawItem[] = [];
+
+  constructor(w: World, skeleton = 57, motion = 853) {
+    this.rig = new CharacterRig(w.skeletons[skeleton]!, skeleton, motion, w.motions, w.skins[skeleton]);
+  }
+
+  /** Camera mode 0x12 [n] (FUN_0040de70). */
+  setRoutine(n: number) {
+    if (n === 0) this.routine = 'seatedStart';
+  }
+
+  /** Ops 0x31 / 0x32 / 0x4D, a fight starting: hidden, back at the eye. */
+  hide() {
+    this.shown = false;
+    this.routine = 'eye';
+  }
+
+  update(w: World) {
+    this.runRoutine(w);
+    // FUN_004844d0: drawn while shown; the counter goes on regardless
+    this.items = [];
+    if (this.shown && !w.titleUp) {
+      this.rig.pose(this.place);
+      this.items = this.rig.draw();
+    }
+    this.rig.counter++;
+  }
+
+  private runRoutine(w: World) {
+    switch (this.routine) {
+      case 'eye':
+        // FUN_00486ca0: at the player's eye (DAT_00a396a0)
+        this.place.pos = [...w.eye];
+        this.place.angles = [0, w.camYaw, 0];
+        return;
+      case 'seatedStart':
+        // FUN_00486e60
+        this.shown = true;
+        this.rig.play(0x34b);
+        this.routine = 'seated';
+        return;
+      case 'seated':
+        return this.seated(w);
+      case 'hold': {
+        // FUN_00487100: the get-out motion held at its last frame
+        const F = w.motions.frames(this.rig.motion);
+        if (this.rig.counter === F - 1) this.rig.counter = F - 2;
+        return;
+      }
+    }
+  }
+
+  /** FUN_00486ed0. */
+  private seated(w: World) {
+    const t = w.camTime;
+    let path = -1, flip = 0;
+    if (w.camPath === 0x30) path = 0x11f;
+    else if (w.camPath === 0x31 && t <= 0x104) {
+      path = 0x120;
+      flip = 0x8000;
+    }
+    if (path >= 0) {
+      const s = w.path(path, t);
+      if (s) {
+        const m = rotateYLocal(translateLocal(identity(), s.pos[0], s.pos[1], s.pos[2]), s.angles[1]);
+        const seat = transformPoint(m, [f32(-4.6755), 0, f32(0.239)]);
+        this.place.pos = [seat[0], 0, seat[2]];
+        this.place.angles = [0, (s.angles[1] + flip) | 0, 0];
+      }
+    } else this.place.pos[1] = 0;
+    if (w.camPath === 0x32 && t === 0xc) {
+      this.rig.blendTo(0x342, 0, 5);
+      this.routine = 'hold';
+    }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
