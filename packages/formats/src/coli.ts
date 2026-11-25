@@ -141,3 +141,79 @@ function inside(face: CollisionFace, hx: number, hy: number, hz: number): boolea
   }
   return true;
 }
+
+/** A sphere's nearest contact with a mesh (FUN_004c3bd0). */
+export interface SphereHit {
+  /** Squared distance from the centre to the contact (DAT_00a3f328). */
+  dist2: number;
+  /** The contact point (DAT_00a3f334 / 338 / 330). */
+  point: Vec3;
+  /** Away from the surface, not normalised (DAT_00a3f344 …): centre − contact, or the face normal inside the quad. */
+  dir: Vec3;
+  /** The signed plane distance numerator n·c + d (DAT_00a3f32c): < 0 behind the face. */
+  side: number;
+  material: number;
+}
+
+/**
+ * FUN_004c3bd0 for one mesh: every face of a group whose box the sphere (c, r) touches, with the plane distance
+ * (n·c + d)² / |n|² ≤ r²: the centre projected on the plane inside the quad (the edge tests of FUN_004c3620 by the
+ * face's axis) → that point, direction = the normal; else the first edge (0→1, 1→2, 2→3, 3→0) that fails → the
+ * nearest point of that edge's line, or — past its ends — the edge's first vertex, else its second, within r →
+ * direction = centre − point. The nearest (smallest squared distance) contact over the faces is kept in `best`.
+ */
+export function sphereHit(mesh: CollisionMesh, c: Vec3, r: number, best?: SphereHit): SphereHit | undefined {
+  const r2 = f32(r * r);
+  for (const g of mesh) {
+    if (c[0] - r > g.max[0] || c[1] - r > g.max[1] || c[2] - r > g.max[2] || g.min[0] > c[0] + r || g.min[1] > c[1] + r || g.min[2] > c[2] + r) continue;
+    for (const face of g.faces) {
+      const [a, b, cc, d] = face.plane;
+      const D = f32(cc * c[2] + b * c[1] + a * c[0] + d);
+      const t = -(D / (a * a + b * b + cc * cc));
+      const pd2 = f32(-(t * D));
+      if (!(pd2 <= r2)) continue;
+      const p: Vec3 = [f32(t * a + c[0]), f32(t * b + c[1]), f32(t * cc + c[2])];
+      const failing = failingEdge(face, p[0], p[1], p[2]);
+      let hit: { dist2: number; point: Vec3; dir: Vec3 } | undefined;
+      if (failing < 0) hit = { dist2: pd2, point: p, dir: [a, b, cc] };
+      else {
+        const v0 = face.quad[failing]!, v1 = face.quad[(failing + 1) % 4]!;
+        // the foot on the edge's line (from v1 towards v0)
+        const e: Vec3 = [v0[0] - v1[0], v0[1] - v1[1], v0[2] - v1[2]];
+        const k = ((v1[2] - c[2]) * e[2] + (v1[1] - c[1]) * e[1] + (v1[0] - c[0]) * e[0]) / (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+        const foot: Vec3 = [f32(v1[0] - k * e[0]), f32(v1[1] - k * e[1]), f32(v1[2] - k * e[2])];
+        const fd2 = (foot[0] - c[0]) ** 2 + (foot[1] - c[1]) ** 2 + (foot[2] - c[2]) ** 2;
+        if (fd2 > r2) continue;
+        const outside = (foot[2] - v1[2]) * (foot[2] - v0[2]) + (foot[1] - v1[1]) * (foot[1] - v0[1]) + (foot[0] - v1[0]) * (foot[0] - v0[0]) >= 0;
+        if (!outside) hit = { dist2: fd2, point: foot, dir: [c[0] - foot[0], c[1] - foot[1], c[2] - foot[2]] };
+        else {
+          for (const v of [v0, v1]) {
+            const vd2 = (c[0] - v[0]) ** 2 + (c[1] - v[1]) ** 2 + (c[2] - v[2]) ** 2;
+            if (vd2 < r2) {
+              hit = { dist2: vd2, point: [...v] as Vec3, dir: [c[0] - v[0], c[1] - v[1], c[2] - v[2]] };
+              break;
+            }
+          }
+          if (!hit) continue;
+        }
+      }
+      if (!best || hit.dist2 < best.dist2) best = { ...hit, side: D, material: face.material };
+    }
+  }
+  return best;
+}
+
+/** The first quad edge whose inside test fails (FUN_004c3bd0's order), or −1 when the point is inside. */
+function failingEdge(face: CollisionFace, hx: number, hy: number, hz: number): number {
+  const q = face.quad, [pa, pb, pc] = face.plane;
+  for (let i = 0; i < 4; i++) {
+    const [x0, y0, z0] = q[i]!, [x1, y1, z1] = q[(i + 1) % 4]!;
+    let e: number;
+    if (face.axis === 0) e = ((z1 - z0) * (y0 - hy) - (z0 - hz) * (y1 - y0)) * pa;
+    else if (face.axis === 1) e = ((x1 - x0) * (z0 - hz) - (z1 - z0) * (x0 - hx)) * pb;
+    else if (face.axis === 2) e = ((y1 - y0) * (x0 - hx) - (x1 - x0) * (y0 - hy)) * pc;
+    else return -1;
+    if (e < 0) return i;
+  }
+  return -1;
+}

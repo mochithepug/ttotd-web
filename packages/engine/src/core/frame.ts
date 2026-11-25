@@ -5,7 +5,7 @@
  * and rank (core/player.ts), then FUN_0040cda0's fight-end rule. Drawing, the sky and the letterbox stay with the
  * caller.
  */
-import { cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type GameCamera, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
@@ -47,6 +47,25 @@ export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: num
   }
   if (!hit || hit.material === 0 || hit.material === 5 || hit.material === 0x37) return p.defaultFloor;
   return hit.point[1];
+}
+
+/**
+ * FUN_0040ff10 on the area meshes: the sphere's nearest contact → the push-out: direction (normalised) and depth
+ * r − distance (the exe picks r − d or d + r by an entry field FUN_0040fda0 never writes — a leftover from the push
+ * test, in practice ≥ 0). Props with meshes are not ported.
+ */
+export function pushOutAt(p: EventPlayer, coli: CollisionFiles | undefined, c: [number, number, number], r: number): { dir: [number, number, number]; depth: number } | undefined {
+  let hit: SphereHit | undefined;
+  for (const ptr of p.collision) {
+    const m = coli?.mesh(ptr);
+    if (m) hit = sphereHit(m, c, r, hit);
+  }
+  if (!hit) return undefined;
+  const dist = Math.sqrt(hit.dist2);
+  const depth = Math.fround(r - dist);
+  const len = Math.hypot(...hit.dir);
+  const dir = (len === 0 ? [0, 0, 0] : hit.dir.map((v) => Math.fround(v / len))) as [number, number, number];
+  return { dir, depth };
 }
 
 /** FUN_0040fad0 on the area meshes (event op 0x10): the hit of segment a → b nearest b (props are not ported). */
@@ -98,6 +117,7 @@ export class FrameStepper {
     world.spawn = (rec, parent) => this.add(rec, parent);
     world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z);
     world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b);
+    world.pushOut ??= (c, r) => pushOutAt(this.player, this.coli, c, r);
     // FUN_004872b0: the player's body (skeleton 57), run by the player task
     if (world.skeletons[57]) {
       this.body = new PlayerBody(world);

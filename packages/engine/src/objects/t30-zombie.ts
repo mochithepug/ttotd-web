@@ -26,7 +26,7 @@
  * (FUN_00444970), the attack cool-down (+0x1340 / +0x136c), being hit, word box, head turning to the player
  * (FUN_00442c60), special part models (FUN_00442510), kind-6 effects, groans and other sounds.
  */
-import { identity, invert, mul, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type SpawnRecord, type StepEntry } from '@ttotd/formats';
+import { identity, invert, mul, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
@@ -56,6 +56,8 @@ export const heading = (dx: number, dz: number) => toAngle(Math.atan2(dx, dz));
 
 const view = (b: Uint8Array | undefined) => (b ? new DataView(b.buffer, b.byteOffset, b.byteLength) : undefined);
 const f32 = Math.fround;
+/** @004e5450: the +0x131c bit a lost part sets (0xff: none). */
+const LOST_BITS = [255, 255, 0, 1, 1, 1, 2, 2, 2, 255, 255, 255, 255, 255, 255, 255];
 
 /** Thrower hands (FUN_00448310 / FUN_00449980): item model ranges on joints 5 / 8 (exclusive), the empty-hand models,
  * and what to subtract from the hand model to get the thrown item's model. (Skeleton 0x14's items: not ported.) */
@@ -190,6 +192,10 @@ export class Zombie implements GameObject, WordOwner {
     const shots = [0, 1].map((p) => (this.flags & (1 << (p + 1)) ? this.hitPart[p]! : 0));
     this.flags = (this.flags & ~(8 | 2 | 4)) >>> 0;
     if (this.flags & 0x100) return;
+    // FUN_00436750 → FUN_00436890 per player hit: the part's damage (models, lost limbs) and the result type
+    shots.forEach((part, p) => {
+      if (part > 0) this.hitResult[p] = this.partDamage(w, part);
+    });
     for (const part of shots) {
       if (part <= 0) continue;
       this.flags2 &= ~0x400;
@@ -203,6 +209,110 @@ export class Zombie implements GameObject, WordOwner {
         this.behaviour = this.behaviour === 0x34 || this.flags2 & 0x100000 || this.kind === 5 || this.kind === 6 ? 9 : 6;
       }
     }
+  }
+
+  /** Per part: hits taken (node +0x29c) and finished (node +0x74 bit 0x80000000); hit result per player (DAT_00a14040). */
+  private partHits = new Map<number, number>();
+  private partDone = new Set<number>();
+  readonly hitResult = [0, 0];
+
+  /**
+   * FUN_00436890 (typing mode, full gore assumed — DAT_00a3c1e3 0): the hit part's row in @004e7898[skeleton] (6 i16
+   * per part) at the part's hit count n: m = row[n], next = row[n + 1]. next 0 — the last level: m = 2 → result 5,
+   * else 2, and (part 1 at hp < 1: 3, model m, its children gone) or a part not yet done with m ≠ 0: 1, model m, n+1,
+   * done; next 1 — the limb comes off: 2, then (not done) 3, model m, the children gone, done; next 2 → 5; next
+   * another model → 1, model m, n + 1 (part 1 only while levels remain). Flag 0x800 → 0; a dead zombie's 2 → 0. At
+   * hp < 1: the head (part 2, hit fewer than twice, result ≠ 5, skeletons other than 3 / 0x12 / 0x18) blows off one time
+   * in four (rand & 3 = 0: model 0; the burst and blood FUN_00411ab0 / FUN_00437500 not drawn). Each hit costs 0x23 hp
+   * unless flag 0x1000 (a letter sets it). Score, statistics not ported.
+   */
+  private partDamage(w: World, part: number): number {
+    const pe = w.pe;
+    if (!pe) return 0;
+    const table = pe.u32(0x004e7898 + this.skeleton * 4);
+    const n = this.partHits.get(part) ?? 0;
+    const row = (k: number) => pe.i16(table + (part * 6 + k) * 2);
+    const m = row(n), next = row(n + 1);
+    const loseHp = () => {
+      if (!(this.flags & 0x1000)) this.hp -= 0x23; // FUN_00436c50
+    };
+    const done = () => this.partDone.add(part);
+    let result = 0;
+    if (next === 0) {
+      if (m === 2) result = 5;
+      else {
+        result = 2;
+        loseHp();
+        if (part === 1) {
+          if (this.hp < 1 && !(this.flags & 0x400)) {
+            result = 3;
+            this.setPartModel(w, 1, m, n);
+            this.loseChildren(1);
+            done();
+          }
+        } else if (!this.partDone.has(part) && m !== 0) {
+          result = 1;
+          this.setPartModel(w, part, m, n);
+          this.partHits.set(part, n + 1);
+          done();
+        }
+      }
+    } else if (next === 1) {
+      result = 2;
+      loseHp();
+      if (!(this.flags & 0x400) && (this.skeleton !== 0xc || this.flags2 & 0x80 || part < 9) && !this.partDone.has(part)) {
+        result = 3;
+        this.setPartModel(w, part, m, n);
+        this.loseChildren(part);
+        done();
+      }
+    } else if (next === 2) result = 5;
+    else {
+      result = 1;
+      loseHp();
+      let levels = Infinity;
+      if (this.hp > 0 && part === 1) {
+        levels = 0;
+        while (pe.i16(table + (6 + levels) * 2) > 2) levels++;
+      }
+      if (!(levels <= n + 1)) {
+        this.setPartModel(w, part, m, n);
+        this.partHits.set(part, n + 1);
+      }
+    }
+    if (result === 5) loseHp();
+    if (this.flags & 0x800) result = 0;
+    if (this.flags & 0x4000000) {
+      if (result === 2) result = 0;
+      return result; // already dead (a finished word sets the flag first): no head burst
+    }
+    if (this.hp < 1) {
+      const sk = this.skeleton;
+      if (sk !== 3 && sk !== 0x12 && sk !== 0x18 && part === 2 && (this.partHits.get(2) ?? 0) < 2 && result !== 5 && (w.rand() & 3) === 0)
+        this.setPartModel(w, 2, 0, this.partHits.get(2) ?? 0);
+      this.flags = (this.flags | 0x4000000) >>> 0;
+    }
+    return result;
+  }
+
+  /** FUN_00436c70: the part's model (0 / 1: none); a row's next 0 or 1 marks the part lost in +0x131c (@004e5450). */
+  private setPartModel(w: World, part: number, model: number, n: number) {
+    if (this.flags & 0x200) return;
+    this.rig.modelOverride.set(part, model <= 1 ? 0 : model);
+    const next = w.pe!.i16(w.pe!.u32(0x004e7898 + this.skeleton * 4) + (part * 6 + n + 1) * 2);
+    if (next === 0 || next === 1) this.damage |= 1 << (w.pe!.u8(0x004e5450 + part) & 0x1f);
+  }
+
+  /** FUN_00436e40 / FUN_00436e80: every node below the part loses its model (and marks its lost bit). */
+  private loseChildren(part: number) {
+    const find = (n: CharNode): CharNode | undefined => (n.joint === part ? n : n.children.map(find).find(Boolean));
+    const node = find(this.rig.type.root);
+    const drop = (c: CharNode) => {
+      this.damage |= 1 << ((LOST_BITS[c.joint] ?? 0xff) & 0x1f);
+      this.rig.modelOverride.set(c.joint, 0);
+      c.children.forEach(drop);
+    };
+    node?.children.forEach(drop);
   }
 
   /** FUN_00437410: angle `a` within ±range of `centre`. */
@@ -570,6 +680,22 @@ export class Zombie implements GameObject, WordOwner {
         this.place.pos[2] = f32(hit.dir[2] * k + this.place.pos[2]);
         this.flags2 = (this.flags2 | 0x800000) >>> 0;
       }
+    }
+    if (this.flags2 & 0x20000000) {
+      // FUN_0040ff10: out of the area's collision meshes (all three axes)
+      const s = this.pushSphere();
+      const out = s && w.pushOut?.(s.centre, s.radius);
+      if (out) {
+        for (let k = 0; k < 3; k++) this.place.pos[k] = f32(out.dir[k]! * out.depth + this.place.pos[k]!);
+        this.flags2 = (this.flags2 | 0x800000) >>> 0;
+      }
+    }
+    // FUN_00443b60 (unless +0x34 bit 0x20000): y = the floor below y + 6 — with +0x1370 bit 0x4000000 a drop of more
+    // than 10 starts behaviour 0xb (a fall; not in Stage 1)
+    if (!(this.flags & 0x20000) && !this.hidden) {
+      const p = this.place.pos;
+      const floor = w.floorAt?.(p[0], f32(p[1] + 6), p[2]);
+      if (floor !== undefined && Number.isFinite(floor) && (!(this.flags2 & 0x4000000) || p[1] <= floor || Math.abs(p[1] - floor) <= 10)) p[1] = f32(floor);
     }
     if (--this.pushTimer < 0 && this.flags2 & 0x800000) {
       this.pushTimer = 0x3c;

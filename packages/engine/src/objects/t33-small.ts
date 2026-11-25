@@ -65,7 +65,6 @@ export class Furniture implements GameObject {
       // FUN_00422280: flag tail +0xc clears 0x8000; then FUN_004223e0 — pushed, and pushing away (x, z)
       if (w.flags[this.pushFlag] === 1) this.flags &= ~0x8000;
       if (!(this.flags & 0x8000)) {
-        const y0 = this.pos[1];
         takePush(this, this.pos);
         const s = this.pushSphere();
         const hit = s && pushTest(w, this, s.centre, s.radius);
@@ -74,9 +73,10 @@ export class Furniture implements GameObject {
           this.pos[0] = f32(hit.dir[0] * k + this.pos[0]);
           this.pos[2] = f32(hit.dir[2] * k + this.pos[2]);
         }
-        // the wall / floor test FUN_0040ff10 that follows is not ported: kept on its floor instead
-        const floor = w.floorAt?.(this.pos[0], f32(y0 + 2), this.pos[2]);
-        this.pos[1] = Math.max(this.pos[1], floor !== undefined && Number.isFinite(floor) ? floor : y0);
+        // FUN_0040ff10: out of the area's collision meshes
+        const s2 = this.pushSphere();
+        const out = s2 && w.pushOut?.(s2.centre, s2.radius);
+        if (out) for (let k = 0; k < 3; k++) this.pos[k] = f32(out.dir[k]! * out.depth + this.pos[k]!);
       }
     }
     this.items = [{ model: this.model, world: place(this.pos, this.angles) }];

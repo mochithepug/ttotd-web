@@ -363,6 +363,7 @@ export class AgileZombie implements GameObject, WordOwner {
       this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
     }
     this.pushing(w);
+    this.pushOutOfWalls(w);
     this.rig.pose(this.place);
     // FUN_00438d40: the animated-texture parts
     if (!(this.flags & 0x4000000)) {
@@ -755,6 +756,14 @@ export class AgileZombie implements GameObject, WordOwner {
       this.place.pos[0] = f32(hit.dir[0] * k + this.place.pos[0]);
       this.place.pos[2] = f32(hit.dir[2] * k + this.place.pos[2]);
     }
+  }
+
+  /** FUN_00438b20 with +0x1370 bit 0x80000: out of the area's collision meshes (FUN_0040ff10, radius 4). */
+  private pushOutOfWalls(w: World) {
+    if (!(this.flags2 & 0x80000)) return;
+    const s = this.pushSphere();
+    const out = s && w.pushOut?.(s.centre, s.radius);
+    if (out) for (let k = 0; k < 3; k++) this.place.pos[k] = f32(out.dir[k]! * out.depth + this.place.pos[k]!);
   }
 
   draw(): DrawItem[] {

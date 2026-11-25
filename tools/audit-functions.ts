@@ -100,7 +100,16 @@ function tableEntries(addr: number): number[] {
   return out;
 }
 
+// verdicts (re/audit-triage.tsv); the walk stops at functions judged unreachable in Stage 1
+const triage = new Map<number, { verdict: string; note: string }>();
+for (const line of readFileSync(join(root, 're/audit-triage.tsv'), 'utf8').split('\n')) {
+  if (!line || line.startsWith('#')) continue;
+  const [a, verdict, note] = line.split('\t');
+  triage.set(parseInt(a!, 16), { verdict: verdict!, note: note ?? '' });
+}
+
 function edges(a: number): number[] {
+  if (triage.get(a)?.verdict === 'unreachable' || triage.get(a)?.verdict === 'presentation') return [];
   if (variantOnly.has(a)) return variantOnly.get(a)!;
   const f = fns.get(a);
   if (!f) return [];
@@ -153,7 +162,11 @@ const rows = [...from.keys()].map((a) => ({ a, size: fns.get(a)!.size, root: fro
 const reached = rows.length, ported = rows.filter((r) => r.c === 'ported').length;
 // engine-level helpers (matrix stack, math, task allocator, model draw, sound) are runtime the port re-implements
 const runtime = (a: number) => a >= 0x004bec00 && a < 0x004c7000;
-const left = rows.filter((r) => r.c !== 'ported' && (all || !runtime(r.a)));
+const triaged = rows.filter((r) => r.c !== 'ported' && triage.has(r.a) && triage.get(r.a)!.verdict !== 'todo');
+const byVerdict = new Map<string, number>();
+for (const r of triaged) byVerdict.set(triage.get(r.a)!.verdict, (byVerdict.get(triage.get(r.a)!.verdict) ?? 0) + 1);
+console.log(`triaged (re/audit-triage.tsv): ${[...byVerdict].map(([v, n]) => `${n} ${v}`).join(', ') || 'none'}`);
+const left = rows.filter((r) => r.c !== 'ported' && !(triage.has(r.a) && triage.get(r.a)!.verdict !== 'todo') && (all || !runtime(r.a)));
 console.log(`Stage 1: ${reached} functions reached, ${ported} cited as ported, ${left.length} not cited${all ? '' : ' (runtime helpers 004bec00–004c7000 left out; --all shows them)'}`);
 /** What a function does, roughly: sound, effects, model draws, prop poses, known callees. */
 function hint(a: number): string {

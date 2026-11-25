@@ -148,6 +148,8 @@ export interface World {
   block?: number;
   /** DAT_00a11850: the script-change counter (placed props' lifetime). */
   scene?: number;
+  /** FUN_0040ff10: a sphere pushed out of the area's collision meshes (direction, depth), or undefined. */
+  pushOut?(c: [number, number, number], r: number): { dir: [number, number, number]; depth: number } | undefined;
   /** A model's bounding sphere (model space), for the shot's body-part test; undefined while not loaded. */
   modelBounds?(id: number): { center: [number, number, number]; radius: number } | undefined;
   /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */

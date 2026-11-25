@@ -653,3 +653,13 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - core/push.ts (FUN_00410230): zombies keep apart and push what they walk into — the church chairs slide when a zombie
   walks into them (once the script's flag 32 frees them). The agile zombie takes part. Not ported: the frog's push,
   the mesh push-out FUN_0040ff10 (a pushed chair is kept on its floor instead).
+
+## Audit pass 1: zombies (2026-11-26)
+
+- tools/audit-functions.ts now reads re/audit-triage.tsv (verdicts: unreachable in Stage 1 / presentation / covered /
+  todo) and stops its walk at unreachable or presentation code. Zombie group: behaviours 8, 0xb, 0x19, 0x29, 0x2a,
+  0x32, 0x33, 0x34 checked — none can happen in Stage 1 (kinds, skeletons, record fields).
+- Ported from it: the zombie floor follow (FUN_00443b60), the mesh push-out FUN_0040ff10 with the sphere–mesh test
+  FUN_004c3bd0 (zombies, the agile zombie, chairs), and **body-part damage** (FUN_00436890): each letter damages the
+  hit part along the skeleton's table — damaged models, limbs coming off (and the lost-arm bits the attacks read).
+- Still todo from the group: the hit flinch (FUN_004435b0, a second motion channel in the rig), props' meshes.

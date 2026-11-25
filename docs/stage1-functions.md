@@ -14,97 +14,9 @@ under the first root that reached it, so shared helpers land in one group only. 
 function X — those are the likeliest gaps in ported code. Hints: sound / effect / draw / prop pose / light calls,
 and the named or ported functions it calls.
 
-zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x32 0x33 0x34
-Stage 1: 1196 functions reached, 369 cited as ported, 760 not cited (runtime helpers 004bec00–004c7000 left out; --all shows them)
-
-### type 0x30 — 87 functions, 21052 bytes
--  0042c3a0  1741                                   from 0042c2b0  sound · draw · light · → mtx_push, mtx_invert, mtx_pop, 00495660*
--  004375f0   851                                   from 00437500  sound · draw · → mtx_push, mtx_identity, mtx_roty, 004c1320*
--  00441f90   846                                   from 00441d80*  sound · → 00495660*, enemy30_init
--  004130c0   844                                   from 00413440  sound · draw · → 004bec90*, 00495660*, mtx_push, mtx_identity
--  0044daf0   784                                   from 00442460*  sound · → zombie_aim, 0043c5b0*, 00437ab0*, agile_jump_anim
--  0044d7d0   772                                   from 00442460*  → 0043cf20*, motion_blend_to, mtx_push, 004c1320*
--  00412b10   718                                   from 00412a70  draw · → mtx_push, mtx_translate, mtx_roty, 004c2540*
--  00441b00   632                                   from 00442460*  sound · → 00495660*
--  00447150   526                                   from 00442460*  → motion_blend_to, zombie_release_attack_slot
--  00449f00   503                                   from 0044daf0  → mtx_push, mtx_identity, mtx_translate, mtx_roty
--  00445ad0   455                                   from 00442460*  effect · → 00437100*
--  004435b0   408                                   from 004434a0*  → 00475ad0*, motion_play
--  0044b5e0   402                                   from 00442460*  → 0044c1c0*, motion_blend_to, 0044c080*, turn_to_point
--  0043c420   397                                   from 0043c690*  
--  00443be0   391                                   from 00442460*  sound · → motion_blend_to, 00437100*, 00495660*, 0043cf20*
--  004432f0   384                                   from 004430d0*  
--  0044d380   360                                   from 0044d330  → motion_setup
--  0042d500   337                                   from 0044a310*  sound · → 00495660*
--  00412f00   331                                   from 00412de0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
--  00442310   330                                   from 00441d80*  → 00437090*, zombie_take_hits, 004438b0*, mtx_push
--  0044d690   319                                   from 00442460*  → motion_blend_to
--  00442df0   311                                   from 00442c60*  → mtx_push, mtx_identity, mtx_translate, mtx_roty
--  00412de0   288                                   from 00412b10  draw · → mtx_push, mtx_translate, mtx_roty, 004c2540*
--  0044d220   266                                   from 0044d1b0  → zombie_release_attack_slot, mtx_push, mtx_identity, mtx_translate
--  00443750   259                                   from 00442460*  
--  00444020   259                                   from 00442460*  → 00437090*, 00443e50*
--  00437500   238                                   from 004430d0*  → mtx_push, 004c1320*, mtx_pop
--  0042c2b0   228                                   from 0042c1f0  → 004c1320*, shot_queue_add
--  00411cc0   224                                   from 004430d0*  → mtx_push, 004c1320*, mtx_pop
--  0040fda0   221                                   from 0040fd40  
--  00448be0   220                                   from 00448310*  
--  00445e40   219                                   from 00442460*  sound · effect · → 00437100*, 00495660*
--  0044c550   217                                   from 0044af70*  → mtx_push, mtx_translate, mtx_rotx, mtx_rotz
--  00445ca0   210                                   from 00442460*  effect · → 00437100*
--  0042d430   206                                   from 0042d500  draw · → 00437090*, mtx_push, mtx_translate, mtx_rotx
--  0040fc70   204                           (noted) from 0040fad0*  → mtx_push, 004c1320*, mtx_pop
--  0044d0e0   201                                   from 0044c550  → mtx_identity, mtx_translate, mtx_rotx, mtx_rotz
--  00411eb0   196                                   from 00411f80  → mtx_push, 004c1320*, mtx_pop
--  0044d5d0   191                                   from 0044d5b0  
--  00445d80   190                                   from 00442460*  sound · effect · → 00437100*, 00495660*
--  00436c70   190                                   from 00436890*  
--  004458e0   189                                   from 00446080*  
--  00411c00   188                                   from 00411cc0  draw · → mtx_push, mtx_translate, 004c2540*, mtx_pop
--  0044df30   181                                   from 00441f90  → mtx_push, mtx_identity, mtx_translate, mtx_roty
--  0042c1f0   179                                   from 00447150  → 004bec00*, word_box_update
--  0044b780   164                                   from 00442460*  
--  00413440   162                                   from 00413410  
--  00412a70   157                                   from 00443f70*  → 00437100*
--  004459a0   155                                   from 004458e0  draw · → mtx_push, mtx_translate, 004c2540*, mtx_pop
--  0040fe80   142                                   from 00410230*  
--  00445a40   139  floor_snap                       from 00442460*  → floor_snap, 00437100*
--  0043ca70   135                                   from 0044d7d0  
--  004454f0   127                                   from 0044d690  
--  00436e80   124                                   from 00436e40  
--  00443b60   120                                   from 00443950*  → 00437100*
--  00436fa0   117  obj_on_screen            (noted) from 00444770*  → obj_on_screen
--  0044d530   117                                   from 0044d4f0  
--  00411e30   117                                   from 00411eb0  draw · → mtx_push, mtx_translate, mtx_rotz, 004c2540*
--  0040bed0   103                                   from 0043c090*  
--  00413050   100                                   from 004375f0  
--  004ab7e0    94                                   from 00448310*  
--  0043a440    92                                   from 0043c5b0*  → 0043c860*
--  00436d30    91                                   from 00436c70  
--  00475a20    89                                   from 00443860*  → 00475950*
--  00442b50    80                                   from 00442ba0  draw
--  0044d330    79                                   from 0044d1b0  → 00442460*
--  00445700    76                                   from 00443d70*  sound · → 00495660*
--  00475a80    72                                   from 004435b0  → 00475950*
--  0044d1d0    69                                   from 00441f90  
--  00411f80    66                                   from 00411fd0  → 004bec90*
--  00436e40    56                                   from 00436890*  
--  00411fd0    55                                   from 0044d7d0  
--  00437140    55                                   from 0043c090*  → collision_segment
--  0044d4f0    52                                   from 0044d1d0  
--  0040fd40    45                                   from 0040ff10*  
--  00488480    44                                   from 00442510*  
--  004370d0    44                                   from 00444020  
--  0040c570    43                                   from 00412b10  
--  00413410    42                                   from 00445a40  
--  00437020    39                                   from 00444e90*  
--  0043c060    35                                   from 00444ac0*  → motion_blend_to
--  0040fd70    33                                   from 0040ff10*  
--  00442ba0    31                                   from 00441d80*  
--  0044d5b0    30                                   from 0044d330  
--  004379c0    24                                   from 00449d20*  
--  0044d1b0    19                           (noted) from 00444520*  
--  00412070    12                                   from 00445ad0  
+zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x34
+triaged (re/audit-triage.tsv): 7 covered, 15 unreachable, 11 presentation
+Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime helpers 004bec00–004c7000 left out; --all shows them)
 
 ### type 0x61 — 91 functions, 17963 bytes
 -  00492b70  2273                                   from 00492a60  
@@ -348,7 +260,7 @@ Stage 1: 1196 functions reached, 369 cited as ported, 760 not cited (runtime hel
 -  00496040    10                                   from 004b2a30*  
 -  00496030     4                                   from 004b2a30*  
 
-### type 0x25 — 19 functions, 7843 bytes
+### type 0x25 — 20 functions, 7886 bytes
 -  004798b0  2578                                   from 004796a0  sound · effect · → 004bec90*, motion_play, motion_blend_to, look_angles
 -  00412080  1257                                   from 00412010  → look_angles, mtx_push, 004c1320*, mtx_pop
 -  0047aaf0   605                                   from 004798b0  draw · light · → motion_draw, mtx_push, mtx_translate, mtx_roty
@@ -368,6 +280,7 @@ Stage 1: 1196 functions reached, 369 cited as ported, 760 not cited (runtime hel
 -  0047a5b0    82                                   from 004798b0  → 004bec90*
 -  0047a570    64                                   from 004798b0  effect
 -  0047a940    54                                   from 004798b0  → 004bec90*
+-  0040c570    43                                   from 00412740  
 
 ### event op 0xf — 35 functions, 6455 bytes
 -  004c94eb  1825                                   from 004c65dc  
@@ -504,15 +417,15 @@ Stage 1: 1196 functions reached, 369 cited as ported, 760 not cited (runtime hel
 -  0047b8d0    56                                   from 0047b7b0  → 004bec90*
 -  004763b0    24                                   from 004786d0  
 
-### type 0x20 — 27 functions, 4693 bytes
--  00437de0   834                                   from 00437cb0  light · → motion_draw, 00437090*, motion_blend_to, shot_queue_add
+### type 0x20 — 26 functions, 4647 bytes
+-  00437de0   834                                   from 00437cb0  light · → motion_draw, 00437090*, 00411ab0*, motion_blend_to
 -  00475240   475                                   from 00475030*  
 -  00475ee0   318                                   from 00475e80*  → mtx_rotz, mtx_roty, mtx_rotx
 -  00437cb0   301                                   from root  → motion_setup
 -  00475b80   297                                   from 00475950*  → chr_motion_frame
 -  00475cd0   289                                   from 00475b80  → chr_motion_frame
 -  00476060   254                                   from 00476020  → mtx_translate, mtx_rotz, mtx_roty, mtx_rotx
--  004119d0   216                                   from 00411ab0  draw · → mtx_push, mtx_identity, mtx_translate, 004c2540*
+-  004119d0   216                                   from 00411ab0*  draw · → mtx_push, mtx_identity, mtx_translate, 004c2540*
 -  004382d0   202                                   from 00437cb0  draw · → mtx_push, mtx_translate, mtx_pop, 004c2540*
 -  004379e0   197                                   from 00437950  draw · → 00437100*, mtx_push, mtx_translate, 004c2540*
 -  00438130   167                                   from 00437de0  light · → motion_draw
@@ -529,7 +442,6 @@ Stage 1: 1196 functions reached, 369 cited as ported, 760 not cited (runtime hel
 -  00476020    57                                   from 00475e80*  
 -  004af8d0    50                                   from 00438270  light · → light_set_intensity, light_set_direction, light_set_colour
 -  00474ff0    49  motion_draw                      from 00438270  → motion_draw, mtx_push, 00475030*, mtx_pop
--  00411ab0    46                                   from 00437de0  
 -  004906f0    26                                   from 00475030*  
 -  004b2980    12                                   from 004209e0  
 
@@ -648,6 +560,19 @@ Stage 1: 1196 functions reached, 369 cited as ported, 760 not cited (runtime hel
 -  004827a0   116                                   from 0047ffc0*  sound · → 00495660*
 -  00483630    25                                   from 00483540  → 004bec90*
 -  00495bb0    25                                   from 004827a0  sound
+
+### type 0x30 — 11 functions, 1962 bytes
+-  004435b0   408                                   from 004434a0*  → 00475ad0*, motion_play
+-  004432f0   384                                   from 004430d0*  
+-  00443750   259                                   from 00442460*  
+-  0040fc70   204                           (noted) from 0040fad0*  → mtx_push, 004c1320*, mtx_pop
+-  0044df30   181                                   from 00441f90  → mtx_push, mtx_identity, mtx_translate, mtx_roty
+-  004454f0   127                                   from 00445170*  
+-  00436fa0   117  obj_on_screen            (noted) from 00444770*  → obj_on_screen
+-  00475a20    89                                   from 00443860*  → 00475950*
+-  00445700    76                                   from 00443d70*  sound · → 00495660*
+-  00475a80    72                                   from 004435b0  → 00475950*
+-  0040fd40    45                                   from 0040ff10*  → 0040fda0*
 
 ### shot test — 11 functions, 1954 bytes
 -  0040f0a0   340                                   from 0040ef50  → mtx_push, mtx_pop, mtx_transform_dir, 0040f4b0*
