@@ -469,8 +469,100 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
       }
       return s;
     }
+    case 40:
+      return glassPanes(rec, w, pe);
     case 77:
       return s;
   }
   return undefined;
+}
+
+/**
+ * Kind 40 — window panes (`FUN_00456a70` / `FUN_0045f100`; the record's skeleton byte picks the set, count
+ * @005b6338[set]): set 0 the church windows (0x1287 at T(16.473, 16.82, 4.749) · rotY(0x278d) · (@005b5eb8[i], 0)),
+ * set 1 @005b5d98 {x y z, degrees} with 0x187a while DAT_008180f0[i] (0x01010101 at the stage start: panes 0–3)
+ * else 0x187b, sets ≥ 6 @005b634c[set] {x y z} with model @005b63a8[set − 6]. Shot → the broken model (set 0
+ * 0x1288, else +1; set 1 clears its flag) and 40 shards 0xcdc + k from (x, y + 3.5 (set 0: + 2), z): v = (rand % 26 ·
+ * 0.01 · sin(rand % 513 + k·0x666), rand % 81 · 0.01, … cos), spins rand % 1025 − 0x200, gravity 0.02722, the default
+ * floor + 1 at ×−0.4, scale @005b63fc[set] · 0.01, for 100 frames. Registered while whole at (x, y + 2.5 (set 0) /
+ * 8 (0x187a) / 5 (0x183a, 0x1764) / 0, z), radius 5.5. Removed at camera path 0x74 time 0x50 / 0x77 time 10.
+ * Not ported: the light change while the shards fly (FUN_004c2b30), set 9's extra model, sets 7 / 8 / 11–14 angles
+ * beyond the table (only sets 0, 1, 10 are in Stage 1).
+ */
+const paneFlags = new WeakMap<object, Uint8Array>();
+
+function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
+  const set = rec.skeleton;
+  const n = (pe.u8(0x005b6338 + set) << 24) >> 24;
+  const flags = paneFlags.get(w.flags) ?? new Uint8Array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  paneFlags.set(w.flags, flags);
+  const g = new Scenery();
+  const shardScale = f32(pe.u8(0x005b63fc + set) * f32(0.01));
+  for (let i = 0; i < n; i++) {
+    let pos: Vec3, an: Vec3 = [0, 0, 0], model: number;
+    if (set === 0) {
+      const m = translateLocal(rotateYLocal(translateLocal(identity(), f32(16.473), f32(16.8210), f32(4.7490)), 0x278d), pe.f32(0x005b5eb8 + i * 8), 0, pe.f32(0x005b5ebc + i * 8));
+      pos = [m[12]!, m[13]!, m[14]!];
+      model = 0x1287;
+    } else if (set === 1) {
+      const v = [0, 4, 8, 12, 16, 20].map((k) => pe.f32(0x005b5d98 + i * 24 + k));
+      pos = [v[0]!, v[1]!, v[2]!];
+      an = v.slice(3).map((d) => Math.trunc(f32(d * DEG))) as Vec3;
+      model = flags[i] === 1 ? 0x187a : 0x187b;
+    } else {
+      const t = pe.u32(0x005b634c + set * 4);
+      pos = [pe.f32(t + i * 12), pe.f32(t + i * 12 + 4), pe.f32(t + i * 12 + 8)];
+      model = pe.u16(0x005b63a8 + (set - 6) * 2);
+    }
+    const c = new Scenery();
+    c.life = lifetime(w, rec.hp);
+    c.removeAt.push([0x74, 0x50], [0x77, 10]);
+    let broken = false, t = 0;
+    const shards: { p: Vec3; a: Vec3; v: Vec3; s: Vec3 }[] = [];
+    const lift = set === 0 ? 2.5 : model === 0x187a ? 8 : model === 0x183a || model === 0x1764 ? 5 : 0;
+    c.react = (w2) => {
+      if (c.flags & 8 && !broken && (set !== 1 || flags[i] !== 0)) {
+        const RAD = (2 * Math.PI) / 65536;
+        for (let k = 0, a = 0; a < 0xfff0; k++, a += 0x666) {
+          const y = f32(pos[1] + f32(3.5)) - (set === 0 ? f32(1.5) : 0);
+          const ang = [0, 0, 0].map(() => ((w2.rand() << 16) >> 16)) as Vec3;
+          const sx = Math.sin(((w2.rand() % 0x201) + a) * RAD);
+          const vx = f32(f32((w2.rand() % 0x1a) * f32(0.01)) * f32(sx));
+          const vy = f32((w2.rand() % 0x51) * f32(0.01));
+          const cz = Math.cos(((w2.rand() % 0x201) + a) * RAD);
+          const vz = f32(f32((w2.rand() % 0x1a) * f32(0.01)) * f32(cz));
+          const sp = [0, 0, 0].map(() => (w2.rand() % 0x401) - 0x200) as Vec3;
+          shards.push({ p: [pos[0], f32(y), pos[2]], a: ang, v: [vx, vy, vz], s: sp });
+        }
+        broken = true;
+        c.flags &= ~8;
+        if (set === 0) model = 0x1288;
+        else {
+          model++;
+          if (set === 1) flags[i] = 0;
+        }
+      }
+      c.parts = [{ model, m: place(pos, an) }];
+      if (broken && t < 100) {
+        const floor = f32((w2.defaultFloor ?? 0) + 1);
+        shards.forEach((q, k) => {
+          q.v[1] = f32(q.v[1] - f32(0.02722));
+          for (let j = 0; j < 3; j++) {
+            q.p[j] = f32(q.v[j]! + q.p[j]!);
+            q.a[j] = ((q.a[j]! + q.s[j]!) << 16) >> 16;
+          }
+          if (q.p[1] < floor) {
+            q.p[1] = floor;
+            q.v[1] = f32(q.v[1] * f32(-0.4));
+          }
+          c.parts.push({ model: 0xcdc + k, m: place(q.p, q.a, [shardScale, shardScale, shardScale]) });
+        });
+        t++;
+      }
+    };
+    c.parts = [{ model, m: place(pos, an) }];
+    c.target = { at: [pos[0], f32(pos[1] + lift), pos[2]], radius: 5.5, on: () => !broken };
+    g.children.push(c);
+  }
+  return g;
 }

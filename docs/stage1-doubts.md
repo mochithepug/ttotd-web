@@ -17,7 +17,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
    - Fields the exe never sets for these objects are taken as 0: the item's yaw (+0x1d8), the drum pieces' start
      velocity terms and frame counter, the books' y tilt. *Check:* the pickup sparkle's facing; the pieces' flight.
    - The item model fades after 25 frames in the exe (alpha 1 − 0.02·t); here it just disappears at 25.
-   - Not ported: kind 40 (blocks 0, 1, 5, 11), the opening car's model patch (kind 3), banners' wave, the screen
+   - Not ported: the opening car's model patch (kind 3), banners' wave, the screen
      shake (DAT_00a3b84c — signs also swing when it starts).
    - Fields never set for the barrel stack's objects (+0x40..+0x48, read when a falling barrel checks the others)
      are taken as 0, which means a falling barrel never rests on another one. *Check:* block 3's top barrel.

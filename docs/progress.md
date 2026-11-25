@@ -626,3 +626,6 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   burst barrels into 15 staves (the bottom row plays its break motion), a barrel losing its support topples, falls and
   rolls onto its side on its hull points. Signs swing about x when shot (and, in the exe, when a screen shake starts —
   the shake is not ported). Block 3 has no op 0x66, so the stack's item barrel (+100 score) never shows a word.
+- **Window panes (kind 40)**: the church windows (block 1), the pane rows of blocks 0, 5 and 11; a shot swaps in the
+  broken pane and throws 40 glass shards for 100 frames. With this every placed-prop kind Stage 1 uses is ported
+  except kind 3 (the opening car's vertex patch, cosmetic).

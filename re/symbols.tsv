@@ -417,3 +417,11 @@
 0045f760	fn	shutters_task	kind 41: open when shot
 0045fe90	fn	kind44_task	prop break when shot
 004618b0	fn	kind57_task	shake when shot
+00455ca0	fn	barrel_stack_setup	kind 0: barrels of stack @005b5a48[record hp]
+00457860	fn	stacked_barrel_task	kind 0: stand, fall, roll, break
+00458290	fn	barrel_debris_spawn	15 staves
+004586b0	fn	barrel_hull_floor	96 hull points against the floor
+004622d0	fn	sign_task	kind 66: swing when shot / at a screen shake
+00456a70	fn	window_pane_setup	kind 40 sets
+0045f100	fn	window_pane_task	kind 40: break into 40 shards when shot
+00484640	fn	screen_shake	DAT_00a3b84c counter −1, camera offset

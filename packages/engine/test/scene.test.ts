@@ -848,7 +848,8 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(parts(66)).toBe(20);
     expect(parts(66, 1)).toBe(29);
     expect(createScenery(rec(77), s.world, s.world.pe!)?.parts.length).toBe(0);
-    expect(createScenery(rec(40), s.world, s.world.pe!)).toBeUndefined(); // not ported
+    expect(parts(40, 0)).toBe(8); // the church windows
+    expect(parts(40, 1)).toBe(12);
   });
 
   it('frogs (type 0x11, block 3): hop about, one leaps at the camera and hits for 9; a typed one is knocked back and sinks; the fight ends when all are gone', () => {

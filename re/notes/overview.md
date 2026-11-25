@@ -1308,3 +1308,8 @@ its distance)`; 0x400 toggled to hide the box).
 - **Kind 66 signs** (`FUN_004622d0`): only 0x1119 / 0x111a / 0x111b register; hit → spin x = rand % 513 + 0x600;
   DAT_00a3b84c (the screen-shake counter, `FUN_00484640`) at 0x17 / 0x2f → ±(rand % 513 + 0x20·counter); spin −=
   (a + spin) / 24, a += spin.
+- **Kind 40 window panes** (`FUN_00456a70` / `FUN_0045f100`): set = record skeleton byte, n @005b6338[set]; set 0
+  church (0x1287 / broken 0x1288), set 1 @005b5d98 (0x187a while DAT_008180f0[i], reset 0x01010101 per stage; else
+  0x187b), sets ≥ 6 @005b634c / models @005b63a8[set − 6]; 40 shards 0xcdc + k (scale @005b63fc[set] · 0.01, gravity
+  0.02722, floor + 1 ×−0.4, 100 frames); registered r 5.5 at y + 2.5 / 8 / 5 / 0; lifetime +0x11c counted at
+  +0x1bb / +0x1bc; removed at path 0x74 time 0x50 and path 0x77 time 10.
