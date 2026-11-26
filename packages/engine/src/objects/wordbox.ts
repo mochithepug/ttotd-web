@@ -32,6 +32,8 @@ export interface WordOwner {
   worldAnchor?: Vec3;
   /** Word flags (+0x194). */
   wordFlags: number;
+  /** Its slot (+0x3c; set by WordBoxes.attach). */
+  boxSlot?: number;
   /** Words left (+0x11c, record hp). */
   hp: number;
   /** Object flags (+0x34). */
@@ -373,6 +375,7 @@ export class WordBoxes {
     let slot = 0;
     while (used.has(slot) && slot < 13) slot++;
     this.boxes.push(new WordBox(obj, slot, this.pe, this.deck));
+    obj.boxSlot = slot; // owner +0x3c
   }
 
   /**

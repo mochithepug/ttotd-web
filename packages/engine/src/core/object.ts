@@ -53,6 +53,8 @@ export interface World {
   camTime: number;
   /** Global frame counter (g_rng_counter). */
   frame: number;
+  /** DAT_00a143b0: frames since the segment started (+1 a frame in FUN_00472030; models' animation phase). */
+  animFrame?: number;
   /** Enter pressed this frame (input bits 0x80008). */
   enter: boolean;
   /** DAT_00a14048 bit 0x20: set while the chapter title card is up (written by the title card). */

@@ -151,6 +151,8 @@ export class EventPlayer {
    * cleared when an enemy wait ends at 0).
    */
   sceneryWords = 0;
+  /** Segment starts so far (event op 0x4d). */
+  segmentStarts = 0;
   /** Event op 0x68 (FUN_0044fb50 → FUN_004b3d50): the word level's clamp, DAT_005ea734 max / DAT_00839ca8 min. */
   wordClamp: [number, number] = [2000, 0];
   /** DAT_00a11850: changes at every script change (evt_next_script FUN_0044ec10) — placed props' lifetime. */
@@ -354,6 +356,7 @@ export class EventPlayer {
           this.fightBase = undefined; // FUN_0044eab0: DAT_00a39518 = 0
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
+          this.segmentStarts++; // FUN_0044eab0 also resets DAT_00a143b0 (the animation counter)
           advance();
           break;
         case 0x48:

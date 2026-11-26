@@ -24,9 +24,9 @@
  * the corpse twitch (FUN_00443e50).
  * One-player rules only. Not ported: the off-screen attacker lock (FUN_00436fa0 / DAT_00a11a78), lost arms
  * (FUN_00444970), the attack cool-down (+0x1340 / +0x136c), being hit, word box, head turning to the player
- * (FUN_00442c60), special part models (FUN_00442510), kind-6 effects, groans and other sounds.
+ * kind-6 effects, groans and other sounds, translucent part models (FUN_00442510's fades).
  */
-import { identity, invert, mul, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type SpawnRecord, type StepEntry } from '@ttotd/formats';
+import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
@@ -675,7 +675,27 @@ export class Zombie implements GameObject, WordOwner {
     return v && o + 4 <= v.byteLength ? v.getFloat32(o, true) : 0;
   }
 
+  /** +0x1324 / +0x1328: the head's pitch and yaw (FUN_00442c60); +0x132c the head animation counter. */
+  private headPitch = 0;
+  private headYaw = 0;
+  private headCount = 0;
+  private begun = false;
+  boxSlot?: number;
+
+  /** First frame: FUN_00441d80's rig counter (slot % 10) and head angles towards the player (unless flag 0x40000). */
+  private begin(w: World) {
+    this.begun = true;
+    this.rig.counter = (this.boxSlot ?? 0) % 10;
+    if (!(this.flags & 0x40000)) {
+      const e = w.player ?? w.eye, p = this.place.pos;
+      const [pitch, yaw] = lookAngles(e[0] - p[0], f32(e[1] + 15) - p[1], e[2] - p[2]);
+      this.headPitch = pitch & 0xffff;
+      this.headYaw = yaw & 0xffff;
+    }
+  }
+
   update(w: World) {
+    if (!this.begun) this.begin(w);
     this.flinchDone(w);
     this.takeHits(w);
     this.runBehaviour(w);
@@ -684,8 +704,111 @@ export class Zombie implements GameObject, WordOwner {
     this.rig.pose(this.place);
     // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
     const big = w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
-    this.items = this.hidden ? [] : this.rig.draw(big);
+    this.items = this.hidden ? [] : this.drawNodes(w, big);
     this.afterPose(w);
+  }
+
+  /** FUN_004371d0: angle a moved towards b by at most `step` (the short way). */
+  private static approach(a: number, b: number, step: number): number {
+    a &= 0xffff;
+    b &= 0xffff;
+    const d = a - b, ad = Math.abs(d);
+    const up = b - a + 0x10000 < 0 ? d - 0x10000 : b - a + 0x10000;
+    const dn = d + 0x10000 < 0 ? b - a - 0x10000 : d + 0x10000;
+    if (ad <= step || up <= step || dn <= step) return b;
+    if (a < b) return dn < ad ? a - step : a + step;
+    return ad <= up ? a - step : a + step;
+  }
+
+  /** FUN_00437410: angle a within ±range of b. */
+  private static within2(a: number, b: number, range: number): boolean {
+    let hi = (b & 0xffff) + 0x10000 + range, lo = (b & 0xffff) - range + 0x10000;
+    if (hi < lo) [lo, hi] = [hi, lo];
+    a &= 0xffff;
+    if (a < lo) a += (lo - a + 0xffff) & 0xffff0000;
+    return a <= hi;
+  }
+
+  /**
+   * FUN_00474ff0 with the node hook FUN_00442bc0 → FUN_00442510: each joint's model, joint 2 turned towards the player
+   * (FUN_00442c60, unless flag 0x40000: pitch / yaw eased 0xc0 a frame within ±0x4000 of ahead, model only), and the
+   * models that animate by model id (DAT_00a143b0 + slot·10 frames; skeleton 7's head 0x229f a 60-frame loop by
+   * +0x132c, and other skeletons' cases); then the skins. Translucency (+0x136c & 0x20, +0x1390) is not drawn.
+   */
+  private drawNodes(w: World, big?: { joint: number; s: [number, number, number] }): DrawItem[] {
+    const out: DrawItem[] = [];
+    const joints = this.rig.joints;
+    const phase = (w.animFrame ?? 0) + (this.boxSlot ?? 0) * 10;
+    for (let j = 1; j < joints.length; j++) {
+      const pj = joints[j];
+      let base = this.rig.model(j);
+      if (!pj || base <= 0) continue;
+      let M = big && j === big.joint ? scaleLocal(pj.matrix, ...big.s) : pj.matrix;
+      if (j === 2 && !(this.flags & 0x40000)) M = this.headTurn(w, pj.matrix, M);
+      const put = (model: number, m = M) => out.push({ model, world: m });
+      if (base === 0x20e6) {
+        put(0x20e6);
+        put(0xb9d, translateLocal(M, f32(0.3434), f32(0.453), f32(1.0333)));
+        continue;
+      }
+      if (base === 0x1fe3) {
+        put(0x1fe3);
+        put((phase % 0x78) + 0x2006);
+        continue;
+      }
+      if (base === 0x1f38 || base === 0x1f3a) {
+        put(base);
+        const s = (phase % 0x19) + 0x16cc;
+        const m1 = scaleLocal(translateLocal(M, 0, f32(-4.1), 0), 0.5, 0.5, 1);
+        put(s, m1);
+        put(s, scaleLocal(rotateYLocal(translateLocal(M, 0, f32(-4.1), 0), 0x4000), 0.5, 0.5, 1));
+        continue;
+      }
+      if (base === 0x1e82 || base === 0x1eb5 || base === 0x1eb6) {
+        if (base === 0x1e82) base = (phase % 0x14) + 0x1e83;
+        put(base);
+        put((phase % 0x1e) + 0x1e97);
+        continue;
+      }
+      if (base === 0x1fe4) base = (phase % 0x12) + 0x1fe4;
+      else if (base === 0x1ff6) {
+        if (this.headCount < 0xe) this.headCount++;
+        base = this.headCount + 0x1ff6;
+      } else if (base === 0x211a) base = (phase % 0x32) + 0x211b;
+      else if (base === 0x214d) base = (phase % 0x32) + 0x214e;
+      else if (base === 0x1f19) base = (phase % 5) + 0x1f1a;
+      else if (base === 0x1f1f) base = (phase % 5) + 0x1f20;
+      else if (base === 0x229f) {
+        if (this.headCount === -1) this.headCount = 0;
+        if (!(this.flags2 & 0x80000)) {
+          if (this.headCount !== -1) {
+            this.headCount = (this.headCount + 1) % 0x3c;
+            if (this.headCount === 0) this.headCount = -1;
+          }
+        } else {
+          this.headCount = 0;
+          this.flags2 &= ~0x80000;
+        }
+        const c = this.headCount;
+        base = c === -1 ? base : c < 0x1e ? c + 0x22a0 : 0x22db - c;
+      }
+      put(base);
+    }
+    out.push(...this.rig.skinItems());
+    return out;
+  }
+
+  /** FUN_00442c60 → FUN_00442df0 (one player): the head's angles towards the player's eye height. */
+  private headTurn(w: World, J: Mat4, M: Mat4): Mat4 {
+    const u = (this.place.angles[1] - 0x8000) & 0xffff;
+    const h = transformPoint(J, [0, 0, 0]);
+    const e = w.player ?? w.eye;
+    const [pitch, yaw] = lookAngles(e[0] - h[0], f32(e[1] + 15) - h[1], e[2] - h[2]);
+    let v = Zombie.approach(this.headPitch, pitch & 0xffff, 0xc0);
+    this.headPitch = Zombie.within2(v, 0, 0x4000) ? v : Zombie.approach(this.headPitch, 0, 0xc0);
+    v = Zombie.approach(this.headYaw, yaw & 0xffff, 0xc0);
+    this.headYaw = Zombie.within2(v, u, 0x4000) ? v : Zombie.approach(this.headYaw, u, 0xc0);
+    return rotateXLocal(rotateYLocal(rotateYLocal(M, -u), this.headYaw), this.headPitch);
   }
 
   /** The behaviour table @005a215c for the ported behaviours (others hold still). */
@@ -844,19 +967,27 @@ export class Zombie implements GameObject, WordOwner {
           this.queueReady = ready;
         },
       });
-    // FUN_00475420 at joint 1: view- and world-space position; FUN_00436f00(4): world y + 4
-    const j = this.rig.joints[1]?.matrix;
+    // FUN_00475420: the aim joint's view position (+0x10c) and world position (+0x100) — joint 1; with flag byte
+    // 0x110 set: 9 unless kind 4 without flags2 0x8000000; else kind 5 → 9, flags2 0x10000000 → 2; 3.5 lower with
+    // that flag (and flags2 0x2000000 clear) or kind 5. FUN_00436f00(4): +0x100 y + 4, then the fight registration.
+    const flag110 = w.flags[0x110] === 1;
+    let aj = 1;
+    if (flag110) {
+      if (this.kind !== 4 || this.flags2 & 0x8000000) aj = 9;
+    } else if (this.kind === 5) aj = 9;
+    else if (this.flags2 & 0x10000000) aj = 2;
+    const j = this.rig.joints[aj]?.matrix;
     if (j) {
       const world: Vec3 = [j[12]!, j[13]!, j[14]!];
       this.anchor = transformPoint(w.view, world) as Vec3;
+      if ((flag110 && !(this.flags2 & 0x2000000)) || this.kind === 5) world[1] = f32(world[1] - f32(3.5)); // @004e53dc
       this.worldAnchor = [world[0], f32(world[1] + 4), world[2]];
     }
     this.drawSparks(w);
     if (!(this.flags & 0x10000) && !this.dead) {
-      // FUN_00436f00(4.0) → FUN_004205d0. Aim point +0x100: taken as the hips (where the exe sets it is not found)
+      // FUN_00436f00(4.0) → FUN_004205d0: the aim point is +0x100
       w.active++;
-      const h = this.rig.rootPosition();
-      w.aims?.push({ pos: [...this.place.pos], aim: [h[0], h[1] + 4, h[2]], slot: this.victim });
+      w.aims?.push({ pos: [...this.place.pos], aim: [...(this.worldAnchor ?? this.place.pos)] as Vec3, slot: this.victim });
     }
     if (!(this.flags & 0x4000)) {
       this.rig.counter++;

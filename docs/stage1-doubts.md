@@ -22,8 +22,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
    - Fields never set for the barrel stack's objects (+0x40..+0x48, read when a falling barrel checks the others)
      are taken as 0, which means a falling barrel never rests on another one. *Check:* block 3's top barrel.
 
-1. **Aim point of zombies (+0x100).** Where the exe sets it was not found. The fight camera aims at the hips + 4;
-   behaviour 9's knock-off target uses the feet + 4. *Check:* the camera framing in fights (too high / low?).
+1. ~~**Aim point of zombies (+0x100).**~~ Resolved 2026-11-26: FUN_00475420 sets it from joint 1 (9 / 2 in some cases), +4 — now used by the fight camera too.
 2. **Props with collision** (`FUN_0040fc70`, objects flagged 0x10 | 0x40) are not ported — floors under objects
    (e.g. crates, platforms) fall back to the area meshes / default floor. *Check:* anything falling through an object.
 3. **Death effects** (blood, dust, water splash, the green pool) are not drawn. *Check:* only cosmetic.

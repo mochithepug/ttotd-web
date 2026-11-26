@@ -93,6 +93,7 @@ export class FrameStepper {
   /** What the last shot hit (tests). */
   lastShot?: unknown;
   private challenged = 0;
+  private segments = 0;
   private readonly fightCam: FightCamera;
   /** Last frame's registrations and whether its fight had no enemies left (FUN_0040cda0). */
   private aims: AimEntry[] = [];
@@ -159,6 +160,10 @@ export class FrameStepper {
     if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
     this.boxes.applySetup(p.words, w);
     w.sceneryWords = p.sceneryWords;
+    if (p.segmentStarts !== this.segments) {
+      this.segments = p.segmentStarts;
+      w.animFrame = 0; // FUN_0044eab0: DAT_00a143b0 = 0
+    }
     w.scene = p.sceneCount;
     w.block = p.block;
     for (; this.fightEnds < p.fightEnds; this.fightEnds++) {
@@ -196,6 +201,7 @@ export class FrameStepper {
     this.objects = this.objects.filter((o) => !o.obj.dead);
     w.pushList = collectPushList(this.objects.map((o) => o.obj), w); // for the next frame's FUN_00410230
     w.frame++;
+    w.animFrame = (w.animFrame ?? 0) + 1;
   }
 
   /** Camera mode 0x60's (path, time) in use this frame (FUN_0040e4a0). */
