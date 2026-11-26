@@ -738,6 +738,22 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(overAt - onAt).toBeLessThan(30 * 60);
   });
 
+  it('block 3: the eels\' seam vertices stay next to their segments (row-vector matrices: neighbour · inverse(own))', () => {
+    const s = loadScene(dir!, 1, 3, Infinity);
+    let worst = 0, n = 0;
+    for (let f = 0; f < 1400; f++) {
+      s.step();
+      for (const o of s.objects) if (o.obj instanceof Eel)
+        for (const it of (o.obj as unknown as { items?: { patch?: { pos: number[] }[] }[] }).items ?? [])
+          for (const p of it.patch ?? []) {
+            worst = Math.max(worst, Math.hypot(...p.pos));
+            n++;
+          }
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(8);
+  });
+
   it('block 4: op 0x62 shows the mission card — "MISSION" letter by letter, the instruction image held 120 frames, then gone', () => {
     const s = loadScene(dir!, 1, 4, Infinity);
     let first = -1, full = -1, gone = -1, maxLetters = 0;

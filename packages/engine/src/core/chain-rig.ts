@@ -209,7 +209,7 @@ export class ChainRig {
     const fill = (from: Mat4, ref: number, ptsAt: number, list: number) => {
       const R = M[ref];
       if (!R) return;
-      const L = mul(invert(from), R);
+      const L = mul(R, invert(from)); // row vectors (p · M): the neighbour's space → world → this joint's space
       for (let k = 0; ; k++) {
         const i = (pe.u8(list + k) << 24) >> 24;
         if (i === -1 || k > 0x40) break;
