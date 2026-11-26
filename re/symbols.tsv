@@ -468,3 +468,8 @@
 004798b0	fn	actor_task	command list
 0047a360	fn	actor_idle	after command −1
 0047aaf0	fn	actor_draw	rig + extra model set
+00420d10	fn	burning_car_task	type 0x28: object path from camera path 0x3f
+00420f40	fn	burning_car_draw	car + flames
+00421380	fn	model_set_task	type 0x29: @00599080 / @00599170 / @00599218
+0042d260	fn	flipbook_setup	type 0x12
+0042d2f0	fn	flipbook_task	model id advances by a step

@@ -1441,3 +1441,20 @@ its distance)`; 0x400 toggled to hide the box).
   rotX 0x1000 · S 0.15); others (0x3b / 0x3c muzzle flashes 0xe61, 0x3f joint 1 0x12a8, motions 0x353 / 0x375 /
   0x386) are not in Stage 1's scripts.
 - DAT_00a1112c (a scene skipped this frame) removes them.
+
+## Types 0x28 and 0x29 (ported 2026-11-26: `objects/t28-t29.ts`)
+
+- 0x28 `FUN_00420d10` / draw `FUN_00420f40` (blocks 5 and 11, hp 0 / 1): a burning car (char_adv04 #8 = model 0x33)
+  on object path @00599070[hp] = {359, 671} / {360, 667}: placed at the start time, follows the path at the camera
+  time once camera path 0x3f reaches it (block 14's boss intro), gone at the path length. Flames facing the player
+  (eff_1 0x13ad + frame % 15 at +5, S(1.5, 2, 1); 0xb9e + (frame & 7) at +8, T(0, 0, 12), S(7)) while +0x1324 = 0.
+- 0x29 `FUN_00421380` (blocks 3 and 8): model sets in the canal — @00599080 (hp 0, 9 models), @00599170 (hp 1, 6),
+  @00599218 (hp 2): {model (common #127 / #128), x, y, z, yaw, scale}; gone at the cue extra +0 / +2.
+
+## Type 0x12: model flipbooks (ported 2026-11-26: `objects/t12-flipbook.ts`)
+
+- `FUN_0042d260` → `FUN_0042d2f0` (Stage 1: block 6's door, door_1.bin #41 → #42…#95). Data at record +0x24: i16 +0
+  first model, +2 delay (−1 never), +4 → collision mesh (+0x14c; not ported), +8 per-frame function @005a1ce0[i]
+  (0 = FUN_00403090, i.e. none; 1–9 other stages' effects), +0xa / +0xc removing camera cue (exact time), +0xe start
+  model, +0x10 last model, +0x12 starting flag (−1 none), f32 +0x14 step, +0x18 scale. Drawn T · rotX · rotZ · rotY ·
+  S; registered for shots; flag 0x8000 once it starts.

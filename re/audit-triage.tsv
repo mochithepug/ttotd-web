@@ -217,3 +217,38 @@
 004b41e0	covered	word list relocation — formats/words.ts
 00454270	covered	key input helper
 00453eb0	covered	key input helper
+00412a70	presentation	blood pool under a fallen figure
+00412b10	presentation	blood pool task
+00478e70	unreachable	type 0x24 skeleton 0x55 extras (other stages)
+00479020	unreachable	type 0x24 skeleton 0x55 extras (other stages)
+004792f0	unreachable	type 0x24 skeleton 0x53 (other stages)
+004795f0	unreachable	type 0x24 / 0x25 with the 0x40 / 0x80 items (character swap)
+004791c0	unreachable	game mode 0xb
+004786d0	unreachable	type 0x24 kind 1 (Stage 1: kind 0)
+00478770	unreachable	type 0x24 kind 2
+00478850	unreachable	type 0x24 kind 3
+00478950	unreachable	type 0x24 kind 4
+00478a80	unreachable	type 0x24 kind 5
+00438270	unreachable	type 0x20 in stage mode 3 block 0xd
+0047a410	unreachable	type 0x25 command 0x11 sub 0 (not in Stage 1's lists)
+0047a4c0	unreachable	type 0x25 command 0x11 sub 1
+0047a570	unreachable	type 0x25 command 0x11 sub 2
+00412010	unreachable	type 0x25 command 0x11 sub 3
+0047a5b0	unreachable	type 0x25 command 0x11 sub 4
+0047a610	unreachable	type 0x25 command 0x11 sub 5
+0047a940	unreachable	type 0x25 command 0x11 sub 6
+0047a980	unreachable	type 0x25 command 0x11 sub 7
+0047b570	unreachable	type 0x25 head look (command 12, not in Stage 1)
+0047b740	unreachable	type 0x25 head look set-up (command 12)
+0047b7b0	presentation	muzzle flash sound / effect (other skeletons' motions)
+00411bc0	presentation	hit impact effect (type 0x25 command 0x10 / zombies)
+00420f10	unreachable	type 0x28 in game mode 10
+0042fdc0	unreachable	type 0x12 function 1 (Stage 1: 0)
+00430800	unreachable	type 0x12 function 2
+004308d0	unreachable	type 0x12 function 3
+00431190	unreachable	type 0x12 function 4
+004313c0	unreachable	type 0x12 function 5
+0042d810	unreachable	type 0x12 function 6
+0042d920	unreachable	type 0x12 function 7
+0042d9e0	unreachable	type 0x12 function 8
+00432660	unreachable	type 0x12 function 9

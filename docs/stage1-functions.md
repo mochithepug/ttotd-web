@@ -15,59 +15,8 @@ function X — those are the likeliest gaps in ported code. Hints: sound / effec
 and the named or ported functions it calls.
 
 zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x34
-triaged (re/audit-triage.tsv): 83 covered, 39 unreachable, 43 presentation
-Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime helpers from 004bec00 left out; --all shows them)
-
-### type 0x12 — 27 functions, 14817 bytes
--  00431890  2807                                   from 004313c0  → mtx_push, 00437100*, mtx_identity, mtx_translate
--  00432660  2764                                   from 0042d260  sound · → mtx_push, mtx_translate, 004c1320*, mtx_pop
--  004a98a0  1182                                   from 004a9880  sound · light · → 00495660*, light_set_colour
--  004313c0   926                                   from 0042d260  sound · draw · → mtx_push, mtx_identity, mtx_rotz, mtx_roty
--  0042e920   894                                   from 0042d9e0  sound · draw · → mtx_push, mtx_identity, mtx_translate, mtx_rotx
--  0042dc20   887                                   from 0042d9e0  sound · draw · → mtx_push, mtx_identity, mtx_translate, mtx_rotx
--  00431190   547                                   from 0042d260  draw · → mtx_push, mtx_translate, mtx_rotz, mtx_roty
--  0042e6e0   541                                   from 0042d9e0  sound · draw · → 00495660*, mtx_push, mtx_translate, mtx_roty
--  0042e0f0   531                                   from 0042d9e0  sound · draw · → 00495660*, mtx_push, mtx_translate, mtx_rotx
--  0042da60   435                                   from 0042d9e0  sound · draw · → mtx_push, mtx_translate, mtx_rotx, mtx_rotz
--  00433380   431                                   from 00430b40*  
--  0042d2f0   316                                   from 0042d260  draw · → 00437090*, mtx_push, mtx_translate, mtx_rotx
--  00431760   302                                   from 00431190  draw · → 00437090*, mtx_push, mtx_identity, mtx_translate
--  0042e320   302                                   from 0042d9e0  sound · → 00495660*, 004bec90*
--  0042dfc0   291                                   from 0042dc20  draw · → mtx_push, mtx_identity, mtx_rotx, mtx_rotz
--  0042d810   269                                   from 0042d260  → mtx_push, mtx_identity, mtx_rotx, mtx_rotz
--  00433290   235                                   from 00433380  
--  00432580   210                                   from 0042f970*  draw · → mtx_push, mtx_translate, mtx_rotz, mtx_roty
--  00430800   207                                   from 0042d260  draw · → mtx_push, mtx_translate, mtx_rotx, mtx_rotz
--  00493e80   153                                   from 004a98a0  
--  0042d260   140                                   from root  
--  00484c40   105                                   from 004846d0*  
--  0042d9e0    82                                   from 0042d260  
--  0042d920    81                                   from 0042d260  
--  0042d980    81                                   from 0042d920  → cam_sample_angles
--  004b3cb0    80                                   from 00432660  → 00401260*, 004b23e0*
--  004a9880    18                                   from 00432660  
-
-### type 0x25 — 20 functions, 7886 bytes
--  004798b0  2578                                   from 004796a0  sound · effect · → 004bec90*, motion_play, motion_blend_to, look_angles
--  00412080  1257                                   from 00412010  → look_angles, mtx_push, 004c1320*, mtx_pop
--  0047aaf0   605                                   from 004798b0  draw · light · → motion_draw, mtx_push, mtx_translate, mtx_roty
--  0047a6f0   585                                   from 0047a610  
--  004796a0   525                                   from root  → motion_setup
--  0047a980   355                                   from 004798b0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
--  00412740   322                                   from 00412080  draw · light · → mtx_push, mtx_translate, mtx_roty, mtx_rotx
--  0040c140   242                                   from 004798b0  → mtx_push, mtx_transform_dir, mtx_identity, mtx_rotz
--  0047a610   222                                   from 004798b0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
--  0047a410   175                                   from 004798b0  effect · → 004bec90*
--  0047a360   163                                   from 004798b0  → 004bec90*
--  0047a4c0   162                                   from 004798b0  → 004bec90*
--  00412620   149                                   from 00412080  sound · → 00495660*
--  0047b740   108                                   from 004798b0  → look_angles
--  0040be60   101                                   from 0040c140  
--  00412010    94                           (noted) from 004798b0  effect
--  0047a5b0    82                                   from 004798b0  → 004bec90*
--  0047a570    64                                   from 004798b0  effect
--  0047a940    54                                   from 004798b0  → 004bec90*
--  0040c570    43                                   from 00412740  
+triaged (re/audit-triage.tsv): 83 covered, 67 unreachable, 43 presentation
+Stage 1: 920 functions reached, 401 cited as ported, 288 not cited (runtime helpers from 004bec00 left out; --all shows them)
 
 ### player bodies — 57 functions, 5462 bytes
 -  00488640   458  pol_load_model_slot              from 00488930  → pol_load_model_slot
@@ -128,58 +77,24 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  00496810     6                                   from 004960a0  
 -  00496820     4                                   from 004960a0  
 
-### type 0x24 — 25 functions, 5219 bytes
--  004782e0   663                                   from root  → motion_setup
--  00478c40   464                                   from 004782e0  draw · → mtx_push, mtx_pop
--  00479080   318                                   from 00479020  draw · light · → 004bec90*, mtx_push, mtx_translate, 004c2540*
--  004794b0   314                                   from 00479420  → look_angles
--  004792f0   290                                   from 004782e0  
--  00478950   289                                   from 004782e0  → 004bec90*
--  0047b7b0   277                                   from 00478c40  → mtx_push, mtx_pop, mtx_identity, mtx_roty
--  00478e70   272                                   from 00478b60  → mtx_push, 004c1320*, mtx_pop
--  00478850   244                                   from 004782e0  → 004bec90*
--  00478b60   220                                   from 004786d0  draw · light · → motion_draw, mtx_push, mtx_translate, mtx_roty
--  00478a80   217                                   from 004782e0  → 004bec90*
--  00479210   214                                   from 004791c0  draw · light · → 004bec90*, mtx_push, mtx_translate, 004c2540*
--  00478770   209                                   from 004782e0  → 004bec90*
--  00478610   178                                   from 004782e0  → 004bec90*, motion_blend_to
--  004786d0   155                                   from 004782e0  → 004bec90*
--  00478f80   147                                   from 00478e70  draw · light · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
--  00479420   137                                   from 004792f0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
--  00478590   119                                   from 004782e0  → 004bec90*
--  004795f0   103                                   from 004782e0  
--  00488360    86                                   from 00478c40  draw
--  00479020    86                                   from 00478b60  
--  004791c0    70                                   from 004782e0  
--  00476360    67                                   from 004782e0  
--  0047b8d0    56                                   from 0047b7b0  → 004bec90*
--  004763b0    24                                   from 004786d0  
-
-### type 0x20 — 26 functions, 4647 bytes
--  00437de0   834                                   from 00437cb0  light · → motion_draw, 00437090*, 00411ab0*, motion_blend_to
+### type 0x20 — 19 functions, 2862 bytes
 -  00475240   475                                   from 00475030*  
 -  00475ee0   318                                   from 00475e80*  → mtx_rotz, mtx_roty, mtx_rotx
--  00437cb0   301                                   from root  → motion_setup
 -  00475b80   297                                   from 00475950*  → chr_motion_frame
 -  00475cd0   289                                   from 00475b80  → chr_motion_frame
 -  00476060   254                                   from 00476020  → mtx_translate, mtx_rotz, mtx_roty, mtx_rotx
 -  004119d0   216                                   from 00411ab0*  draw · → mtx_push, mtx_identity, mtx_translate, 004c2540*
--  004382d0   202                                   from 00437cb0  draw · → mtx_push, mtx_translate, mtx_pop, 004c2540*
 -  004379e0   197                                   from 00437950  draw · → 00437100*, mtx_push, mtx_translate, 004c2540*
--  00438130   167                                   from 00437de0  light · → motion_draw
--  004381e0   142                                   from 00438130  light · → motion_draw, 00437090*
 -  00476240   128                                   from 00475420*  
--  00437950    97                                   from 00474ff0  
+-  00437950    97                                   from 00474ff0*  
 -  00475e20    96                                   from 00475b80  
--  00438270    90                                   from 00437cb0  light · → motion_draw, shot_queue_add
--  004af880    79                                   from 00438270  light · → light_set_intensity, light_dir_from_angles, light_set_direction, light_set_colour
+-  004af880    79                                   from 00437de0*  light · → light_set_intensity, light_dir_from_angles, light_set_direction, light_set_colour
 -  00475b30    71                                   from 00475240  → 00475950*
--  004209e0    70                                   from 00437cb0  
+-  004209e0    70                                   from 00437cb0*  
 -  00411da0    66                                   from 00411df0  → 004bec90*
--  00411df0    64                           (noted) from 00437de0  
+-  00411df0    64                           (noted) from 00437de0*  
 -  00476020    57                                   from 00475e80*  
--  004af8d0    50                                   from 00438270  light · → light_set_intensity, light_set_direction, light_set_colour
--  00474ff0    49  motion_draw                      from 00438270  → motion_draw, mtx_push, 00475030*, mtx_pop
+-  004af8d0    50                                   from 00437de0*  light · → light_set_intensity, light_set_direction, light_set_colour
 -  004906f0    26                                   from 00475030*  
 -  004b2980    12                                   from 004209e0  
 
@@ -234,12 +149,13 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  0040c5a0    22                                   from 00423250  
 -  0040c610    10                                   from 00423250  
 
-### player task — 18 functions, 1716 bytes
+### player task — 19 functions, 1821 bytes
 -  00411030   378                                   from 00410fb0  
 -  00411220   174                                   from 004111b0  
 -  00411340   174                                   from 004112d0  
 -  004113f0   156                                   from 00483cf0  
 -  00410fb0   115                                   from 00410f70  
+-  00484c40   105                                   from 00483e50*  
 -  004115a0    96                                   from 004114f0  
 -  00411490    93                                   from 00410fb0  
 -  004111b0    91                                   from 004113f0  
@@ -277,12 +193,6 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  00454930    51  prop_motion_rot                  from 004655c0*  → prop_motion_rot
 -  00454900    43  prop_motion_pos                  from 00454290  → prop_motion_pos
 
-### type 0x28 — 4 functions, 1175 bytes
--  00420d10   512                                   from root  → cam_sample_angles, 004bec90*
--  00420f40   393                                   from 00420d10  draw · → mtx_push, mtx_translate, mtx_rotz, mtx_roty
--  0040e7c0   235  cam_curve_eval                   from 0040e9a0*  → cam_curve_eval
--  00420f10    35                                   from 00420d10  → 004bec90*
-
 ### type 0x41 — 6 functions, 816 bytes
 -  00458980   241                           (noted) from 00457860*  effect · → mtx_push, 004c1320*, mtx_pop
 -  0040b110   180                                   from 0040b0b0  → 004bec90*
@@ -290,6 +200,12 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  00458a80   111                                   from 00458980  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
 -  0040b0b0    83                           (noted) from 00458220*  
 -  0040b270    82                           (noted) from 00463bf0*  
+
+### type 0x24 — 4 functions, 794 bytes
+-  00478c40   464                                   from 004782e0*  draw · → mtx_push, mtx_pop
+-  00478b60   220                                   from 00478590*  draw · light · → motion_draw, mtx_push, mtx_translate, mtx_roty
+-  00488360    86                                   from 00478c40  draw
+-  004763b0    24                                   from 00478590*  
 
 ### shot test — 4 functions, 789 bytes
 -  0040f0a0   340                                   from 0040ef50  → mtx_push, mtx_pop, mtx_transform_dir, 0040f4b0*
@@ -335,6 +251,10 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  00496280   334                                   from 0044f0f0  
 -  0044f0f0    31                                   from root  
 
+### type 0x25 — 2 functions, 343 bytes
+-  0040c140   242                                   from 004798b0*  → mtx_push, mtx_transform_dir, mtx_identity, mtx_rotz
+-  0040be60   101                                   from 0040c140  
+
 ### event op 0x52 — 2 functions, 331 bytes
 -  00496150   300  load_request_file                from 0044f0d0  → load_request_file, load_request_model
 -  0044f0d0    31                                   from root  → load_request_file
@@ -360,6 +280,15 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  00438fb0    49                                   from 00438d40*  draw
 -  00439030    45                                   from 00438d40*  
 
+### type 0x28 — 1 functions, 235 bytes
+-  0040e7c0   235  cam_curve_eval                   from 0040e9a0*  → cam_curve_eval
+
+### event op 0x61 — 4 functions, 228 bytes
+-  004b3cb0    80                                   from 004b3d00  → 00401260*, 004b23e0*
+-  004b3d00    68                                   from 004b1510*  → has_word_box
+-  004b4080    45                                   from 004b1510*  
+-  0044fa60    35                                   from root  → word_setup
+
 ### type 0x22 — 5 functions, 218 bytes
 -  00425150   113                                   from 004b48d0*  
 -  004209c0    27                                   from 004b4840  
@@ -383,9 +312,6 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 -  004034d0   137                                   from 00403560  
 -  00403560    56  evt_op_area                      from root  → evt_op_area
 
-### type 0x29 — 1 functions, 179 bytes
--  00421380   179                                   from root  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
-
 ### event op 0x39 — 3 functions, 177 bytes
 -  00423cf0    73                                   from 00423d40  sound · → 004bec90*, 00495660*
 -  00423d40    63                                   from 0044f240  sound · → 00495660*
@@ -401,11 +327,6 @@ Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime help
 
 ### rank / timers — 1 functions, 152 bytes
 -  0040a0f0   152                                   from 00451ff0*  
-
-### event op 0x61 — 3 functions, 148 bytes
--  004b3d00    68                                   from 004b1510*  → has_word_box
--  004b4080    45                                   from 004b1510*  
--  0044fa60    35                                   from root  → word_setup
 
 ### event op 0x2f — 2 functions, 134 bytes
 -  004b3de0    99                                   from 0044f990  

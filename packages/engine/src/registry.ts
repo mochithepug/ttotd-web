@@ -19,6 +19,8 @@ import { Furniture, Mouse } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
 import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 import { Actor } from './objects/t25-actor.ts';
+import { BurningCar, ModelSet } from './objects/t28-t29.ts';
+import { Flipbook } from './objects/t12-flipbook.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -61,6 +63,15 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       const sk = rec.tail ? (rec.tail[0]! << 24) >> 24 : -1;
       return rec.pos && w.pe && w.skeletons[sk] && rec.lists?.[1] ? new Actor(rec, w) : undefined;
     }
+    case 0x12:
+      // FUN_0042d260: a model flipbook (Stage 1: per-frame function 0 only)
+      return rec.tail && rec.tail.byteLength >= 0x1c && new DataView(rec.tail.buffer, rec.tail.byteOffset).getInt16(8, true) === 0 ? new Flipbook(rec) : undefined;
+    case 0x28:
+      // FUN_00420d10: a burning car on an object path (@00599070[hp])
+      return w.pe && (rec.hp === 0 || rec.hp === 1) ? new BurningCar(rec, w.pe) : undefined;
+    case 0x29:
+      // FUN_00421380: model sets (@00599080 / @00599170 / @00599218 by hp)
+      return w.pe && rec.tail && rec.hp >= 0 && rec.hp <= 2 ? new ModelSet(rec, w.pe) : undefined;
     case 0x40:
       // FUN_00429700: kind 1 the creatures in the water (added through w.addObject), kind 2 the crate
       return createType40(rec, w);

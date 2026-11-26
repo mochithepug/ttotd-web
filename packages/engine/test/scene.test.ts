@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -919,6 +919,52 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(new Set(seen.map((x) => x.motion))).toEqual(new Set([364, 365, 367, 368]));
     expect(seen.some((x) => x.head === 2)).toBe(true); // talking
     expect(seen.at(-1)?.dead).toBe(true);
+  });
+
+  it('types 0x28 / 0x29: block 3\'s canal model set (9 models, gone at its cue); block 5\'s two burning cars wait at their paths\' start', () => {
+    const s = loadScene(dir!, 1, 3, Infinity, true);
+    let set: ModelSet | undefined, gone = false;
+    for (let f = 0; f < 1400; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      set ??= s.objects.map((o) => o.obj).find((o) => o instanceof ModelSet) as ModelSet | undefined;
+      if (set?.dead) gone = true;
+      else if (set) expect(set.draw().length).toBe(9);
+    }
+    expect(set).toBeDefined();
+    expect(gone).toBe(true);
+    const t = loadScene(dir!, 1, 5, Infinity, true);
+    t.step();
+    const cars = t.objects.map((o) => o.obj).filter((o) => o instanceof BurningCar);
+    expect(cars.length).toBe(2);
+    for (const c of cars) expect(c.draw().map((d) => d.model)[0]).toBe(0x33);
+  });
+
+  it('type 0x12: block 6\'s door (door_1 #41) opens as a flipbook (#42–#95) once flag 34 is set, then goes', () => {
+    // block 6 alone (its script sets flag 34; with the route followed, quick typing goes on to block 11 first)
+    const s = loadScene(dir!, 1, 6, Infinity);
+    const models: number[] = [];
+    let door: Flipbook | undefined;
+    for (let f = 0; f < 1200 && !door?.dead; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      door ??= s.objects.map((o) => o.obj).find((o) => o instanceof Flipbook) as Flipbook | undefined;
+      const m = door?.draw()[0]?.model;
+      if (m !== undefined && models.at(-1) !== m) {
+        if (m !== 4678) expect(s.world.flags[34]).toBe(1);
+        models.push(m);
+      }
+    }
+    expect(models[0]).toBe(4678);
+    expect(models[1]).toBe(4679);
+    expect(models.at(-1)).toBe(4732);
+    expect(door?.dead).toBe(true);
   });
 
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {

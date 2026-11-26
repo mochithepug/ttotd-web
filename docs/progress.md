@@ -682,3 +682,6 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   motions until a camera cue (objects/t20-t24-figures.ts). Type 0x61 = the stage results screen (presentation).
 - **Type 0x25**: the cut-scene actors — block 1's wounded agent ("James… I tried…") and the ending's two other
   agents walking up after the boss (objects/t25-actor.ts): their command lists, talking / blinking heads, props.
+- **Types 0x28 / 0x29**: the two burning cars on paths in the boss intro (block 14, spawned in blocks 5 / 11) and the
+  model sets in the canal (blocks 3, 8) (objects/t28-t29.ts).
+- **Type 0x12**: block 6's door opening as a model flipbook on flag 34 (objects/t12-flipbook.ts).
