@@ -718,6 +718,26 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect([...got.keys()].every((k) => k.length === 1)).toBe(true);
   });
 
+  it('block 4 challenge: a hit on the player fails it at once (FUN_004846d0 clears DAT_0087b95c)', () => {
+    const s = loadScene(dir!, 1, 4, Infinity);
+    let onAt = -1, hitAt = -1, overAt = -1;
+    for (let f = 0; f < 60 * 60 && overAt < 0; f++) {
+      if (onAt < 0) for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 25 === 0) {
+        s.type(b.word); // typed until the challenge starts, then left alone
+        break;
+      }
+      const hits = s.world.players![0]!.hits;
+      s.step();
+      if (s.player.challengeOn && onAt < 0) onAt = f;
+      if (onAt >= 0 && hitAt < 0 && s.world.players![0]!.hits > hits) hitAt = f;
+      if (s.world.challengeHud?.result === 'time over') overAt = f;
+    }
+    expect(onAt).toBeGreaterThan(0);
+    expect(hitAt).toBeGreaterThan(onAt);
+    expect(overAt - hitAt).toBeLessThanOrEqual(2);
+    expect(overAt - onAt).toBeLessThan(30 * 60);
+  });
+
   it('block 4 challenge timed out: keys ignored from TIME OVER, then the words left finish by themselves (FUN_004b27e0)', () => {
     const s = loadScene(dir!, 1, 4, Infinity);
     let overAt = -1, aliveAtOver = 0, typedDuringLock = false, endAt = -1;

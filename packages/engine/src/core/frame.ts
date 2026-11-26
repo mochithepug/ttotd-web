@@ -157,6 +157,7 @@ export class FrameStepper {
       if (p.bodyShown.seq !== this.bodySeq.shown) b.shown = p.bodyShown.on;
       this.bodySeq = { routine: p.bodyRoutine.seq, shown: p.bodyShown.seq, hidden: p.bodyHidden };
     }
+    w.clearChallenge = () => (p.challengeOn = 0); // FUN_004846d0: a hit clears DAT_0087b95c
     w.inFight = p.shot?.fight !== undefined;
     if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
     this.boxes.applySetup(p.words, w);
@@ -184,7 +185,7 @@ export class FrameStepper {
     w.fightCamDone = p.fightDone;
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
     for (; this.challenged < p.challenges.length; this.challenged++)
-      this.objects.push({ obj: new Challenge(p.challenges[this.challenged]!, w, () => (p.challengeOn = 0)), type: -1 });
+      this.objects.push({ obj: new Challenge(p.challenges[this.challenged]!, w, () => (p.challengeOn = 0), () => p.challengeOn !== 0), type: -1 });
     rankQueue(w);
     w.attackCounts = p.attackCounts;
     w.active = 0;

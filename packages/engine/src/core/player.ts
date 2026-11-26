@@ -12,8 +12,10 @@
  * of the current digit; Start (Enter here — `FUN_00484350`) continues: state 1 (`FUN_00483690`: rank −1, lives refilled
  * by `FUN_00483e50`), then play; at 0 → state 6, game over. While nobody is playing (DAT_00816f7c = 0, set by the
  * event interpreter `FUN_0044e8b0`) the event script's waits hold.
- * Not ported: the hit screen effect (DAT_00a14430), the hit statistics, score, credits, the extra conditions
- * (FUN_00484850 in mode 6, DAT_00a3b858 = 5, the no-damage flag DAT_00a3c22d).
+ * A hit also clears the challenge flag DAT_0087b95c (a running challenge fails). Hits count during the continue
+ * countdown too (FUN_00484850 in mode 6: player states 1, 4, 5); lives stay at 0 there (FUN_00483770).
+ * Not ported: the hit screen effect (DAT_00a14430), the hit statistics, score, credits, mode 5, the no-damage flag
+ * DAT_00a3c22d.
  */
 import type { PeImage } from '@ttotd/formats';
 import type { World } from './object.ts';
@@ -59,8 +61,10 @@ export function restartAttackTimer(w: World) {
 /** FUN_004846d0: an attack reaches player `p`. Returns whether it counted. */
 export function hurtPlayer(w: World, p: number): boolean {
   const s = w.players?.[p];
-  if (!s || s.grace > 0 || (s.state ?? 'playing') !== 'playing') return false;
+  // FUN_00484850 (mode 6): hits count in player states 1, 4 (the continue countdown) and 5 (playing)
+  if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over') return false;
   s.lives--;
+  w.clearChallenge?.(); // DAT_0087b95c = 0: a running challenge fails
   s.hits++;
   w.words?.adjustRank(-2);
   s.grace = 0x5a;
@@ -82,6 +86,7 @@ export function tickPlayers(w: World) {
       s.state = 'continue';
       s.countdown = 0x9fff;
     } else if (state === 'continue') {
+      if (s.lives < 0) s.lives = 0; // FUN_00483770: a hit during the countdown
       // FUN_00483970
       let c = s.countdown ?? 0;
       if (w.key !== undefined && c < 0x8000) c = (c & ~0xfff) + 1;

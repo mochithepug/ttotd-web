@@ -1792,7 +1792,7 @@ export class Zombie implements GameObject, WordOwner {
   /** Behaviour 15 (FUN_00446350): walk until `walkDistance` from where it started, then approach (1). */
   private walkDistanceThenApproach(w: World) {
     if (this.state === 0) {
-      this.walkDistance = f32(this.i32(4) >>> 0);
+      this.walkDistance = this.f(4); // record +4 copied raw into the float +0x1374 (Stage 1: 16.0)
       this.state = 1;
     }
     if (this.state === 1) {

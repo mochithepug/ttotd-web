@@ -2,6 +2,8 @@
  * A timed challenge (event op 0x60 → task `FUN_00496cd0`; Stage 1 block 4's second part: zombies keep coming for
  * 30 seconds). Counts as one enemy (DAT_00a39546) until it ends, so the script's `wait_enemies_alive 0` waits for it.
  * States (+0x34):
+ * The player must not be hit: any hit clears the flag DAT_0087b95c (FUN_004846d0) and states 0 / 1 then end it as
+ * time over (2).
  *   0 `FUN_00496d60` spawning: every `delay` frames (after the first: @[90, 70, 50, 30][rank / 4]) one record from the
  *     weighted slots, while fewer than `maxAlive` attack (DAT_00a3ba4a); all `count` spawned → 1; time up → 2
  *     (not all spawned) or 3.
@@ -41,7 +43,11 @@ export class Challenge implements GameObject {
   private readonly spec: ChallengeSpec;
   private readonly onEnd: () => void;
 
-  constructor(spec: ChallengeSpec, w: World, onEnd: () => void) {
+  /** DAT_0087b95c ≠ 0: still on (a hit on the player clears it — FUN_004846d0 — and the challenge fails). */
+  private readonly isOn: () => boolean;
+
+  constructor(spec: ChallengeSpec, w: World, onEnd: () => void, isOn: () => boolean = () => true) {
+    this.isOn = isOn;
     this.spec = spec;
     this.time = spec.time;
     this.delay = spec.delay;
@@ -52,7 +58,11 @@ export class Challenge implements GameObject {
 
   update(w: World) {
     const s = this.spec;
-    if (this.state === 0) {
+    if (this.state === 0 && !this.isOn()) {
+      // FUN_00496d60: the flag cleared (the player was hit) → time over, no spawn
+      this.t = 0;
+      this.end(w, 2);
+    } else if (this.state === 0) {
       this.t++;
       if (this.t === this.delay) {
         if (w.attackers < s.maxAlive) {
@@ -78,7 +88,8 @@ export class Challenge implements GameObject {
         this.end(w, s.count !== 0 && this.spawned < s.count ? 2 : 3);
       }
     } else if (this.state === 1) {
-      if (this.time === -1 || --this.time !== 0) {
+      // FUN_004971b0: time left and the flag still set (not hit) → clear when none is left; else time over
+      if ((this.time === -1 || --this.time !== 0) && this.isOn()) {
         if (w.attackers === 0) this.end(w, 3);
       } else this.end(w, 2);
     } else if (this.state === 2 || this.state === 3) {

@@ -109,6 +109,8 @@ export interface World {
    * a key, 0x40 … and that finishes the word (FUN_004b27e0); cleared by FUN_004b27c0 / FUN_004b2700(p, 1).
    */
   typingFlags?: number;
+  /** Clears the challenge flag DAT_0087b95c (a player was hit: the challenge fails). */
+  clearChallenge?: () => void;
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
   /** DAT_00a1112c: a scene was skipped this frame (scene objects finish). */

@@ -28,7 +28,7 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_00443d70` / `FUN_00445840` behaviour 6 | ok | n/a: behaviour 8 for skeletons 0x12 / 3; `FUN_00445680` skipped with +0x38 bit 1 (never set). |
 | `FUN_00443f70` / `FUN_00443e50` behaviour 7 | **fixed** | The corpse twitch: each sinking frame the frozen frame comes from a two-entry table by the death motion, the twitch one time in 17 — and **one random number a frame per sinking corpse**, which the port skipped (the random sequence drifted after every death). |
 | `FUN_00446700` behaviour 0x12 | ok | Also passes when the second camera's time (DAT_00a14d78, 0 with one player) equals the cue — no Stage 1 cue is 0. |
-| `FUN_00446080` / `FUN_00446290` / `FUN_00446350` behaviours 0xd / 0xe / 0xf | ok | 0xd's dust (FUN_00412010) presentation. |
+| `FUN_00446080` / `FUN_00446290` / `FUN_00446350` behaviours 0xd / 0xe / 0xf | **fixed** | 0xf's distance (record +4) is copied raw into a float (+0x1374): 0x41800000 = 16.0 — the port converted the integer (1.1·10⁹), so the challenge's zombies walked forever and never attacked. (0xd's +8 really is converted from an integer.) 0xd's dust (FUN_00412010) presentation. |
 | `FUN_00447380` behaviour 0x1a (leap) | **fixed** | flags2 0x4000 while in the air (a kill does not start the death mid-air), killed in the air → motion 0x430, on landing flags2 0x20000000, flag 0x20000 off, the hold frames F − rand % 30 − 1 and the voice (two random numbers the port skipped), dead on landing → behaviour 6. n/a: kind 5's screen shake. |
 | `FUN_00448310` behaviour 0x21 (thrower) | **fixed** | The end of a throw releases the off-screen lock too. n/a: stage 7 branches, kind 8 (`FUN_00448be0`), skeleton 1's second throw. |
 | `FUN_0044a100` behaviour 0x22 | ok | |
@@ -88,3 +88,9 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_004b4b90` phase one | **fixed** | In state 10 the exe drops the daemon's word every frame (`FUN_004b3cb0`: target off, line cleared, letter freed — a half-typed word starts over with a new one); the port only hid the box. Everything else matches (speed table @0058faf4 is 0.3 throughout; swoop at 15 / 1; return 2 a frame). n/a: the +0x1328 timer (armed only by kind 0). |
 | `FUN_004b54f0` phase two | **fixed** | The countdown (state 8) sets the words up again on its second frame (`FUN_004b1990` → every box loses its word, a fresh list); the eases (states 2, 6, 10: 60 frames; 13: 10) end one frame later than the port had (the exe's last step divides by zero and is overwritten by the target). n/a: mode 4's banner skip, two players. |
 | `FUN_004b5f60` death | ok | Presentation (effects object `FUN_004b7480`, banners) left out. |
+
+## Player (core/player.ts)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| `FUN_004846d0` hit / `FUN_00484850` | **fixed** | Every accepted hit clears DAT_0087b95c — the challenge flag — so a hit during the challenge fails it at once (states 0 / 1 → 2, "TIME OVER"); the port never failed it. Hits also count during the continue countdown (mode 6: player states 1, 4, 5): rank −2, grace; lives stay at 0 (`FUN_00483770`). n/a: mode 5, the no-damage flag, player 2. |
