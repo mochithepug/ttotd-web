@@ -234,6 +234,13 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // the lives (FUN_00487d40): "1P" 0x62B and the torch flames 0x736–0x73C
   for (let id = 0x62b; id <= 0x62b; id++) await loadSprite(a, id);
   for (let id = 0x736; id <= 0x73c; id++) await loadSprite(a, id);
+  // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
+  // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
+  for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
+  for (let k = 0; k < 10; k++) {
+    await loadSprite(a, a.pe.i16(0x0058ce0c + k * 2));
+    await loadSprite(a, a.pe.i16(0x0058ce20 + k * 2));
+  }
   if (my !== token) return;
   player.bands = readApproachBands(a.pe);
   const rng = new CrtRand();
@@ -501,7 +508,7 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   if (boss !== undefined) (bar.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, boss)) * 100}%`;
   const ch = g.world.challengeHud, chEl = $('game-challenge');
   chEl.hidden = !ch;
-  if (ch) chEl.innerHTML = ch.result ? `<b>${ch.result === 'clear' ? 'CLEAR!' : 'TIME OVER'}</b>` : `TIME ${Math.ceil(ch.time / 60)} · REMAINING ${ch.remaining}`;
+  chEl.hidden = true; // drawn from the exe's sprites (drawTitle)
   const cont = $('game-continue');
   cont.hidden = !me || (me.state ?? 'playing') === 'playing';
   if (me?.state === 'continue') cont.innerHTML = `CONTINUE? ${Math.max(0, (me.countdown ?? 0) >> 12)}<small>Enter: continue · any key: count faster</small>`;
@@ -530,6 +537,44 @@ function drawTitle(g: Game, rect: DOMRect) {
     };
     topLeft(0x62b, 30, 412);
     for (let i = 0; i < me.lives; i++) topLeft(0x736 + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 60 + 32 * i, 412);
+  }
+  // sprite draw with the exe's anchor (FUN_004c0320: corners (1,3)…(3,1) half-sizes minus (flags & 3, flags >> 2 & 3);
+  // flags 0 → (1, 1), the top-left)
+  const sprite = (id: number, x: number, y: number, flags: number, alpha = 1) => {
+    const img = spriteImages.get(id);
+    if (!img || alpha <= 0) return;
+    let ax = flags & 3, ay = (flags >> 2) & 3;
+    if (flags === 0) [ax, ay] = [1, 1];
+    const hw = (img.width * s) / 2, hh = (img.height * s) / 2;
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.drawImage(img, x * s + (1 - ax) * hw, y * s + (1 - ay) * hh, img.width * s, img.height * s);
+    ctx.globalAlpha = 1;
+  };
+  const ch = g.world.challengeHud, pe = assets?.assets.pe;
+  if (ch && pe) {
+    const big = (n: number) => pe.i16(0x0058ce0c + n * 2), small = (n: number) => pe.i16(0x0058ce20 + n * 2);
+    if (ch.time >= 0) {
+      // FUN_00496a80: seconds (time + 60) / 60 — tens at (300, 65) when not 0, ones at (340, 65)
+      const tens = Math.trunc((ch.time + 0x3c) / 600);
+      if (tens !== 0) sprite(big(tens), 300, 65, 10);
+      sprite(big(Math.trunc((ch.time + 0x3c) / 0x3c) % 10), 340, 65, 10);
+    }
+    if (ch.showRest) {
+      const n = ch.remaining;
+      sprite(0xe3f, 244, 120, 9);
+      if (n < 10) sprite(small(n % 10), 332, 120, 10);
+      else {
+        sprite(small(Math.trunc(n / 10) % 10), 312, 120, 10);
+        sprite(small(n % 10), 332, 120, 10);
+      }
+      sprite(0xe3b, 353, 120, 9);
+      sprite(0xe3e, 380, 120, 9);
+    }
+    if (ch.result) {
+      // FUN_00497210 / FUN_004973a0: "MISSION" at y 120, then after 60 frames "complete" / "failed" at (320, 146)
+      for (let i = 0; i < 7; i++) sprite(pe.i16(0x0058cdc0 + pe.i16(0x0058cdcc + i * 2) * 2), pe.i16(0x0058cddc + i * 2), 120, 10);
+      if ((ch.resultFrame ?? 0) > 0x3c) sprite(ch.result === 'clear' ? 0xbeb : 0xbec, 320, 146, 10);
+    }
   }
   // the mission card: sprites centred on their 640×480 points
   const mc = g.world.missionCard;

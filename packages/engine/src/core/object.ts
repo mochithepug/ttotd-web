@@ -153,7 +153,11 @@ export interface World {
   /** FUN_0040fad0: the collision meshes' hit of segment a → b nearest b (point DAT_00a3f334/338/330, material DAT_00a3f320). */
   segment?(a: [number, number, number], b: [number, number, number]): { point: [number, number, number]; material: number } | undefined;
   /** A running challenge's readout (FUN_00496a80: time and remaining; then CLEAR / TIME OVER). */
-  challengeHud?: { time: number; remaining: number; result?: 'clear' | 'time over' };
+  /**
+   * The challenge's screen (FUN_00496a80 in states 0 / 1: the time left in frames, −1 none; "Rest" with the count when
+   * the challenge has one; FUN_00497210 / FUN_004973a0 in 2 / 3: the result and its frame).
+   */
+  challengeHud?: { time: number; remaining: number; showRest?: boolean; result?: 'clear' | 'time over'; resultFrame?: number };
   /** The boss's life bar, 0–1 (DAT_00a3b7d0; FUN_00423ca0 shows it), undefined when there is none. */
   bossBar?: number;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */

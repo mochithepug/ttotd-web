@@ -124,15 +124,16 @@ export class Challenge implements GameObject {
   }
 
   private hud(w: World) {
-    const remaining = this.spec.count - this.spawned + w.attackers;
+    // DAT_00839128: count − spawned + attacking (FUN_00496d60), attacking only once all are out (FUN_004971b0)
+    const remaining = this.state === 1 ? w.attackers : this.spec.count - this.spawned + w.attackers;
     w.challengeHud = {
-      time: this.state <= 1 ? Math.max(0, this.time) : 0,
+      time: this.state <= 1 ? this.time : -1,
       remaining: Math.max(0, remaining),
-      result: this.state === 2 || (this.state === 6 && this.lastResult === 2) ? 'time over' : this.state === 3 || (this.state === 6 && this.lastResult === 3) ? 'clear' : undefined,
+      showRest: this.state <= 1 && this.spec.count !== 0,
+      result: this.state === 2 ? 'time over' : this.state === 3 ? 'clear' : undefined,
+      resultFrame: this.t,
     };
-    if (this.state === 2 || this.state === 3) this.lastResult = this.state;
   }
-  private lastResult = 0;
 
   draw(): DrawItem[] {
     return [];

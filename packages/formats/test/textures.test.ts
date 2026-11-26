@@ -51,5 +51,5 @@ describe.skipIf(!dir)('textures (real data)', () => {
     }
     expect(errors.slice(0, 10)).toEqual([]);
     expect(decoded).toBe(11913);
-  });
+  }, 30000); // ~5 s alone, longer when the whole suite runs in parallel
 });

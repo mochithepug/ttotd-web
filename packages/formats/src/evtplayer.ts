@@ -278,6 +278,8 @@ export class EventPlayer {
           else if (c.op === 0x1c) this.skyMode = w(1);
           else if (c.op === 0x10) this.collision = c.words.slice(1).filter((x) => x !== -1).map((x) => x >>> 0);
           else if (c.op === 0x1a) this.defaultFloor = this.f32At(w(1) >>> 0) ?? this.defaultFloor;
+          // the letterbox mode, settled (1 / 6 → 2 play, 0 / 3 / 5 → 4 bars in)
+          else if (c.op === 0x1f) this.hudMode = [4, 2, 2, 4, 4, 4, 2][w(1) & 0xff] ?? w(1) & 0xff;
         }
       }
     for (let k = 0; k < 100000 && this.fades.size; k++) this.stepFades();
