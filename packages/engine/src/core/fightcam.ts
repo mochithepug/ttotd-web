@@ -109,7 +109,12 @@ export class FightCamera {
    * One frame. `s` = the path camera now (fight eye / default target); `aims` = last frame's registrations.
    * Returns the camera to show, and (in 'return') whether it is back on the path.
    */
-  step(s: CameraSample, mode: FightCamMode, aims: readonly AimEntry[]): { cam: CameraSample; back: boolean } {
+  /**
+   * One frame — also `aimed` (DAT_00a3946f, cleared each frame by the task FUN_0040ca00): in a fight with nothing
+   * registered (DAT_005f1c68 = 0, FUN_0040d7a0) once the look matches the default target (cos² > 0.99999,
+   * FUN_0040cfe0); on the way back once it is back (FUN_0040ce90).
+   */
+  step(s: CameraSample, mode: FightCamMode, aims: readonly AimEntry[]): { cam: CameraSample; back: boolean; aimed?: boolean } {
     if (mode === 'path' || !this.eye || !this.target) {
       this.eye = [...s.eye];
       this.target = [...s.target];
@@ -122,7 +127,8 @@ export class FightCamera {
       this.target = turnLookTowards(eye, aim ?? s.target, this.target, this.speed);
       this.eye = eye;
       this.speed = aim ? this.table[Math.min(0x1fff, angleBetween(sub(this.target, eye), sub(aim, eye)) & 0xffff) >> 7]! : this.idle;
-      return { cam: { eye, target: this.target, roll: s.roll }, back: false };
+      const aimed = !aims.length && Math.abs(cos2(sub(s.target, eye), sub(this.target, eye))) > 0.99999;
+      return { cam: { eye, target: this.target, roll: s.roll }, back: false, aimed };
     }
     // return: eye 1/16 of the way back a frame, target turns to the path's at the idle speed
     const e = this.eye;
@@ -131,6 +137,6 @@ export class FightCamera {
     this.eye = eye;
     this.speed = this.idle;
     const back = Math.abs(cos2(sub(s.target, eye), sub(this.target, eye))) > 0.99999;
-    return { cam: { eye, target: this.target, roll: 0 }, back };
+    return { cam: { eye, target: this.target, roll: 0 }, back, aimed: back };
   }
 }

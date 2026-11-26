@@ -142,6 +142,8 @@ export interface World {
   cameraOverride?: { eye: [number, number, number]; target: [number, number, number] };
   /** The default floor (event op 0x1A, DAT_00a3b80c). */
   defaultFloor?: number;
+  /** DAT_00a3946f: this frame the fight camera rests on its default view with nothing registered, or is back. */
+  fightCamAimed?: boolean;
   /** The fight camera is back on the path (DAT_00a3946d). */
   fightCamDone?: boolean;
   /** Add an object made by another object (a thrown item); it gets a word box if it is a word owner. */

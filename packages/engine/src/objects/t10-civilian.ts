@@ -337,6 +337,8 @@ export class Civilian implements GameObject {
       (!(f & 0x200) || this.rig.frame !== this.frameTarget) &&
       !(f & 0x800) &&
       (!(f & 0x2000) || !w.flags[this.flagIndex]) &&
+      // 0x1000: in a fight, until the fight camera rests on its default view (no enemy registered) or is back
+      (!(f & 0x1000) || !w.inFight || !(w.fightCamAimed || w.fightCamDone)) &&
       !this.movementDone(w);
     if (waiting) {
       if (this.timer < 0) return false;

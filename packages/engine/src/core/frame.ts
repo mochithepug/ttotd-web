@@ -216,6 +216,7 @@ export class FrameStepper {
     const p = this.player, shot = p.shot, w = this.world;
     let s = shot ? this.sample(shot.pathId, shot.t) : undefined;
     this.base = undefined;
+    w.fightCamAimed = false; // FUN_0040ca00 clears it each frame
     if (!shot || !s) return;
     const mode = shot.fight !== undefined && !p.fightDone ? (this.over ? 'return' : 'fight') : 'path';
     // FUN_0040cfe0 (held fights: DAT_00a39468 < 0) / FUN_0040ce90 (the glide back): mode 0x60's route pair
@@ -230,6 +231,7 @@ export class FrameStepper {
     // the player's position DAT_00a396a0 (set before the fight camera moves the eye)
     const fightEye = s.eye;
     const r = this.fightCam.step(s, mode, this.aims);
+    w.fightCamAimed = r.aimed ?? false;
     if (mode === 'return' && r.back) p.endFight();
     const o = w.cameraOverride;
     const c = cameraFromSample(o ? { eye: [...o.eye], target: [...o.target], roll: 0 } : r.cam);
