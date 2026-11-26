@@ -38,6 +38,8 @@ export class WordDeck {
   /** First key per box slot (DAT_00839c80). */
   readonly slots: string[] = Array(14).fill('');
   rank = 1;
+  /** The last set-up's group and budget (DAT_00839cb8 / DAT_00839cbc) — FUN_004b1990 repeats it. */
+  lastSetup?: [number, number];
   private readonly tables;
   private readonly builtin = new Map<number, WordEntry[]>();
   private readonly pe: PeImage;
@@ -105,6 +107,7 @@ export class WordDeck {
 
   /** FUN_004b1510(group, budget) for budget ≥ 0 or −2. */
   setup(group: number, budget: number) {
+    this.lastSetup = [group, budget]; // DAT_00839cb8 / DAT_00839cbc
     this.forceDefault = false;
     if (budget === -2) {
       const files = this.groupSize(group);

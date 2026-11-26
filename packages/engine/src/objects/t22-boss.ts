@@ -358,6 +358,9 @@ export class BossDaemon extends Daemon implements WordOwner {
           this.flags = (this.flags & ~0x100) >>> 0;
           if (this.taunt !== 0) {
             b.blendTo(M.taunt, 0, 3);
+            // FUN_004b1990: the word set-up again (a fresh list for a random-file budget); the taunt voice not played
+            const last = w.words?.lastSetup;
+            if (last) w.words!.setup(last[0], last[1]);
             this.taunt = 0;
             this.t = 0;
             this.pathN = (w.rand() % 3) + 0x1e; // FUN_004b7380

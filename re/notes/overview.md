@@ -1366,3 +1366,45 @@ its distance)`; 0x400 toggled to hide the box).
   The agile zombie `FUN_00438b20` (bit 0x100000, radius ×2/3, centre `FUN_00438c30` y ± 1.4r), the chair
   `FUN_004223e0` (sphere `FUN_00422500` (x, y + r, z)), the frog `FUN_00427e70`. Bit 0x20000000 / 0x80000 then
   runs the mesh push-out `FUN_0040ff10` (not ported; the chair is kept on its floor instead).
+
+## Type 0x40: the creatures in the water, the panel (ported 2026-11-26: `objects/t40-eels.ts`, `core/chain-rig.ts`)
+
+- Set-up `FUN_00429700` by record kind (+0x1310): kind 2 → `FUN_0042b710` (the panel); kind 1 → n creatures (Stage 1:
+  4; 5 in blocks 1 / 0xe / 0x12; +2 with two players; at most FUN_0041ac10's free DAT_00a3b280 entries), each a task
+  `FUN_00429940` (then `FUN_00429ef0`) with a word box in game modes 5 / 6 / 9 (+0x33 |= 0xdc, word flags
+  0x30000018, hp 1); n = +0x131f. Shared globals: DAT_005fa5e8 count alive, DAT_005fa5ec whose turn, DAT_005fa634
+  frame of the last attack, DAT_005fa638[10] members, DAT_005fa660 surfaced (the panel waits for it).
+- State block (0x504 bytes, +0x1394): [0..2] last position, [3] [4] record x / z, [6..8] leap start, [9] fall spin,
+  byte +0x2c / +0x2d wander cell, [0xc] [0xd] wander target, [0x10] heading, [0x11] turn rate, [0x12] / [0x13] turn
+  count / limit, [0x14] speed (1 / 2), [0x16] path segment, [0x17] path t, [0x18] path speed @004df1b8[variant],
+  [0x1a] variant (Stage 1: block 3 → 0, 8 → 1; +0x1354 = the same: the model set), [0x1b] count, +0x70 the rig,
+  +0xa4 the joint records. Object: +0x1334 timer, +0x1338 start wait (n·20), +0x1348 / +0x134c leap t / dt, +0x1350
+  scale 0.75, +0x1358 avoid counter, +0x1360 dying (squash), +0x1364 nudged.
+- Paths @004dee98 + (n + variant·10)·16: 8 signed byte (x, z) points from the record position; position =
+  `FUN_00435a30` basis ((1−t)²/2, (1−t)t + ½, t²/2) over points seg, seg+1, seg+2. Wander target: x = (@004df200[v·2]
+  + rec x − 4·r) + rand % (r + 1) + cell·r with r = @004df20c[v·2] (z: the next bytes).
+- States (+0x1314): 0 wait (flag 0x8000, not drawn); 1 path (yaw += (heading − yaw)/4; its turn and segment > 3 →
+  `FUN_0042afc0`; segment > 5 → 5); 2 turn to the player ±0x222 a frame, 0.1 forward; 3 leap (x/z = start + (eye −
+  start)·1.6t, y = start + 0.9·((eye y − start y)·sin(t·0x8000) + 2·sin(camera pitch DAT_00a149ec)), pitch
+  (1 − t)·0x2000, all while t < 0.55; dt 0.027 − 0.0005 a frame; dt ≤ 0.01 → `FUN_004846d0(p, 1, 10)`); 4 fall
+  (vy −0.04, pitch spin −0x240 ×1.01, back at the water → new cell, turned round, speed 2); 5 wander (1/32 yaw
+  easing; avoidance every 31+ frames 20 steps ahead within 6; new cell after 600 frames or within 5; speed 1 + its
+  turn + 0x5a frames since the last attack → `FUN_0042afc0`, else pass the turn); 6 dead (task `FUN_0042b500`).
+- `FUN_0042afc0`: in a fight, the attack timer at 0; from state 5 only on screen (`FUN_0042ca90` / `FUN_0042cab0` =
+  trunc(P·view x / z), trunc(P·view y / z) within ±240 / ±180, else the turn passes); turn rate and limit
+  (|angle| · 0.00183 frames); state 2.
+- Hit (flag 8 from the completed word; any state but 0): motion 0x242 (blend 4), counts −1, +80 score, effects
+  (`FUN_0041e0a0`, `FUN_0042bf90`), the turn passes in states 1–3 (DAT_005fa634 −= 0x5a); unless the last, flag
+  0x10000. `FUN_0042b500`: 60 frames, sinking to the floor + 1 (vy −0.01633), then the task ends — its member entry is
+  cleared and then written back (a dead one can keep the turn).
+- Drawing: yaw + 0x8000 for the rig; block 3 (stage 0) a second pass with flag 0x1000000 at (start − (y − start)) −
+  1.75 (−4 in state 3; pitch + 0x8000 in 2 / 3) — the reflection in the canal; shadow model 0x110d at the floor +
+  0.1 with T · rotY · T(0, 0, −1) · S(4, 1, 8). Camera path 0x57: the task returns at once (nothing drawn).
+- **Chain rig** (`FUN_00472910` / `FUN_00473380`): see core/chain-rig.ts's header (half-rate frames, the joints'
+  halfway smoothing on even frames, tail joints 8 / 9 bent by the leap, models @00504d90[j + kind·10], seam tables
+  @00504b50 + j·0x40 and @00504d10 / @00504d41 / @00504d54; state 6 draws joints 1–7 with joint 7 as 0x13bf / 0x13be).
+- Panel `FUN_0042b7e0`: komono_st1b #12 (0x1880, a translucent quad 11.2 × 7.5) at (record x, −9.27, −538.8):
+  0 wait for DAT_005fa660; 1 tip (+0x600 about x to 0x4000, y +0x40 past 0x1800), slide z by 0.8 − 0.025 a frame then
+  +3; 4 rest, shot → 2 thrown (vy 0.6, tumbling ±0x200 slowing by 1/32) until a corner (@005a1cc0) is under the floor
+  + 0.2 → 3 rolls about it until flat → 4. Drawn twice (second turned 0x8000, ×1.25 y). Gone after
+  (+0x1f4·2 + 2) script changes (+0x1f4 = 0 in block 3, else 1).

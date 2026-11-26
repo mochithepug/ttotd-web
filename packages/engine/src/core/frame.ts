@@ -123,6 +123,7 @@ export class FrameStepper {
       this.body = new PlayerBody(world);
       this.objects.push({ obj: this.body, type: -1 });
     }
+    world.freeBoxSlots ??= () => this.boxes.freeSlots();
     world.addObject = (obj) => {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
@@ -221,5 +222,6 @@ export class FrameStepper {
     w.eye = c.eye;
     w.view = cameraView(c);
     w.camYaw = c.yaw;
+    w.camPitch = c.pitch;
   }
 }

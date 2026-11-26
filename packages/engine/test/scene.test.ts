@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -832,6 +832,47 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(fell).toBe(true);
     expect(lay).toBe(true);
     expect(broken).toBeGreaterThan(0);
+  });
+
+  it('block 3: the creatures in the water (type 0x40 kind 1) surface in turn, the panel falls, one leaps and hits; typed ones sink and go', () => {
+    // untyped: they swim their paths, wander, then take turns leaping at the player
+    const s = loadScene(dir!, 1, 3, Infinity, true);
+    const states = new Map<Eel, Set<number>>();
+    let panelFell = false;
+    for (let f = 0; f < 1600; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && !(b.owner instanceof Eel) && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      for (const o of s.objects) {
+        if (o.obj instanceof Eel) {
+          if (!states.has(o.obj)) states.set(o.obj, new Set());
+          states.get(o.obj)!.add(o.obj.state);
+          // the chain: 9 joint models, and their reflection in block 3
+          if (o.obj.state === 5) expect(o.obj.draw().length).toBe(19);
+        }
+        if (o.obj instanceof Panel && o.obj.state === 4) panelFell = true;
+      }
+    }
+    expect(states.size).toBe(4);
+    expect([...states.values()].some((v) => v.has(3) && v.has(4) && v.has(5))).toBe(true);
+    expect(s.hits.some((h) => h.damage === 10)).toBe(true);
+    expect(panelFell).toBe(true);
+    // typed: each dies (state 6), sinks and is gone; the fight ends and the block goes on
+    const t = loadScene(dir!, 1, 3, Infinity, true);
+    const died = new Set<Eel>();
+    for (let f = 0; f < 1600; f++) {
+      for (const b of t.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        t.type(b.word);
+        break;
+      }
+      t.step();
+      for (const o of t.objects) if (o.obj instanceof Eel && o.obj.state === 6) died.add(o.obj);
+    }
+    expect(died.size).toBe(4);
+    expect([...died].every((e) => e.dead)).toBe(true);
+    expect(t.player.log.some((e) => e.text.includes('block 3 done'))).toBe(true);
   });
 
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {

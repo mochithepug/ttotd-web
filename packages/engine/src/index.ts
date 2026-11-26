@@ -28,3 +28,5 @@ export * from './registry.ts';
 export * from './objects/sky.ts';
 export * from './core/words.ts';
 export * from './objects/wordbox.ts';
+export { Eel, Panel, createType40 } from './objects/t40-eels.ts';
+export { ChainRig } from './core/chain-rig.ts';

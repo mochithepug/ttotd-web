@@ -60,3 +60,160 @@
 00436d30	covered	the part's hit sphere for the new model (shot test uses model bounds)
 00436c50	covered	hp −0x23 unless flag 0x1000 (partDamage)
 004c3bd0	covered	sphere vs mesh — formats/coli.ts sphereHit
+004435b0	todo	hit flinch: needs the rig's second motion channel (FUN_00475ad0 → channel 1, joint subset FUN_00476160(1), mixed per joint); weapon types 1 / 3
+004848a0	unreachable	the player hurting a civilian (−1 life, rank −2): needs flag 8 from the shot, which a civilian (word owner) always absorbs in typing mode
+00483540	unreachable	the civilian-hit marker (with FUN_004848a0)
+004826d0	covered	civilian push radius fade (op 0x16): civilians never take part in pushing, no effect
+00482370	presentation	effects attached to a civilian's joints (civilian ops 0x13 / 0x14 / 0x15; etc_1.bin models) — not voice lists as noted earlier
+00482140	presentation	civilian op 0x13: attach an effect
+004821c0	presentation	civilian op 0x14: attach an effect
+00482250	presentation	civilian op 0x15: a weighted random pick (of the attached effects)
+00476490	unreachable	civilian translucent extras: only with DAT_00a11852 (op 0x14; Stage 1 sets 0)
+004827a0	presentation	civilian voice set (op 0x2a)
+00495bb0	presentation	sound
+0047f9b0	covered	civilian record-flag → word-flag translation: Stage 1 civilians have param 0 (no bits)
+004b1990	covered	repeat the last word set-up — t22-boss.ts phase one state 10 (WordDeck.lastSetup)
+0048b6f0	unreachable	game mode 3 only
+0040a030	unreachable	game mode 4 only
+004251d0	presentation	scene light colour shift
+004253d0	presentation	an effect object (FUN_00425420)
+00425420	presentation	effect task
+004b4840	covered	the daemon's exit at record +6 / +8 — t22-daemon.ts endPath / endTime
+004b7140	covered	path sample into the object — Daemon.follow
+0048b8c0	covered	angle helper (heading)
+0048b890	covered	rig draw
+0048af00	unreachable	boss body kind 1 table (Stage 1: kind 0)
+0048b0b0	unreachable	boss body kind 2 table (Stage 1: kind 0)
+0048af20	unreachable	boss body kind 1
+0048b0d0	unreachable	boss body kind 2
+0048b230	unreachable	boss body kind 2
+0040ee30	covered	shot: registered object on the ray — core/shot.ts
+0040ef00	covered	shot: character parts — core/shot.ts partTargets
+0040ef50	covered	shot: character parts — core/shot.ts partTargets
+0040efd0	covered	shot: one part's sphere — core/shot.ts partTargets
+0040f5b0	covered	shot: apply to the nearest — core/shot.ts resolveShot
+0040f7e0	covered	radix sort by key — core/shot.ts / push.ts (nearest)
+0040fa80	covered	hit list copy for the next frame
+0040f480	covered	shot: wall entry — core/shot.ts
+0040f4b0	covered	shot: wall entry — core/shot.ts
+0040f980	presentation	shot impact effect on walls
+0040f200	todo	shot against props with collision meshes (flag 0x10) — props' meshes not ported
+0040f2d0	todo	(with FUN_0040f200)
+0040f6c0	todo	(with FUN_0040f200)
+0040f350	todo	(with FUN_0040f200)
+0040f0a0	todo	shot against a character part with its own mesh (node flag 0x10) — check Stage 1 skeletons
+004742a0	covered	rig set-up — core/rig.ts
+00474740	covered	rig pose helper — core/rig.ts
+00476d40	covered	rig motion frame — core/rig.ts
+004763d0	presentation	rig skin draw helper
+00476160	todo	rig second motion channel joint subset (with the hit flinch FUN_004435b0)
+00420980	covered	word box slot (FUN_00420980) — WordBoxes.attach
+00496670	covered	load queue run (assets loaded up front)
+00496450	covered	load request (assets loaded up front)
+00487d40	presentation	HUD: the lives (torch sprites 0x736+)
+004876e0	presentation	gun shells / hit markers draw
+00487b90	presentation	gun muzzle flash timer
+00487b70	presentation	gun muzzle flash
+00487aa0	presentation	shot marker (with FUN_004876e0)
+00483cf0	covered	continue check — core/player.ts
+00453e10	unreachable	game mode 5 only (FUN_00483770)
+00484be0	presentation	score / statistics reset
+0047ed40	covered	Start key (continue) — core/player.ts Enter
+004114f0	covered	continue key — core/player.ts
+004aff90	covered	typing buffer reset at a player state change
+00484210	unreachable	gun ammo reload (gun modes)
+00484430	covered	player state change — core/player.ts
+00483650	covered	continue → playing — core/player.ts
+00484b30	covered	cursor copy — core/shot.ts cursorAt
+00453880	covered	player input slot
+004844b0	covered	body draw routine call — objects/player-body.ts
+0040b380	covered	no-op
+00472240	presentation	display flag
+00496860	covered	typing target −1
+004b27c0	covered	typing state helper
+004b2740	covered	typing state helper
+004b2760	covered	typing state helper
+00401870	covered	matcher core (key alternatives @005952f8): English = one key per character — wordbox.ts type()
+00401ac0	covered	matcher helper (English path)
+00401b60	covered	matcher helper (English path)
+00402a70	covered	character class (kana combining flag 0x20): never set for English
+00401380	covered	matcher entry (language 'A')
+00401280	covered	buffer load
+004012d0	covered	buffer helper
+00401310	covered	buffer reset (Esc cancel) — wordbox.ts
+00401ce0	covered	buffer reset — wordbox.ts
+004b4260	covered	targeting key test (upper-cased) — wordbox.ts nextKeyMatches
+004ae960	covered	box draw queue (max 14) — WordBoxes.draw
+004ae950	covered	box helper
+004b4250	covered	box helper
+004b3f10	covered	word list relocation after loading — formats/words.ts
+004b1b30	covered	word width — wordbox.ts lineMetrics
+004b24c0	unreachable	word filter (DAT_00839c3c / DAT_00839d08): set only from the option / practice screens, off in normal play
+00453ef0	covered	typing input helper
+00453ec0	covered	typing input helper
+00453ee0	covered	this frame's key
+00496840	covered	target set
+00496850	covered	target get
+00496030	covered	returns −1
+00496040	covered	DAT_00839118 store
+004b3e50	covered	box hide flag 0x100 + set-up reset (boss)
+004b3ba0	covered	category 0x11 / 0x18 by +0x131f
+0040a330	presentation	word finish popup (FUN_0040aef0 3) — box animation
+0040a550	presentation	word finish popup draw
+0040a760	presentation	word finish popup light
+00485030	presentation	word score (FUN_00485030)
+00484fe0	presentation	typing statistics
+00484fb0	presentation	typing statistics
+00484d50	presentation	typing statistics
+00484d80	presentation	typing statistics
+00484da0	presentation	typing statistics
+00495b30	presentation	sound helper
+00495c40	presentation	sound helper
+004b1100	presentation	box draw extras (light, two-player states)
+004538c0	presentation	letter draw helper
+004b0bb0	presentation	box frame draw helper
+004b0980	presentation	letter line draw helper
+0042cad0	unreachable	type 0x40 variant 2 (other stages' blocks 0x19)
+0042cb40	unreachable	(with FUN_0042cad0)
+0042cb70	unreachable	(with FUN_0042cad0)
+0042ce40	unreachable	(with FUN_0042cad0)
+0042cf40	unreachable	(with FUN_0042cad0)
+00490830	unreachable	(with FUN_0042cad0)
+0042bf90	presentation	water creature splash effect
+0042c010	presentation	splash effect task
+0042c120	presentation	splash effect task
+0041e0a0	presentation	death effect
+0041e020	presentation	death effect task
+00473570	unreachable	chain rig draw mode 1 (the creatures use mode 3)
+004734e0	unreachable	chain rig draw mode 2
+004732f0	unreachable	chain rig per-node draw for mode 1
+0042ca90	covered	screen x of the view position — t40-eels.ts tryAttack
+0042cab0	covered	screen y — t40-eels.ts tryAttack
+0042bea0	presentation	panel hit marker
+00485200	unreachable	type 0x26 hp 0 (Stage 1 has hp 1 only)
+00485970	unreachable	type 0x26 hp 2
+00485ef0	unreachable	type 0x26 hp 3
+00486030	unreachable	type 0x26 hp 4
+004863f0	unreachable	type 0x26 hp 5
+004867c0	unreachable	type 0x26 hp 6 / 7
+00492a60	presentation	type 0x61: the stage results screen (block 14, after the boss)
+00401d10	covered	matcher internals (English: one key per character) — wordbox.ts type()
+00401740	covered	matcher internals (English)
+00402d10	covered	matcher internals (English)
+00401fe0	covered	matcher internals (English)
+00401f50	covered	matcher internals (English)
+004016c0	covered	matcher internals (English)
+00401650	covered	matcher internals (English)
+00402b00	covered	matcher internals (English)
+00402220	covered	matcher internals (English)
+00402ad0	covered	matcher internals (English)
+00401850	covered	matcher internals (English)
+00401b40	covered	matcher internals (English)
+00402a90	covered	matcher internals (English)
+00402a50	covered	matcher internals (English)
+00402ab0	covered	matcher internals (English)
+00401360	covered	matcher buffer reset
+00401bc0	unreachable	the Japanese matcher (language 'K')
+004b41e0	covered	word list relocation — formats/words.ts
+00454270	covered	key input helper
+00453eb0	covered	key input helper

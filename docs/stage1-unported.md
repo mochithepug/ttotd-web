@@ -33,6 +33,7 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | ~~Zombie behaviour 0x2D (`FUN_0044bf80`)~~ | after 34 / 35 | done 2026-11-24 | short pause after the victim dies, then the next behaviour |
 | ~~Type 0x11 — frog (`FUN_004279f0`), single-letter words~~ | block 3 (×3) | G | **done** (2026-11-25, t11-frog.ts) |
 | ~~Type 0x31 — agile zombie~~ (`FUN_004383c0`), skeleton 25 "zstin" | block 4 (1 for one player) | G | **done** (2026-11-25, t31-agile.ts): behaviours 19, 7, 8, 9/12/13, 10, 11, 14–16, 1, 2, 4, 17 |
+| ~~Type 0x40 kind 1 — creatures in the water (mol.bin), one-letter words~~ | blocks 3, 8 (×4 each) | **done** (2026-11-26, t40-eels.ts): path, wander, turn-taking leaps, death; kind 2 the panel; voices / effects / score not drawn |
 | ~~Type 0x22 kind 1 — the boss (daemon) + its body (type 0x23)~~ | block 14 | **done** (2026-11-25, t22-boss.ts): intro, both phases, death → flag 3; banners / sounds / effects not drawn |
 
 ## 2. Event script commands (only logged by our player)
@@ -79,7 +80,7 @@ Script commands used in Stage 1 but not ported:
 |---|---|---|
 | 0x03 | 5 | motion blend length for the next motion start |
 | ~~0x10~~ | 1 | Stage 1's only use has no function: resets the callback (nothing to do) |
-| 0x14, 0x15 | 1 each | P: voice lists (add / pick at random, sound ids 0x10e0+) — sound |
+| 0x13, 0x14, 0x15 | 1 each | P: effects attached to the civilian's joints (FUN_00482140 / FUN_004821c0 / random pick FUN_00482250; drawn by FUN_00482370, etc_1.bin models 0x10ba–0x10e6) — corrected 2026-11-26, not voice lists |
 | 0x16 | 1 | P: fades the wall-push radius (+0x128) — wall push not ported |
 | 0x17, 0x2A | 3 / 1 | P: 0x17 which point the wall push uses (+0x12c); 0x2A the voice set (FUN_004827a0) |
 | ~~0x18~~ | 1 | **done**: jump to a point (block 6's man) |
@@ -109,7 +110,7 @@ Also not ported: rescue reward (+400, rescue count), −100 when a civilian dies
 
 ## 6. Other object types (no word box — scenery / effects)
 
-0x12 (block 6), 0x20 (×5), 0x24 (×3), 0x25 (×6), 0x28 (×4), 0x29 (×2), 0x33 (×10, a car type), 0x40 (×4),
+0x12 (block 6), 0x20 (×5), 0x24 (×3), 0x25 (×6), 0x28 (×4), 0x29 (×2), 0x33 (×10, a car type), ~~0x40 (×4)~~ (done, typing — see section 1),
 **0x41 placed props (×52): done 2026-11-26 except kinds 0 (stacked barrels), 3, 40 and the shot hit test —
 t41-breakable.ts, t41-scenery.ts, items.ts**, 0x44 (×10), 0x52 (×4, library), 0x61
 (block 14), 0x63 (×5 — the skip itself works through event op 0x2C).

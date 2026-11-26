@@ -375,6 +375,14 @@ export class WordBoxes {
     this.boxes.push(new WordBox(obj, slot, this.pe, this.deck));
   }
 
+  /**
+   * FUN_0041ac10's count of free DAT_00a3b280 entries (14). The exe fills that table from character set-ups (rigs);
+   * here: 14 less the live boxes — the same for Stage 1's owners, which all have rigs.
+   */
+  freeSlots(): number {
+    return Math.max(0, 14 - this.boxes.filter((b) => !b.owner.dead).length);
+  }
+
   /** Event op 0x61 since the last frame → FUN_004b1510. */
   applySetup(words: { group: number; budget: number; count: number }, w?: World) {
     for (; this.setups < words.count; this.setups++) {

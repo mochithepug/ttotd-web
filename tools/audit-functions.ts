@@ -108,7 +108,12 @@ for (const line of readFileSync(join(root, 're/audit-triage.tsv'), 'utf8').split
   triage.set(parseInt(a!, 16), { verdict: verdict!, note: note ?? '' });
 }
 
+// engine-level helpers (matrix stack, math, task allocator, model draw, sound) and the C runtime after them: code the
+// port re-implements; the walk does not go into them
+const runtime = (a: number) => a >= 0x004bec00;
+
 function edges(a: number): number[] {
+  if (runtime(a)) return [];
   if (triage.get(a)?.verdict === 'unreachable' || triage.get(a)?.verdict === 'presentation') return [];
   if (variantOnly.has(a)) return variantOnly.get(a)!;
   const f = fns.get(a);
@@ -160,14 +165,12 @@ for (const line of readFileSync(join(root, 're/symbols.tsv'), 'utf8').split('\n'
 const all = process.argv.includes('--all');
 const rows = [...from.keys()].map((a) => ({ a, size: fns.get(a)!.size, root: from.get(a)!.root, parent: from.get(a)!.parent, c: cited.get(a) }));
 const reached = rows.length, ported = rows.filter((r) => r.c === 'ported').length;
-// engine-level helpers (matrix stack, math, task allocator, model draw, sound) are runtime the port re-implements
-const runtime = (a: number) => a >= 0x004bec00 && a < 0x004c7000;
 const triaged = rows.filter((r) => r.c !== 'ported' && triage.has(r.a) && triage.get(r.a)!.verdict !== 'todo');
 const byVerdict = new Map<string, number>();
 for (const r of triaged) byVerdict.set(triage.get(r.a)!.verdict, (byVerdict.get(triage.get(r.a)!.verdict) ?? 0) + 1);
 console.log(`triaged (re/audit-triage.tsv): ${[...byVerdict].map(([v, n]) => `${n} ${v}`).join(', ') || 'none'}`);
 const left = rows.filter((r) => r.c !== 'ported' && !(triage.has(r.a) && triage.get(r.a)!.verdict !== 'todo') && (all || !runtime(r.a)));
-console.log(`Stage 1: ${reached} functions reached, ${ported} cited as ported, ${left.length} not cited${all ? '' : ' (runtime helpers 004bec00–004c7000 left out; --all shows them)'}`);
+console.log(`Stage 1: ${reached} functions reached, ${ported} cited as ported, ${left.length} not cited${all ? '' : ' (runtime helpers from 004bec00 left out; --all shows them)'}`);
 /** What a function does, roughly: sound, effects, model draws, prop poses, known callees. */
 function hint(a: number): string {
   const b = fns.get(a)?.body ?? '';

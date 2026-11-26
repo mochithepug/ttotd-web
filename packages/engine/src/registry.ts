@@ -16,6 +16,7 @@ import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.t
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { Furniture, Mouse } from './objects/t33-small.ts';
+import { createType40 } from './objects/t40-eels.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -43,6 +44,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && rec.tail && (rec.hp === 4 || rec.hp === 2) ? new Furniture(rec) : undefined;
     case 0x52:
       return rec.pos ? new Mouse(rec, w) : undefined;
+    case 0x40:
+      // FUN_00429700: kind 1 the creatures in the water (added through w.addObject), kind 2 the crate
+      return createType40(rec, w);
     case 0x44:
       // doors and gates (FUN_00464550 → @005b78b8[hp])
       return rec.pos && rec.tail && w.pe && [0, 1, 3, 17].includes(rec.hp) ? new Door(rec, w.pe) : undefined;

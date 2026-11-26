@@ -56,6 +56,14 @@ function modelBounds(dir: string, pe: PeImage, id: number) {
   return m ? { center: m.center, radius: m.radius } : undefined;
 }
 
+/** The model's data (for the chain rig's seams). */
+function polModel(dir: string, pe: PeImage, id: number) {
+  const ref = modelRef(pe, id);
+  if (!ref) return undefined;
+  modelBounds(dir, pe, id); // fills the cache
+  return polCache.get(ref.file)?.[ref.index];
+}
+
 export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false) {
   const pe = new PeImage(new Uint8Array(readFileSync(join(dir, 'Tod_e.exe'))));
   const ef = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', STAGE_EVENT_FILES[stage - 1]!))));
@@ -121,6 +129,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     motionSet: (sk, kind) => readMotionSet(pe, sk, kind),
     rand: () => rng.next(),
     modelBounds: (id) => modelBounds(dir, pe, id),
+    polModel: (id) => polModel(dir, pe, id),
     attackTable: (sk, set) => readAttackTable(pe, sk, set),
     attackSlots: [0, 0],
     hitPlayer: (player, hit, damage) => {

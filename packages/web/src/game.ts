@@ -243,6 +243,11 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
       if (m === undefined) void loadModel(a, id);
       return m ? { center: m.model.center, radius: m.model.radius } : undefined;
     },
+    polModel: (id) => {
+      const m = modelCache.get(id);
+      if (m === undefined) void loadModel(a, id);
+      return m?.model;
+    },
     attackTable: (sk, set) => readAttackTable(a.pe, sk, set),
     attackSlots: [0, 0],
     hitPlayer: (p) => void hurtPlayer(world, p), // FUN_004846d0: a life, rank −2 (core/player.ts)
@@ -296,10 +301,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   };
   // debug: the running game for inspection from the console / test scripts
   if (new URLSearchParams(location.search).has('dev')) (window as unknown as { ttotdGame?: Game }).ttotdGame = game;
-  // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames)
-  const autotype = new URLSearchParams(location.search).has('autotype');
+  // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames); `autotype=N` only
+  // for the first N frames
+  const q = new URLSearchParams(location.search);
+  const autotype = q.has('autotype'), typeUntil = Number(q.get('autotype') || Infinity);
   for (let i = 0; i < at; i++) {
-    if (autotype && i % 30 === 0 && !game.stepper.keys.length) {
+    if (autotype && i < typeUntil && i % 30 === 0 && !game.stepper.keys.length) {
       const b = game.boxes.boxes.find((x) => x.shown && x.typed === 0 && x.word);
       if (b?.word) game.stepper.keys.push(...[...b.word].filter((c) => c !== ' ').map((c) => c.toUpperCase()));
     }

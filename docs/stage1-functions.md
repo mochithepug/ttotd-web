@@ -6,7 +6,7 @@ How: roots = the per-frame systems + the handlers of the event ops / spawn types
 camera modes / zombie behaviours Stage 1 uses (behaviours also found by scanning reached zombie code for `+0x1314 = N`);
 edges = every `FUN_` mention in a decompiled body (calls and function pointers) + pointer tables from the exe (the
 big dispatch tables limited to Stage 1's entries). "Cited" = the address appears in packages/*/src on a line that
-doesn't say "not ported". Runtime helpers (matrix stack, maths, allocator, model draw: 004bec00–004c7000) are left out.
+doesn't say "not ported". Runtime helpers (matrix stack, maths, allocator, model draw: from 004bec00, and the C runtime after them) are left out, and the walk does not go into them.
 
 Caveats: (1) reachability over-approximates — branches for other stages / game modes are followed too; (2) a function
 whose logic was ported without its address being cited shows up here (add the citation); (3) a function is listed
@@ -15,142 +15,8 @@ function X — those are the likeliest gaps in ported code. Hints: sound / effec
 and the named or ported functions it calls.
 
 zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x34
-triaged (re/audit-triage.tsv): 7 covered, 15 unreachable, 11 presentation
-Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime helpers 004bec00–004c7000 left out; --all shows them)
-
-### type 0x61 — 91 functions, 17963 bytes
--  00492b70  2273                                   from 00492a60  
--  00491560  1420                                   from 00491440  
--  00498fb0   960                                   from 00498c30  draw · → light_dir_from_angles, light_set_direction, code_to_sjis, mtx_push
--  00491c60   821                                   from 00493460  sound · → 00495660*
--  00498c30   767                                   from 00492780  sound · draw · → 00495660*, mtx_push, mtx_identity, 00489140*
--  004921a0   668                                   from 00493460  sound · → 00495660*
--  00490b40   560                                   from 00491b50  
--  00402310   496                                   from 00498c30  
--  004026a0   423                                   from 00402310  → code_to_sjis_alt
--  00491fc0   366                                   from 00491c60  sound · → add_life, 00495660*
--  00492880   363                                   from 00492a60  
--  00402b90   337                                   from 00402b50  
--  00491440   285                                   from 00493460  sound · → 00495660*
--  00491b50   263                                   from 00493460  
--  00492a60   262                                   from 00423820  sound · → 00495660*, 004bec90*
--  00492450   258                                   from 00492880  
--  00495c50   247                                   from 00495da0  
--  004a1e50   237                                   from 00492780  
--  00492560   211                                   from 00493460  
--  00495f00   210                                   from 00492b70  
--  00402890   205                                   from 004026a0  → code_to_sjis_alt
--  00488d80   203                                   from 00453ab0*  
--  00490fe0   196                                   from 00490b40  
--  004910b0   196                                   from 00490b40  
--  00491180   196                                   from 00490b40  
--  00491250   196                                   from 00490b40  
--  00491320   196                                   from 00490b40  
--  00492640   173                                   from 00493460  light
--  00402f20   172                                   from 00402890  
--  00490e90   169                                   from 00490b40  
--  00493c00   165                                   from 00495c50  
--  00490a70   155                                   from 00491560  
--  004909d0   154                                   from 00492880  
--  00402600   153                                   from 004025b0  
--  00490f40   146                                   from 00490b40  
--  004926f0   144                                   from 00492640  
--  00490df0   138                                   from 00491c60  
--  00453bf0   134                                   from 00453ab0*  
--  004884b0   133                                   from 00492a60  
--  00493460   128                                   from 00492a60  
--  004af7b0   112                                   from 00492640  
--  004a1ca0   109                                   from 004a1c80  
--  00484e00   108                                   from 004929f0  
--  004929f0   106                                   from 00492880  
--  004a1de0   100                                   from 00492640  
--  00492780    97                                   from 00493460  
--  00492130    97                                   from 00491c60  sound · → 00495660*
--  00489260    97                                   from 004892d0  
--  00488e50    96                                   from 004a1c40  
--  00402df0    95                                   from 00402310  
--  00488540    93                                   from 004884b0  
--  00491af0    93                                   from 00491440  
--  00484e70    84                                   from 004929f0  
--  00488fd0    82                                   from 004884b0  
--  00498b80    82                                   from 00498f80  
--  00498be0    80                                   from 00492640  
--  00490da0    80                                   from 00490b40  
--  004029c0    80                                   from 00498c30  
--  00495e60    75                                   from 00492b70  
--  00402ed0    75  code_to_sjis_alt                 from 004026a0  → code_to_sjis_alt
--  00495eb0    71                                   from 004921a0  
--  004025b0    71                                   from 00402310  
--  00492830    68                                   from 00493460  → 004bec90*
--  004913f0    68                                   from 00491b50  
--  004892d0    64                                   from 00488fd0  
--  00402550    64                                   from 00402310  
--  00484dc0    62                                   from 00484e00  
--  00402e50    62                                   from 00402890  
--  004a1c40    59                                   from 00498be0  → font_char_texture_1
--  00495da0    58                                   from 00491440  
--  00453dd0    56  font_char_texture_1              from 004a1c40  → font_char_texture_1, font_char_texture
--  00453a70    56  font_glyph_ptr                   from 00453ab0*  → font_glyph_ptr
--  00402a10    52                                   from 00498f80  
--  00402b50    52                                   from 00402310  
--  00402850    50                                   from 004026a0  
--  00499370    43                                   from 00498c30  
--  00402990    42                                   from 00402960  
--  004927f0    40                                   from 00493460  
--  00402960    40                                   from 00402310  
--  00490d70    33                                   from 00490b40  
--  00498b50    33                                   from 00498be0  
--  004022f0    27                                   from 00498be0  
--  004a1c80    26                                   from 00498c30  
--  00402cf0    26                                   from 004026a0  
--  00498f80    25                                   from 00492780  
--  00402590    25                                   from 00402310  
--  004bb010    18                                   from 004bfab0  
--  004935d0    16                                   from 00492a60  
--  00453c80    16                                   from 00453ab0*  
--  00423820    12                                   from root  
--  00492820     8                                   from 00493460  
-
-### type 0x40 — 39 functions, 16375 bytes
--  00429ef0  4258                                   from 00429940  sound · draw · light · → 00495660*, player_hurt, mtx_push, mtx_translate
--  004737c0  1643                                   from 00473380  draw · → mtx_push, mtx_pop, mtx_invert, 004c1320*
--  0042b7e0  1595                                   from 0042b710  sound · draw · → 00437090*, mtx_push, mtx_identity, mtx_roty
--  00429940  1375                                   from 00429700  → 004c1320*, shot_queue_add
--  00473e30  1136                                   from 00472e10*  → mtx_identity, mtx_invert, 004c1320*, mtx_roty
--  0042cb70   720                                   from 0042cb40  draw · light · → 004bec90*, 00490870*, mtx_push, mtx_translate
--  00473080   615  chr_object_transform             from 00472e10*  → chr_object_transform, mtx_push, mtx_identity, mtx_translate
--  0042afc0   506                                   from 00429ef0  → 004b14c0*
--  00429700   427                                   from root  → 004bec90*, 004bec00*, word_box_update
--  0042b500   321                                   from 00429ef0  → 00437090*, fight_register
--  004729a0   268  chr_pose_rest                    from 00472910  → chr_pose_rest, chr_motion_frame, mtx_identity, mtx_translate
--  0042c010   258                                   from 0042bf90  draw · → mtx_push, mtx_translate, mtx_roty, 004c2540*
--  0042ce40   243                                   from 0042cb70  
--  0042bea0   240                                   from 0042b7e0  → mtx_push, 004c1320*, mtx_pop
--  00473380   231                                   from 00473350  → chr_root_frame, mtx_push, mtx_pop
--  0042cf40   223                                   from 0042cb70  
--  00472ab0   211  chr_node_rest                    from 004729a0  → chr_node_rest, mtx_push, mtx_translate, mtx_rotz
--  0042b710   207                                   from 00429700  
--  0042c120   204                                   from 0042c010  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
--  00473570   152                                   from 00473380  → chr_motion_frame, mtx_push, chr_joint_transform, mtx_pop
--  004736c0   150                                   from 00429ef0  
--  004734e0   141                                   from 00473380  → chr_motion_frame, mtx_push, chr_joint_transform, mtx_pop
--  00473610   133                                   from 00473380  → chr_motion_frame, chr_joint_transform
--  00472910   129                                   from 00429940  → mtx_push, chr_pose_rest, mtx_pop
--  0042bf90   124                                   from 00429ef0  sound · → 00495660*
--  0041e020   122                                   from 0041e0a0  draw · → mtx_push, mtx_identity, mtx_translate, 004c2540*
--  0042cad0   105                                   from 00429940  
--  00473470   100                                   from 00473380  
--  00473760    92                                   from 004736c0  
--  004732f0    90                                   from 00472910  draw
--  00435a30    67                                   from 00429940  
--  0041e0a0    67                                   from 00429ef0  
--  00490830    49                                   from 0042cb70  
--  0042cb40    46                                   from 0042cad0  → skin_slots
--  00473350    38                                   from 00429ef0  → mtx_push, mtx_pop
--  0041ac10    25                                   from 00429700  
--  004736a0    22                                   from 00429ef0  
--  0042ca90    21                                   from 0042afc0  
--  0042cab0    21                                   from 0042afc0  
+triaged (re/audit-triage.tsv): 83 covered, 39 unreachable, 43 presentation
+Stage 1: 958 functions reached, 391 cited as ported, 363 not cited (runtime helpers from 004bec00 left out; --all shows them)
 
 ### type 0x12 — 27 functions, 14817 bytes
 -  00431890  2807                                   from 004313c0  → mtx_push, 00437100*, mtx_identity, mtx_translate
@@ -181,85 +47,6 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  004b3cb0    80                                   from 00432660  → 00401260*, 004b23e0*
 -  004a9880    18                                   from 00432660  
 
-### word box — 77 functions, 11810 bytes
--  004c8217   809                                   from 004c5729  
--  004bb630   708                                   from 004c4b90  
--  004cce80   664                                   from 004c8217  
--  004bbdf0   637                                   from 004bb900  
--  004bb900   596                                   from 004c4b90  
--  00401870   591                                   from 004013b0*  
--  00401d10   566                                   from 00401ce0  
--  0040a330   539                                   from 004b32f0*  → word_box_fit
--  0040a550   517                                   from 0040a330  draw · → 004bec90*, mtx_push, mtx_identity, mtx_translate
--  004bbb60   425                                   from 004c4b90  
--  004bcda0   284                                   from 004c4c40  
--  00401bc0   280                                   from 00401380  
--  004bb450   274                                   from 004c4b90  
--  00401740   262                                   from 00401d10  
--  004cc7bf   249                                   from 004c691b  
--  0040a760   230                                   from 0040aef0*  → light_dir_from_angles, light_set_direction, 004bec90*
--  00402d10   218                                   from 00401fe0  
--  004bbd10   217                                   from 004bbb60  
--  004b4260   195                                   from 004b3080*  → type_match
--  004c8e85   194                                   from 004c8f9e  
--  004bb570   188                                   from 004bb900  
--  004ae960   171                                   from 004b2a30*  → has_word_box
--  00485030   162                                   from 004b32f0*  
--  00401fe0   146                                   from 00401ce0  
--  00401f50   135                                   from 00401d10  
--  004016c0   119                                   from 00401f50  
--  00401ac0   119                                   from 004013b0*  
--  004b41e0   110  word_list_relocate               from 004b3f10  → word_list_relocate
--  004b24c0   100                                   from 004b1f80*  
--  00401650    97                                   from 00401f50  
--  00495b30    95                                   from 00495660*  
--  004b8910    89                                   from 00495c40  
--  004be4f0    88                                   from 004bb570  
--  004c8f47    87                                   from 004c5729  
--  004b3f10    86                                   from 004b1f80*  → word_list_relocate
--  004c8e2f    86                                   from 004c8e85  
--  00401b60    83                                   from 004013b0*  
--  004b0830    82                                   from 0040a760  → word_box_fit, word_box_brackets
--  00484fe0    76                                   from 004b3080*  
--  00402b00    70                                   from 00401fe0  
--  004c8f9e    69                                   from 004c5729  
--  004bb400    68                                   from 004c4b90  
--  00401310    67                           (noted) from 004b2a30*  
--  004012d0    59                                   from 004b3080*  
--  00453ef0    57                                   from 004b32f0*  
--  00402220    52                                   from 00401bc0  
--  00401ce0    47                           (noted) from 004b2a30*  
--  00401380    47  type_match                       from 004b4260  → type_match, 004013b0*
--  004cc790    47                                   from 004c66cc  
--  00484fb0    46                                   from 004b1ef0*  
--  004c81ec    43                                   from 004c5729  
--  00401280    37                                   from 004b1f80*  
--  004b1b30    36                                   from 004b1ef0*  → word_width
--  00484d50    33                           (noted) from 004b2a30*  
--  00402ad0    33                                   from 00401d10  
--  00453ec0    31                                   from 004b31f0*  
--  00401850    31                                   from 00401740  
--  004b3e50    28                                   from 004b32f0*  
--  00484d80    27                                   from 004b32f0*  
--  00484da0    27                                   from 004b32f0*  
--  00401b40    26                                   from 00401d10  
--  00402a90    24                                   from 00401fe0  
--  004b3ba0    23                                   from 004b32f0*  
--  00402a50    22                                   from 00401d10  
--  00402a70    22                                   from 004013b0*  
--  00402ab0    21                                   from 00401d10  
--  00454270    20                                   from 004b4260  
--  00401360    17                                   from 00401310  
--  00496840    16                                   from 004b2a30*  
--  00453ee0    15                                   from 004b2a30*  
--  00453eb0    15                                   from 004b4260  
--  00496850    12                                   from 004b2a30*  
--  00495c40    12                                   from 00495660*  
--  004ae950    11                                   from 004b1ef0*  
--  004b4250    11                                   from 004b1ef0*  
--  00496040    10                                   from 004b2a30*  
--  00496030     4                                   from 004b2a30*  
-
 ### type 0x25 — 20 functions, 7886 bytes
 -  004798b0  2578                                   from 004796a0  sound · effect · → 004bec90*, motion_play, motion_blend_to, look_angles
 -  00412080  1257                                   from 00412010  → look_angles, mtx_push, 004c1320*, mtx_pop
@@ -282,52 +69,13 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  0047a940    54                                   from 004798b0  → 004bec90*
 -  0040c570    43                                   from 00412740  
 
-### event op 0xf — 35 functions, 6455 bytes
--  004c94eb  1825                                   from 004c65dc  
--  004c8540   777                                   from 004cd749  
--  004c8fe3   520                                   from 004cd749  
--  004cdc68   395                                   from 004cdc03  
--  004c8ceb   324                                   from 004c8fe3  
--  004c91eb   292                                   from 004c8fe3  
--  004cd749   289                                   from 004c7cff  
--  004c93d3   280                                   from 004c65dc  
--  004c88fa   251                                   from 004c8540  
--  004c8849   177                                   from 004c8540  
--  004cdb90   115                                   from 004cdb2b  
--  004cd28e   115                                   from 004cdc68  
--  004cdeb9   105                                   from 004cde60  
--  004c7cff   103                                   from 004cd301  
--  004cdc03   101                                   from 004c93d3  
--  004cdb2b   101                                   from 004c93d3  
--  004ce35d    95                                   from 004cdc03  
--  004cde60    89                                   from 004c94eb  
--  004cddf3    68                                   from 004c93d3  
--  004ce31b    66                                   from 004cdb90  
--  004c9c92    56                                   from 004c94eb  
--  004c9c2c    53                                   from 004c94eb  
--  004c9c61    49                                   from 004c94eb  
--  004cde37    41                                   from 004c93d3  
--  004ce3bc    34                                   from 004cdc03  
--  004c93b8    27                                   from 004cd749  
--  004c7cec    19                                   from 004c7cff  
--  004c9cd7    16                                   from 004c94eb  
--  004c9ce7    14                                   from 004c94eb  
--  004c9cca    13                                   from 004c94eb  
--  004cd1b5     9                                   from 004c94eb  
--  004cd301     9                                   from 004cdc03  
--  004cd30a     9                                   from 004cdc03  
--  004cd7e2     9                                   from 004cd749  
--  004cd86b     9                                   from 004cd749  
-
-### player bodies — 58 functions, 5779 bytes
+### player bodies — 57 functions, 5462 bytes
 -  00488640   458  pol_load_model_slot              from 00488930  → pol_load_model_slot
--  00474740   308                                   from 004744f0*  → mtx_push, mtx_translate, mtx_rotz, mtx_roty
 -  00488eb0   288                                   from 004960a0  
 -  00488810   282  tex_load_for_model_slot          from 00488930  → tex_load_for_model_slot
 -  00476a10   275  mot_open                         from 00476c10  → mot_open
 -  00488c50   271                                   from 00488930  
 -  004889d0   229                                   from 00488930  
--  004763d0   189                                   from 004742a0*  draw · → mtx_push, 004c2540*, mtx_pop
 -  00488b20   166                                   from 00488930  
 -  00476c30   165  mot_release                      from 004960a0  → mot_release
 -  004935e0   164                                   from 00493ae0  
@@ -336,17 +84,19 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00493a50   139                                   from 00493ae0  
 -  004532f0   134                                   from 004533e0  
 -  00476160   133                                   from 004742a0*  
+-  004884b0   133                                   from 004885a0  
 -  00476b80   129  mot_register                     from 00476c10  → mot_register
 -  00488bd0   118                                   from 00488930  
 -  00488950   117                                   from 004960a0  
 -  00493b40   111                                   from 004960a0  
 -  004891f0   107                                   from 00488810  
 -  00496560   106                                   from 00476d40  → load_queue_run
--  00496670    96                                   from 004872b0*  → load_queue_run
+-  00489260    97                                   from 004892d0  
 -  00489030    96                                   from 00488eb0  
+-  00488540    93                                   from 004884b0  
 -  00488ac0    92                                   from 00488930  
--  00476d40    89  chr_motion_frame                 from 004744f0*  → chr_motion_frame
 -  00476ce0    84                                   from 004960a0  
+-  00488fd0    82                                   from 00488810  
 -  00436de0    81                                   from 00436d90  
 -  00496510    78                                   from 00496670  → load_queue_run
 -  004761f0    76                                   from 00476160  
@@ -354,9 +104,8 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  004533e0    72                                   from 004533b0  
 -  004769c0    70                                   from 00476ce0  
 -  00476b30    65  mot_read                         from 00476c10  → mot_read
+-  004892d0    64                                   from 00488fd0  
 -  004893a0    56                                   from 004891f0  
--  00420980    54                                   from 004742a0*  
--  00496450    50                                   from 004872b0*  
 -  004533b0    48                                   from 004960a0  
 -  00489180    46                                   from 004891f0  
 -  004960a0    37  load_queue_run                   from 00496670  → load_queue_run
@@ -379,19 +128,7 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00496810     6                                   from 004960a0  
 -  00496820     4                                   from 004960a0  
 
-### type 0x26 — 10 functions, 5505 bytes
--  00485970   985                                   from 00485140*  draw · → 00437090*, cam_sample_angles, mtx_push, mtx_translate
--  00486030   931                                   from 00485140*  draw · → 004bec90*, cam_sample_angles, mtx_push, mtx_translate
--  004863f0   907                                   from 00485140*  draw · → 004bec90*, cam_sample_angles, mtx_push, mtx_translate
--  00485200   684                                   from 00485140*  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
--  004867c0   482                                   from 00485140*  → cam_sample_angles
--  004869d0   436                                   from 004867c0  draw · light · → mtx_push, mtx_translate, 004c2540*, light_set_colour
--  004671b0   418                                   from 004670b0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
--  00485ef0   292                                   from 00485140*  draw · → 004bec90*, cam_sample_angles, mtx_push, mtx_translate
--  004670b0   241                                   from 00485140*  
--  00486b90   129                                   from 004867c0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_pop
-
-### type 0x24 — 24 functions, 5133 bytes
+### type 0x24 — 25 functions, 5219 bytes
 -  004782e0   663                                   from root  → motion_setup
 -  00478c40   464                                   from 004782e0  draw · → mtx_push, mtx_pop
 -  00479080   318                                   from 00479020  draw · light · → 004bec90*, mtx_push, mtx_translate, 004c2540*
@@ -411,6 +148,7 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00479420   137                                   from 004792f0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_roty
 -  00478590   119                                   from 004782e0  → 004bec90*
 -  004795f0   103                                   from 004782e0  
+-  00488360    86                                   from 00478c40  draw
 -  00479020    86                                   from 00478b60  
 -  004791c0    70                                   from 004782e0  
 -  00476360    67                                   from 004782e0  
@@ -445,65 +183,6 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  004906f0    26                                   from 00475030*  
 -  004b2980    12                                   from 004209e0  
 
-### player task — 45 functions, 4553 bytes
--  004876e0   727                                   from 00483770*  draw · → mtx_push, mtx_identity, mtx_translate, mtx_roty
--  00487d40   434                                   from 00483770*  
--  00411030   378                                   from 00410fb0  
--  00487b90   324                                   from 00483770*  sound · draw · → mtx_push, mtx_identity, mtx_translate, 004c2540*
--  00487aa0   205                                   from 004840a0*  → look_angles
--  00411220   174                                   from 004111b0  
--  00411340   174                                   from 004112d0  
--  004113f0   156                                   from 00483cf0  
--  00493d60   129                                   from 00487d40  
--  00410fb0   115                                   from 00410f70  
--  00483cf0   113                                   from 00483770*  → player_try_continue
--  00453e10   109                                   from 00483770*  → 004b1410*, 004b27e0*
--  004115a0    96                                   from 004114f0  
--  00411490    93                                   from 00410fb0  
--  004111b0    91                                   from 004113f0  
--  004112d0    91                                   from 004113f0  
--  00484be0    91                                   from 00483e50*  
--  00411540    91                                   from 004114f0  
--  00488360    86                                   from 00487b90  draw
--  0047ed40    76                                   from 00484350*  
--  004114f0    75                                   from 00484350*  
--  00453880    64                                   from 004840a0*  
--  004aff90    60                                   from 00483e50*  
--  00483650    57                                   from 00484430  → 00483e50*
--  00484430    53  player_set_state                 from 00483770*  → player_set_state
--  00410f70    51                                   from 004113f0  
--  00484b30    46                                   from 004840a0*  
--  004ada70    46                                   from 004b2990  
--  004b2990    40                                   from 004aff90  
--  00484210    34                                   from 004840a0*  
--  004012b0    32                                   from 004aff90  
--  00487b70    31                                   from 00487b90  
--  004ad500    28                                   from 004ada70  
--  00410e90    27                                   from 00411030  
--  004844b0    24                                   from 00483770*  
--  004b27c0    20                                   from 004b27e0*  
--  00402200    17                                   from 004012b0  
--  004b2770    16                                   from 00453e10  
--  004b29c0    16                                   from 004b2990  
--  00496860    14                                   from 00483e50*  
--  004b2740    13                                   from 004b27e0*  
--  004b2760    13                                   from 004b27e0*  
--  00472240    12                                   from 00484350*  
--  00472230    10                                   from 00472240  
--  0040b380     1                                   from 00483770*  
-
-### type 0x23 — 10 functions, 3033 bytes
--  0048b230  1144                                   from 00489f30  sound · → motion_blend_to, 004b1410*, 004b14c0*, 00495660*
--  00412890   461                                   from 0048b6f0  → look_angles, mtx_push, 004c1320*, mtx_pop
--  0048b6f0   379                                   from 0048a200*  sound · → mtx_push, 004c1320*, 00495660*, mtx_pop
--  0048af20   369                                   from 00489f30  sound · → motion_blend_to, 00495660*
--  0048b0d0   348                                   from 00489f30  → word_setup, 004bec00*, word_box_update, motion_play
--  0048b900   221                                   from 00489f50*  draw · → mtx_push, mtx_translate, mtx_roty, cam_sample_lookat
--  0048b890    48                                   from 00489f50*  light · → motion_draw
--  00489f30    21                                   from 00489e30*  
--  0048af00    21                                   from 00489e30*  
--  0048b0b0    21                                   from 00489e30*  
-
 ### event op 0x4d — 25 functions, 2530 bytes
 -  00452780   663                                   from 0040e120  → mtx_push, mtx_identity, mtx_roty, 004c1320*
 -  00452c80   328                                   from 0040e070  
@@ -531,36 +210,6 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00486c90    12                                   from 0040e120  → player_body_at_eye
 -  0040e060    11                                   from 0040e2a0*  
 
-### type 0x22 — 14 functions, 2476 bytes
--  00425420  1259                                   from 004253d0  draw · → load_request_model, cam_sample_lookat, mtx_push, mtx_identity
--  004251d0   348                                   from 004b48d0*  sound · → 00495660*
--  0040a030   179                                   from 004b6ae0*  
--  00425150   113                                   from 00425420  
--  004b4840   105                                   from 004b4330*  → 004bec90*, daemon_draw
--  004b1990    95                                   from 004b4b90*  → word_setup
--  004b7140    78                                   from 004b48d0*  → cam_sample_angles
--  004253d0    72                                   from 004b4330*  
--  00425330    61                                   from 00425420  
--  0048b8c0    61                                   from 004b4b90*  → look_angles
--  004209c0    27                                   from 004b4840  
--  004b44f0    26                                   from 004b4330*  
--  004b48b0    26                                   from 004b4330*  
--  004b6440    26                                   from 004b4330*  
-
-### type 0x10 — 12 functions, 2457 bytes
--  00482370   794                                   from 0047ffc0*  draw · → mtx_push, mtx_rotx, mtx_rotz, mtx_roty
--  00483540   239                                   from 0047ffc0*  → mtx_push, mtx_translate, mtx_pop
--  00482250   223                                   from 00481060*  → load_request_model
--  004826d0   208                                   from 0047fa70*  → 0040ff10*
--  004848a0   207                                   from 0047ffc0*  → 00484850*
--  00476490   189                                   from 0047fa70*  draw · → mtx_push, 004c2540*, mtx_pop
--  0047f9b0   179                                   from 0047fa70*  
--  004821c0   131                                   from 00481060*  
--  00482140   121                                   from 00481060*  
--  004827a0   116                                   from 0047ffc0*  sound · → 00495660*
--  00483630    25                                   from 00483540  → 004bec90*
--  00495bb0    25                                   from 004827a0  sound
-
 ### type 0x30 — 11 functions, 1962 bytes
 -  004435b0   408                                   from 004434a0*  → 00475ad0*, motion_play
 -  004432f0   384                                   from 004430d0*  
@@ -574,30 +223,36 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00475a80    72                                   from 004435b0  → 00475950*
 -  0040fd40    45                                   from 0040ff10*  → 0040fda0*
 
-### shot test — 11 functions, 1954 bytes
--  0040f0a0   340                                   from 0040ef50  → mtx_push, mtx_pop, mtx_transform_dir, 0040f4b0*
--  0040f6c0   288                                   from 0040f2d0  → mtx_push, mtx_invert, 004c1320*, mtx_pop
--  0040f5b0   270  shot_apply               (noted) from 0040ed70*  → shot_apply, has_word_box
--  0040f980   256                           (noted) from 0040f5b0  effect · → look_angles
--  0040f7e0   222                                   from 0040f5b0  
--  0040ee30   195                                   from 0040ed70*  → shot_ray_distance, 0040ef00*
--  0040f2d0   116                                   from 0040f200*  
--  0040ef50   114                                   from 0040ef00*  → 0040efd0*
--  0040fa80    75                                   from 0040ed70*  
--  0040f350    45                                   from 0040f200*  → 0040f4b0*
--  0040f480    33                                   from 0040f380*  → 0040f4b0*
-
-### type 0x60 — 10 functions, 1880 bytes
+### type 0x60 — 9 functions, 1906 bytes
 -  00423250  1071                                   from 00422c00*  
 -  004236d0   327                                   from 00422c00*  → 004bec90*
 -  00493cb0   169                                   from 004ac0e0*  
+-  00493d60   129                                   from 00423250  
 -  00488300    81                                   from 00422c00*  draw
 -  0040c5c0    70                                   from 00423250  
--  004bda80    58                                   from 004c0320  
--  004bafe0    45                                   from 004c0320  
 -  00451410    27                                   from 00422c00*  → light_set_intensity
 -  0040c5a0    22                                   from 00423250  
 -  0040c610    10                                   from 00423250  
+
+### player task — 18 functions, 1716 bytes
+-  00411030   378                                   from 00410fb0  
+-  00411220   174                                   from 004111b0  
+-  00411340   174                                   from 004112d0  
+-  004113f0   156                                   from 00483cf0  
+-  00410fb0   115                                   from 00410f70  
+-  004115a0    96                                   from 004114f0  
+-  00411490    93                                   from 00410fb0  
+-  004111b0    91                                   from 004113f0  
+-  004112d0    91                                   from 004113f0  
+-  00411540    91                                   from 004114f0  
+-  00410f70    51                                   from 004113f0  
+-  004ada70    46                                   from 004b2990  
+-  004b2990    40                                   from 004aff90  
+-  004012b0    32                                   from 004aff90  
+-  004ad500    28                                   from 004ada70  
+-  00410e90    27                                   from 00411030  
+-  00402200    17                                   from 004012b0  
+-  004b29c0    16                                   from 004b2990  
 
 ### event op 0x60 — 13 functions, 1620 bytes
 -  0046140a   476                                   from 00467570  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
@@ -613,13 +268,6 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  004975b0    33                                   from 00496cd0*  
 -  00497190    29                                   from 00496d60*  
 -  004119c0     8                           (noted) from 00454b50*  
-
-### word box draw — 5 functions, 1533 bytes
--  004b1100   776                                   from 004aec20*  → light_dir_from_angles, light_set_direction, word_center_offset, word_draw_line
--  004538c0   264                                   from 004b0890*  
--  004b0bb0   220                                   from 004b0c90*  draw · → mtx_push, mtx_identity, mtx_translate, mtx_roty
--  004b0980   196                                   from 004b0c90*  → char_metric, word_draw_letter
--  004021b0    77                                   from 004b1100  
 
 ### type 0x44 — 6 functions, 1444 bytes
 -  00454290   954  prop_joint_transform             from 00454710  → prop_joint_transform, prop_motion_pos, prop_motion_rot, mtx_translate
@@ -643,10 +291,20 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  0040b0b0    83                           (noted) from 00458220*  
 -  0040b270    82                           (noted) from 00463bf0*  
 
+### shot test — 4 functions, 789 bytes
+-  0040f0a0   340                                   from 0040ef50  → mtx_push, mtx_pop, mtx_transform_dir, 0040f4b0*
+-  0040f6c0   288                                   from 0040f2d0  → mtx_push, mtx_invert, 004c1320*, mtx_pop
+-  0040f2d0   116                                   from 0040f200*  
+-  0040f350    45                                   from 0040f200*  → 0040f4b0*
+
 ### event op 0x62 — 3 functions, 689 bytes
 -  004968a0   464                                   from 00420a30  sound · → 00495660*, 004bec90*
 -  00493df0   129                                   from 004968a0  
 -  00420a30    96                                   from root  
+
+### type 0x26 — 2 functions, 659 bytes
+-  004671b0   418                                   from 004670b0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
+-  004670b0   241                                   from 00485140*  
 
 ### event op 0x20 — 3 functions, 545 bytes
 -  00450540   531                                   from 00450530  
@@ -677,13 +335,6 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00496280   334                                   from 0044f0f0  
 -  0044f0f0    31                                   from root  
 
-### type 0x11 — 5 functions, 339 bytes
--  00427fe0   157                                   from 004279f0*  
--  00436820   112                                   from 00427c50*  
--  004c708c    25                                   from 004c51fd  
--  004c7075    23                                   from 004c51fd  
--  004c70e8    22                                   from 004c51e0  
-
 ### event op 0x52 — 2 functions, 331 bytes
 -  00496150   300  load_request_file                from 0044f0d0  → load_request_file, load_request_model
 -  0044f0d0    31                                   from root  → load_request_file
@@ -692,14 +343,29 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 -  00423ff0   285                                   from 004238c0*  
 -  0044f940    39  evt_op_say                       from root  → evt_op_say, say
 
+### type 0x11 — 2 functions, 269 bytes
+-  00427fe0   157                                   from 004279f0*  
+-  00436820   112                                   from 00427c50*  
+
 ### spawn (positioned) — 1 functions, 267 bytes
 -  0041fe50   267                                   from root  → 004bec00*, word_box_update
+
+### type 0x23 — 2 functions, 242 bytes
+-  0048b900   221                                   from 00489f50*  draw · → mtx_push, mtx_translate, mtx_roty, cam_sample_lookat
+-  00489f30    21                                   from 00489e30*  
 
 ### type 0x31 — 4 functions, 241 bytes
 -  00488420    86                                   from 00438ff0  
 -  00438ff0    61                                   from 00438d40*  draw
 -  00438fb0    49                                   from 00438d40*  draw
 -  00439030    45                                   from 00438d40*  
+
+### type 0x22 — 5 functions, 218 bytes
+-  00425150   113                                   from 004b48d0*  
+-  004209c0    27                                   from 004b4840  
+-  004b44f0    26                                   from 004b4330*  
+-  004b48b0    26                                   from 004b4330*  
+-  004b6440    26                                   from 004b4330*  
 
 ### event op 0xa — 1 functions, 207 bytes
 -  0041ff80   207                                   from root  → 004bec00*, word_box_update
@@ -842,6 +508,9 @@ Stage 1: 1153 functions reached, 371 cited as ported, 684 not cited (runtime hel
 
 ### event op 0x58 — 1 functions, 13 bytes
 -  0044f190    13                                   from root  
+
+### type 0x61 — 1 functions, 12 bytes
+-  00423820    12                                   from root  
 
 ### event op 0x23 — 1 functions, 9 bytes
 -  00451320     9                                   from root  → evt_light_fade

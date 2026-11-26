@@ -441,3 +441,18 @@
 004216f0	fn	type33_setup	by record hp: 4 chair, 2 fixed model
 00422280	fn	chair_task	draw, pushed by characters (FUN_004223e0)
 0042d100	fn	mouse_task	runs, stops, turns, 600 frames
+00429700	fn	type40_setup	by record kind: 1 the creatures in the water, 2 the panel
+00429940	fn	water_creature_setup	path start, wander cell, chain rig (FUN_00472910)
+00429ef0	fn	water_creature_task	path, turn, leap, fall, wander; hit → FUN_0042b500
+0042afc0	fn	water_creature_attack	in a fight, attack timer 0, on screen → state 2
+0042b500	fn	water_creature_dead	sinks 60 frames
+0042b710	fn	panel_setup	type 0x40 kind 2
+0042b7e0	fn	panel_task	tips when the creatures surface, thrown when shot
+00435a30	fn	bspline_basis	((1-t)^2/2, (1-t)t + 1/2, t^2/2)
+00472910	fn	chain_rig_setup	second rig system (skeleton 29)
+00473350	fn	chain_rig_draw	FUN_00473380: step, root, joints, per-joint draw
+00472e10	fn	chain_rig_root	root position / angles, blend
+00472b90	fn	chain_rig_joint	joint angles: blend / stored / halfway
+004737c0	fn	chain_rig_draw_joint	seams (@00504b50) and the joint's model
+004736c0	fn	chain_rig_blend	blend into a motion
+004736a0	fn	chain_rig_play	switch motion, no blend

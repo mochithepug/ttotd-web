@@ -663,3 +663,17 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   FUN_004c3bd0 (zombies, the agile zombie, chairs), and **body-part damage** (FUN_00436890): each letter damages the
   hit part along the skeleton's table — damaged models, limbs coming off (and the lost-arm bits the attacks read).
 - Still todo from the group: the hit flinch (FUN_004435b0, a second motion channel in the rig), props' meshes.
+
+## Audit pass 2: civilians, boss, player, word boxes; type 0x40 (2026-11-26)
+
+- Triaged the civilian, boss, player-task and word-box groups (re/audit-triage.tsv): mostly presentation (HUD, gun
+  effects, statistics, the box finish popup) or covered by existing ports; the civilian "hit by the player" penalty
+  cannot happen in typing mode (a civilian always absorbs the shot). Corrected: civilian ops 0x13–0x15 attach
+  effects to joints, not voice lists.
+- Ported from it: the boss's taunt repeats the last word set-up (`FUN_004b1990`, a fresh list).
+- Found missing: **type 0x40** (blocks 3 and 8) — a pack of eel-like creatures with one-letter words, in the water.
+  Ported whole (objects/t40-eels.ts): surfacing in turn, swimming a B-spline path, wandering a grid, taking turns to
+  leap at the player (−1 life), dying and sinking; their own chain rig (core/chain-rig.ts: half-rate motions,
+  seams between segments); the block 3 reflection; the shadow. Kind 2 is the panel in the doorway that falls flat
+  when they surface and can be knocked about by shots. Test: block 3 untyped (they leap, hit for 10) and typed.
+- Dev: `autotype=N` types only for the first N fast-forward frames (to look at enemies alive).

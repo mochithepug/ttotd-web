@@ -43,4 +43,11 @@ found / not ported. Each line: what, where to look in the game, what the port do
    the body walking in, when the words appear, the phase-two runs and when they can be typed), and the death scene's
    camera. One oddity copied from the exe: if the body is made to flinch while turning around (its state 4), it
    walks on without swinging again until the next flinch.
+8. **The creatures in the water (type 0x40, blocks 3 and 8 — new 2026-11-26).** Four eel-like creatures (mol.bin) with
+   one-letter words surface one after another, swim, then take turns leaping at you (a life each). Ported from the
+   exe, but: their chain rig's blend (`FUN_00473e30`) is taken to be the same as the characters' (`FUN_00476550`);
+   their seams (vertices moved onto the next segment) are ported but unchecked against the original; the panel in the
+   doorway (komono_st1b #12, a translucent quad) is what falls flat when they come out. One exe oddity is copied: a
+   dead one stays in the turn list, so if the turn lands on it the others never leap again. *Check:* how often they
+   leap, whether the bodies look joined up, the reflection copy in block 3, and the panel.
 

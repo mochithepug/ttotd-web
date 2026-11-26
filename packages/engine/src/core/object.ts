@@ -97,6 +97,8 @@ export interface World {
   targets: number[];
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
+  /** Player camera pitch (DAT_00a149ec), Sega units. */
+  camPitch?: number;
   /** Live enemies (DAT_00a39546): +1 at set-up, −1 when the death motion ends. */
   enemies: number;
   /** Enemies not yet dying (DAT_00a3ba4a): +1 at set-up, −1 when the death starts (FUN_00445660). */
@@ -152,6 +154,10 @@ export interface World {
   pushOut?(c: [number, number, number], r: number): { dir: [number, number, number]; depth: number } | undefined;
   /** A model's bounding sphere (model space), for the shot's body-part test; undefined while not loaded. */
   modelBounds?(id: number): { center: [number, number, number]; radius: number } | undefined;
+  /** A model's data (vertex records — the chain rig's seams, core/chain-rig.ts); undefined while not loaded. */
+  polModel?(id: number): import('@ttotd/formats').PolModel | undefined;
+  /** Word box slots free (DAT_00a3b280's empty entries, FUN_0041ac10; 14 in all). */
+  freeBoxSlots?(): number;
   /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */
