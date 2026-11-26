@@ -94,6 +94,7 @@ export class FrameStepper {
   lastShot?: unknown;
   private challenged = 0;
   private segments = 0;
+  private fightCommands = 0;
   private readonly fightCam: FightCamera;
   /** Last frame's registrations and whether its fight had no enemies left (FUN_0040cda0). */
   private aims: AimEntry[] = [];
@@ -160,6 +161,10 @@ export class FrameStepper {
     if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
     this.boxes.applySetup(p.words, w);
     w.sceneryWords = p.sceneryWords;
+    if (p.fightCommands !== this.fightCommands) {
+      this.fightCommands = p.fightCommands;
+      w.attackLock = false; // FUN_0044f310 (op 0x30 0x21)
+    }
     if (p.segmentStarts !== this.segments) {
       this.segments = p.segmentStarts;
       w.animFrame = 0; // FUN_0044eab0: DAT_00a143b0 = 0

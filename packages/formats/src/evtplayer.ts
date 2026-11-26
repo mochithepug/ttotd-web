@@ -151,6 +151,8 @@ export class EventPlayer {
    * cleared when an enemy wait ends at 0).
    */
   sceneryWords = 0;
+  /** Event op 0x30 commands with mode 0x21 so far (each clears the off-screen attack lock DAT_00a11a78). */
+  fightCommands = 0;
   /** Segment starts so far (event op 0x4d). */
   segmentStarts = 0;
   /** Event op 0x68 (FUN_0044fb50 → FUN_004b3d50): the word level's clamp, DAT_005ea734 max / DAT_00839ca8 min. */
@@ -536,6 +538,7 @@ export class EventPlayer {
         case 0x6d: {
           // 0x6C / 0x6D queue only with one / two players (DAT_00a3b844)
           const mine = op === 0x30 || (op === 0x6c && this.opts.players === 1) || (op === 0x6d && this.opts.players === 2);
+          if (op === 0x30 && w(1) === 0x21) this.fightCommands++; // FUN_0044f310: DAT_00a11a78 = 0
           if (mine && !this.skipping) {
             const mode = w(1);
             const params = Array.from({ length: len / 4 - 2 }, (_, k) => w(2 + k));

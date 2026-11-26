@@ -119,6 +119,8 @@ export interface World {
   active: number;
   /** This frame's registrations with their aim points (FUN_004205d0, for the fight camera — core/fightcam.ts). */
   aims?: AimEntry[];
+  /** DAT_00a11a78: an attack began off screen — no other may start until it is released (FUN_00444e90). */
+  attackLock?: boolean;
   /** DAT_005ea728: frames before any zombie may start an attack (core/player.ts restartAttackTimer). */
   attackTimer?: number;
   /** Zombies allowed per distance band (event op 0x0F, DAT_00a3b7f0..). */

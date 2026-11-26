@@ -809,7 +809,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     const s = loadScene(dir!, 1, 1, Infinity, true);
     let knocked = false;
     for (let f = 0; f < 1000 && !knocked; f++) {
-      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) { // (whether a shot crosses a book depends on who is typed when)
         s.type(b.word);
         break;
       }

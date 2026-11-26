@@ -20,11 +20,8 @@
  * impact effect (FUN_004430d0 → FUN_00411bc0 / FUN_00411ae0); the finished word kills: behaviour 6
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
  * frame for 120 frames, then gone); the live-enemy count (DAT_00a39546) drops when the death motion ends.
- * Not ported: blood and score (FUN_00411df0), voices,
- * the corpse twitch (FUN_00443e50).
- * One-player rules only. Not ported: the off-screen attacker lock (FUN_00436fa0 / DAT_00a11a78), lost arms
- * (FUN_00444970), the attack cool-down (+0x1340 / +0x136c), being hit, word box, head turning to the player
- * kind-6 effects, groans and other sounds, translucent part models (FUN_00442510's fades).
+ * One-player rules only. Not ported: blood and score (FUN_00411df0), voices, groans and other sounds, kind-6 effects,
+ * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { rotationMatrix, toAngle } from '../core/angles.ts';
@@ -652,7 +649,7 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /** Behaviour 7 (FUN_00443f70): sink 0.04 a frame for 120 frames, then end. */
-  private sink() {
+  private sink(w: World) {
     if (this.state === 0) {
       this.flags2 &= ~0x20000200;
       this.flags = (this.flags | 0xa0000) >>> 0;
@@ -664,6 +661,26 @@ export class Zombie implements GameObject, WordOwner {
       this.flags = (this.flags | 0x10000) >>> 0;
       this.dead = true;
     }
+    this.twitch(w);
+  }
+
+  /**
+   * FUN_00443e50 (each sinking frame): the frozen counter is set from a two-entry table by the death motion —
+   * (rand % 17) >> 4 picks the second (a twitch) one time in 17: 0x412–0x419 @005a2690[(m − 0x412)·2], 0x431
+   * @005a26d0, 0x206 @005a26d8, 0x430 @005a26f0, 0x43d @005a26e8, 0x453 @005a26e0; other motions: nothing (no rand).
+   */
+  private twitch(w: World) {
+    const m = this.rig.motion, pe = w.pe;
+    let t: number;
+    if (m >= 0x412 && m <= 0x419) t = 0x005a2690 + (m - 0x412) * 8;
+    else if (m === 0x431) t = 0x005a26d0;
+    else if (m === 0x206) t = 0x005a26d8;
+    else if (m === 0x430) t = 0x005a26f0;
+    else if (m === 0x43d) t = 0x005a26e8;
+    else if (m === 0x453) t = 0x005a26e0;
+    else return;
+    const k = (w.rand() % 0x11) >> 4;
+    if (pe) this.rig.counter = pe.i32(t + k * 4);
   }
 
   private i32(o: number) {
@@ -828,7 +845,7 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 6) this.die(w);
     else if (this.behaviour === 9) this.knockedOff(w);
     else if (this.behaviour === 12) this.fallOffLedge(w);
-    else if (this.behaviour === 7) this.sink();
+    else if (this.behaviour === 7) this.sink(w);
     else if (this.behaviour === 39) this.waitRelease(w);
     else if (this.behaviour === 5) this.waitTurn(w);
     else if (this.behaviour === 33) this.throwItems(w);
@@ -1198,13 +1215,21 @@ export class Zombie implements GameObject, WordOwner {
 
   /** Behaviour 2 (FUN_00444770): stand facing the player; take the attack slot → 3; too close → 4. */
   private stand(w: World) {
+    this.band(w); // FUN_00445750: the allowance (+0x135c) for this band
+    this.armsKind(); // FUN_00444970
+    if (this.flags2 & 0x20000 && !this.onScreen(w)) {
+      // the off-screen attacker stands off screen again: the lock goes
+      this.flags2 &= ~0x20000;
+      w.attackLock = false;
+    }
     const near = (w.bands[this.bandRow] ?? [25])[0]!;
     if (this.skeleton !== 0 && !(this.flags2 & 0x40400) && this.playerDistance(w) < near - 1) {
       this.behaviour = 4;
       this.state = 0;
       return;
     }
-    // Allowed to ask: no +0x400 flag, within the queue allowance, fewer than 3 ready ahead (cool-down +0x1340 not ported)
+    // Allowed to ask: no +0x400 flag, within the queue allowance, fewer than 3 ready ahead (the cool-down +0x1340 is
+    // only set by behaviour 0x13 — not in Stage 1)
     if (!(this.flags2 & 0x400) && this.queuePlace < this.allowance && this.queueReady < 3 && this.requestAttack(w)) {
       this.behaviour = this.kind === 4 ? 0x34 : 3;
       this.state = 0;
@@ -1212,25 +1237,72 @@ export class Zombie implements GameObject, WordOwner {
     }
     const set = w.motionSet(this.skeleton, this.kind);
     if (set && this.rig.motion !== set[0]) this.rig.blendTo(set[0]!, w.rand() % 5, 10); // + voice 0x1917a9
+    if (this.flags2 & 0x400 && w.motions.frames(this.rig.motion) - 2 <= this.rig.frame) this.flags2 &= ~0x400;
     const target = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]);
     this.place.angles[1] = turnTowards(this.place.angles[1], target, 0x40); // FUN_00437250
   }
 
-  /** FUN_00444e90, one player: take the player's attack slot if it is free. */
+  /**
+   * FUN_00444e90, one player: take the player's attack slot if it is free — not while another attack that began off
+   * screen holds the lock (DAT_00a11a78); starting one off screen takes the lock (flags2 0x20000).
+   */
   private requestAttack(w: World): boolean {
     this.victim = -1;
     if ((w.attackTimer ?? 0) !== 0) return false; // FUN_004b14c0: the attack timer has not run out
+    if (w.attackLock) return false;
     if (w.attackSlots[0]) return false;
     this.victim = 0; // FUN_00437180: the player is in the fight
+    if (!this.onScreen(w)) {
+      this.flags2 |= 0x20000;
+      w.attackLock = true;
+    }
     w.attackSlots[0] = 1;
     return true;
   }
 
-  /** FUN_00445620: give the attack slot back. */
+  /** FUN_00436fa0: the aim point's view position (+0x70, last frame) within |x| ≤ P/2, |y| ≤ 240 on screen. */
+  private onScreen(w: World): boolean {
+    const a = this.worldAnchor;
+    if (!a) return false;
+    const v = transformPoint(w.view, [a[0], f32(a[1] - 4), a[2]]);
+    const P = w.projScale, sx = f32((P * v[0]) / v[2]), sy = f32((P * v[1]) / v[2]);
+    return -(P * 0.5) <= sx && sx <= P * 0.5 && -240 <= sy && sy <= 240;
+  }
+
+  /**
+   * FUN_00444970 (behaviour 2, each frame): skeleton 1 — kind 0 once neither arm shows its damaged models; skeletons
+   * 0x13 / 0x14 (not kinds 5 / 7) — an arm whose model is outside its ranges is lost (+0x131c bit), the kind = arms
+   * left (0–2), and with flags2 0x40 none left → kind 5.
+   */
+  private armsKind() {
+    const m5 = this.rig.model(5), m8 = this.rig.model(8);
+    const inR = (v: number, lo: number, hi: number) => lo <= v && v <= hi;
+    if (this.skeleton === 1) {
+      if (!(inR(m5, 0x1ef4, 0x1ef6) || inR(m8, 0x1eee, 0x1ef0))) this.kind = 0;
+      return;
+    }
+    if ((this.skeleton !== 0x13 && this.skeleton !== 0x14) || this.kind === 7 || this.kind === 5) return;
+    let n = 0;
+    if (inR(m5, 0x221f, 0x2223) || inR(m5, 0x2251, 0x2254)) n++;
+    else this.damage |= 1 << 1; // @004e5455
+    if (inR(m8, 0x2217, 0x221b) || inR(m8, 0x224a, 0x224d)) n++;
+    else this.damage |= 1 << 2; // @004e5458
+    this.kind = n;
+    if (this.flags2 & 0x40 && this.kind === 0) {
+      this.kind = 5;
+      this.flags2 &= ~0x40;
+    }
+  }
+
+  /** FUN_00445620: give the attack slot back (and the off-screen lock, flags2 0x20000). */
   private releaseAttack(w: World) {
     if (this.victim !== -1) {
       w.attackSlots[this.victim] = 0;
       this.victim = -1;
+    }
+    if (this.flags2 & 0x20000) {
+      this.flags2 &= ~0x20000;
+      w.attackLock = false;
     }
   }
 
