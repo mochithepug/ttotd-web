@@ -95,3 +95,14 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 |---|---|---|
 | `FUN_004846d0` hit / `FUN_00484850` | **fixed** | Every accepted hit clears DAT_0087b95c — the challenge flag — so a hit during the challenge fails it at once (states 0 / 1 → 2, "TIME OVER"); the port never failed it. Hits also count during the continue countdown (mode 6: player states 1, 4, 5): rank −2, grace; lives stay at 0 (`FUN_00483770`). n/a: mode 5, the no-damage flag, player 2. |
 | `FUN_0040ed70` / `FUN_0040f5b0` shot | ok | The body-part write (+0x190 for owners without word flag 1) can't reach the agile zombie or the frog in practice: their own task clears flag 8 before that frame's hit test, so the shot finds a box owner without flag 8 and does nothing. n/a: player 2, impact effects (presentation), props with meshes (audit todo). |
+
+## New creatures (types 0x40, 0x20 / 0x24, 0x25, 0x28 / 0x29, 0x12)
+
+Ported in this session from the decompiled bodies branch by branch (objects/t40-eels.ts, t20-t24-figures.ts,
+t25-actor.ts, t28-t29.ts, t12-flipbook.ts); their headers list what was left out (sounds, score, effects, other
+stages' variants). Not re-read in this pass.
+
+## Not checked in this pass
+
+Placed props (breakables, oil drums, barrels, items), doors / chairs / mice, pushing — ported earlier from their
+functions with tests; the props' own collision meshes are still the audit's open item.
