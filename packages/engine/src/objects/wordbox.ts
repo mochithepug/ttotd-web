@@ -121,6 +121,9 @@ export class WordBox {
         this.deck.release(this.slot);
       }
     }
+    // FUN_004b2a30 in mode 6 (DAT_00a3baa8 = 0 in play): only while words are allowed (DAT_00a3b7c0 — the letterbox
+    // task sets it as the bars slide away and clears it once they are back in, core/frame.ts stepHud)
+    if (w.hud && !w.hud.wordsOn) return;
     const f = o.wordFlags;
     // FUN_004b2a30: the usual conditions, or word flag 0x200 (always — thrown items)
     const may =
@@ -446,7 +449,7 @@ export class WordBoxes {
   update(w: World) {
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
     // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).
-    if (w.key === CANCEL_KEY && !((w.typingFlags ?? 0) & ~0x102)) {
+    if (w.key === CANCEL_KEY && !((w.typingFlags ?? 0) & ~0x102) && (!w.hud || w.hud.wordsOn)) {
       const t = this.boxes.find((b) => b.slot === w.targets[0]);
       if (t) t.typed = 0;
       w.targets[0] = -1;

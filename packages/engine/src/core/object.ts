@@ -115,7 +115,7 @@ export interface World {
    * The letterbox (FUN_0047f4a0): `bars` 1 = the cinematic bars in, 0 = gone (gameplay: the lives are shown, mode 2);
    * `setHudMode` writes DAT_00a3e7b4 (civilian op 0x1B).
    */
-  hud?: { mode: number; bars: number };
+  hud?: { mode: number; bars: number; wordsOn?: boolean };
   setHudMode?: (mode: number) => void;
   /** The mission card on screen (objects/mission-card.ts), for the screen layer. */
   missionCard?: import('../objects/mission-card.ts').MissionCardView;
