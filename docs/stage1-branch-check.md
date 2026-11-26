@@ -27,3 +27,6 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_004446c0` behaviour 5 | ok | |
 | `FUN_00443d70` / `FUN_00445840` behaviour 6 | ok | n/a: behaviour 8 for skeletons 0x12 / 3; `FUN_00445680` skipped with +0x38 bit 1 (never set). |
 | `FUN_00443f70` / `FUN_00443e50` behaviour 7 | **fixed** | The corpse twitch: each sinking frame the frozen frame comes from a two-entry table by the death motion, the twitch one time in 17 — and **one random number a frame per sinking corpse**, which the port skipped (the random sequence drifted after every death). |
+| `FUN_00446700` behaviour 0x12 | ok | Also passes when the second camera's time (DAT_00a14d78, 0 with one player) equals the cue — no Stage 1 cue is 0. |
+| `FUN_00446080` / `FUN_00446290` / `FUN_00446350` behaviours 0xd / 0xe / 0xf | ok | 0xd's dust (FUN_00412010) presentation. |
+| `FUN_00447380` behaviour 0x1a (leap) | **fixed** | flags2 0x4000 while in the air (a kill does not start the death mid-air), killed in the air → motion 0x430, on landing flags2 0x20000000, flag 0x20000 off, the hold frames F − rand % 30 − 1 and the voice (two random numbers the port skipped), dead on landing → behaviour 6. n/a: kind 5's screen shake. |

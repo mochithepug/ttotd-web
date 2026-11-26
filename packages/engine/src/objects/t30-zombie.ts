@@ -1857,6 +1857,8 @@ export class Zombie implements GameObject, WordOwner {
         const jump = (this.flags & 0x1000000) !== 0;
         r.blendTo(jump ? 0x3c4 : 999, 0, jump ? 5 : 1);
         this.state = 2;
+        // flags2 0x4000: a kill in the air does not start the death until it lands
+        this.flags2 = ((this.flags2 & ~0x20010000) | 0x4000) >>> 0;
         this.flags &= ~0x1000000;
       }
       // falls through
@@ -1875,17 +1877,28 @@ export class Zombie implements GameObject, WordOwner {
       case 3:
         this.fall();
         if (r.frame < 1 || this.airFrames < 0x15) this.flags &= ~0x4000;
-        else this.flags |= 0x4000;
+        else {
+          this.flags |= 0x4000;
+          if (this.hp < 1 && r.motion !== 0x430) r.blendTo(0x430, 0, 5); // killed in the air
+        }
         if (--this.airFrames >= 0) return;
-        // landed (FUN_0043cf20 stops the movement)
+        // landed: FUN_0043cf20 stops the movement
+        this.flags2 = (this.flags2 | 0x20000000) >>> 0;
         this.vel = [0, 0, 0];
         this.acc = [0, 0, 0];
-        this.flags &= ~0x4000;
-        this.hold = w.motions.frames(r.motion) - 1; // exe: − rand() % 30 (rand not ported)
+        this.hold = w.motions.frames(r.motion) - (w.rand() % 0x1e) - 1;
+        if (!(this.flags2 & 0x10000000)) this.flags &= ~0x20000;
+        // kind 5: screen shake 0x20 (not ported); others the landing effect @005a223c (presentation)
+        w.rand(); // FUN_00437ab0(obj, 3): the voice (not played)
         this.state = 4;
       // falls through
       case 4:
-        if (r.frame >= this.hold) {
+        if (this.hp < 1) {
+          this.behaviour = 6;
+          this.state = 0;
+          this.flags2 = ((this.flags2 & ~0x4000) | 0x80000000) >>> 0;
+        } else if (r.frame >= this.hold) {
+          this.flags2 &= ~0x4000;
           this.flags &= ~0x2000;
           this.behaviour = 1;
           this.state = 0;
