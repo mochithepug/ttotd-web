@@ -60,3 +60,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
 11. **Player position (new 2026-11-26).** Characters now aim at a point 15 below the camera (the exe's player
     position) instead of the camera itself. *Check:* zombies' and the boss daemon's distances and heights in fights
     feel the same as the original (e.g. where the daemon flies, how close zombies come).
+
+- **Challenge and hits** (2026-11-27): the mission card says only "Defeat 10 zombies in 30 seconds", but the exe's hit
+  routine `FUN_004846d0` clears DAT_0087b95c on every accepted hit, and the challenge's states 0 / 1 then end it as
+  "TIME OVER". Ported as the code says; worth a check in the original (does one hit end the challenge?).

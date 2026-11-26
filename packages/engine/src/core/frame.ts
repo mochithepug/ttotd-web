@@ -10,6 +10,7 @@ import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
+import { MissionCard } from '../objects/mission-card.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
@@ -93,6 +94,7 @@ export class FrameStepper {
   /** What the last shot hit (tests). */
   lastShot?: unknown;
   private challenged = 0;
+  private carded = 0;
   private segments = 0;
   private fightCommands = 0;
   private readonly fightCam: FightCamera;
@@ -184,6 +186,10 @@ export class FrameStepper {
     w.defaultFloor = p.defaultFloor;
     w.fightCamDone = p.fightDone;
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
+    for (; this.carded < p.missionCards.length; this.carded++) {
+      const c = p.missionCards[this.carded]!;
+      this.objects.push({ obj: new MissionCard(c.kind, c.frames, w.pe), type: -1 });
+    }
     for (; this.challenged < p.challenges.length; this.challenged++)
       this.objects.push({ obj: new Challenge(p.challenges[this.challenged]!, w, () => (p.challengeOn = 0), () => p.challengeOn !== 0), type: -1 });
     rankQueue(w);

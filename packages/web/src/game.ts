@@ -102,6 +102,20 @@ let raf = 0;
 let skipSign: HTMLCanvasElement | undefined;
 /** Chapter title textures (scr_chapter_stN, 2D palettes) by stage. */
 const titleImages = new Map<number, (HTMLCanvasElement | undefined)[]>();
+/** 2D sprites by exe sprite id (g_sprite_set @005c1258 / g_sprite_tex @005c5028, 4-byte entries). */
+const spriteImages = new Map<number, HTMLCanvasElement | undefined>();
+
+/** Load sprite `id`: its texture set's file and the texture with that global id. */
+async function loadSprite(a: Assets, id: number) {
+  if (spriteImages.has(id)) return;
+  spriteImages.set(id, undefined);
+  const setIndex = a.pe.i32(0x005c1258 + id * 4), texId = a.pe.i32(0x005c5028 + id * 4);
+  const set = a.sets.find((s) => s.index === setIndex);
+  const k = set ? set.textures.findIndex((t) => t.id === texId) : -1;
+  if (!set || k < 0) return;
+  const t = (await a.textures(set.name, false))?.get(k);
+  if (t) spriteImages.set(id, textureCanvas(t));
+}
 /** Models by global id (null while loading or missing). */
 const modelCache = new Map<number, { gpu: GpuModel; tex?: TextureSource; model: PolModel } | null>();
 
@@ -215,6 +229,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   });
   await loadSkipSign(a);
   await loadTitle(a, stage);
+  // the mission card (op 0x62): "MISSION" letters and the instruction images (objects/mission-card.ts)
+  for (const id of [0xdb8, 0xdb9, 0xdba, 0xdbb, 0xdbc, 0xb72, 0xb73, 0xb74, 0xb75, 0xb78, 0xb79, 0xb7a, 0xb7b]) await loadSprite(a, id);
   if (my !== token) return;
   player.bands = readApproachBands(a.pe);
   const rng = new CrtRand();
@@ -494,10 +510,23 @@ function drawTitle(g: Game, rect: DOMRect) {
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
+  const s = w / 640;
+  // the mission card: sprites centred on their 640×480 points
+  const mc = g.world.missionCard;
+  if (mc) {
+    const put = (id: number, x: number, y: number, alpha: number) => {
+      const img = spriteImages.get(id);
+      if (!img || alpha <= 0) return;
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.drawImage(img, x * s - (img.width * s) / 2, y * s - (img.height * s) / 2, img.width * s, img.height * s);
+    };
+    for (const l of mc.letters) put(l.sprite, l.x, l.y, mc.letterAlpha);
+    for (const l of mc.image) put(l.sprite, l.x, l.y, mc.imageAlpha);
+    ctx.globalAlpha = 1;
+  }
   const card = g.objects.find((o): o is TitleCard => o instanceof TitleCard);
   const images = titleImages.get(g.stage);
   if (!card || !images) return;
-  const s = w / 640;
   for (const l of card.layers) {
     const img = images[l.k];
     if (!img || l.alpha <= 0) continue;

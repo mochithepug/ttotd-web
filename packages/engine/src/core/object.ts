@@ -109,6 +109,8 @@ export interface World {
    * a key, 0x40 … and that finishes the word (FUN_004b27e0); cleared by FUN_004b27c0 / FUN_004b2700(p, 1).
    */
   typingFlags?: number;
+  /** The mission card on screen (objects/mission-card.ts), for the screen layer. */
+  missionCard?: import('../objects/mission-card.ts').MissionCardView;
   /** Clears the challenge flag DAT_0087b95c (a player was hit: the challenge fails). */
   clearChallenge?: () => void;
   /** Player camera yaw (DAT_00a149f0), Sega units. */

@@ -738,6 +738,28 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(overAt - onAt).toBeLessThan(30 * 60);
   });
 
+  it('block 4: op 0x62 shows the mission card — "MISSION" letter by letter, the instruction image held 120 frames, then gone', () => {
+    const s = loadScene(dir!, 1, 4, Infinity);
+    let first = -1, full = -1, gone = -1, maxLetters = 0;
+    for (let f = 0; f < 900 && gone < 0; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 25 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const mc = s.world.missionCard;
+      if (mc && first < 0) first = f;
+      if (mc) maxLetters = Math.max(maxLetters, mc.letters.length);
+      if (mc && mc.imageAlpha >= 1 && full < 0) full = f;
+      if (first >= 0 && !mc && gone < 0) gone = f;
+    }
+    expect(first).toBeGreaterThan(0);
+    expect(maxLetters).toBe(7);
+    expect(s.world.pe!.i16(0x0058cdec)).toBe(0xb72);
+    expect(full - first).toBeGreaterThan(20 + 60);
+    expect(gone - full).toBeGreaterThanOrEqual(120);
+  });
+
   it('block 4 challenge timed out: keys ignored from TIME OVER, then the words left finish by themselves (FUN_004b27e0)', () => {
     const s = loadScene(dir!, 1, 4, Infinity);
     let overAt = -1, aliveAtOver = 0, typedDuringLock = false, endAt = -1;

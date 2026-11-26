@@ -138,6 +138,8 @@ export class EventPlayer {
    * how many to spawn, and the records with their weights (10 slots). The engine runs them (objects/challenge.ts).
    */
   challenges: { time: number; delay: number; maxAlive: number; count: number; records: SpawnRecord[]; slots: number[] }[] = [];
+  /** Mission cards (op 0x62, FUN_00420a30): the instructions shown before a challenge. */
+  missionCards: { kind: number; frames: number }[] = [];
   /** DAT_0087b95c: a challenge is on (op 0x60 sets it, its end clears it; op 0x63 waits for a value). */
   challengeOn = 0;
   /** Camera mode 0x12 [n] (FUN_0040de70): the players' body routine @005b9900[n]; seq counts the commands. */
@@ -382,6 +384,12 @@ export class EventPlayer {
           advance();
           break;
         }
+        case 0x62:
+          // FUN_00420a30: the mission card task FUN_004968a0 — kind (which instruction image), frames it holds
+          this.missionCards.push({ kind: w(1), frames: w(2) });
+          this.add('other', `mission card ${w(1)} (held ${w(2)} frames)`);
+          advance();
+          break;
         case 0x63:
           // FUN_0044fad0: yield once, then until DAT_0087b95c = n
           if (!this.yieldFlag) {
