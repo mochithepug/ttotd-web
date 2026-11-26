@@ -61,3 +61,12 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_004b2400` category | ok | |
 | `FUN_004b19f0` / `FUN_004b23a0` | ok | |
 | `FUN_004b3080` target start / `FUN_004b32f0` letter | **fixed** | The challenge's player flags (DAT_00839cac) were not ported: from "TIME OVER" / "CLEAR" (states 2 / 3, `FUN_004b2700`) the player can't take a target and keys are ignored; in state 6 (`FUN_004975e0` → `FUN_004b27e0`, flags 4 / 8 / 0x40) the first box takes the target by itself and its word completes — the zombies still up at "TIME OVER" die, one a frame — and the challenge ends after 61 frames **with no target** (DAT_00839d14), not 61 frames. n/a: mode 1 / 5 branches, player 2. |
+
+## Agile zombie (type 0x31, objects/t31-agile.ts)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| task @004386f0 | ok | n/a: the +0x1340 timer (only skeleton 0x16 sets it, `FUN_00439210`). |
+| `FUN_00438ca0` / `FUN_00438d40` node hook | **fixed** | The head turn (`FUN_00442c60`, shared with the zombie now) on the ground or ceiling unless flag 0x40000; the animated parts 0x23dd / 0x2410 count the frames since the segment start (DAT_00a143b0), not the game frame. n/a: skeleton 0x18's cases, model 0x2386's fade. |
+| `FUN_00438b20` → `FUN_0043b420` / `FUN_0043b460` surface following | **fixed** | Was only a floor snap on the ground. Now the exe's segment test (yaw +0x8000 — Ghidra showed +0x2000 through a float pointer): on a wall the zombie is kept 6.5 out from the wall and, when the wall ends, switches to 8 (before, it walked off the wall's end in mid-air); on the ceiling the hit within 15; on the ground the hit or the default floor within 10, else falls (11). |
+| `FUN_0040ff10` wall push-out | ok | Already ported (`pushOutOfWalls`; the header was out of date). |

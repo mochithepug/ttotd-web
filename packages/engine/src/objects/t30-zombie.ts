@@ -729,7 +729,7 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /** FUN_004371d0: angle a moved towards b by at most `step` (the short way). */
-  private static approach(a: number, b: number, step: number): number {
+  static approach(a: number, b: number, step: number): number {
     a &= 0xffff;
     b &= 0xffff;
     const d = a - b, ad = Math.abs(d);
@@ -741,7 +741,7 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /** FUN_00437410: angle a within ±range of b. */
-  private static within2(a: number, b: number, range: number): boolean {
+  static within2(a: number, b: number, range: number): boolean {
     let hi = (b & 0xffff) + 0x10000 + range, lo = (b & 0xffff) - range + 0x10000;
     if (hi < lo) [lo, hi] = [hi, lo];
     a &= 0xffff;
@@ -820,15 +820,10 @@ export class Zombie implements GameObject, WordOwner {
 
   /** FUN_00442c60 → FUN_00442df0 (one player): the head's angles towards the player's eye height. */
   private headTurn(w: World, J: Mat4, M: Mat4): Mat4 {
-    const u = (this.place.angles[1] - 0x8000) & 0xffff;
-    const h = transformPoint(J, [0, 0, 0]);
-    const e = w.player ?? w.eye;
-    const [pitch, yaw] = lookAngles(e[0] - h[0], f32(e[1] + 15) - h[1], e[2] - h[2]);
-    let v = Zombie.approach(this.headPitch, pitch & 0xffff, 0xc0);
-    this.headPitch = Zombie.within2(v, 0, 0x4000) ? v : Zombie.approach(this.headPitch, 0, 0xc0);
-    v = Zombie.approach(this.headYaw, yaw & 0xffff, 0xc0);
-    this.headYaw = Zombie.within2(v, u, 0x4000) ? v : Zombie.approach(this.headYaw, u, 0xc0);
-    return rotateXLocal(rotateYLocal(rotateYLocal(M, -u), this.headYaw), this.headPitch);
+    const h = { pitch: this.headPitch, yaw: this.headYaw };
+    const out = turnHead(h, w, this.place.angles[1], J, M);
+    [this.headPitch, this.headYaw] = [h.pitch, h.yaw];
+    return out;
   }
 
   /** The behaviour table @005a215c for the ported behaviours (others hold still). */
@@ -1934,4 +1929,21 @@ export class Zombie implements GameObject, WordOwner {
   draw(): DrawItem[] {
     return this.items;
   }
+}
+
+/**
+ * FUN_00442c60 → FUN_00442df0 (one player), shared by the zombie and the agile zombie (FUN_00438d40): the head
+ * joint's pitch / yaw (+0x1324 / +0x1328) eased 0xc0 a frame towards the player's eye height, held within ±0x4000 of
+ * ahead (`bodyYaw` − 0x8000); returns the head's model matrix `M` turned by them (`J` = the joint's matrix).
+ */
+export function turnHead(h: { pitch: number; yaw: number }, w: World, bodyYaw: number, J: Mat4, M: Mat4): Mat4 {
+  const u = (bodyYaw - 0x8000) & 0xffff;
+  const p = transformPoint(J, [0, 0, 0]);
+  const e = w.player ?? w.eye;
+  const [pitch, yaw] = lookAngles(e[0] - p[0], f32(e[1] + 15) - p[1], e[2] - p[2]);
+  let v = Zombie.approach(h.pitch, pitch & 0xffff, 0xc0);
+  h.pitch = Zombie.within2(v, 0, 0x4000) ? v : Zombie.approach(h.pitch, 0, 0xc0);
+  v = Zombie.approach(h.yaw, yaw & 0xffff, 0xc0);
+  h.yaw = Zombie.within2(v, u, 0x4000) ? v : Zombie.approach(h.yaw, u, 0xc0);
+  return rotateXLocal(rotateYLocal(rotateYLocal(M, -u), h.yaw), h.pitch);
 }

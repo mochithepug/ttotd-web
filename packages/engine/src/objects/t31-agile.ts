@@ -16,16 +16,15 @@
  * animation phases `FUN_0043c690` from @005a2084 rows, the hit at the row's frame `FUN_0043bc90`), 10 jump back 50
  * from the player, 14 / 15 jump onto a wall to the side, 16 onto the ceiling (`FUN_0043ad20` / `FUN_0043aee0`: a
  * collision segment test), 11 fall when no floor under it, 1 flinch, 2 knocked down, 17 recover, 4 sink.
- * Not ported: the per-part damage models and +0x131c (parts broken), hit effects and sounds, the head turn
- * (FUN_00442c60), the wall push-out (FUN_0040ff10; its push between objects FUN_00410230 is ported, core/push.ts), the surface following on walls
- * (`FUN_0043b460` — on the ground: snapped to the floor here), props in the collision tests.
+ * Not ported: the per-part damage models and +0x131c (parts broken), hit effects and sounds,
+ * the props in the collision tests (FUN_0040fad0 here only tests the area meshes).
  */
-import { identity, invert, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
+import { identity, invert, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { restartAttackTimer } from '../core/player.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, type Pushable } from '../core/push.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
-import { heading, turnTowards } from './t30-zombie.ts';
+import { heading, turnHead, turnTowards } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
 type Vec3 = [number, number, number];
@@ -344,6 +343,43 @@ export class AgileZombie implements GameObject, WordOwner {
     return true;
   }
 
+  /**
+   * FUN_0043b460 / FUN_0043b420: keep to the surface it stands on. A segment through its position (T · Rx(pitch) ·
+   * Ry(yaw) applied to (0, 0, L) → (0, 0, 10) at yaw + 0x8000): on the ground (pitch 0x4000, L 10) the hit's height
+   * or the default floor; on the ceiling (flags2 0x100: pitch 0xc000, L 15) the hit's height or −1000; on a wall
+   * (flags2 0x20 with 0x80 / 0x40: pitch 0, yaw to that side by the quadrant it faces) the hit (else (1000, 1000))
+   * moved 6.5 back out, height kept. Within L → put there; else on the ground fall (11), on a wall / ceiling 8.
+   */
+  private followSurface(w: World) {
+    const p = this.place.pos, f2 = this.flags2, a = this.place.angles[1];
+    let side = 0, other = 0;
+    if (within(a, 0x8000, 0x2000)) [side, other] = [0x4000, 0xc000];
+    if (within(a, 0, 0x2000)) [side, other] = [0xc000, 0x4000];
+    if (within(a, 0x4000, 0x2000)) [side, other] = [0, 0x8000];
+    if (within(a, 0xc000, 0x2000)) [side, other] = [0x8000, 0];
+    let pitch = 0x4000, yaw = 0;
+    if (f2 & 0x80) [pitch, yaw] = [0, side];
+    if (f2 & 0x40) [pitch, yaw] = [0, other];
+    if (f2 & 0x100) [pitch, yaw] = [0xc000, 0];
+    const at = (o: readonly number[], ry: number, len: number) =>
+      transformPoint(rotateYLocal(rotateXLocal(translateLocal(identity(), o[0]!, o[1]!, o[2]!), pitch), ry & 0xffff), [0, 0, len]);
+    const L = f2 & 0x100 ? 15 : 10;
+    const b = at(p, yaw + 0x8000, 10), s = at(p, yaw, L);
+    const hit = w.segment?.([s[0]!, s[1]!, s[2]!], [b[0]!, b[1]!, b[2]!]);
+    const onWall = !(f2 & 0x100) && f2 & 0x20;
+    let x = p[0], y = p[1], z = p[2];
+    if (onWall) {
+      const o = at(hit ? [hit.point[0], p[1], hit.point[2]] : [1000, p[1], 1000], yaw + 0x8000, 6.5);
+      [x, z] = [o[0]!, o[2]!];
+    } else y = hit ? hit.point[1] : f2 & 0x100 ? -1000 : (w.defaultFloor ?? p[1]);
+    if (Math.sqrt(f32(f32(f32((z - p[2]) * (z - p[2])) + f32((y - p[1]) * (y - p[1]))) + f32((x - p[0]) * (x - p[0])))) <= L) {
+      [p[0], p[1], p[2]] = [f32(x), f32(y), f32(z)];
+      return;
+    }
+    if (!(f2 & 0x20)) this.set(11);
+    else if (this.behaviour !== 8) this.set(8);
+  }
+
   /** FUN_0043aee0: a ceiling above it (within 1000): jump there. */
   private ceiling(w: World): boolean {
     const p = this.place.pos;
@@ -365,20 +401,9 @@ export class AgileZombie implements GameObject, WordOwner {
     this.pushing(w);
     this.pushOutOfWalls(w);
     this.rig.pose(this.place);
-    // FUN_00438d40: the animated-texture parts
-    if (!(this.flags & 0x4000000)) {
-      for (let j = 0; j < this.rig.joints.length; j++) {
-        const m = this.rig.joints[j]?.node.model;
-        if (m === 0x23dd || m === 0x2410) this.rig.modelOverride.set(j, m + 1 + (w.frame % 0x32));
-      }
-    }
-    this.items = this.rig.draw(w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
-    // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface (on the ground: the floor within 10, else fall)
-    if ((this.behaviour === 7 || this.behaviour === 8) && !(this.flags2 & 0x20)) {
-      const p = this.place.pos, fl = w.floorAt?.(p[0], p[1] + 10, p[2]) ?? p[1];
-      if (p[1] - fl <= 10) p[1] = fl;
-      else this.set(11);
-    }
+    this.items = this.drawNodes(w, w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
+    // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface
+    if (this.behaviour === 7 || this.behaviour === 8) this.followSurface(w);
     if (!(this.flags & 0x4000)) {
       this.rig.counter++;
       this.rig.counter1++; // FUN_00438ca0: both channels
@@ -739,6 +764,32 @@ export class AgileZombie implements GameObject, WordOwner {
 
   /** +0x138 (the agile zombie is pushed by nothing it tests itself; others can still mark it). */
   pushedBy?: Pushable['pushedBy'];
+
+  /** +0x1324 / +0x1328 (never set by the set-up: 0). */
+  private readonly head = { pitch: 0, yaw: 0 };
+
+  /**
+   * FUN_00474ff0 with the node hook FUN_00438d40: joint 2 turned towards the player (FUN_00442c60) on the ground or
+   * the ceiling (flags2 0x100 or not 0x20) unless flag 0x40000; the animated-texture parts 0x23dd / 0x2410 by the
+   * frames since the segment start (DAT_00a143b0 % 50) unless flag 0x4000000. n/a: skeleton 0x18's cases, 0x2386's
+   * fade (flags2 4).
+   */
+  private drawNodes(w: World, big?: { joint: number; s: [number, number, number] }): DrawItem[] {
+    const out: DrawItem[] = [];
+    const joints = this.rig.joints;
+    const turn = (this.flags2 & 0x100 || !(this.flags2 & 0x20)) && !(this.flags & 0x40000);
+    for (let j = 1; j < joints.length; j++) {
+      const pj = joints[j];
+      let model = this.rig.model(j);
+      if (!pj || model <= 0) continue;
+      let M = big && j === big.joint ? scaleLocal(pj.matrix, ...big.s) : pj.matrix;
+      if (j === 2 && turn) M = turnHead(this.head, w, this.place.angles[1], pj.matrix, M);
+      if (!(this.flags & 0x4000000) && (model === 0x23dd || model === 0x2410)) model += 1 + ((w.animFrame ?? 0) % 0x32);
+      out.push({ model, world: M });
+    }
+    out.push(...this.rig.skinItems());
+    return out;
+  }
 
   /** FUN_00438c30: (x, y + 1.4r, z) on the ground, (x, y − 1.4r, z) on the ceiling (0x100), (x, y, z) on a wall (0xc0); r = 4. */
   pushSphere(): { centre: Vec3; radius: number } | undefined {
