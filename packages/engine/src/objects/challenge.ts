@@ -8,7 +8,11 @@
  *   1 `FUN_004971b0` all spawned: none left → 3 (clear); time up → 2.
  *   2 `FUN_00497210` time over / 3 `FUN_004973a0` clear: the flag DAT_0087b95c = 0 (op 0x63 waits for it), the
  *     players can't be hit (grace 10), 180 frames of "TIME OVER" / "CLEAR" (sprites — here `w.challengeHud`) → 6.
- *   6 `FUN_004975e0` after ~61 more frames (FUN_004b27e0): enemies −1, the task ends.
+ *   While 2 / 3 / 6 the player can't take a new target or type (DAT_00839cac 0x20, FUN_004b2700 each frame).
+ *   6 `FUN_004975e0`: each frame FUN_004b27e0 lets the game finish the words left — the first box takes the target
+ *     by itself and its word completes (flags 4 / 8 / 0x40: a zombie still up at "TIME OVER" dies, one a frame);
+ *     once 61 frames have passed with no target (DAT_00839d14) the flags are cleared (FUN_004b27c0 / FUN_004b2700),
+ *     enemies −1, the task ends.
  * The timer and the "remaining" count (FUN_00496a80) are shown in typing modes — here through `w.challengeHud`.
  * The clear (3) gives a bonus item at its frame 0x3c (objects/items.ts challengeBonus: FUN_00467570 / FUN_00454a90).
  * Not ported: sounds, the bonus's HUD message, the other stages' special picks.
@@ -78,6 +82,7 @@ export class Challenge implements GameObject {
         if (w.attackers === 0) this.end(w, 3);
       } else this.end(w, 2);
     } else if (this.state === 2 || this.state === 3) {
+      w.typingFlags = (w.typingFlags ?? 0) | 0x20; // FUN_004b2700(p, 0)
       for (const p of w.players ?? []) p.grace = Math.max(p.grace, 10);
       ++this.t;
       if (this.state === 3 && this.t === 0x3c && w.pe) challengeBonus(w, w.pe); // stages before 7
@@ -86,7 +91,11 @@ export class Challenge implements GameObject {
         this.wait = 0;
       }
     } else if (this.state === 6) {
-      if (++this.wait >= 0x3d) {
+      // FUN_004b27e0: frames with no target counted (DAT_00839d14); flags 4 | 8 | 0x40 (not 0x40 in mode 5)
+      if (w.targets[0] === -1) this.wait++;
+      w.typingFlags = (w.typingFlags ?? 0) | 0x4c;
+      if (this.wait >= 0x3d) {
+        w.typingFlags &= ~(0x4c | 0x20); // FUN_004b27c0, FUN_004b2700(p, 1)
         w.enemies--;
         w.challengeHud = undefined;
         this.dead = true;

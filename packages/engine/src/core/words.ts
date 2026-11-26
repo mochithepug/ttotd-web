@@ -97,6 +97,15 @@ export class WordDeck {
     return l;
   }
 
+  /** An entry of the special one-key lists (12 bytes: i16 value, i16 flags, …, +8 → the one-character text). */
+  private special(table: number, i: number): WordEntry {
+    const a = table + i * 12, p = this.pe.u32(a + 8);
+    const code = this.pe.u8(p);
+    // the English charset: codes 0xa2–0xab are '0'–'9', 0xac–0xc5 'A'–'Z' (formats/words.ts asciiToSjis)
+    const text = code >= 0xa2 && code <= 0xab ? String.fromCharCode(48 + code - 0xa2) : code >= 0xac && code <= 0xc5 ? String.fromCharCode(65 + code - 0xac) : '?';
+    return { value: this.pe.i16(a), text, codes: new Uint8Array([code]) };
+  }
+
   /** FUN_004b19f0: random index in [lo, hi) avoiding the last 16 picks, remembered. */
   private randomIndex(lo: number, hi: number): number {
     let i = lo;
@@ -171,10 +180,18 @@ export class WordDeck {
   }
 
   /** FUN_004b1f80 for a box in `slot` whose owner has word flags `flags` and hp `hp`. */
-  pick(slot: number, ownerFlags: number, hp: number): PickedWord | undefined {
+  pick(slot: number, ownerFlags: number, hp: number, frame = 0): PickedWord | undefined {
     const { category, flags } = this.categoryFor(ownerFlags, hp);
     const list = this.list(category);
     if (!list.length) return undefined;
+    // FUN_004b1f80, one-key owners (category 0): half the time first a special key — below rank 7 "F" / "J" (@0058eed0
+    // by frame parity), above rank 13 a quarter of that a digit 1–9 (@0058eee8[rand % 9])
+    if (category === 0 && (this.rng.next() & 1) === 0) {
+      let e: WordEntry | undefined;
+      if (this.rank < 7) e = this.special(0x0058eed0, frame & 1);
+      else if (this.rank > 13 && (this.rng.next() & 3) === 0) e = this.special(0x0058eee8, this.rng.next() % 9);
+      if (e && this.claim(e, slot)) return { entry: e, category };
+    }
     let lo = 0, hi = list.length;
     if (flags & 0x40) [lo, hi] = [0, 0x1d];
     else if (flags & 0x80) [lo, hi] = [0x1c, 0x2d];

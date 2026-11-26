@@ -7,7 +7,7 @@
 // body (calls and function pointers), and pointer tables (PTR_FUN_…) expanded from the exe — except the big
 // dispatch tables, which are limited to the entries Stage 1 uses. "Ported" = the address is cited in the port's
 // TypeScript (packages/*/src) on a line that does not say "not ported".
-import { readFileSync, readdirSync, statSync } from 'fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { PeImage, EventFile, EVT_COM_BASE, STAGE_EVENT_FILES, readSpawnRecords } from '../packages/formats/src/index.ts';
 
@@ -164,6 +164,9 @@ for (const line of readFileSync(join(root, 're/symbols.tsv'), 'utf8').split('\n'
 // --- report
 const all = process.argv.includes('--all');
 const rows = [...from.keys()].map((a) => ({ a, size: fns.get(a)!.size, root: from.get(a)!.root, parent: from.get(a)!.parent, c: cited.get(a) }));
+// --reached FILE: write every reached address (hex, one a line) — for the branch check's "can Stage 1 get here?"
+const reachedOut = process.argv[process.argv.indexOf('--reached') + 1];
+if (process.argv.includes('--reached') && reachedOut) writeFileSync(reachedOut, rows.map((r) => r.a.toString(16).padStart(8, '0')).sort().join('\n') + '\n');
 const reached = rows.length, ported = rows.filter((r) => r.c === 'ported').length;
 const triaged = rows.filter((r) => r.c !== 'ported' && triage.has(r.a) && triage.get(r.a)!.verdict !== 'todo');
 const byVerdict = new Map<string, number>();

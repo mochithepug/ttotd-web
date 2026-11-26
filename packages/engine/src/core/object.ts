@@ -103,6 +103,12 @@ export interface World {
   key?: string;
   /** Each player's target: the owner id (+0x3c) of the word being typed, −1 none (DAT_0083911c). */
   targets: number[];
+  /**
+   * DAT_00839cac[player 1]: typing flags set by the challenge (objects/challenge.ts) — 0x20 no new target and keys
+   * ignored (FUN_004b2700), 4 the next target is taken without a key, 8 the target's next letter is typed without
+   * a key, 0x40 … and that finishes the word (FUN_004b27e0); cleared by FUN_004b27c0 / FUN_004b2700(p, 1).
+   */
+  typingFlags?: number;
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
   /** DAT_00a1112c: a scene was skipped this frame (scene objects finish). */

@@ -703,6 +703,56 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(waitEnd).toBeDefined();
   });
 
+  it('one-key owners (word flag 0x10) at low rank get "F" / "J" about half the time (FUN_004b1f80 @0058eed0)', () => {
+    const s = loadScene(dir!, 1, 1, Infinity);
+    const d = s.world.words!;
+    const got = new Map<string, number>();
+    for (let i = 0; i < 400; i++) {
+      const p = d.pick(0, 0x10, 0, i);
+      if (p) got.set(p.entry.text, (got.get(p.entry.text) ?? 0) + 1);
+      d.release(0);
+    }
+    const fj = (got.get('F') ?? 0) + (got.get('J') ?? 0);
+    expect(fj).toBeGreaterThan(120);
+    expect(fj).toBeLessThan(280);
+    expect([...got.keys()].every((k) => k.length === 1)).toBe(true);
+  });
+
+  it('block 4 challenge timed out: keys ignored from TIME OVER, then the words left finish by themselves (FUN_004b27e0)', () => {
+    const s = loadScene(dir!, 1, 4, Infinity);
+    let overAt = -1, aliveAtOver = 0, typedDuringLock = false, endAt = -1;
+    for (let f = 0; f < 60 * 60 && endAt < 0; f++) {
+      const r = s.world.challengeHud?.result;
+      if (r === undefined) {
+        // slow typing: the time runs out with zombies still up
+        for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 240 === 0) {
+          s.type(b.word);
+          break;
+        }
+      } else if (overAt < 0) {
+        overAt = f;
+        aliveAtOver = s.boxes.boxes.filter((b) => b.shown && b.word).length;
+        const b = s.boxes.boxes.find((x) => x.shown && x.word);
+        if (b) {
+          s.type(b.word!.slice(0, 1));
+          s.step();
+          typedDuringLock = s.boxes.boxes.some((x) => x.typed > 0);
+          continue;
+        }
+      }
+      s.step();
+      if (overAt >= 0 && !s.world.challengeHud && endAt < 0) endAt = f;
+    }
+    expect(overAt).toBeGreaterThan(0);
+    expect(s.world.challengeHud).toBeUndefined();
+    expect(typedDuringLock).toBe(false);
+    expect(aliveAtOver).toBeGreaterThan(0);
+    // all killed by the auto-finish, the lock gone
+    expect(s.objects.filter((o) => o.obj instanceof Zombie && !o.obj.dead && o.obj.hp > 0).length).toBe(0);
+    expect(s.world.typingFlags ?? 0).toBe(0);
+    expect(endAt - overAt).toBeGreaterThanOrEqual(0xb4 + 0x3c); // the HUD shows a frame after the state change
+  });
+
   it('block 10 (the woman died): camera_release 1 lets the second moving fight start at once; the block goes on to block 3', () => {
     const s = loadScene(dir!, 1, 10, Infinity, true);
     for (let f = 0; f < 60 * 25 && s.player.block === 10; f++) {

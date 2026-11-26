@@ -119,7 +119,7 @@ export class WordBox {
     const a = o.anchor;
     if (this.word === undefined) {
       if (w.wordPickedFrame === w.frame) return; // one new word per frame (DAT_00839d24)
-      const picked = this.deck.pick(this.slot, f, o.hp);
+      const picked = this.deck.pick(this.slot, f, o.hp, w.frame);
       if (!picked) return;
       this.word = picked.entry.text;
       this.width = Math.trunc(f32(lineMetrics(this.pe, this.word).width + f32(2.3)));
@@ -149,8 +149,21 @@ export class WordBox {
 
   /** FUN_004b3080 / FUN_004b31f0 for player 1 with this frame's key. */
   private typing(w: World) {
-    const key = w.key;
-    if (key !== undefined) {
+    const key = w.key, f = w.typingFlags ?? 0;
+    if (f & 0xc) {
+      // flags 4 / 8 (the challenge's end): FUN_004b3080 / FUN_004b4260 mode 1 — the word's own next letter, no key
+      if (w.targets[0] === -1 && f & 4 && !(this.owner.wordFlags & 0x800000)) {
+        w.targets[0] = this.slot;
+        w.typingFlags = (f & ~4) | 8;
+      }
+      if (w.targets[0] === this.slot && (w.typingFlags ?? 0) & 8) {
+        const g = w.typingFlags ?? 0;
+        w.typingFlags = g & ~(g & 0x40 ? 0x48 : 8);
+        this.accept(w, g & 0x40 ? (this.word ?? '').length : undefined); // 0x40 → 0x80: the word is complete
+      }
+    } else if (f & 0x20) {
+      // FUN_004b3080 / FUN_004b32f0: no new target, keys ignored
+    } else if (key !== undefined) {
       if (w.targets[0] === -1 && this.nextKeyMatches(key)) {
         w.targets[0] = this.slot;
         this.type(w, key);
@@ -177,7 +190,13 @@ export class WordBox {
       this.misses++;
       return;
     }
-    this.typed += t[this.typed] === ' ' && key !== ' ' ? 2 : 1; // a skipped space
+    this.accept(w, this.typed + (t[this.typed] === ' ' && key !== ' ' ? 2 : 1)); // a skipped space
+  }
+
+  /** A correct letter (typed up to `to`, default the next one): the shot, the hit and, at the end, the word done. */
+  private accept(w: World, to = this.typed + 1) {
+    const t = this.word ?? '';
+    this.typed = to;
     // FUN_004b31f0: the cursor on the owner; a correct letter pulls the trigger (DAT_00839c70) — core/shot.ts
     if (this.owner.anchor) (w.shots ??= []).push({ player: 0, ...cursorAt(this.owner.anchor, w.projScale) });
     this.owner.letterHit?.(w, 0);
@@ -413,7 +432,7 @@ export class WordBoxes {
   update(w: World) {
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
     // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).
-    if (w.key === CANCEL_KEY) {
+    if (w.key === CANCEL_KEY && !((w.typingFlags ?? 0) & ~0x102)) {
       const t = this.boxes.find((b) => b.slot === w.targets[0]);
       if (t) t.typed = 0;
       w.targets[0] = -1;

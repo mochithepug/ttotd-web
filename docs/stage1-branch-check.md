@@ -51,3 +51,13 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_00481060` script | ok | Ops Stage 1 uses and the port leaves out: 0x13–0x15 / 0x21 / 0x22 / 0x2a effects and voices, 0x16 / 0x17 the push sphere (civilians never push), 0x1b a display global, 0x2b drill mode only, 0x25 (its state has no reader anywhere in the exe). |
 | `FUN_00480860` segment end | **fixed** | Segment flag 0x1000 (in Stage 1's civilian scripts 3–5 times each): in a fight the wait ends once the fight camera rests on its default view with no enemy registered (DAT_00a3946f, `FUN_0040cfe0` / `FUN_0040d7a0`, cleared each frame by `FUN_0040ca00`) or is back (DAT_00a3946d) — the port ignored it. n/a: 0x400 (its counter is never set). |
 | `FUN_00481eb0` turn | ok | n/a: the riding branch (LAB_004807c0). |
+
+## Word boxes and typing (objects/wordbox.ts, core/words.ts)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| `FUN_004b2a30` box task | ok | Box easing (1/30 a frame, 10-unit catch-up), one new word a frame, the cancel key, the scenery-box drop, the target / type loop. The cancel is now off while the challenge's typing flags are set. n/a: the two-player and mode 5 / 9 branches, word flags 0x800 / 0x1000 / 0x2000 (no Stage 1 owner). |
+| `FUN_004b1ef0` / `FUN_004b1f80` word pick | **fixed** | One-key owners (category 0, e.g. word flag 0x10 or hp 1): half the time (rand & 1) a special key first — below rank 7 "F" / "J" (@0058eed0, by frame parity), above 13 one time in four a digit 1–9 (@0058eee8) — then the normal pick (16 random tries avoiding the last 16, then downwards). Two more random numbers per such pick. n/a: the item word list path (item 6 is not in Stage 1's item tables), the DAT_00839d08 filters (set only by modes Stage 1 doesn't reach), stage 7's list. |
+| `FUN_004b2400` category | ok | |
+| `FUN_004b19f0` / `FUN_004b23a0` | ok | |
+| `FUN_004b3080` target start / `FUN_004b32f0` letter | **fixed** | The challenge's player flags (DAT_00839cac) were not ported: from "TIME OVER" / "CLEAR" (states 2 / 3, `FUN_004b2700`) the player can't take a target and keys are ignored; in state 6 (`FUN_004975e0` → `FUN_004b27e0`, flags 4 / 8 / 0x40) the first box takes the target by itself and its word completes — the zombies still up at "TIME OVER" die, one a frame — and the challenge ends after 61 frames **with no target** (DAT_00839d14), not 61 frames. n/a: mode 1 / 5 branches, player 2. |
