@@ -697,3 +697,9 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - **The player's position** (DAT_00a396a0) is now separate from the camera eye: 15 units lower (along the camera's up
   on paths), and in fights the fight path's eye rather than the turning fight camera. Zombies, frogs, the agile zombie,
   civilians, the boss and the player body use it, as in the exe (the boss's daemon targets were 15 too high).
+- **Challenge clear bonus**: clearing block 4's 30-second challenge now gives the exe's bonus item (a life, rank −6
+  or points, weighted towards a life when lives are low). **Zombie kind after arm hits** (FUN_004432f0): damaged /
+  lost arms change a zombie's kind — its motion and attack set — as in the exe.
+- Audit state: every exe function reached from Stage 1 is now either cited by the port or triaged (re/audit-triage.tsv)
+  — except the props' own collision meshes (doors, gates, block 6's door: FUN_0040fc70 / FUN_0040f200 /
+  FUN_0040fd40 / FUN_0040f0a0), still to do.

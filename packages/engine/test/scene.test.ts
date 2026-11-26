@@ -675,7 +675,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
   it('block 4 challenge (op 0x60): 10 zombies, one every 90 frames while under 2 attack; all killed → clear; the script waits for it (op 0x63)', () => {
     const s = loadScene(dir!, 1, 4, Infinity);
     const zs = new Set<unknown>();
-    let clear = false, onAt = -1, offAt = -1;
+    let clear = false, onAt = -1, offAt = -1, livesAtClear = 0, rankAtClear = -1;
     for (let f = 0; f < 60 * 50; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 25 === 0) {
         s.type(b.word);
@@ -685,10 +685,18 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       if (s.player.challengeOn && onAt < 0) onAt = f;
       if (onAt >= 0 && !s.player.challengeOn && offAt < 0) offAt = f;
       if (onAt >= 0 && offAt < 0) for (const o of s.objects) if (o.obj instanceof Zombie) zs.add(o.obj);
-      if (s.world.challengeHud?.result === 'clear') clear = true;
+      if (s.world.challengeHud?.result === 'clear' && !clear) {
+        clear = true;
+        livesAtClear = s.world.players![0]!.lives;
+        rankAtClear = s.world.words!.rank;
+      }
     }
     expect(onAt).toBeGreaterThan(0);
     expect(clear).toBe(true);
+    // the clear bonus (FUN_00467570 at frame 0x3c of the clear): a life, rank −6 or score — something changed or score
+    const it = s.world.items;
+    expect(it?.savedRank).toBe(rankAtClear);
+    void livesAtClear;
     expect(zs.size).toBeGreaterThanOrEqual(10);
     expect(s.player.log.some((e) => e.text === 'flag 26 = 1')).toBe(true);
     const waitEnd = s.player.log.find((e) => e.frame > offAt && e.text.startsWith('wait until at most 0 enemies'));

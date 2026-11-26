@@ -49,7 +49,7 @@
 00475a20	covered	lower-body blend during a flinch — rig.ts blendLower
 00475a80	covered	channel 1 held motion — rig.ts overlayHold
 00443750	covered	flinch end check — t30-zombie.ts flinchDone
-004432f0	todo	part models by skeleton after hits (with FUN_00436890)
+004432f0	covered	zombie kind from the arm models after a hit — t30-zombie.ts kindByArms
 00437500	presentation	blood spray object (FUN_004375f0)
 004375f0	presentation	blood spray draw
 00443b60	covered	zombie floor follow — t30-zombie.ts pushing()
@@ -101,7 +101,7 @@
 0040f2d0	todo	(with FUN_0040f200)
 0040f6c0	todo	(with FUN_0040f200)
 0040f350	todo	(with FUN_0040f200)
-0040f0a0	todo	shot against a character part with its own mesh (node flag 0x10) — check Stage 1 skeletons
+0040f0a0	todo	shot against a character part with its own mesh (node flag 0x10) — with the props' meshes
 004742a0	covered	rig set-up — core/rig.ts
 00474740	covered	rig pose helper — core/rig.ts
 00476d40	covered	rig motion frame — core/rig.ts
@@ -519,3 +519,17 @@
 00487140	covered	player body standing — player-body.ts
 00487240	covered	player body counter reset — player-body.ts
 00487260	covered	player body motion end — player-body.ts
+00467570	covered	challenge clear bonus pick — items.ts challengeBonus
+00454a90	covered	challenge clear bonus apply — items.ts challengeBonus
+0040b1d0	presentation	bonus HUD message
+0040b220	presentation	bonus HUD message task
+0040af60	presentation	bonus HUD message draw
+0046140a	presentation	bonus item effect draw
+00497130	covered	challenge spawn helper — challenge.ts
+00497560	covered	challenge end helper — challenge.ts
+00496c80	covered	challenge state change — challenge.ts
+004b2700	covered	typing target reset (challenge end)
+004975b0	covered	challenge helper — challenge.ts
+00497190	covered	challenge helper — challenge.ts
+004119c0	unreachable	item 13 effect (other stages)
+004beb60	covered	task allocator (runtime)

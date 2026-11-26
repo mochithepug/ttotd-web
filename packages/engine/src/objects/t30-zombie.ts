@@ -202,6 +202,8 @@ export class Zombie implements GameObject, WordOwner {
       this.lastResult = this.hitResult[p]!; // +0x1368
       this.flags2 &= ~0x400;
       this.sparks.push({ part, frame: 0 }); // FUN_004430d0 weapon 1 → FUN_00411bc0(obj, part, 0.75)
+      const res = this.hitResult[p];
+      if (res === 1 || res === 3 || res === 4) this.kindByArms(w); // FUN_004430d0 → FUN_004432f0
       if (this.flags2 & 0x80000000) continue;
       if (!(this.flags & 0x4000000)) {
         this.hitEntry(w, p);
@@ -214,6 +216,45 @@ export class Zombie implements GameObject, WordOwner {
         this.state = 0;
         this.behaviour = this.behaviour === 0x34 || this.flags2 & 0x100000 || this.kind === 5 || this.kind === 6 ? 9 : 6;
       }
+    }
+  }
+
+  /**
+   * FUN_004432f0: the kind (+0x1310: motion and attack set) from the arm models (joints 5 and 8) after a hit —
+   * skeleton 1: kept while either arm shows a damaged model (0x1ef4–0x1ef6 / 0x1eee–0x1ef0), else 0; 2: 1 / 2 by how
+   * many arms show 0x1f1f / 0x1f19, else 0 (with a groan); 0xe: kept while joint 5 is 0x21a2, else 0; 0x13 / 0x14
+   * (not kinds 5 / 7): kept while an arm shows one of its damage ranges, else 0; others: kept. Then with flags2 0x40,
+   * kind 0 and both arms lost (+0x131c bits @004e5455 / @004e5458): kind 5 (armless), flags2 0x40 off.
+   */
+  private kindByArms(w: World) {
+    const m5 = this.rig.model(5), m8 = this.rig.model(8);
+    const inR = (v: number, lo: number, hi: number) => lo < v && v < hi;
+    let keep = true;
+    switch (this.skeleton) {
+      case 1:
+        keep = inR(m5, 0x1ef3, 0x1ef7) || inR(m8, 0x1eed, 0x1ef1);
+        break;
+      case 2: {
+        const c = (m5 === 0x1f1f ? 1 : 0) + (m8 === 0x1f19 ? 1 : 0);
+        if (c) this.kind = c;
+        keep = c !== 0; // c = 0: FUN_00445700 (a groan, not played) and kind 0
+        break;
+      }
+      case 0xe:
+        keep = m5 === 0x21a2;
+        break;
+      case 0x13:
+      case 0x14:
+        keep = this.kind === 7 || this.kind === 5 || inR(m5, 0x221e, 0x2224) || inR(m8, 0x2216, 0x221c) || inR(m5, 0x2250, 0x2255) || inR(m8, 0x2249, 0x224e);
+        break;
+    }
+    if (!keep) this.kind = 0;
+    const pe = w.pe;
+    const bit = (a: number) => 1 << ((pe ? pe.u8(a) : 0) & 0x1f);
+    const dmg = (this.damage << 24) >> 24;
+    if (this.flags2 & 0x40 && this.kind === 0 && dmg & bit(0x004e5455) && dmg & bit(0x004e5458)) {
+      this.kind = 5;
+      this.flags2 &= ~0x40;
     }
   }
 

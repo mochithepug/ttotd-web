@@ -15,23 +15,8 @@ function X — those are the likeliest gaps in ported code. Hints: sound / effec
 and the named or ported functions it calls.
 
 zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x34
-triaged (re/audit-triage.tsv): 225 covered, 103 presentation, 75 unreachable
-Stage 1: 870 functions reached, 414 cited as ported, 21 not cited (runtime helpers from 004bec00 left out; --all shows them)
-
-### event op 0x60 — 13 functions, 1620 bytes
--  0046140a   476                                   from 00467570  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
--  0040af60   312                                   from 0040b220  draw · light · → light_set_colour, mtx_push, mtx_identity, mtx_translate
--  00454a90   192                                   from 004973a0*  → item_apply, add_life
--  00467570   155                           (noted) from 004973a0*  
--  00497130    94                                   from 00496d60*  
--  00497560    76                                   from 00496cd0*  
--  00496c80    70                                   from 00497210*  
--  0040b220    69                                   from 0040b1d0  → 004bec90*
--  0040b1d0    65                                   from 00454a90  
--  004b2700    41                                   from 00496d60*  
--  004975b0    33                                   from 00496cd0*  
--  00497190    29                                   from 00496d60*  
--  004119c0     8                           (noted) from 00454b50*  
+triaged (re/audit-triage.tsv): 232 covered, 104 presentation, 76 unreachable
+Stage 1: 868 functions reached, 418 cited as ported, 6 not cited (runtime helpers from 004bec00 left out; --all shows them)
 
 ### shot test — 4 functions, 789 bytes
 -  0040f0a0   340                                   from 0040ef50  → mtx_push, mtx_pop, mtx_transform_dir, 0040f4b0*
@@ -39,10 +24,6 @@ Stage 1: 870 functions reached, 414 cited as ported, 21 not cited (runtime helpe
 -  0040f2d0   116                                   from 0040f200*  
 -  0040f350    45                                   from 0040f200*  → 0040f4b0*
 
-### type 0x30 — 3 functions, 633 bytes
--  004432f0   384                                   from 004430d0*  
+### type 0x30 — 2 functions, 249 bytes
 -  0040fc70   204                           (noted) from 0040fad0*  → mtx_push, 004c1320*, mtx_pop
 -  0040fd40    45                                   from 0040ff10*  → 0040fda0*
-
-### hit lists — 1 functions, 154 bytes
--  004beb60   154                                   from 0040ec80  

@@ -84,6 +84,35 @@ function release(w: World, pe: PeImage, item: number, pos: Vec3, lifetime: LifeT
   if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
 }
 
+/**
+ * The challenge's clear bonus (FUN_004973a0 at its frame 0x3c): `FUN_00467570` picks an item as FUN_004674c0 does but
+ * from @005b8010 with the weights @005b80dc (0 lives) / @005b80d9 + 3·lives / @005b80e8 (5); `FUN_00454a90` saves the
+ * rank, applies it (item 1: a life for each player in play; 2–4: score, not ported), the HUD message (not drawn),
+ * and clamps the rank.
+ */
+export function challengeBonus(w: World, pe: PeImage): number {
+  let low = 5;
+  for (const p of w.players ?? []) if ((p.state ?? 'playing') === 'playing' && p.lives < low) low = p.lives;
+  const weights = low === 0 ? 0x005b80dc : low < 5 ? 0x005b80d9 + low * 3 : 0x005b80e8;
+  const r = w.rand() % 100;
+  let k = -1, sum = 0;
+  for (let i = 0; i < 3; i++) {
+    sum += pe.u8(weights + i);
+    if (r < sum) {
+      k = i;
+      break;
+    }
+  }
+  let item = k < 0 ? 1 : (pe.u8(0x005b8010 + k) << 24) >> 24;
+  if (item < 1 || item > 20) item = 1;
+  const s = itemState(w), deck = w.words;
+  s.savedRank = deck?.rank ?? 0;
+  applyItem(w, item);
+  if (item === 1) for (const p of w.players ?? []) if ((p.state ?? 'playing') === 'playing' && p.lives < 5) p.lives++; // FUN_00484aa0
+  if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
+  return item;
+}
+
 /** FUN_00454b50. */
 function applyItem(w: World, item: number) {
   const s = itemState(w);

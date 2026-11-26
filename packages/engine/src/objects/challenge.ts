@@ -10,10 +10,12 @@
  *     players can't be hit (grace 10), 180 frames of "TIME OVER" / "CLEAR" (sprites — here `w.challengeHud`) → 6.
  *   6 `FUN_004975e0` after ~61 more frames (FUN_004b27e0): enemies −1, the task ends.
  * The timer and the "remaining" count (FUN_00496a80) are shown in typing modes — here through `w.challengeHud`.
- * Not ported: the clear bonus (FUN_00467570), sounds, the other stages' special picks.
+ * The clear (3) gives a bonus item at its frame 0x3c (objects/items.ts challengeBonus: FUN_00467570 / FUN_00454a90).
+ * Not ported: sounds, the bonus's HUD message, the other stages' special picks.
  */
 import type { SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { challengeBonus } from './items.ts';
 
 export interface ChallengeSpec {
   time: number;
@@ -77,7 +79,9 @@ export class Challenge implements GameObject {
       } else this.end(w, 2);
     } else if (this.state === 2 || this.state === 3) {
       for (const p of w.players ?? []) p.grace = Math.max(p.grace, 10);
-      if (++this.t === 0xb4) {
+      ++this.t;
+      if (this.state === 3 && this.t === 0x3c && w.pe) challengeBonus(w, w.pe); // stages before 7
+      if (this.t === 0xb4) {
         this.state = 6;
         this.wait = 0;
       }
