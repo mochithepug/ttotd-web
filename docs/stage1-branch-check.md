@@ -40,3 +40,5 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_00444130` behaviour 9 / `FUN_00445f20` behaviour 0xc | ok | |
 | `FUN_00437ab0` voices | ok | One random number in each case 0–3 (the port draws it without playing). |
 | `FUN_00445170` death start | n/a | The +0x136c cases (never set in Stage 1). |
+| `FUN_004b3a60` letter-hit part | **fixed** | Legs are only picked (5 pairs) when the zombie is farther than 28 from the player (@0058f0d0, a double) and not kind 4; closer, head and arms only (3 pairs). |
+| `FUN_00442f30` hits | ok | n/a: the flags2 0x8 case for behaviours 0x1b / 0x1c (not reached). |

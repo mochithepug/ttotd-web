@@ -169,7 +169,10 @@ export class Zombie implements GameObject, WordOwner {
   /** FUN_004b32f0 (word flag 1 branch) for a correct letter: hit bits, part (FUN_004b3a60). */
   letterHit(w: World, player: number) {
     this.flags = (this.flags | (1 << (player + 1)) | 0x1008) >>> 0;
-    const pair = Zombie.PART_PAIRS[w.rand() % (this.kind === 4 ? 3 : 5)]!;
+    // FUN_004b3a60: head and arms only (3 pairs) within 28 of the player or for kind 4; farther, the legs too (5)
+    const e = w.player ?? w.eye;
+    const far = Math.hypot(this.place.pos[2] - e[2], this.place.pos[0] - e[0]) > 28 && this.kind !== 4;
+    const pair = Zombie.PART_PAIRS[w.rand() % (far ? 5 : 3)]!;
     let i = 1;
     while (i > 0 && this.partsHit.has(pair[i]!)) i--;
     this.partsHit.add(pair[i]!);
