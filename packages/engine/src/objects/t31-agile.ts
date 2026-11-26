@@ -25,7 +25,7 @@ import { restartAttackTimer } from '../core/player.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, type Pushable } from '../core/push.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
-import { heading, turnHead, turnTowards } from './t30-zombie.ts';
+import { heading, impactFlashes, turnHead, turnTowards } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
 type Vec3 = [number, number, number];
@@ -131,6 +131,9 @@ export class AgileZombie implements GameObject, WordOwner {
     this.flags = (this.flags & ~(8 | 2 | 4)) >>> 0;
     if (!hit) return;
     const part = 2; // +0x190: left over in the object's memory (see the header)
+    // FUN_00438910 (weapon 1, after the damage): the impact flash at the hit part — none while flag 0x100 (weapon 5:
+    // a sound only); scale 0 when it is the head and joint 2's model is 0x23CB (a voice and dust instead)
+    if (!(this.flags & 0x100)) this.flashes.push({ part, frame: 0, scale: part === 2 && this.rig.joints[2]?.node.model === 0x23cb ? 0 : 0.75 });
     if (!(this.flags & 0x100)) {
       if (!(this.flags & 0x1000)) this.hp -= 0x23; // FUN_00436c50(0x23)
       if (this.hp < 1) this.flags = (this.flags | 0x4000000) >>> 0;
@@ -403,6 +406,7 @@ export class AgileZombie implements GameObject, WordOwner {
     this.pushOutOfWalls(w);
     this.rig.pose(this.place);
     this.items = this.drawNodes(w, w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
+    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
     // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface
     if (this.behaviour === 7 || this.behaviour === 8) this.followSurface(w);
     if (!(this.flags & 0x4000)) {
@@ -769,6 +773,8 @@ export class AgileZombie implements GameObject, WordOwner {
   /** +0x138 (the agile zombie is pushed by nothing it tests itself; others can still mark it). */
   pushedBy?: Pushable['pushedBy'];
 
+  /** Impact flashes (FUN_00411ae0 tasks). */
+  private flashes: { part: number; frame: number; scale?: number }[] = [];
   /** +0x1324 / +0x1328 (never set by the set-up: 0). */
   private readonly head = { pitch: 0, yaw: 0 };
 

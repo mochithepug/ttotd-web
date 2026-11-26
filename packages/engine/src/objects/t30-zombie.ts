@@ -1916,18 +1916,7 @@ export class Zombie implements GameObject, WordOwner {
 
   /** FUN_00411ae0: model 0x3a + frame at the hit part, in view space, sized by depth; 25 frames. */
   private drawSparks(w: World) {
-    if (!this.sparks.length) return;
-    const inv = invert(w.view);
-    for (const s of this.sparks) {
-      const j = this.rig.joints[s.part]?.matrix;
-      if (!j) continue;
-      const [x, y, z] = transformPoint(w.view, [j[12]!, j[13]!, j[14]!]); // part radius (+0x288) taken as 0
-      const k = f32((z < -20 ? 1 : f32(-z * f32(0.0375)) + 0.25) * 0.3 * 0.75); // ×0.3: DAT_005fa150 set (assumed)
-      const local = scaleLocal(translateLocal(identity(), x, y, z), k, k, k);
-      this.items.push({ model: 0x3a + s.frame, world: mul(local, inv) });
-      s.frame++;
-    }
-    this.sparks = this.sparks.filter((s) => s.frame <= 0x18);
+    this.sparks = impactFlashes(this.sparks, this.rig.joints, w, this.items);
   }
 
   draw(): DrawItem[] {
@@ -1950,4 +1939,28 @@ export function turnHead(h: { pitch: number; yaw: number }, w: World, bodyYaw: n
   v = Zombie.approach(h.yaw, yaw & 0xffff, 0xc0);
   h.yaw = Zombie.within2(v, u, 0x4000) ? v : Zombie.approach(h.yaw, u, 0xc0);
   return rotateXLocal(rotateYLocal(rotateYLocal(M, -u), h.yaw), h.pitch);
+}
+
+/**
+ * FUN_00411bc0 → task FUN_00411ae0, the impact flash of a hit (zombies FUN_004430d0, the agile zombie FUN_00438910):
+ * model 0x3A + frame at the hit part's joint, in view space, sized by depth (1 within 20, else 0.25 + depth · 0.0375)
+ * · 0.3 (DAT_005fa150 set, assumed) · the caller's scale (0.75 for typing); 25 frames. Returns the flashes still going.
+ */
+export function impactFlashes(
+  flashes: { part: number; frame: number; scale?: number }[],
+  joints: readonly ({ matrix: Mat4 } | undefined)[],
+  w: World,
+  out: DrawItem[],
+): { part: number; frame: number; scale?: number }[] {
+  if (!flashes.length) return flashes;
+  const inv = invert(w.view);
+  for (const s of flashes) {
+    const j = joints[s.part]?.matrix;
+    if (!j) continue;
+    const [x, y, z] = transformPoint(w.view, [j[12]!, j[13]!, j[14]!]); // part radius (+0x288) taken as 0
+    const k = f32((z < -20 ? 1 : f32(-z * f32(0.0375)) + 0.25) * 0.3 * (s.scale ?? 0.75));
+    if (k > 0) out.push({ model: 0x3a + s.frame, world: mul(scaleLocal(translateLocal(identity(), x, y, z), k, k, k), inv) });
+    s.frame++;
+  }
+  return flashes.filter((s) => s.frame <= 0x18);
 }
