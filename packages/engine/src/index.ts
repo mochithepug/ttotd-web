@@ -30,3 +30,4 @@ export * from './core/words.ts';
 export * from './objects/wordbox.ts';
 export { Eel, Panel, createType40 } from './objects/t40-eels.ts';
 export { ChainRig } from './core/chain-rig.ts';
+export { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';

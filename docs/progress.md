@@ -677,3 +677,6 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   seams between segments); the block 3 reflection; the shadow. Kind 2 is the panel in the doorway that falls flat
   when they surface and can be knocked about by shots. Test: block 3 untyped (they leap, hit for 10) and typed.
 - Dev: `autotype=N` types only for the first N fast-forward frames (to look at enemies alive).
+- Also from the audit: **type 0x20** — the background zombies of the opening street (and one in block 1), turning on
+  the spot, knocked down by a stray shot; **type 0x24** — bodies on the ground (blocks 1, 2, 10) with their looping
+  motions until a camera cue (objects/t20-t24-figures.ts). Type 0x61 = the stage results screen (presentation).

@@ -456,3 +456,11 @@
 004737c0	fn	chain_rig_draw_joint	seams (@00504b50) and the joint's model
 004736c0	fn	chain_rig_blend	blend into a motion
 004736a0	fn	chain_rig_play	switch motion, no blend
+00437cb0	fn	bg_zombie_setup	type 0x20
+00437de0	fn	bg_zombie_task	turns / keeps in a box; shot → 0x415
+00438130	fn	bg_zombie_fall	death motion to its end
+004381e0	fn	bg_zombie_lying	0x78 frames sinking
+004782e0	fn	body_setup	type 0x24
+00478590	fn	body_task	removed at the camera cue
+00478610	fn	body_task_wait	then the next motion
+00476360	fn	rig_model_overrides	@00518068 codes

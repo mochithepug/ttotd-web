@@ -1408,3 +1408,18 @@ its distance)`; 0x400 toggled to hide the box).
   +3; 4 rest, shot → 2 thrown (vy 0.6, tumbling ±0x200 slowing by 1/32) until a corner (@005a1cc0) is under the floor
   + 0.2 → 3 rolls about it until flat → 4. Drawn twice (second turned 0x8000, ×1.25 y). Gone after
   (+0x1f4·2 + 2) script changes (+0x1f4 = 0 in block 3, else 1).
+
+## Types 0x20 and 0x24: figures without words (ported 2026-11-26: `objects/t20-t24-figures.ts`)
+
+- 0x20 `FUN_00437cb0` → `FUN_00437de0`: background zombies (Stage 1: skeleton 7 znsam2 — the opening street ×4,
+  block 1 ×1). Extra byte +0 skeleton, +1 kind, i16 +2 / +4 removing camera cue, +6 motion (0 → @004ef9cc[rand & 3]
+  = 0x436 / 0x438 / 0x439 / 0x43a); kind 2: box f32 +8..+0x14. Rig order 5, root motion on, counter = rand, radius
+  @004e5460[skel] (10). Kind 1 yaw ∓0x40 a frame (hp 0 → −). Node hook `FUN_004382d0`: joints 4 / 7 / 11 / 14 also
+  draw their child's model at T(child offset); joint 2 ×2 with the big-heads item. A shot (flag 8): +80 score, part
+  effects, flag 1 off, motion 0x415 (blend 5) → `FUN_00438130` until the last frame → `FUN_004381e0` 0x78 frames y −=
+  0.04, gone (blood pool `FUN_00412a70`). Stage 3 block 0xd variants (`FUN_00438270`) not Stage 1.
+- 0x24 `FUN_004782e0` (kind byte +5; Stage 1 kind 0): bodies — extra +0 → model overrides (FUN_00476360: codes <
+  0x24 → @00518068[code] = {joint 2, model}), byte +4 skeleton, i16 +6 / +8 the removing camera cue (object flag
+  0x2000000: flag +6), +0xa motion, +0xc frames before motion +0xe (blend +0x10; `FUN_00478610`). Rig order 1, rig
+  flags | 4, counter = hp (−1 random). Not registered for shots. Draw `FUN_00478b60` (skeleton-specific extras for
+  0x53–0x55, other stages).

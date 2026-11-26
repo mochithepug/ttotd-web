@@ -49,7 +49,7 @@ export function cursorAt(anchor: readonly number[], projScale: number): { x: num
 }
 
 /** Body-part spheres of a character (FUN_0040ef00 → FUN_0040efd0): each joint model's bounds in view space. */
-function partTargets(obj: { flags: number; rig: CharacterRig }, w: World): ShotTarget[] {
+export function partTargets(obj: { flags: number; rig: CharacterRig }, w: World): ShotTarget[] {
   const out: ShotTarget[] = [];
   const rig = obj.rig;
   for (let j = 1; j < rig.joints.length; j++) {

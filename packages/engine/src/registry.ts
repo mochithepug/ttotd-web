@@ -17,6 +17,7 @@ import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { Furniture, Mouse } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
+import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -44,6 +45,16 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && rec.tail && (rec.hp === 4 || rec.hp === 2) ? new Furniture(rec) : undefined;
     case 0x52:
       return rec.pos ? new Mouse(rec, w) : undefined;
+    case 0x20: {
+      // FUN_00437cb0: background zombies (extra byte +0 skeleton)
+      const sk = rec.tail ? (rec.tail[0]! << 24) >> 24 : -1;
+      return rec.pos && w.pe && w.skeletons[sk] ? new BackgroundZombie(rec, w) : undefined;
+    }
+    case 0x24: {
+      // FUN_004782e0 kind 0: bodies (extra byte +4 skeleton)
+      const sk = rec.tail && rec.tail.byteLength > 0x12 ? (rec.tail[4]! << 24) >> 24 : -1;
+      return rec.pos && w.skeletons[sk] && rec.tail![5] === 0 ? new LyingBody(rec, w) : undefined;
+    }
     case 0x40:
       // FUN_00429700: kind 1 the creatures in the water (added through w.addObject), kind 2 the crate
       return createType40(rec, w);

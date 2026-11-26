@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -873,6 +873,31 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(died.size).toBe(4);
     expect([...died].every((e) => e.dead)).toBe(true);
     expect(t.player.log.some((e) => e.text.includes('block 3 done'))).toBe(true);
+  });
+
+  it('figures without words: block 2 has a body (type 0x24) until its camera cue; the opening street has four background zombies (type 0x20) that turn on the spot', () => {
+    const s = loadScene(dir!, 1, 2, Infinity, true);
+    let body: LyingBody | undefined, goneAt = -1;
+    for (let f = 0; f < 400 && goneAt < 0; f++) {
+      s.step();
+      body ??= s.objects.map((o) => o.obj).find((o) => o instanceof LyingBody) as LyingBody | undefined;
+      if (body && body.draw().length) expect(body.draw().length).toBeGreaterThan(10);
+      if (body?.dead) goneAt = s.world.camTime;
+    }
+    expect(body).toBeDefined();
+    expect(goneAt).toBeGreaterThanOrEqual(180); // extra +6 / +8: path 56, time 180
+    const o = loadScene(dir!, 1, 0, Infinity, true);
+    const bz = new Set<BackgroundZombie>();
+    const yaw0 = new Map<BackgroundZombie, number>();
+    for (let f = 0; f < 1500; f++) {
+      o.step();
+      for (const x of o.objects) if (x.obj instanceof BackgroundZombie) {
+        bz.add(x.obj);
+        if (!yaw0.has(x.obj)) yaw0.set(x.obj, x.obj.place.angles[1]);
+      }
+    }
+    expect(bz.size).toBe(4);
+    for (const z of bz) expect(z.place.angles[1]).not.toBe(yaw0.get(z));
   });
 
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {

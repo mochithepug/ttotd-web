@@ -110,7 +110,7 @@ Also not ported: rescue reward (+400, rescue count), −100 when a civilian dies
 
 ## 6. Other object types (no word box — scenery / effects)
 
-0x12 (block 6), 0x20 (×5), 0x24 (×3), 0x25 (×6), 0x28 (×4), 0x29 (×2), 0x33 (×10, a car type), ~~0x40 (×4)~~ (done, typing — see section 1),
+0x12 (block 6), ~~0x20 (×5)~~, ~~0x24 (×3)~~ (done 2026-11-26: background zombies, bodies — t20-t24-figures.ts), 0x25 (×6), 0x28 (×4), 0x29 (×2), 0x33 (×10, a car type), ~~0x40 (×4)~~ (done, typing — see section 1),
 **0x41 placed props (×52): done 2026-11-26 except kinds 0 (stacked barrels), 3, 40 and the shot hit test —
 t41-breakable.ts, t41-scenery.ts, items.ts**, 0x44 (×10), 0x52 (×4, library), 0x61
 (block 14), 0x63 (×5 — the skip itself works through event op 0x2C).
