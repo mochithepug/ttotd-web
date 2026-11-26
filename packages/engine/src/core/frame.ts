@@ -5,7 +5,7 @@
  * and rank (core/player.ts), then FUN_0040cda0's fight-end rule. Drawing, the sky and the letterbox stay with the
  * caller.
  */
-import { invert, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { invert, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
@@ -36,13 +36,40 @@ export function rankQueue(w: World) {
   w.queue = [];
 }
 
+/** A prop's own collision mesh and its model-to-world transform (+0x14c / +0x150, flags 0x51: doors and gates). */
+export interface PropMesh {
+  mesh: number;
+  matrix: Mat4;
+  /** The prop (its +0x34 flags take a shot's hit bits). */
+  owner?: { flags: number };
+}
+
+/**
+ * FUN_0040fc70 / FUN_0040f6c0 for every registered prop with a mesh: segment a → b in the prop's own space, the hit
+ * turned back to world space; the nearest to b (world distance), as FUN_0040fe80 sorts them with the area's hits.
+ */
+function propSegment(props: readonly PropMesh[], coli: CollisionFiles | undefined, a: [number, number, number], b: [number, number, number]): (CollisionHit & { owner?: { flags: number } }) | undefined {
+  let best: (CollisionHit & { owner?: { flags: number } }) | undefined;
+  for (const pm of props) {
+    const m = coli?.mesh(pm.mesh);
+    if (!m) continue;
+    const inv = invert(pm.matrix);
+    const h = segmentHit(m, transformPoint(inv, a) as [number, number, number], transformPoint(inv, b) as [number, number, number]);
+    if (!h || h.material === 0) continue;
+    const q = transformPoint(pm.matrix, h.point);
+    const dist2 = (b[0] - q[0]!) ** 2 + (b[1] - q[1]!) ** 2 + (b[2] - q[2]!) ** 2;
+    if (!best || dist2 < best.dist2) best = { point: [q[0]!, q[1]!, q[2]!], material: h.material, dist2, owner: pm.owner };
+  }
+  return best;
+}
+
 /**
  * FUN_00437100: the floor under (x, y, z) — the segment (x, y − 1000, z) → (x, y, z) against the area's collision
- * meshes (FUN_0040fad0; props with collision are not ported), nearest hit below; none, or material 5 / 0x37 → the
+ * meshes and the props' own meshes (FUN_0040fad0), nearest hit below; none, or material 5 / 0x37 → the
  * default floor (event op 0x1A).
  */
-export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: number, y: number, z: number): number {
-  let hit: CollisionHit | undefined;
+export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: number, y: number, z: number, props: readonly PropMesh[] = []): number {
+  let hit = propSegment(props, coli, [x, y - 1000, z], [x, y, z]);
   for (const ptr of p.collision) {
     const m = coli?.mesh(ptr);
     if (m) hit = segmentHit(m, [x, y - 1000, z], [x, y, z], hit);
@@ -54,10 +81,20 @@ export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: num
 /**
  * FUN_0040ff10 on the area meshes: the sphere's nearest contact → the push-out: direction (normalised) and depth
  * r − distance (the exe picks r − d or d + r by an entry field FUN_0040fda0 never writes — a leftover from the push
- * test, in practice ≥ 0). Props with meshes are not ported.
+ * test, in practice ≥ 0). Props' own meshes too (FUN_0040fd40).
  */
-export function pushOutAt(p: EventPlayer, coli: CollisionFiles | undefined, c: [number, number, number], r: number): { dir: [number, number, number]; depth: number } | undefined {
+export function pushOutAt(p: EventPlayer, coli: CollisionFiles | undefined, c: [number, number, number], r: number, props: readonly PropMesh[] = []): { dir: [number, number, number]; depth: number } | undefined {
   let hit: SphereHit | undefined;
+  // props' meshes (FUN_0040ff10 → FUN_0040fd40): the sphere in the prop's space, the contact turned back to world
+  for (const pm of props) {
+    const m = coli?.mesh(pm.mesh);
+    if (!m) continue;
+    const inv = invert(pm.matrix);
+    const h = sphereHit(m, transformPoint(inv, c) as [number, number, number], r);
+    if (!h || (hit && h.dist2 >= hit.dist2)) continue;
+    const o = transformPoint(pm.matrix, [0, 0, 0]), d = transformPoint(pm.matrix, h.dir);
+    hit = { ...h, dir: [d[0]! - o[0]!, d[1]! - o[1]!, d[2]! - o[2]!] };
+  }
   for (const ptr of p.collision) {
     const m = coli?.mesh(ptr);
     if (m) hit = sphereHit(m, c, r, hit);
@@ -70,9 +107,9 @@ export function pushOutAt(p: EventPlayer, coli: CollisionFiles | undefined, c: [
   return { dir, depth };
 }
 
-/** FUN_0040fad0 on the area meshes (event op 0x10): the hit of segment a → b nearest b (props are not ported). */
-export function segmentAt(p: EventPlayer, coli: CollisionFiles | undefined, a: [number, number, number], b: [number, number, number]): CollisionHit | undefined {
-  let hit: CollisionHit | undefined;
+/** FUN_0040fad0 on the props' own meshes and the area meshes (event op 0x10): the hit of segment a → b nearest b. */
+export function segmentAt(p: EventPlayer, coli: CollisionFiles | undefined, a: [number, number, number], b: [number, number, number], props: readonly PropMesh[] = []): (CollisionHit & { owner?: { flags: number } }) | undefined {
+  let hit: (CollisionHit & { owner?: { flags: number } }) | undefined = propSegment(props, coli, a, b);
   for (const ptr of p.collision) {
     const m = coli?.mesh(ptr);
     if (m) hit = segmentHit(m, a, b, hit);
@@ -126,9 +163,9 @@ export class FrameStepper {
     this.sample = sample;
     this.fightCam = new FightCamera(pe);
     world.spawn = (rec, parent) => this.add(rec, parent);
-    world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z);
-    world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b);
-    world.pushOut ??= (c, r) => pushOutAt(this.player, this.coli, c, r);
+    world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z, this.propMeshes());
+    world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b, this.propMeshes());
+    world.pushOut ??= (c, r) => pushOutAt(this.player, this.coli, c, r, this.propMeshes());
     // FUN_004872b0: the player's body (skeleton 57), run by the player task
     if (world.skeletons[57]) {
       this.body = new PlayerBody(world);
@@ -140,6 +177,16 @@ export class FrameStepper {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
     };
+  }
+
+  /** The props registered with a collision mesh this frame (FUN_0040f8c0 with flags 0x51: doors and gates). */
+  private propMeshes(): PropMesh[] {
+    const out: PropMesh[] = [];
+    for (const o of this.objects) {
+      const c = (o.obj as { collision?: PropMesh; dead?: boolean }).collision;
+      if (c && !(o.obj as { dead?: boolean }).dead) out.push(c);
+    }
+    return out;
   }
 
   /** Create an object for a spawn record (also civilians' attackers, via `world.spawn`). */

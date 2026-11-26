@@ -1,6 +1,7 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door } from '../src/index.ts';
+import { transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -892,6 +893,36 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(modes).toContain(2);
     expect(pools).toBeGreaterThan(2);
     expect(faded).toBe(true);
+  });
+
+  it('doors have their own collision meshes (FUN_0040fc70): segments stop at them, and a shot at the block 3 door swings it', () => {
+    const s = loadScene(dir!, 1, 3, Infinity, true);
+    let door: Door | undefined;
+    for (let f = 0; f < 700 && !door; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      door = s.objects.map((o) => o.obj).find((o): o is Door => o instanceof Door && !!o.collision);
+    }
+    expect(door).toBeDefined();
+    // a segment through the leaf (door space: x 0…13, y −14…9, z 0…−0.5), stops on it
+    const M = door!.collision!.matrix, at = (v: [number, number, number]) => transformPoint(M, v) as [number, number, number];
+    const hit = s.world.segment!(at([7, -2, 5]), at([7, -2, -5]));
+    expect(hit?.owner).toBe(door);
+    // a shot whose ray (from the eye) meets the door's middle gives it the hit, and it swings
+    const mid = transformPoint(s.world.view, at([7, -2, 0]));
+    const eyeHit = s.world.segment!(s.world.eye, at([7, -2, 0]));
+    expect(mid[2] < 0 && (!eyeHit || eyeHit.owner === door)).toBe(true);
+    {
+      const shot = { player: 0, ...cursorAt(mid, s.world.projScale) };
+      expect(resolveShot(shot, [], s.world, () => false)).toBe(door);
+      const yaw0 = door!.angles[1];
+      s.step();
+      s.step();
+      expect(door!.angles[1]).not.toBe(yaw0);
+    }
   });
 
   it('block 3: only the stacked barrel holding an item gets a word box (the empty ones showed words in fights)', () => {

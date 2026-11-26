@@ -54,7 +54,7 @@
 004375f0	presentation	blood spray draw
 00443b60	covered	zombie floor follow — t30-zombie.ts pushing()
 0040ff10	covered	mesh push-out — core/frame.ts pushOutAt (area meshes)
-0040fd40	todo	mesh push-out against props with meshes (doors: FUN_0040fc70) — props' meshes not ported
+0040fd40	covered	prop mesh hits enter the nearest-hit list (core/frame.ts propSegment / pushOutAt)
 0040fda0	covered	mesh push-out entry — pushOutAt
 00436e80	covered	t30-zombie.ts loseChildren
 00436d30	covered	the part's hit sphere for the new model (shot test uses model bounds)
@@ -97,11 +97,11 @@
 0040f480	covered	shot: wall entry — core/shot.ts
 0040f4b0	covered	shot: wall entry — core/shot.ts
 0040f980	presentation	shot impact effect on walls
-0040f200	todo	shot against props with collision meshes (flag 0x10) — props' meshes not ported
-0040f2d0	todo	(with FUN_0040f200)
-0040f6c0	todo	(with FUN_0040f200)
-0040f350	todo	(with FUN_0040f200)
-0040f0a0	todo	shot against a character part with its own mesh (node flag 0x10) — with the props' meshes
+0040f200	covered	shot against props with meshes: the segment test reports the prop (core/frame.ts segmentAt owner → core/shot.ts)
+0040f2d0	covered	(with FUN_0040f200: segment in the prop's space)
+0040f6c0	covered	segment against a prop mesh in its space (core/frame.ts propSegment)
+0040f350	covered	(with FUN_0040f200)
+0040f0a0	todo	shot against a character part with its own mesh (joint +0x74 flag 0x10, mesh +0x88): where a joint gets it not found; no Stage 1 character known to use it
 004742a0	covered	rig set-up — core/rig.ts
 00474740	covered	rig pose helper — core/rig.ts
 00476d40	covered	rig motion frame — core/rig.ts

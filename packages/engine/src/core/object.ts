@@ -151,7 +151,8 @@ export interface World {
    */
   floorAt?(x: number, y: number, z: number): number;
   /** FUN_0040fad0: the collision meshes' hit of segment a → b nearest b (point DAT_00a3f334/338/330, material DAT_00a3f320). */
-  segment?(a: [number, number, number], b: [number, number, number]): { point: [number, number, number]; material: number } | undefined;
+  /** The hit nearest b; `owner` = the prop whose own mesh was hit (FUN_0040fc70: doors, gates). */
+  segment?(a: [number, number, number], b: [number, number, number]): { point: [number, number, number]; material: number; owner?: { flags: number } } | undefined;
   /** A running challenge's readout (FUN_00496a80: time and remaining; then CLEAR / TIME OVER). */
   /**
    * The challenge's screen (FUN_00496a80 in states 0 / 1: the time left in frames, −1 none; "Rest" with the count when

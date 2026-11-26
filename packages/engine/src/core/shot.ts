@@ -99,7 +99,8 @@ export function resolveShot(shot: Shot, targets: readonly ShotTarget[], w: World
     const dirW = [0, 1, 2].map((k) => e[k]! - o[k]!);
     const far: Vec3 = [w.eye[0] + dirW[0]! * 1000, w.eye[1] + dirW[1]! * 1000, w.eye[2] + dirW[2]! * 1000];
     const hit = w.segment(far, [...w.eye]);
-    if (hit) hits.push({ key: depthKey(transformPoint(w.view, hit.point)[2]) });
+    // a door's / gate's own mesh (FUN_0040f200, flags 0x51) takes the shot like an object: hit bits | 8
+    if (hit) hits.push({ key: depthKey(transformPoint(w.view, hit.point)[2]), obj: hit.owner });
   }
   if (!hits.length) return undefined;
   hits.sort((a, b) => a.key - b.key);

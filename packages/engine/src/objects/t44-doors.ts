@@ -12,10 +12,10 @@
  *     node drawn as model 0x18a2 (Stage 1); the frame runs while the open flag (tail +0x20) is set; tail +0x21 removes.
  *   hp 17 `FUN_004654a0` / `FUN_00466950`: a fixed model (tail +4), T(pos) · rotY(yaw) · scale(tail +0x14..+0x1c);
  *     removed by flag tail +0x11.
- * Not ported: their collision meshes (tail +8, `FUN_0040fc70`), sounds, the hit swing of opened doors (they never
- * register for the shot in Stage 1: radius 0 or no mesh), other stages' specials (0xa91, 0x191a, 0x1d0a).
+ * Collision meshes (tail +8 → +0x14c, flags 0x51; FUN_0040fc70): see `collision`; a shot on one sets flag 8 — the
+ * hinged door swings (FUN_00465710). Not ported: sounds, other stages' specials (0xa91, 0x191a, 0x1d0a).
  */
-import { identity, poseProp, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, poseProp, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 
 type Vec3 = [number, number, number];
@@ -36,6 +36,19 @@ export class Door implements GameObject {
   private readonly scale: Vec3 = [1, 1, 1];
   private readonly pe: PeImage;
   private items: DrawItem[] = [];
+  /** +0x14c: the collision mesh (record tail +8, −1 none). */
+  private readonly mesh: number;
+  /**
+   * The mesh and its model-to-world transform (+0x150, registered by FUN_0040f8c0 with flags 0x51): hinged doors and
+   * fixed models their draw matrix; the church doors the matrix of node +0x2a8 (2 for model 0x1444, else 1) and the
+   * gate node 1 (FUN_00454890). Undefined without a mesh.
+   */
+  collision?: { mesh: number; matrix: Mat4; owner: Door };
+  /** +0x34: 0x51 (mesh registered, FUN_00464610); a shot sets the hit bits and 8. */
+  flags = 0x51;
+  /** The hinged door's hit swing (+0x34 0x40000000): phase +0x1f0, base yaw +0x1fc. */
+  private swing = -1;
+  private swingBase = 0;
 
   constructor(rec: SpawnRecord, pe: PeImage) {
     const t = rec.tail!;
@@ -46,6 +59,7 @@ export class Door implements GameObject {
     this.pos = [...(rec.pos ?? [0, 0, 0])] as Vec3;
     this.yaw = rec.angles?.[1] ?? 0;
     this.model = i32(4) & 0xffff;
+    this.mesh = t.byteLength >= 12 ? i32(8) : -1;
     this.kind = i16(0);
     this.dir = rec.hp === 1 ? i32(0x10) : 0;
     if (rec.hp === 0) {
@@ -65,21 +79,42 @@ export class Door implements GameObject {
     if (this.removeFlag >= 0 && w.flags[this.removeFlag] === 1) {
       this.dead = true;
       this.items = [];
+      this.collision = undefined;
       return;
     }
-    if (this.variant === 0 || this.variant === 3) return this.propDoor(w);
-    if (this.variant === 1) this.open(w);
+    if (this.variant === 0 || this.variant === 3) {
+      this.flags = (this.flags & ~0xe) >>> 0; // hit bits: no reaction
+      return this.propDoor(w);
+    }
+    if (this.variant === 1) {
+      // FUN_00465710: opening while its flag is up and the frames last; otherwise a shot (flag 8) starts the swing
+      if (!this.open(w) && this.swing < 0 && this.flags & 8) {
+        this.swing = 0;
+        this.swingBase = this.angles[1];
+      }
+      this.flags = (this.flags & ~0xe) >>> 0;
+      if (this.swing >= 0) {
+        // yaw = base − sin(phase) · 1024 · direction, phase + 0x1000 a frame, 16 frames
+        this.swing += 0x1000;
+        this.angles[1] = this.swingBase - Math.trunc(Math.sin(this.swing * 9.587379924285257e-5) * 1024) * this.dir;
+        if (this.swing > 0xffff) {
+          this.angles[1] = this.swingBase;
+          this.swing = -1;
+        }
+      }
+    }
     const [x, y, z] = this.pos;
     let m = rotateYLocal(translateLocal(identity(), x, y, z), this.yaw);
     m = rotateXLocal(rotateYLocal(rotateZLocal(m, this.angles[2]), this.angles[1]), this.angles[0]);
     this.items = [{ model: this.model, world: scaleLocal(m, ...this.scale) }];
+    if (this.mesh !== -1) this.collision = { mesh: this.mesh >>> 0, matrix: this.items[0]!.world, owner: this };
   }
 
-  /** FUN_00465710 with the open flag set: one step of the opening. */
-  private open(w: World) {
-    if (w.flags[this.openFlag] !== 1) return;
+  /** FUN_00465710 with the open flag set: one step of the opening. Returns whether it is opening. */
+  private open(w: World): boolean {
+    if (w.flags[this.openFlag] !== 1) return false;
     const last = this.kind === 4 ? 0x82 : 0x3c;
-    if (this.t >= last) return;
+    if (this.t >= last) return false;
     const pe = this.pe;
     let ax = 0, yaw = 0, az = 0;
     if (this.kind === 0 || this.kind === 2 || this.kind === 3) {
@@ -100,6 +135,7 @@ export class Door implements GameObject {
       this.angles[1] = yaw;
     }
     this.t++;
+    return true;
   }
 
   /** FUN_004655c0 / FUN_00465b10: a prop-skeleton door. */
@@ -113,10 +149,15 @@ export class Door implements GameObject {
     if (!m) return;
     const base = church ? identity() : translateLocal(identity(), ...this.pos);
     const f = m.wrapFrame(this.t);
-    for (const n of poseProp(m, f, base, f - 1, () => w.rand())) {
+    const nodes = poseProp(m, f, base, f - 1, () => w.rand());
+    for (const n of nodes) {
       const model = church ? n.node.model : 0x18a2;
       if (n.node.model > 0) this.items.push({ model, world: n.matrix });
     }
+    // FUN_00454710: the matrix of the node whose joint number is that index
+    const want = church ? (this.model === 0x1444 ? 2 : 1) : 1;
+    const node = nodes.find((n) => n.node.joint === want);
+    if (this.mesh !== -1 && node) this.collision = { mesh: this.mesh >>> 0, matrix: node.matrix, owner: this };
   }
 
   draw(): DrawItem[] {
