@@ -269,6 +269,9 @@ export class Civilian implements GameObject {
         this.log.push(`segment 0x${this.segFlags.toString(16)}`);
         break;
       }
+      case 0x2b:
+        // mode 6: +0xBC = a[0], +0xC0 = the address of a[1..] — nothing in Stage 1 reads them
+        break;
       default:
         this.log.push(`op 0x${op.toString(16)} ${a.join(' ')} (not ported)`);
     }

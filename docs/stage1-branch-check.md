@@ -106,3 +106,10 @@ stages' variants). Not re-read in this pass.
 
 Placed props (breakables, oil drums, barrels, items), doors / chairs / mice, pushing — ported earlier from their
 functions with tests; the props' own collision meshes are still the audit's open item.
+
+## Playtest fixes (2026-11-27)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| `FUN_00481060` command 0x2B | **fixed** | 6 words when word 2 is 0 (in mode 6 it stores word 1 at +0xBC and &word 2 at +0xC0; nothing in Stage 1 reads them). The command reader did not know it, so block 6 / 11's man by the bins stopped at it after his attacker was typed — frozen in his last pose, the event script waiting for his "Thank you" for ever. (The earlier note "drill mode only" was wrong: mode 6 is Stage 1's.) |
+| `FUN_0040ca70` / `FUN_0040dcd0` camera at a shot's end | ok | With the queue empty the camera function becomes a no-op: the time holds at the end. (So block 1's woman — exit cue path 55 / 280 past the held 190 — only leaves by being killed; her attacker kills her about 20 frames after the fight starts. If it is typed sooner — only the dev autotype does that — the script waits for her for ever, as the exe would.) |

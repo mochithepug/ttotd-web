@@ -21,10 +21,15 @@ export interface CivilianCommand {
   args: number[];
 }
 
-/** The command at `addr` (undefined for an end marker ≥ 0x2D, a callback 0x10 with a function, or 0x2B). */
+/**
+ * The command at `addr` (undefined for an end marker ≥ 0x2C, or a callback 0x10 with a function — the function
+ * returns where the script goes on). 0x2B (FUN_00481060: in mode 6 +0xBC = word 1, +0xC0 = &word 2) is 6 words when
+ * word 2 is 0 (the only form in Stage 1: block 6's man); otherwise the exe would run it again forever.
+ */
 export function readCivilianCommand(pe: PeImage, addr: number): CivilianCommand | undefined {
   const op = pe.i32(addr);
   if (op === 0x10 && pe.u32(addr + 4) === 0) return { addr, op, args: [0] };
+  if (op === 0x2b) return pe.i32(addr + 8) === 0 ? { addr, op, args: [1, 2, 3, 4, 5].map((k) => pe.i32(addr + k * 4)) } : undefined;
   const n = CIVILIAN_CMD_WORDS[op];
   if (n === undefined) return undefined;
   return { addr, op, args: Array.from({ length: n - 1 }, (_, k) => pe.i32(addr + 4 + k * 4)) };

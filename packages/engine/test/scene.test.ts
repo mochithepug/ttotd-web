@@ -773,6 +773,22 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(endAt - overAt).toBeGreaterThanOrEqual(0xb4 + 0x3c); // the HUD shows a frame after the state change
   });
 
+  it('block 6 → 11: the man by the bins goes past command 0x2B, thanks the player and the story goes on', () => {
+    const s = loadScene(dir!, 1, 6, Infinity, true);
+    let thanked = false;
+    for (let f = 0; f < 1200 && s.player.block !== 14; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const c = s.objects.map((o) => o.obj).find((o): o is Civilian => o instanceof Civilian);
+      if (c?.log.some((l) => l.startsWith('say 23'))) thanked = true;
+    }
+    expect(thanked).toBe(true);
+    expect(s.player.block).toBe(14);
+  });
+
   it('block 10 (the woman died): camera_release 1 lets the second moving fight start at once; the block goes on to block 3', () => {
     const s = loadScene(dir!, 1, 10, Infinity, true);
     for (let f = 0; f < 60 * 25 && s.player.block === 10; f++) {
