@@ -79,3 +79,12 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_004283a0` case 1 / `FUN_0040c040` | **fixed** | At the end of a turning hop joint 1 is re-expressed under the new yaw (R_root⁻¹·Ry(−d)·R_root·R_j1), so the next hop blends from the same pose — the body no longer jumps by the turn for a frame. |
 | `FUN_00427e70` push | **fixed** (was not ported) | Joint 1's world position against last frame's push list (radius 3), the move scaled by the frog's own move this frame (×0.3, at most 0.6; 0.05 when still), not while attacking; the frog registers its sphere for others. |
 | `FUN_00427b50` task, `FUN_00428080` commands, behaviours 0 / 4–8 | ok | |
+
+## Boss (types 0x22 kind 1 / 0x23 kind 0, objects/t22-boss.ts)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| `FUN_0048a200` body fight | ok | Walk speed (5 − rank)·0.005 + 0.1, the swing tables @00518aa0 / @00518ac0, the flinch returns (saved state 5 → @00518ab4 = 953 / 954), the arena clamp, the danger FUN_004b3da0(70, 44). n/a: FUN_0048b6f0 (game mode 3 effects), kind 1's arena, two players. |
+| `FUN_004b4b90` phase one | **fixed** | In state 10 the exe drops the daemon's word every frame (`FUN_004b3cb0`: target off, line cleared, letter freed — a half-typed word starts over with a new one); the port only hid the box. Everything else matches (speed table @0058faf4 is 0.3 throughout; swoop at 15 / 1; return 2 a frame). n/a: the +0x1328 timer (armed only by kind 0). |
+| `FUN_004b54f0` phase two | **fixed** | The countdown (state 8) sets the words up again on its second frame (`FUN_004b1990` → every box loses its word, a fresh list); the eases (states 2, 6, 10: 60 frames; 13: 10) end one frame later than the port had (the exe's last step divides by zero and is overwritten by the target). n/a: mode 4's banner skip, two players. |
+| `FUN_004b5f60` death | ok | Presentation (effects object `FUN_004b7480`, banners) left out. |

@@ -42,6 +42,7 @@ const ease = (a: number, b: number, n: number) => f32((b + n * a) / (1 + n));
 const rotY = (yaw: number, v: Vec3): Vec3 => transformDir(rotateYLocal(identity(), yaw), v) as Vec3;
 
 export class BossDaemon extends Daemon implements WordOwner {
+  dropWord?: boolean;
   wordFlags = 0x34000804;
   hp = 300;
   readonly maxHp: number;
@@ -381,9 +382,11 @@ export class BossDaemon extends Daemon implements WordOwner {
         }
         break;
     }
-    // the box: shown in 1 / 5 / 7 while the body walks or swings; 10 cancels the word
+    // the box: shown in 1 / 5 / 7 while the body walks or swings; 10 drops the word (FUN_004b3cb0: a half-typed
+    // word starts over with a new one)
     const bs = bo?.state ?? 0;
     this.showBox((this.state === 1 || this.state === 5 || this.state === 7) && (bs === 1 || bs === 2));
+    if (this.state === 10) this.dropWord = true;
     this.facePlayer(w);
     if (bo) {
       const v = rotY((bo.place.angles[1] + 0x8000) & 0xffff, this.target);
@@ -432,9 +435,11 @@ export class BossDaemon extends Daemon implements WordOwner {
       this.pathN = pe ? pe.i16(0x0058fb94 + ((w.rand() % 10) + row * 10) * 2) : 0;
       this.camTarget(w, this.pathN + 0x162, this.i);
     };
+    // FUN_0040c4c0 eased by `frames` − i; done once i passed `frames` (the exe's last frame divides by 0 and is
+    // overwritten by the target)
     const easeTo = (frames: number) => {
-      for (let k = 0; k < 3; k++) p[k] = ease(p[k]!, this.target[k]!, frames - this.i);
-      return this.i++ >= frames;
+      if (frames - this.i > -1) for (let k = 0; k < 3; k++) p[k] = ease(p[k]!, this.target[k]!, frames - this.i);
+      return this.i++ > frames;
     };
     switch (this.state) {
       case 0:
@@ -511,7 +516,12 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.state = 8;
         break;
       case 8:
-        // "3, 2, 1" (sprites 0xb90 − n, not drawn), then the run
+        // "3, 2, 1" (sprites 0xb90 − n, not drawn), then the run; on its second frame FUN_004b1990: the word set-up
+        // again (every box loses its word; a fresh list)
+        if (this.i === 1) {
+          const last = w.words?.lastSetup;
+          if (last) w.words!.setup(last[0], last[1]);
+        }
         if (this.i++ > 0xb3) {
           w.targets[0] = -1;
           b.blendTo(M.run, 0, 3);

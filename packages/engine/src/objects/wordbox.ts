@@ -45,6 +45,8 @@ export interface WordOwner {
   letterHit?(w: World, player: number): void;
   /** The word is complete (hp 0, dead flag 0x4000000). */
   wordDone?(w: World, player: number): void;
+  /** Set by the owner (FUN_004b3cb0): drop the target on it, its word and its letter; the box clears it. */
+  dropWord?: boolean;
 }
 
 /** Frame models @005ea738: corners / edges / centre, top to bottom. */
@@ -108,6 +110,16 @@ export class WordBox {
         this.typed = 0;
       }
       return;
+    }
+    if (o.dropWord) {
+      // FUN_004b3cb0: targets on it dropped, the line cleared (a new word next time), its letter slot freed
+      o.dropWord = false;
+      if (this.word !== undefined) {
+        if (w.targets[0] === this.slot) w.targets[0] = -1;
+        this.word = undefined;
+        this.typed = 0;
+        this.deck.release(this.slot);
+      }
     }
     const f = o.wordFlags;
     // FUN_004b2a30: the usual conditions, or word flag 0x200 (always — thrown items)
