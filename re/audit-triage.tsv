@@ -349,3 +349,173 @@
 00488930	covered	load dispatch
 00488d60	covered	load dispatch
 004960a0	covered	load queue run
+0044df30	unreachable	zombie riding on the player's object (record param flag 8: none in Stage 1)
+004454f0	presentation	death motion → effect-frame table (+0x13a4) for the death effects
+00445700	presentation	death voice / sound
+00436fa0	covered	on-screen test — t30-zombie.ts (obj_on_screen)
+004209e0	covered	attack/box slot free (DAT_00a3b280 entry)
+004209c0	covered	attack slot free
+004b2980	covered	letter slot free (deck release)
+00411df0	presentation	blood / score on a hit (FUN_00411df0)
+00411da0	presentation	blood effect
+004119d0	presentation	hit impact effect draw
+00484b00	presentation	score add (score not ported)
+004af880	presentation	object lighting set-up
+004af8d0	presentation	object lighting restore
+00437950	presentation	character shadow draw
+004379e0	presentation	character shadow draw
+00476240	covered	rig node visibility (skeleton 0x17 / node 9 models) — default draw
+004906f0	covered	skin piece draw — rig.ts skinItems
+00478c40	covered	type 0x24 node hook (default draw in Stage 1)
+00478b60	covered	type 0x24 draw — t20-t24-figures.ts
+00488360	presentation	translucent model draw
+004763b0	covered	no-op walk of the override list (removal)
+0040c140	covered	matrix → angles (FUN_0040c040 family) — core/angles.ts
+0040be60	covered	angle helper
+00427fe0	covered	frog command start — t11-frog.ts (its view-clamp angle +0x10 is part of the doubt on hop directions)
+00436820	covered	shooters of a hit (one player: player 0)
+00425150	presentation	scene light flash (boss)
+0040b0b0	presentation	item pickup effect
+0040b110	presentation	item pickup effect task
+0040b270	presentation	item effect
+00458980	presentation	breakable prop pieces effect
+00458a80	presentation	breakable prop pieces effect draw
+004581a0	presentation	prop hit score / statistics (no rand with one player)
+00484c40	presentation	statistics
+004670b0	unreachable	type 0x26 hp 4
+004671b0	unreachable	type 0x26 hp 4
+00489f30	covered	boss body behaviour dispatch — t22-boss.ts
+0048b900	presentation	boss body intro effect task
+00425420	presentation	effect task
+00438ff0	presentation	agile zombie draw extras
+00438fb0	presentation	agile zombie draw extras
+00439030	presentation	agile zombie draw extras
+00488420	presentation	model draw helper
+004b44f0	covered	daemon set-up helper — t22-daemon.ts
+004b48b0	covered	daemon set-up helper — t22-daemon.ts
+004b6440	covered	daemon behaviour — t22-boss.ts
+0040e7c0	covered	camera / object path curve — formats/camera.ts
+0040e8b0	covered	camera path sample (look-at) — formats/camera.ts
+0040e1b0	covered	camera look-at — core/fightcam.ts
+0040d640	covered	fight camera helper — core/fightcam.ts
+0040ce70	covered	fight end helper — core/frame.ts
+0040ce60	covered	no-op
+00423da0	covered	skip_task — evtplayer skip
+00423d80	covered	skip_task_start
+00423e40	covered	skip flag clear (DAT_00a1112c) — frame.ts sceneSkipped
+004940a0	presentation	"press Enter to skip" sprite
+00494000	presentation	sprite draw
+0041fe50	covered	spawn (positioned) — FrameStepper.add
+0040ec80	covered	hit lists per frame — core/shot.ts
+004106f0	covered	hit list helper
+004106a0	covered	hit list helper
+00454290	covered	prop joint transform — formats poseProp
+00454710	covered	prop node draw — formats poseProp
+00454970	covered	door angles — t44-doors.ts
+00454890	covered	prop skeleton draw — t44-doors.ts
+00454930	covered	prop motion rotation — formats poseProp
+00454900	covered	prop motion position — formats poseProp
+00423250	covered	title card task — t60-titlecard.ts
+004236d0	covered	title card end — t60-titlecard.ts
+00493cb0	presentation	sprite helper
+00493d60	presentation	sprite helper
+00488300	covered	model draw (DrawItem)
+0040c5c0	presentation	title card layout helper
+0040c5a0	presentation	title card layout helper
+0040c610	presentation	title card layout helper
+00451410	presentation	title card light
+004113f0	unreachable	two-player continue / join (DAT_00a3b834 ...)
+00410f70	unreachable	(with FUN_004113f0)
+00410fb0	unreachable	(with FUN_004113f0)
+00411030	unreachable	(with FUN_004113f0)
+00411490	unreachable	(with FUN_004113f0)
+004111b0	unreachable	(with FUN_004113f0)
+004112d0	unreachable	(with FUN_004113f0)
+00411220	unreachable	(with FUN_004113f0)
+00411340	unreachable	(with FUN_004113f0)
+00410e90	unreachable	(with FUN_004113f0)
+00411540	covered	continue key (one player)
+004115a0	unreachable	continue key (DAT_00a3b834 set)
+004b2990	covered	typing reset at a state change
+004ada70	covered	typing reset helper
+004ad500	covered	typing reset helper
+004b29c0	covered	typing reset helper
+004012b0	covered	buffer reset
+00402200	covered	buffer reset
+00488eb0	covered	asset loading (the port loads everything up front)
+00488c50	covered	asset loading (the port loads everything up front)
+004889d0	covered	asset loading (the port loads everything up front)
+00488b20	covered	asset loading (the port loads everything up front)
+004935e0	covered	asset loading (the port loads everything up front)
+004885a0	covered	asset loading (the port loads everything up front)
+00493690	covered	asset loading (the port loads everything up front)
+00493a50	covered	asset loading (the port loads everything up front)
+004884b0	covered	asset loading (the port loads everything up front)
+00488bd0	covered	asset loading (the port loads everything up front)
+00488950	covered	asset loading (the port loads everything up front)
+00493b40	covered	asset loading (the port loads everything up front)
+004891f0	covered	asset loading (the port loads everything up front)
+00496560	covered	asset loading (the port loads everything up front)
+00489260	covered	asset loading (the port loads everything up front)
+00489030	covered	asset loading (the port loads everything up front)
+00488540	covered	asset loading (the port loads everything up front)
+00488ac0	covered	asset loading (the port loads everything up front)
+00476ce0	covered	asset loading (the port loads everything up front)
+00488fd0	covered	asset loading (the port loads everything up front)
+00496510	covered	asset loading (the port loads everything up front)
+004769c0	covered	asset loading (the port loads everything up front)
+004892d0	covered	asset loading (the port loads everything up front)
+004893a0	covered	asset loading (the port loads everything up front)
+00489180	covered	asset loading (the port loads everything up front)
+00493b00	covered	asset loading (the port loads everything up front)
+00493b20	covered	asset loading (the port loads everything up front)
+00493720	covered	asset loading (the port loads everything up front)
+00493ae0	covered	asset loading (the port loads everything up front)
+00476c10	covered	asset loading (the port loads everything up front)
+0040e760	covered	asset loading (the port loads everything up front)
+00496810	covered	asset loading (the port loads everything up front)
+00496820	covered	asset loading (the port loads everything up front)
+004533b0	presentation	controller / save check while loading
+004532f0	presentation	(with FUN_004533b0)
+004533e0	presentation	(with FUN_004533b0)
+00453380	presentation	(with FUN_004533b0)
+00453430	presentation	(with FUN_004533b0)
+00453450	presentation	(with FUN_004533b0)
+004b7fe0	presentation	(with FUN_004533b0)
+004af980	presentation	(with FUN_004533b0)
+00472280	presentation	(with FUN_004533b0)
+004b8000	presentation	(with FUN_004533b0)
+004532e0	presentation	(with FUN_004533b0)
+0040a0f0	unreachable	rank rule of game mode 4
+0047ed90	covered	game-mode test (typing mode)
+0041ff60	covered	spawn flags init (+0x34 = param | 1)
+00437050	covered	an owner's task ends: its box released — wordbox.ts (dead owners)
+00420590	covered	fight slot register (DAT_00a147e0) — w.enemies / aims
+004883c0	presentation	translucent model draw
+00423820	presentation	type 0x61: the stage results screen
+00403090	covered	no-op (normal scale)
+0040e0c0	covered	player position handler 3 (paths; ops 0x31 / 0x32 / 0x4d with 3) — frame.ts w.player
+00452640	covered	player position on a path: camera matrix · (0, −15, 0) — frame.ts w.player (player yaw DAT_00a396b0 not kept: camYaw used)
+0040c2b0	covered	player angles from the camera (yaw used as camYaw)
+0040c240	covered	(with FUN_0040c2b0)
+0040e060	covered	player handler 0: no per-frame function
+0040e070	unreachable	player handler 1 (ops 0x31 / 0x32 use 3 in Stage 1)
+00452c80	unreachable	(with handler 1)
+0040c520	unreachable	(with handler 1)
+0040c4f0	unreachable	(with handler 1)
+0040e090	unreachable	player handler 2
+0040e120	unreachable	fight 5 player handler
+00452780	unreachable	(with fight 5)
+00486c90	unreachable	(with fight 5)
+00486c60	unreachable	(with handler 2)
+00486c70	covered	player body at the player position — player-body.ts
+00486c80	covered	player body at the player position (fight 4) — player-body.ts
+0040e0f0	covered	fight 4 player handler — frame.ts w.player
+0040e150	covered	fight 6 player handler — frame.ts w.player
+0040e180	covered	fight 7 player handler — frame.ts w.player
+00484530	presentation	gun sound in fights
+00487ce0	presentation	gun sound
+00410eb0	covered	segment start: per-player flags reset
+00487140	covered	player body standing — player-body.ts
+00487240	covered	player body counter reset — player-body.ts
+00487260	covered	player body motion end — player-body.ts

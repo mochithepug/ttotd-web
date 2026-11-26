@@ -5,7 +5,7 @@
  * and rank (core/player.ts), then FUN_0040cda0's fight-end rule. Drawing, the sky and the letterbox stay with the
  * caller.
  */
-import { cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { invert, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
@@ -216,6 +216,8 @@ export class FrameStepper {
         this.base = b;
       }
     }
+    // the player's position DAT_00a396a0 (set before the fight camera moves the eye)
+    const fightEye = s.eye;
     const r = this.fightCam.step(s, mode, this.aims);
     if (mode === 'return' && r.back) p.endFight();
     const o = w.cameraOverride;
@@ -223,6 +225,10 @@ export class FrameStepper {
     this.camera = c;
     w.eye = c.eye;
     w.view = cameraView(c);
+    w.player =
+      mode === 'path'
+        ? (transformPoint(invert(w.view), [0, -15, 0]).slice(0, 3) as [number, number, number])
+        : [fightEye[0], Math.fround(fightEye[1] - 15), fightEye[2]];
     w.camYaw = c.yaw;
     w.camPitch = c.pitch;
   }

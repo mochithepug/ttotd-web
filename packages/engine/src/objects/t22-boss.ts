@@ -110,7 +110,8 @@ export class BossDaemon extends Daemon implements WordOwner {
     const s = w.path(id, t);
     if (!s) return;
     const v = rotY((w.camYaw) & 0xffff, [s.pos[0], s.pos[1], s.pos[2] - 10]);
-    this.target = [w.eye[0] + v[0], w.eye[1] + v[1], w.eye[2] + v[2]];
+    const e = (w.player ?? w.eye); // FUN_004b7200: DAT_00a396a0
+    this.target = [e[0] + v[0], e[1] + v[1], e[2] + v[2]];
   }
   /** FUN_004b72b0: a new phase-one path by the body's distance and the aggression. */
   private choosePath(w: World) {
@@ -166,7 +167,7 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.body.blendTo(FLINCH[w.rand() & 1]!, 0, 3);
   }
   private facePlayer(w: World) {
-    this.place.angles[1] = heading(this.place.pos[0] - w.eye[0], this.place.pos[2] - w.eye[2]) & 0xffff;
+    this.place.angles[1] = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]) & 0xffff;
   }
   private showBox(on: boolean) {
     this.wordFlags = on ? (this.wordFlags & ~0x400) >>> 0 : (this.wordFlags | 0x400) >>> 0;
@@ -757,7 +758,7 @@ export class BossBody implements GameObject {
 
   /** Behaviour 1 (FUN_0048a200). */
   private fight(w: World) {
-    const r = this.rig, p = this.place.pos, e = w.eye, dm = this.daemon;
+    const r = this.rig, p = this.place.pos, e = (w.player ?? w.eye), dm = this.daemon;
     const d = f32(Math.hypot(p[2] - e[2], p[0] - e[0]));
     if (dm) dm.bodyDist = d;
     if (dm && dm.hp <= this.hp) {

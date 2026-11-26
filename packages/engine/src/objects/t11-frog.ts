@@ -95,7 +95,7 @@ export class Frog implements GameObject, WordOwner {
   }
 
   private playerPos(w: World): Vec3 {
-    return w.eye;
+    return (w.player ?? w.eye); // DAT_00a396a0
   }
 
   /** The angle of point (x, z) relative to the frog's heading (signed). */

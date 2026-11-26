@@ -67,8 +67,14 @@ export interface World {
   /** Skin pieces by skeleton (readSkins). */
   skins: SkinPiece[][];
   motions: MotionLib;
-  /** The player's position (DAT_00a396a0 ← DAT_00a149e0): the game camera's eye. */
+  /** The game camera's eye (DAT_00a149e0). */
   eye: [number, number, number];
+  /**
+   * The player's position (DAT_00a396a0..a8) — what characters walk to, aim at and measure from: on paths the camera
+   * matrix · (0, −15, 0) (FUN_00452640), in fights the fight's path eye 15 lower (FUN_004526f0 / FUN_00452a30 /
+   * FUN_00452b60; event op 0x36 → the default floor instead, not in Stage 1). Falls back to the eye.
+   */
+  player?: [number, number, number];
   /** Approach bands (DAT_00a11880): per row near / mid / far distance from the player. */
   bands: number[][];
   /** Motion set of a skeleton's kind (@005a2330): [0] idle, [2] walk, [3] fast walk, [4] back off. */

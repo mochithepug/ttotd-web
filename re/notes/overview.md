@@ -1491,3 +1491,14 @@ its distance)`; 0x400 toggled to hide the box).
   DAT_00a3b280 with a box → `FUN_004b3cb0`: targets on it dropped, its line cleared (FUN_00401260), its letter slot
   freed (FUN_004b23e0); both typing buffers emptied.
 - Event op 0x2f (`FUN_004b3de0`): 1 saves the rank (DAT_005eaa14), 0 restores it; Stage 1 only saves in the ending.
+
+## The player's position DAT_00a396a0 (ported 2026-11-26: `World.player`)
+
+- Not the camera eye (DAT_00a149e0): a per-frame function DAT_00a395e0 chosen by `FUN_0040e2a0(mode, n)` →
+  @005983e4[n + mode·9]. Paths (ops 0x31 / 0x32 / segment start 0x4d, Stage 1 n = 3 → `FUN_0040e0c0`):
+  `FUN_00452640` = the camera matrix (DAT_00a14960) · (0, −15, 0), and the player angles (DAT_00a396ac..b4) from the
+  camera. Fights (camera mode 0x21 n → mode 2): 4 `FUN_004526f0` → 0x452730 = the eye at the fight's start, 6 / 7
+  `FUN_00452a30` / `FUN_00452b60` = the fight path's eye at its own time (DAT_00a3960c); y − 15 (DAT_004dd558), or
+  the default floor when event op 0x36 set DAT_00a39654 = 1 (not in Stage 1).
+- Readers: every character's targeting and distances (zombies, frogs, the agile zombie, civilians, the boss, the
+  player body); the creatures in the water and the boss's death camera use the eye.

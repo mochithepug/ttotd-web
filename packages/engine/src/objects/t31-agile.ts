@@ -312,7 +312,7 @@ export class AgileZombie implements GameObject, WordOwner {
 
   /** FUN_00439b70: what next, by the distance to the player. */
   private decide(w: World) {
-    const p = this.place.pos, e = w.eye;
+    const p = this.place.pos, e = (w.player ?? w.eye);
     const d = f32(Math.hypot(p[2] - e[2], p[0] - e[0]));
     const cls = d <= 50 && d > 40 ? 1 : 2;
     if (d <= 30) {
@@ -432,7 +432,7 @@ export class AgileZombie implements GameObject, WordOwner {
 
   /** Behaviour 7 (FUN_00439fb0): stand, turn to the player (0x200 twice a frame), decide. */
   private stand(w: World) {
-    const r = this.rig, e = w.eye;
+    const r = this.rig, e = (w.player ?? w.eye);
     const set = 2 + ((this.flags >>> 27) & 1);
     let m = this.motionSet(set);
     let start = w.rand() % 10;
@@ -514,7 +514,7 @@ export class AgileZombie implements GameObject, WordOwner {
       this.flags = (this.flags | 0x20000000) >>> 0;
       this.flags2 |= 0x180000;
       const side = this.flags2 & 0x10 ? 5 : (w.rand() & 1 ? -5 : 5);
-      const R = rotateYLocal(identity(), this.faceCam(w)), off = transformDir(R, [side, 0, 50]), e = w.eye;
+      const R = rotateYLocal(identity(), this.faceCam(w)), off = transformDir(R, [side, 0, 50]), e = (w.player ?? w.eye);
       const x = e[0] + off[0]!, z = e[2] + off[2]!;
       const ay = this.worldAnchor?.[1] ?? this.place.pos[1];
       this.jumpTarget = [x, w.floorAt?.(x, ay + 1000, z) ?? ay, z];
@@ -535,7 +535,7 @@ export class AgileZombie implements GameObject, WordOwner {
       this.state = 2;
     }
     this.count++;
-    const p = this.place.pos, e = w.eye;
+    const p = this.place.pos, e = (w.player ?? w.eye);
     if ((this.count > 0x59 || Math.hypot(p[0] - e[0], p[2] - e[2]) >= 50) && r.frame >= this.frames(r.motion) - 2) this.set(7);
   }
 

@@ -224,7 +224,7 @@ export class Civilian implements GameObject {
         break;
       }
       case 0x26: {
-        const to = a[0]! < 1 ? [...w.eye] as [number, number, number] : this.point(w, a[0]!);
+        const to = a[0]! < 1 ? [...(w.player ?? w.eye)] as [number, number, number] : this.point(w, a[0]!);
         this.glide = (a[1]! << 16) >> 16;
         this.glideEnd = to;
         this.glideStep = [0, 1, 2].map((k) => (to[k]! - this.place.pos[k]!) / Math.max(1, this.glide)) as [number, number, number];
@@ -288,8 +288,9 @@ export class Civilian implements GameObject {
   }
 
   private currentTarget(w: World): [number, number, number] {
-    if (this.moving === -1) return [w.eye[0], w.eye[1], w.eye[2]];
-    if (this.moving < 0) return [this.place.pos[0] * 2 - w.eye[0], w.eye[1], this.place.pos[2] * 2 - w.eye[2]];
+    const e = (w.player ?? w.eye); // DAT_00a396a0
+    if (this.moving === -1) return [e[0], e[1], e[2]];
+    if (this.moving < 0) return [this.place.pos[0] * 2 - e[0], e[1], this.place.pos[2] * 2 - e[2]];
     return this.target;
   }
 

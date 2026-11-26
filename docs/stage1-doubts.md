@@ -58,3 +58,6 @@ found / not ported. Each line: what, where to look in the game, what the port do
 10. **Zombie flinch (new 2026-11-26).** Typed letters make a zombie's upper body jerk (about 10 frames) while its legs
     keep walking; a hit on the legs makes it stagger. *Check:* that it looks like the original's reaction to each
     letter, and that zombies don't stall mid-walk after being typed at.
+11. **Player position (new 2026-11-26).** Characters now aim at a point 15 below the camera (the exe's player
+    position) instead of the camera itself. *Check:* zombies' and the boss daemon's distances and heights in fights
+    feel the same as the original (e.g. where the daemon flies, how close zombies come).

@@ -694,3 +694,6 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   ones at the new level (FUN_004b3d00).
 - **Event op 0x0D** (block 1): spawns James (and, with two players, Gary) for the library scene with the wounded agent
   — the op was not handled. Event op handlers for sound, loading and lighting triaged (190 functions left).
+- **The player's position** (DAT_00a396a0) is now separate from the camera eye: 15 units lower (along the camera's up
+  on paths), and in fights the fight path's eye rather than the turning fight camera. Zombies, frogs, the agile zombie,
+  civilians, the boss and the player body use it, as in the exe (the boss's daemon targets were 15 too high).

@@ -58,8 +58,8 @@ export class PlayerBody implements GameObject {
   private runRoutine(w: World) {
     switch (this.routine) {
       case 'eye':
-        // FUN_00486ca0: at the player's eye (DAT_00a396a0)
-        this.place.pos = [...w.eye];
+        // FUN_00486ca0: at the player's position (DAT_00a396a0)
+        this.place.pos = [...(w.player ?? w.eye)];
         this.place.angles = [0, w.camYaw, 0];
         return;
       case 'seatedStart':

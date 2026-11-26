@@ -830,7 +830,7 @@ export class Zombie implements GameObject, WordOwner {
 
   /** Ground distance to the player. */
   private playerDistance(w: World) {
-    const dz = this.place.pos[2] - w.eye[2], dx = this.place.pos[0] - w.eye[0];
+    const e = (w.player ?? w.eye), dz = this.place.pos[2] - e[2], dx = this.place.pos[0] - e[0];
     return f32(Math.sqrt(dz * dz + dx * dx));
   }
 
@@ -981,7 +981,7 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.state !== 1) return;
     const m = w.motionSet(this.skeleton, this.kind)?.[(this.flags2 >>> 21) & 1];
     if (m !== undefined && this.rig.motion !== m) this.rig.blendTo(m, w.rand() % 5, 10);
-    const target = heading(this.place.pos[0] - w.eye[0], this.place.pos[2] - w.eye[2]);
+    const target = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]);
     this.place.angles[1] = turnTowards(this.place.angles[1], target, 0x40); // FUN_00437250
     if (this.queuePlace < this.allowance) {
       this.behaviour = 1;
@@ -1010,7 +1010,7 @@ export class Zombie implements GameObject, WordOwner {
       return;
     }
     // FUN_004372a0: aim at a point 1.5 ahead of the player (turned by the player's y coordinate, as the exe does)
-    const e = w.eye;
+    const e = (w.player ?? w.eye);
     const off = transformDir(rotationMatrix([0, Math.trunc(e[1]), 0]), [0, 0, 1.5]);
     const target = heading(this.place.pos[0] - (e[0] + off[0]!), this.place.pos[2] - (e[2] + off[2]!));
     this.place.angles[1] = turnTowards(this.place.angles[1], target, Math.trunc((fast * 1.5 + 1) * 416));
@@ -1040,7 +1040,7 @@ export class Zombie implements GameObject, WordOwner {
     }
     const set = w.motionSet(this.skeleton, this.kind);
     if (set && this.rig.motion !== set[0]) this.rig.blendTo(set[0]!, w.rand() % 5, 10); // + voice 0x1917a9
-    const target = heading(this.place.pos[0] - w.eye[0], this.place.pos[2] - w.eye[2]);
+    const target = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]);
     this.place.angles[1] = turnTowards(this.place.angles[1], target, 0x40); // FUN_00437250
   }
 
@@ -1064,7 +1064,7 @@ export class Zombie implements GameObject, WordOwner {
 
   /** FUN_00445000, one player: face the player at once; the attack point is the player. */
   private aim(w: World) {
-    const e = w.eye;
+    const e = (w.player ?? w.eye);
     this.place.angles[1] = heading(this.place.pos[0] - e[0], this.place.pos[2] - e[2]);
     this.attackPoint = [e[0], e[1], e[2]];
   }
@@ -1395,7 +1395,7 @@ export class Zombie implements GameObject, WordOwner {
           clearLedge();
         }
       }
-      const p = this.place.pos, e = w.eye;
+      const p = this.place.pos, e = (w.player ?? w.eye);
       this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0], p[2] - e[2]), this.stepValue < 0 ? 0x34 : 0xd0);
       if (this.state === 4 && this.stepValue < 0) this.nextBehaviour();
       else if (r.frame === w.motions.frames(r.motion) - 1 && --this.stepRepeats === 0) {
