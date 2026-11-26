@@ -111,10 +111,10 @@
 00496670	covered	load queue run (assets loaded up front)
 00496450	covered	load request (assets loaded up front)
 00487d40	presentation	HUD: the lives (torch sprites 0x736+)
-004876e0	presentation	gun shells / hit markers draw
+004876e0	covered	shot markers drawn (objects/shot-marks.ts); the shells not ported
 00487b90	presentation	gun muzzle flash timer
 00487b70	presentation	gun muzzle flash
-00487aa0	presentation	shot marker (with FUN_004876e0)
+00487aa0	covered	shot marker (objects/shot-marks.ts)
 00483cf0	covered	continue check — core/player.ts
 00453e10	unreachable	game mode 5 only (FUN_00483770)
 00484be0	presentation	score / statistics reset

@@ -310,7 +310,8 @@ export class WordBox {
 function dangerOf(o: WordOwner, w: World): number {
   const a = o.worldAnchor;
   if (!a) return 1;
-  const d = f32(Math.hypot(a[2] - w.eye[2], a[0] - w.eye[0]));
+  const e = w.player ?? w.eye; // DAT_00a396a0: the player position, not the eye
+  const d = f32(Math.hypot(a[2] - e[2], a[0] - e[0]));
   if (d < 20) return 0;
   if (d > 60) return 1;
   return f32(f32(d - 20) * f32(0.025));

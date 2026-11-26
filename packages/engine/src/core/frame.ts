@@ -12,6 +12,7 @@ import { anyonePlaying, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
 import { Scenery } from '../objects/t41-scenery.ts';
 import { MissionCard } from '../objects/mission-card.ts';
+import { ShotMarks } from '../objects/shot-marks.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
@@ -132,6 +133,7 @@ export class FrameStepper {
   /** What the last shot hit (tests). */
   lastShot?: unknown;
   private challenged = 0;
+  private readonly marks = new ShotMarks();
   /** FUN_0047f4a0's previous mode DAT_00a3b85c and its slide counter (+0x50). */
   private hudPrev = 5;
   private hudCount = 0;
@@ -171,6 +173,8 @@ export class FrameStepper {
       this.body = new PlayerBody(world);
       this.objects.push({ obj: this.body, type: -1 });
     }
+    // FUN_00487aa0 / FUN_004876e0: the shot markers (drawn by the player task)
+    this.objects.push({ obj: this.marks, type: -1 });
     world.freeBoxSlots ??= () => this.boxes.freeSlots();
     if (world.words) world.words.onSetup = () => this.boxes.clearWords(world);
     world.addObject = (obj) => {
@@ -295,7 +299,10 @@ export class FrameStepper {
     w.shots = [];
     if (shots.length) {
       const targets = collectTargets(this.objects.map((o) => o.obj), w);
-      for (const s of shots) this.lastShot = resolveShot(s, targets, w, (o) => this.boxes.hasWordBox(o));
+      for (const s of shots) {
+        this.marks.add(s.x, s.y, w.projScale);
+        this.lastShot = resolveShot(s, targets, w, (o) => this.boxes.hasWordBox(o));
+      }
     }
     this.boxes.update(w);
     tickPlayers(w); // FUN_00451f20: rank update, grace timers

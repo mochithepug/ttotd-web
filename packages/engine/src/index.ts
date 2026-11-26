@@ -14,6 +14,7 @@ export * from './objects/t22-boss.ts';
 export * from './objects/challenge.ts';
 export * from './objects/mission-card.ts';
 export * from './objects/blood-pool.ts';
+export * from './objects/shot-marks.ts';
 export * from './objects/t22-daemon.ts';
 export * from './objects/t26-opencar.ts';
 export * from './objects/t30-zombie.ts';
