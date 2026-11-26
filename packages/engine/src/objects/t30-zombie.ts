@@ -28,6 +28,7 @@ import { rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
+import { BloodPool } from './blood-pool.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -654,6 +655,9 @@ export class Zombie implements GameObject, WordOwner {
   /** Behaviour 7 (FUN_00443f70): sink 0.04 a frame for 120 frames, then end. */
   private sink(w: World) {
     if (this.state === 0) {
+      // FUN_00412a70: the green pool at the aim point's x / z, its height + 0.05 (gore setting 0, typing mode)
+      const a = this.worldAnchor ?? this.place.pos;
+      w.addObject?.(new BloodPool([a[0], f32(this.place.pos[1] + f32(0.05)), a[2]], this.place.angles[1]));
       this.flags2 &= ~0x20000200;
       this.flags = (this.flags | 0xa0000) >>> 0;
       this.sinkTimer = 0x78;

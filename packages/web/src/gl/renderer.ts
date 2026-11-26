@@ -139,16 +139,18 @@ export interface DrawOptions {
    * 'translucent'. Default: both, model by model (fine for single-model views).
    */
   pass?: 'opaque' | 'translucent';
+  /** Faded draw (FUN_004c2de0): the material alpha times this, every mesh blended (in the translucent pass). */
+  alphaScale?: number;
 }
 
 /**
  * Sort key of a model in the exe's deferred pass (model_draw): the largest view-space depth (D3D, +z ahead)
  * of its translucent meshes' centres; −Infinity if it has none. Drawn far to near (FUN_004c12c0).
  */
-export function translucentDepth(model: GpuModel, worldView: Mat4): number {
+export function translucentDepth(model: GpuModel, worldView: Mat4, all = false): number {
   let d = -Infinity;
   for (const m of model.meshes) {
-    if (m.state.opaque) continue;
+    if (m.state.opaque && !all) continue;
     const [x, y, z] = m.center;
     d = Math.max(d, x * worldView[2]! + y * worldView[6]! + z * worldView[10]! + worldView[14]!);
   }
@@ -336,11 +338,15 @@ export class Renderer {
       if (pass) gl.disable(gl.BLEND);
       else gl.enable(gl.BLEND);
       for (const m of model.meshes) {
-        if (m.state.opaque !== pass) continue;
+        const faded = o.alphaScale !== undefined;
+        if (m.state.opaque !== pass && !(faded && !pass)) continue;
         const s = m.state;
         gl.depthFunc(0x200 + s.zFunc - 1); // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
-        gl.depthMask(s.zWrite);
-        if (!pass) gl.blendFunc(glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend));
+        gl.depthMask(s.zWrite && !faded);
+        if (!pass) {
+          if (faded && s.opaque) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          else gl.blendFunc(glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend));
+        }
         const tex = textures && m.texture >= 0 ? this.texture(textures, m.texture) : null;
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.bindSampler(0, this.sampler(s));
@@ -348,7 +354,7 @@ export class Renderer {
         gl.uniform1i(this.u.uAlphaSelect!, s.alphaOp === 2 ? 1 : 0);
         gl.uniform1i(this.u.uAlphaTest!, s.alphaTest ? 1 : 0);
         gl.uniform3fv(this.u.uColor!, o.colorOverride ?? m.color);
-        gl.uniform1f(this.u.uAlpha!, m.alpha);
+        gl.uniform1f(this.u.uAlpha!, m.alpha * (o.alphaScale ?? 1));
         gl.uniform1f(this.u.uAmbientScale!, m.ambientScale);
         gl.uniform3fv(this.u.uSpecular!, m.specular);
         gl.uniform1f(this.u.uPower!, m.power);

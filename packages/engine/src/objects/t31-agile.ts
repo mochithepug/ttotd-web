@@ -19,6 +19,7 @@
  * Not ported: the per-part damage models and +0x131c (parts broken), hit effects and sounds,
  * the props in the collision tests (FUN_0040fad0 here only tests the area meshes).
  */
+import { BloodPool } from './blood-pool.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { restartAttackTimer } from '../core/player.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -738,6 +739,9 @@ export class AgileZombie implements GameObject, WordOwner {
   /** Behaviour 4 (FUN_00439790): sink 0.04 a frame for 120 frames, then gone. */
   private sink(w: World) {
     if (this.state === 0) {
+      // FUN_00412a70: the green pool (5.5 higher after motion 0x3D1)
+      const a = this.worldAnchor ?? this.place.pos, y = this.rig.motion === 0x3d1 ? f32(this.place.pos[1] + 5.5) : this.place.pos[1];
+      w.addObject?.(new BloodPool([a[0], f32(y + f32(0.05)), a[2]], this.place.angles[1]));
       this.timer = 0x78;
       this.flags = (this.flags | 0x20000) >>> 0;
       this.state = 1;

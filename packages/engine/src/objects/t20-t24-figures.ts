@@ -18,6 +18,7 @@
  *   flag +6 instead), +0xa motion, +0xc frames before switching to motion +0xe (blend +0x10). Rig order 1, root
  *   motion on (FUN_004742a0 sets flags 3); counter = hp (−1: random). Not shot (no registration).
  */
+import { BloodPool } from './blood-pool.ts';
 import { translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -89,6 +90,9 @@ export class BackgroundZombie implements GameObject {
       if (this.rig.frame === w.motions.frames(this.rig.motion)) {
         this.rig.counter = c;
         this.sink = 0x78;
+        // FUN_00412a70: the green pool under it
+        const a = (this as { worldAnchor?: readonly number[] }).worldAnchor ?? p;
+        w.addObject?.(new BloodPool([a[0]!, f32(p[1] + f32(0.05)), a[2]!], this.place.angles[1]));
         this.state = 2;
       }
       return;

@@ -17,6 +17,7 @@
  * The floor is the default floor (`FUN_00428320` = DAT_00a3b80c); gravity −0.0272 while above it.
  * Not ported: sounds, the score (+80), effects.
  */
+import { BloodPool } from './blood-pool.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -488,6 +489,10 @@ export class Frog implements GameObject, WordOwner, Pushable {
       if (Math.abs(this.vel[0]) < 0.05) this.vel[0] = 0;
       if (Math.abs(this.vel[2]) < 0.05) this.vel[2] = 0;
       if (this.vel.every((x) => x === 0) && this.rig.frame === this.lib.frames(this.rig.motion)) {
+        // FUN_00412a70: the green pool (rig +0x64 bit 4: on the floor under the aim point, + 0.05)
+        const a = this.worldAnchor ?? p;
+        const fy = w.floorAt?.(a[0], p[1] + 20, a[2]) ?? p[1];
+        w.addObject?.(new BloodPool([a[0], f32(fy + f32(0.05)), a[2]], this.place.angles[1]));
         this.vel[1] = f32(-0.035); // sinks
         this.p6 = 0xb4;
         this.step = 2;

@@ -143,6 +143,11 @@ export class EventPlayer {
    * how many to spawn, and the records with their weights (10 slots). The engine runs them (objects/challenge.ts).
    */
   challenges: { time: number; delay: number; maxAlive: number; count: number; records: SpawnRecord[]; slots: number[] }[] = [];
+  /**
+   * DAT_00a3e7b4, the HUD / letterbox mode (event op 0x1F, civilian op 0x1B; stepped each frame by FUN_0047f4a0 —
+   * see engine core/frame.ts): 5 at the stage start (FUN_0044e9c0).
+   */
+  hudMode = 5;
   /** Mission cards (op 0x62, FUN_00420a30): the instructions shown before a challenge. */
   missionCards: { kind: number; frames: number }[] = [];
   /** DAT_0087b95c: a challenge is on (op 0x60 sets it, its end clears it; op 0x63 waits for a value). */
@@ -419,6 +424,12 @@ export class EventPlayer {
           advance();
           break;
         }
+        case 0x1f:
+          // FUN_0044ef50: the HUD / letterbox mode DAT_00a3e7b4 (1 bars slide away → gameplay, 3 slide in, 5 at once)
+          this.hudMode = w(1) & 0xff;
+          this.add('other', `letterbox mode ${w(1)}`);
+          advance();
+          break;
         case 0x62:
           // FUN_00420a30: the mission card task FUN_004968a0 — kind (which instruction image), frames it holds
           this.missionCards.push({ kind: w(1), frames: w(2) });

@@ -231,6 +231,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   await loadTitle(a, stage);
   // the mission card (op 0x62): "MISSION" letters and the instruction images (objects/mission-card.ts)
   for (const id of [0xdb8, 0xdb9, 0xdba, 0xdbb, 0xdbc, 0xb72, 0xb73, 0xb74, 0xb75, 0xb78, 0xb79, 0xb7a, 0xb7b]) await loadSprite(a, id);
+  // the lives (FUN_00487d40): "1P" 0x62B and the torch flames 0x736–0x73C
+  for (let id = 0x62b; id <= 0x62b; id++) await loadSprite(a, id);
+  for (let id = 0x736; id <= 0x73c; id++) await loadSprite(a, id);
   if (my !== token) return;
   player.bands = readApproachBands(a.pe);
   const rng = new CrtRand();
@@ -393,7 +396,8 @@ function frame(now: number) {
 /** One game frame (FrameStepper.step, shared with the tests), then what only PLAY needs: bars, sky, view. */
 function stepFrame(g: Game, enter: boolean) {
   const p = g.player;
-  g.bars = Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE));
+  // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
+  g.bars = g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE));
   g.stepper.step(enter);
   // game over (player state 6): shown for 3 s, then back to the menu (the results / title flow is not ported)
   if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 180) {
@@ -428,9 +432,9 @@ function draw(g: Game) {
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0).
     const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity() }));
     const temp: GpuModel[] = [];
-    const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number }[] = [];
+    const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number }[] = [];
     for (const items of [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]) {
-      for (const d of items as { model: number; world: Mat4; patch?: Parameters<typeof patchedModel>[1] }[]) {
+      for (const d of items as { model: number; world: Mat4; patch?: Parameters<typeof patchedModel>[1]; alpha?: number }[]) {
         const m = modelCache.get(d.model);
         if (!m) {
           if (m === undefined) void loadModel(assets!.assets, d.model);
@@ -438,6 +442,11 @@ function draw(g: Game) {
         }
         let gpu = m.gpu;
         if (d.patch?.length) temp.push((gpu = r.upload([patchedModel(m.model, d.patch)])));
+        if (d.alpha !== undefined && d.alpha < 1) {
+          // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
+          deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha) });
+          continue;
+        }
         r.draw(gpu, m.tex, { ...opts, world: d.world, pass: 'opaque' });
         const depth = translucentDepth(gpu, mul(d.world, opts.view));
         if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth });
@@ -446,7 +455,7 @@ function draw(g: Game) {
     // The exe's deferred pass: every translucent mesh after all opaque ones, models far to near. This is
     // what lets the mirrored street under the wet road (st1_01b) show through the puddles.
     deferred.sort((a, b) => b.depth - a.depth);
-    for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, world: d.world, pass: 'translucent' });
+    for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, world: d.world, pass: 'translucent', alphaScale: d.alpha });
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const inv = invert(g.view.game);
@@ -511,6 +520,17 @@ function drawTitle(g: Game, rect: DOMRect) {
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
   const s = w / 640;
+  // the lives (FUN_00487d40, player 1) while the letterbox is gone (mode 2): "1P" at (30, 412), then a torch per life
+  // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0)
+  const me = g.world.players?.[0];
+  if (g.world.hud?.mode === 2 && me && !g.world.titleUp) {
+    const topLeft = (id: number, x: number, y: number) => {
+      const img = spriteImages.get(id);
+      if (img) ctx.drawImage(img, x * s, y * s, img.width * s, img.height * s);
+    };
+    topLeft(0x62b, 30, 412);
+    for (let i = 0; i < me.lives; i++) topLeft(0x736 + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 60 + 32 * i, 412);
+  }
   // the mission card: sprites centred on their 640×480 points
   const mc = g.world.missionCard;
   if (mc) {

@@ -95,6 +95,9 @@ export class FrameStepper {
   /** What the last shot hit (tests). */
   lastShot?: unknown;
   private challenged = 0;
+  /** FUN_0047f4a0's previous mode DAT_00a3b85c and its slide counter (+0x50). */
+  private hudPrev = 5;
+  private hudCount = 0;
   private carded = 0;
   private segments = 0;
   private fightCommands = 0;
@@ -146,6 +149,33 @@ export class FrameStepper {
     return obj;
   }
 
+  /**
+   * FUN_0047f4a0, the letterbox task: mode (DAT_00a3e7b4) 1 — the bars slide away over 40 frames (0.0025 a frame),
+   * then 2 (gameplay); 3 — they slide back in, then 4; 0 / 5 — in at once (4); 6 — gone at once (2); 7 — back to the
+   * previous mode. A new 1 starts the slide from 0, a new 3 from 40.
+   */
+  private stepHud(w: World) {
+    const p = this.player;
+    w.setHudMode ??= (n: number) => (this.player.hudMode = n);
+    let m = p.hudMode;
+    if (this.hudPrev !== m) {
+      if (m === 3) this.hudCount = 0x28;
+      else if (m === 1) this.hudCount = 0;
+    }
+    let done = false;
+    if (m === 0 || m === 5) [m, done] = [4, true];
+    else if (m === 6) [m, done] = [2, true];
+    else if (m === 1) {
+      if (this.hudCount++ === 0x28) [m, done] = [2, true];
+    } else if (m === 3) {
+      if (this.hudCount-- === 0) [m, done] = [4, true];
+    } else if (m === 7) m = this.hudPrev;
+    if (done || m !== 8) this.hudPrev = m;
+    p.hudMode = m;
+    const bars = m === 2 ? 0 : m === 1 || m === 3 ? 1 - Math.max(0, Math.min(0x28, this.hudCount)) / 0x28 : 1;
+    w.hud = { mode: m, bars };
+  }
+
   /** One frame. `enter`: Enter was pressed (skips a skippable scene, ends the title card early). */
   step(enter = false) {
     const p = this.player, w = this.world;
@@ -187,6 +217,7 @@ export class FrameStepper {
     w.defaultFloor = p.defaultFloor;
     w.fightCamDone = p.fightDone;
     // a debug start's props from the block before (EventPlayer.prime) — only those that take no word
+    this.stepHud(w);
     for (const rec of p.carried.splice(0)) {
       // not the barrel stack (it spawns its barrels, with words, itself), the breakable box or the oil drum
       if (rec.type === 0x41 && (rec.kind === 0 || rec.kind === 4 || rec.kind === 34)) continue;

@@ -1505,3 +1505,16 @@ its distance)`; 0x400 toggled to hide the box).
   the default floor when event op 0x36 set DAT_00a39654 = 1 (not in Stage 1).
 - Readers: every character's targeting and distances (zombies, frogs, the agile zombie, civilians, the boss, the
   player body); the creatures in the water and the boss's death camera use the eye.
+
+## Letterbox, lives, blood pools (2026-11-27)
+
+- **Letterbox task** `FUN_0047f4a0` on DAT_00a3e7b4 (event op 0x1F `FUN_0044ef50`, civilian op 0x1B; 5 at the stage
+  start `FUN_0044e9c0`): 1 — the bars (model 0x96F at view (0, ±0.35 ± c·0.0025, −1)) slide away over 40 frames →
+  2 (play; DAT_00a3b7c0 = 1); 3 — slide in → 4 (DAT_00a3b7c0 = 0); 0 / 5 — in at once; 6 — gone at once; 7 — back
+  to the previous mode (DAT_00a3b85c); 8 — a full-screen 0x96F. Port: engine core/frame.ts `stepHud`, `World.hud`.
+  Not ported: DAT_00a3b7c0 in the box task's mode-6 condition (`FUN_004b2a30`: boxes only while it is set).
+- **Lives** `FUN_00487d40` (player 1, only in mode 2 and DAT_00a14048 & 0x18 = 0): sprite 0x62B "1P" at (30, 412 +
+  DAT_00a3c1e9) and per life 0x736 + ((frame + 4i) / 3) % 7 (a burning torch) at x = 60 + 32i; anchor flags 0
+  (top-left). Player 2: 0x62C at 584, torches 0x73E… leftwards from 548.
+- **Blood pool** `FUN_00412a70` (gore DAT_00a3c1e3 < 1, typing mode) from the sinking zombie, the frog, the agile
+  zombie and the background zombies: tasks `FUN_00412b10` → `FUN_00412de0` → `FUN_00412f00` (objects/blood-pool.ts).

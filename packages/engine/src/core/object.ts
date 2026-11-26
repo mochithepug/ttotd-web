@@ -26,6 +26,8 @@ export interface DrawItem {
   color?: [number, number, number];
   /** 2D-like overlay (word boxes): drawn after the scene. */
   overlay?: boolean;
+  /** Drawn with this alpha (FUN_00488360 → FUN_004c2de0: every mesh blended, e.g. the fading blood pool). */
+  alpha?: number;
 }
 
 /** Motions by global id: frame counts from the exe table, data once loaded. */
@@ -109,6 +111,12 @@ export interface World {
    * a key, 0x40 … and that finishes the word (FUN_004b27e0); cleared by FUN_004b27c0 / FUN_004b2700(p, 1).
    */
   typingFlags?: number;
+  /**
+   * The letterbox (FUN_0047f4a0): `bars` 1 = the cinematic bars in, 0 = gone (gameplay: the lives are shown, mode 2);
+   * `setHudMode` writes DAT_00a3e7b4 (civilian op 0x1B).
+   */
+  hud?: { mode: number; bars: number };
+  setHudMode?: (mode: number) => void;
   /** The mission card on screen (objects/mission-card.ts), for the screen layer. */
   missionCard?: import('../objects/mission-card.ts').MissionCardView;
   /** Clears the challenge flag DAT_0087b95c (a player was hit: the challenge fails). */

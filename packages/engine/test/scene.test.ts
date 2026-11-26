@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -861,6 +861,37 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     }
     expect(seen416).toBe(true);
     expect(worst).toBeLessThan(1.5);
+  });
+
+  it('block 0: the letterbox slides away for play (mode 1 → 2 over 40 frames) and dead zombies leave green pools that fade', () => {
+    const s = loadScene(dir!, 1, 0, Infinity, true);
+    const modes: number[] = [];
+    let slide = -1, pools = 0, faded = false;
+    const seen = new Set<unknown>();
+    for (let f = 0; f < 2000; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const h = s.world.hud!;
+      if (modes.at(-1) !== h.mode) modes.push(h.mode);
+      if (h.mode === 1 && slide < 0) slide = f;
+      if (h.mode === 2 && slide >= 0 && slide < 1e6) {
+        expect(f - slide).toBe(0x28);
+        expect(h.bars).toBe(0);
+        slide = 1e6;
+      }
+      for (const o of s.objects) if (o.obj instanceof BloodPool && !seen.has(o.obj)) {
+        seen.add(o.obj);
+        pools++;
+      }
+      for (const o of s.objects) if (o.obj instanceof BloodPool && o.obj.draw().some((d) => d.alpha !== undefined && d.alpha < 0.5)) faded = true;
+    }
+    expect(modes[0]).toBe(4);
+    expect(modes).toContain(2);
+    expect(pools).toBeGreaterThan(2);
+    expect(faded).toBe(true);
   });
 
   it('block 3: only the stacked barrel holding an item gets a word box (the empty ones showed words in fights)', () => {
