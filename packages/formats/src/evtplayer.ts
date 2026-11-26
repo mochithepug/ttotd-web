@@ -357,7 +357,12 @@ export class EventPlayer {
     this.scriptIndex++;
     this.sceneCount++;
     this.pc = b?.scripts[this.scriptIndex];
-    if (this.pc !== undefined) return true;
+    // FUN_0044ec10: whenever the next script is taken (in this block or after the branch) the route DAT_00a3b264
+    // goes back to 0 — a civilian's op 0x19 only counts for the branch at the end of the script it was set in
+    if (this.pc !== undefined) {
+      this.setRoute(0);
+      return true;
+    }
     const rule = this.opts.rules[this.block];
     let next = -1;
     if (rule?.kind === 0) next = rule.targets[0]!;
@@ -366,6 +371,7 @@ export class EventPlayer {
     this.add('flow', `block ${this.block} done → ${next >= 0 && next < this.ef.blocks().length ? `block ${next}` : 'end of stage'}`);
     if (this.opts.followBlocks && next >= 0 && next < this.ef.blocks().length) {
       const keepFrame = this.frame;
+      this.setRoute(0);
       this.start(next);
       this.frame = keepFrame;
       return true;

@@ -289,6 +289,9 @@ Port: `packages/formats/src/events.ts`; viewer: Events tab.
   arguments.
 - **Block order:** `g_evt_block_rules` @005e98b8[mode] gives 8-byte rules {kind, a, b, c}: kind 0 → a,
   kind 1 → [a, b, c][choice DAT_00a3b264], kind 2 → this + 1 (Stage 1's last block 14 → 15 = end).
+  The route DAT_00a3b264 is reset to 0 by `FUN_0044ec10` every time the next script is taken (after the branch has
+  used it), so a civilian's op 0x19 only counts for the block it is set in. Stage 1: block 1 (woman saved → 1 →
+  block 9, else 10), block 9 (her killed → 0 → block 2 "There was nothing we could do", saved → 1 → block 7).
   Stage n uses mode n − 1 (rule counts equal block counts for all six stages).
 - **Interpreter:** `evt_run` @0044e8b0 loops `g_evt_ops[op]()` until the yield flag DAT_00a3b860 is set.
   `evt_next_script` (0x4F) moves to the block's next script, or the next block by rule.

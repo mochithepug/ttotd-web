@@ -863,6 +863,25 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(worst).toBeLessThan(1.5);
   });
 
+  it('block 9 branches by her fate: killed → block 2 ("There was nothing we could do"), saved → block 7 (the route resets at each script, FUN_0044ec10)', () => {
+    const next = (spare: boolean) => {
+      const s = loadScene(dir!, 1, 9, Infinity, true);
+      let c: Civilian | undefined;
+      for (let f = 0; f < 4000 && s.player.block === 9; f++) {
+        const protect = !spare && c && !(c.flags & 0x4000000) ? (c as unknown as { attackers: unknown[] }).attackers : [];
+        for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0 && !protect.includes(b.owner)) {
+          s.type(b.word);
+          break;
+        }
+        s.step();
+        for (const o of s.objects) if (o.obj instanceof Civilian) c = o.obj;
+      }
+      return s.player.block;
+    };
+    expect(next(false)).toBe(2);
+    expect(next(true)).toBe(7);
+  });
+
   it('a debug start at block 1 carries block 0\'s props over: the library doors, the parked car, the scenery', () => {
     const s = loadScene(dir!, 1, 1, Infinity, true);
     s.step();
