@@ -703,3 +703,23 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - Audit state: every exe function reached from Stage 1 is now either cited by the port or triaged (re/audit-triage.tsv)
   — except the props' own collision meshes (doors, gates, block 6's door: FUN_0040fc70 / FUN_0040f200 /
   FUN_0040fd40 / FUN_0040f0a0), still to do.
+
+## Branch check (2026-11-26)
+
+Every cited function in the gameplay groups was read branch by branch against the port (docs/stage1-branch-check.md
+lists each verdict). Fixed:
+- **Challenge (block 4)**: a hit on the player now fails it at once ("TIME OVER") — the exe clears the challenge flag
+  on every hit; its zombies now walk 16 units and then come at the player (the record's float was read as an integer,
+  so they walked forever and never attacked); from "TIME OVER" / "CLEAR" the player can't type, and at the end the
+  zombies still up are finished off automatically, one a frame.
+- **Zombies**: head turn towards the player and animated heads; the aim point (hips + 4); the off-screen attack lock;
+  arm kind per frame; the corpse twitch (and its random numbers); the leap's in-air kill and landing; kill / flag /
+  throw frames only when not blending; legs picked only beyond 28.
+- **Civilians**: a skipped scene makes them leave; attackers let go when she dies; segment flag 0x1000 waits for the
+  fight camera to settle.
+- **Words**: one-letter enemies get "F" / "J" half the time (digits at high rank).
+- **Agile zombie**: head turn; it stays on walls and the ceiling (stops at a wall's end instead of walking into the air).
+- **Frog**: the hop direction keeps it in view as in the exe; no pose jump after a turning hop; it pushes against others.
+- **Boss**: a half-typed word is dropped while the daemon waits after a swoop; the "3, 2, 1" sets the words up again;
+  the eases end one frame later.
+- **Player**: hits during the continue countdown count (rank −2).
