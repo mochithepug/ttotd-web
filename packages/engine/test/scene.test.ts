@@ -863,6 +863,26 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(worst).toBeLessThan(1.5);
   });
 
+  it('block 3: only the stacked barrel holding an item gets a word box (the empty ones showed words in fights)', () => {
+    const s = loadScene(dir!, 1, 3, Infinity);
+    let checked = false;
+    for (let f = 0; f < 1500; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 40 === 0 && !(b.owner instanceof StackedBarrel)) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const barrels = s.objects.map((o) => o.obj).filter((o): o is StackedBarrel => o instanceof StackedBarrel);
+      if (barrels.length === 4 && !checked) {
+        checked = true;
+        expect(barrels.filter((b) => b.wordFlags !== 0).length).toBe(1);
+        expect(s.boxes.boxes.filter((b) => b.owner instanceof StackedBarrel).length).toBe(1);
+      }
+      expect(s.boxes.boxes.some((b) => b.owner instanceof StackedBarrel && b.owner.wordFlags === 0)).toBe(false);
+    }
+    expect(checked).toBe(true);
+  });
+
   it('block 9 branches by her fate: killed → block 2 ("There was nothing we could do"), saved → block 7 (the route resets at each script, FUN_0044ec10)', () => {
     const next = (spare: boolean) => {
       const s = loadScene(dir!, 1, 9, Infinity, true);
@@ -977,9 +997,9 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(knocked).toBe(true);
   });
 
-  it('block 3: the barrel stack (kind 0) — shots at the zombies behind it break barrels, the top one falls and lies on its side', () => {
+  it('block 3: the barrel stack (kind 0) — a shot breaks a bottom barrel, the top one falls and lies on its side', () => {
     const s = loadScene(dir!, 1, 3, Infinity, true);
-    let fell = false, lay = false, broken = 0;
+    let fell = false, lay = false, broken = 0, shotAt = -1;
     const seen = new Set<StackedBarrel>();
     for (let f = 0; f < 1100; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
@@ -987,6 +1007,14 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
         break;
       }
       s.step();
+      // a stray shot (flag 8, as resolveShot sets it) at a barrel the top one stands on
+      const barrels = s.objects.map((o) => o.obj).filter((o): o is StackedBarrel => o instanceof StackedBarrel);
+      if (barrels.length === 4 && shotAt < 0) {
+        shotAt = f;
+        const top = barrels.find((b) => b.index === 3)!;
+        const under = barrels.find((b) => b.index === (top as unknown as { supports: number[] }).supports[0])!;
+        under.flags = (under.flags | 2 | 8) >>> 0;
+      }
       for (const o of s.objects) if (o.obj instanceof StackedBarrel) {
         seen.add(o.obj);
         if (o.obj.index === 3 && o.obj.state === 1) fell = true;

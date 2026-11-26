@@ -400,7 +400,9 @@ export class WordBoxes {
 
   /** A box for an owner that brings its own word flags (FUN_004bec00(FUN_004b2a30) — e.g. a thrown item). */
   attach(obj: unknown) {
-    if (!isWordOwner(obj)) return;
+    // only an owner with word flags gets a box (a barrel of the stack without an item has none: FUN_00455ca0 starts
+    // no box task for it — with flags 0 it used to pass the box's fight condition and show a word)
+    if (!isWordOwner(obj) || !obj.wordFlags) return;
     this.owners.add(obj as object);
     const used = new Set(this.boxes.map((b) => b.slot));
     let slot = 0;
