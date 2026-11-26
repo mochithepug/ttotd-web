@@ -105,7 +105,7 @@ Also not ported: rescue reward (+400, rescue count), −100 when a civilian dies
 ## 5. Zombies (behaviours that are ported)
 
 - Per-motion flags (0x1ca / 0x1ce / 0x1d2 / 0xb4 …) and the corpse twitch (`FUN_00443e50`).
-- Hit flinches of other skeletons, lost arms / part models, blood.
+- ~~Hit flinches~~ (done 2026-11-26: the rig's second channel); lost arms / part models done in pass 1; blood.
 - Spawn flag 0x20000 (thrower / item holder, used in `FUN_00443950`) is not handled.
 
 ## 6. Other object types (no word box — scenery / effects)

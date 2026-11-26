@@ -45,10 +45,10 @@
 00436890	covered	t30-zombie.ts partDamage — per-part hit handling (damage table @004e7898): flinch / lost parts / result type DAT_00a14040
 00436c70	covered	t30-zombie.ts partDamage — part damage (with FUN_00436890)
 00436e40	covered	t30-zombie.ts partDamage — part lost (with FUN_00436890)
-004435b0	todo	hit flinch (part motion overlay) — weapon types 1 / 3
-00475a20	todo	rig overlay motion (flinch)
-00475a80	todo	rig overlay motion (flinch)
-00443750	todo	clears the flinch flags 0x1000 / 0x2000 by motion progress
+004435b0	covered	the zombie hit flinch — t30-zombie.ts flinch()
+00475a20	covered	lower-body blend during a flinch — rig.ts blendLower
+00475a80	covered	channel 1 held motion — rig.ts overlayHold
+00443750	covered	flinch end check — t30-zombie.ts flinchDone
 004432f0	todo	part models by skeleton after hits (with FUN_00436890)
 00437500	presentation	blood spray object (FUN_004375f0)
 004375f0	presentation	blood spray draw
@@ -60,7 +60,7 @@
 00436d30	covered	the part's hit sphere for the new model (shot test uses model bounds)
 00436c50	covered	hp −0x23 unless flag 0x1000 (partDamage)
 004c3bd0	covered	sphere vs mesh — formats/coli.ts sphereHit
-004435b0	todo	hit flinch: needs the rig's second motion channel (FUN_00475ad0 → channel 1, joint subset FUN_00476160(1), mixed per joint); weapon types 1 / 3
+004435b0	covered	the zombie hit flinch — t30-zombie.ts flinch()
 004848a0	unreachable	the player hurting a civilian (−1 life, rank −2): needs flag 8 from the shot, which a civilian (word owner) always absorbs in typing mode
 00483540	unreachable	the civilian-hit marker (with FUN_004848a0)
 004826d0	covered	civilian push radius fade (op 0x16): civilians never take part in pushing, no effect
@@ -106,7 +106,7 @@
 00474740	covered	rig pose helper — core/rig.ts
 00476d40	covered	rig motion frame — core/rig.ts
 004763d0	presentation	rig skin draw helper
-00476160	todo	rig second motion channel joint subset (with the hit flinch FUN_004435b0)
+00476160	covered	joint channel assignment — rig.ts assign
 00420980	covered	word box slot (FUN_00420980) — WordBoxes.attach
 00496670	covered	load queue run (assets loaded up front)
 00496450	covered	load request (assets loaded up front)
@@ -252,3 +252,18 @@
 0042d920	unreachable	type 0x12 function 7
 0042d9e0	unreachable	type 0x12 function 8
 00432660	unreachable	type 0x12 function 9
+00475240	covered	channel 1 step — rig.ts step1
+00475b30	covered	channel 1 blend back — rig.ts step1
+00475b80	covered	slot loads by channel — rig.ts load
+00475cd0	covered	slot loads by channel — rig.ts load
+00475e20	covered	slot loads by channel — rig.ts load
+00475e80	covered	odd-frame start (halfway B) — rig.ts start
+00475ee0	covered	odd-frame start root — rig.ts start
+00476020	covered	odd-frame start joints — rig.ts start
+00476060	covered	odd-frame start joints — rig.ts start
+004761f0	covered	joint channel assignment — rig.ts assign
+00436d90	covered	node by joint — rig.ts assign
+00436de0	covered	node by joint — rig.ts assign
+00475950	covered	channel start — rig.ts start
+004434a0	covered	zombie hit entry — t30-zombie.ts hitEntry
+00437ab0	presentation	hit / death voice (its rand call is kept)

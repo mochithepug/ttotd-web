@@ -20,7 +20,7 @@
  * impact effect (FUN_004430d0 → FUN_00411bc0 / FUN_00411ae0); the finished word kills: behaviour 6
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
  * frame for 120 frames, then gone); the live-enemy count (DAT_00a39546) drops when the death motion ends.
- * Not ported: hit flinches of other skeletons, lost arms / part models, blood and score (FUN_00411df0), voices,
+ * Not ported: blood and score (FUN_00411df0), voices,
  * the corpse twitch (FUN_00443e50).
  * One-player rules only. Not ported: the off-screen attacker lock (FUN_00436fa0 / DAT_00a11a78), lost arms
  * (FUN_00444970), the attack cool-down (+0x1340 / +0x136c), being hit, word box, head turning to the player
@@ -196,12 +196,18 @@ export class Zombie implements GameObject, WordOwner {
     shots.forEach((part, p) => {
       if (part > 0) this.hitResult[p] = this.partDamage(w, part);
     });
-    for (const part of shots) {
+    for (let p = 0; p < shots.length; p++) {
+      const part = shots[p]!;
       if (part <= 0) continue;
+      this.lastResult = this.hitResult[p]!; // +0x1368
       this.flags2 &= ~0x400;
       this.sparks.push({ part, frame: 0 }); // FUN_004430d0 weapon 1 → FUN_00411bc0(obj, part, 0.75)
       if (this.flags2 & 0x80000000) continue;
-      if (!(this.flags & 0x4000000)) continue; // FUN_004434a0: nothing more for this skeleton
+      if (!(this.flags & 0x4000000)) {
+        this.hitEntry(w, p);
+        if (this.hitResult[p] !== 5) w.rand(); // FUN_00437ab0(obj, 0): the hit voice (not played)
+        continue;
+      }
       this.flags2 = (this.flags2 | 0x80000000) >>> 0;
       w.rand(); // death voice choice (FUN_00437ab0), not played
       if (!(this.flags2 & 0x4000)) {
@@ -209,6 +215,88 @@ export class Zombie implements GameObject, WordOwner {
         this.behaviour = this.behaviour === 0x34 || this.flags2 & 0x100000 || this.kind === 5 || this.kind === 6 ? 9 : 6;
       }
     }
+  }
+
+  /** +0x1368: the last hit's result (FUN_00442f30). +0x131d: which side was hit (part 1 or 2). */
+  private lastResult = 0;
+  private side = 0;
+
+  /** FUN_004434a0 for player p's hit on a living zombie: the result decides whether it flinches. */
+  private hitEntry(w: World, p: number) {
+    let part = this.hitPart[p]!;
+    if (part === 2) this.side = 2;
+    if (part === 1) this.side = 1;
+    if (this.hitResult[p] === 2) {
+      this.hitResult[p] = 1;
+      const r = w.rand() % 3;
+      part = this.skeleton === 10 && r === 1 ? 2 : r;
+      this.hitPart[p] = part;
+    }
+    const res = this.hitResult[p];
+    if (res === 1) {
+      // skeleton 10 hit on part 1 → behaviour 0x19 (not in Stage 1)
+    } else if (res !== 3) {
+      if (res === 4) return; // FUN_0044d1b0 groan on parts 1 / 9 — sound
+      if (this.skeleton !== 0x12 && this.skeleton !== 3) return;
+    }
+    this.flinch(w, part);
+  }
+
+  /**
+   * FUN_004435b0: the flinch motion @005a263c[skeleton][kind][@004e79f0[part]]. Parts < 9: on channel 1 over joint 1's
+   * subtree (the body above the hips) for 10 frames back (20 after a lost limb, +0x1368 = 3), flags2 0x1000; with
+   * flags2 0x100 instead the motion set's [4 + side] held there. Legs (≥ 9) or flags2 0x800: the whole body plays it
+   * (flags2 0x2000). Object flag 0x40000000 meanwhile (behaviours leave the motion alone; FUN_00443750 clears it).
+   */
+  private flinch(w: World, part: number) {
+    const pe = w.pe;
+    if (!pe || part === 0 || this.flags & 0x10002000) return;
+    const t = pe.u32(0x005a263c + this.skeleton * 4);
+    if (!t) return;
+    const kindTable = pe.u32(t + this.kind * 4);
+    if (!kindTable) return;
+    const motion = pe.u32(kindTable + pe.u16(0x004e79f0 + part * 2) * 4);
+    if (this.behaviour === 3 && this.state === 2) {
+      this.behaviour = 4;
+      this.state = 0;
+    }
+    if (part < 9 && !(this.flags2 & 0x800)) {
+      if (!(this.flags2 & 0x100)) {
+        this.flags2 |= 0x1000;
+        this.rig.overlay(1, motion, 0, 1, this.lastResult === 3 ? 0x14 : 10);
+        this.flags = (this.flags | 0x40000000) >>> 0;
+        return;
+      }
+      const set = w.motionSet(this.skeleton, this.kind);
+      const m = set?.[4 + this.side];
+      if (m !== undefined) this.rig.overlayHold(1, m, 0, 10);
+      if (this.side !== 0) {
+        this.flags |= 0x2000;
+        if (this.kind !== 4 && this.hp > 0) {
+          this.flags2 |= 0x200;
+          this.flags = (this.flags | 0x40002000) >>> 0;
+          return;
+        }
+      }
+    } else {
+      this.flags2 = ((this.flags2 & ~0x1000) | 0x2000) >>> 0;
+      this.rig.play(motion);
+    }
+    this.flags = (this.flags | 0x40000000) >>> 0;
+  }
+
+  /** FUN_00443750 (each frame first): the flinch flags clear by the motions' progress; then 0x40000000 goes. */
+  private flinchDone(w: World) {
+    if (!(this.flags & 0x40000000)) return;
+    const r = this.rig;
+    if (this.lastResult === 3) {
+      if (this.flags2 & 0x1000 && r.active === 0) this.flags2 &= ~0x1000;
+      if (this.flags2 & 0x2000 && r.ended) this.flags2 &= ~0x2000;
+    } else {
+      if (this.flags2 & 0x1000 && (r.active === 0 || Math.trunc(w.motions.frames(r.motion1) / 4) <= r.frame1)) this.flags2 &= ~0x1000;
+      if (this.flags2 & 0x2000 && (r.ended || Math.trunc(w.motions.frames(r.motion) / 4) <= r.frame)) this.flags2 &= ~0x2000;
+    }
+    if (!(this.flags2 & 0x3000)) this.flags = (this.flags & ~0x40000000) >>> 0;
   }
 
   /** Per part: hits taken (node +0x29c) and finished (node +0x74 bit 0x80000000); hit result per player (DAT_00a14040). */
@@ -547,6 +635,7 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   update(w: World) {
+    this.flinchDone(w);
     this.takeHits(w);
     this.runBehaviour(w);
     for (let k = 0; k < 3; k++) this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
@@ -728,7 +817,10 @@ export class Zombie implements GameObject, WordOwner {
       const h = this.rig.rootPosition();
       w.aims?.push({ pos: [...this.place.pos], aim: [h[0], h[1] + 4, h[2]], slot: this.victim });
     }
-    if (!(this.flags & 0x4000)) this.rig.counter++;
+    if (!(this.flags & 0x4000)) {
+      this.rig.counter++;
+      this.rig.counter1++; // FUN_004438b0: both channels
+    }
   }
 
   /** Approach band row (obj +0x1323, set in FUN_00441d80). */
@@ -897,9 +989,12 @@ export class Zombie implements GameObject, WordOwner {
     }
   }
 
-  /** FUN_00443860: switch to a motion (blended) if not already playing it. */
+  /** FUN_00443860: switch to a motion (blended) if not already playing it — not during a whole-body flinch; during an
+   *  upper-body one only the legs (FUN_00475a20). */
   private setMotion(id: number, start: number, blend: number) {
-    if (this.rig.motion !== id) this.rig.blendTo(id, start, blend);
+    if (this.flags2 & 0x2000 || this.rig.motion === id) return;
+    if (this.flags2 & 0x1000) this.rig.blendLower(id, start, blend);
+    else this.rig.blendTo(id, start, blend);
   }
 
   /** Behaviour 1 (FUN_00444520): walk towards the player, turning; within the near band → behaviour 2. */

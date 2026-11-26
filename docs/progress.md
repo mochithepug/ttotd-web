@@ -685,3 +685,7 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - **Types 0x28 / 0x29**: the two burning cars on paths in the boss intro (block 14, spawned in blocks 5 / 11) and the
   model sets in the canal (blocks 3, 8) (objects/t28-t29.ts).
 - **Type 0x12**: block 6's door opening as a model flipbook on flag 34 (objects/t12-flipbook.ts).
+- **Zombie hit flinch**: letters on a living zombie now make it flinch — the upper body plays a short reaction on the
+  rig's second motion channel (legs: the whole body staggers), as the exe does (core/rig.ts channel 1,
+  `FUN_004435b0`). Also fixed: each such hit draws one random number (the hit voice), which the port skipped — the
+  random sequence after a hit now matches the exe. The agile zombie's flinch uses the same channel now.

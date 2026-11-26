@@ -55,3 +55,6 @@ found / not ported. Each line: what, where to look in the game, what the port do
    opening street, the wounded agent in block 1's library scene and the ending's agents are now drawn. Their
    motions move them (root motion, which the exe's rig set-up turns on). *Check:* where they stand and that they leave
    when the scene ends; the boss's empty life bar still shows during the ending (not checked against the original).
+10. **Zombie flinch (new 2026-11-26).** Typed letters make a zombie's upper body jerk (about 10 frames) while its legs
+    keep walking; a hit on the legs makes it stagger. *Check:* that it looks like the original's reaction to each
+    letter, and that zombies don't stall mid-walk after being typed at.

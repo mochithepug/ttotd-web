@@ -967,6 +967,30 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(door?.dead).toBe(true);
   });
 
+  it('zombie hit flinch (FUN_004435b0): letters on a living zombie play a flinch on channel 1 over the upper body, then it ends', () => {
+    const s = loadScene(dir!, 1, 0, Infinity, true);
+    let typing: { typed: number; word?: string; shown: boolean } | undefined;
+    let flinched = 0, ended = 0;
+    const was = new Map<Zombie, number>();
+    for (let f = 0; f < 2600; f++) {
+      if (!typing || typing.typed >= (typing.word?.length ?? 0)) typing = s.boxes.boxes.find((b) => b.shown && b.typed === 0 && b.word);
+      if (typing?.word && f % 12 === 0) s.stepper.keys.push(typing.word[typing.typed]!.toUpperCase());
+      s.step();
+      for (const o of s.objects) if (o.obj instanceof Zombie) {
+        const r = o.obj.rig, a = r.active;
+        if (a === 1 && was.get(o.obj) !== 1) {
+          flinched++;
+          expect(r.jointCh[1]).toBe(1); // joint 1's subtree on channel 1
+          expect(r.jointCh[0]).toBe(0);
+        }
+        if (a === 0 && was.get(o.obj) === 1) ended++;
+        was.set(o.obj, a);
+      }
+    }
+    expect(flinched).toBeGreaterThan(0);
+    expect(ended).toBeGreaterThan(0);
+  });
+
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {
     const s = loadScene(dir!, 1, 0, Infinity, true);
     const body = s.stepper.body as PlayerBody;

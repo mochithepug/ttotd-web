@@ -379,7 +379,10 @@ export class AgileZombie implements GameObject, WordOwner {
       if (p[1] - fl <= 10) p[1] = fl;
       else this.set(11);
     }
-    if (!(this.flags & 0x4000)) this.rig.counter++;
+    if (!(this.flags & 0x4000)) {
+      this.rig.counter++;
+      this.rig.counter1++; // FUN_00438ca0: both channels
+    }
     const j = this.rig.joints[1]?.matrix;
     if (j) {
       this.worldAnchor = [j[12]!, j[13]!, j[14]!];
@@ -604,7 +607,7 @@ export class AgileZombie implements GameObject, WordOwner {
     if (this.state === 0) {
       const m = this.pe ? this.pe.i32(this.pe.u32(0x005a20e4 + this.kind * 4) + this.pe.u16(0x004e79f0 + this.hitPart * 2) * 4) : 974;
       this.stop();
-      if (this.hitPart < 9) r.blendTo(m, 0, 1); // FUN_00475ad0 (a layered reaction — approximated)
+      if (this.hitPart < 9) r.overlay(1, m, 0, 1, 0x14); // FUN_00475ad0: channel 1 on joint 1's subtree
       else r.play(m);
       this.state = 1;
     }

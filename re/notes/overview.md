@@ -1458,3 +1458,26 @@ its distance)`; 0x400 toggled to hide the box).
   (0 = FUN_00403090, i.e. none; 1–9 other stages' effects), +0xa / +0xc removing camera cue (exact time), +0xe start
   model, +0x10 last model, +0x12 starting flag (−1 none), f32 +0x14 step, +0x18 scale. Drawn T · rotX · rotZ · rotY ·
   S; registered for shots; flag 0x8000 once it starts.
+
+## Zombie hit flinch and the rig's second channel (ported 2026-11-26: `core/rig.ts`, `objects/t30-zombie.ts`)
+
+- The rig state holds two channels interleaved: channel 0 at +0 (counter), +8 (frame), +0x18 (index), +0x20 (motion),
+  +0x28 (blend start), +0x30 (length), +0x37 (flags); channel 1 at +4, +0xc, +0x1c, +0x24, +0x2c, +0x31, +0x38, with
+  repeats +0x33 and roots +0x34 / +0x35; +0x36 = the active channel. Each joint record's +0x8e is its channel
+  (`FUN_00476160(root, ch)`: joint root's subtree, 0 = all). The slot loads (`FUN_00475b80`: cur / A / B / A = cur)
+  fill only that channel's joints (the root position with channel 0); `FUN_00475660` takes each joint's channel's
+  flags and blend fraction (`FUN_00474b30` per channel).
+- `FUN_00475950(rig, root, motion, ch)` starts a channel: +0x34 + ch = root, +0x36 = ch (a channel-0 start — any
+  blendTo / play — ends channel 1), A = the current pose, B = the target (odd frames: halfway, FUN_00475e80).
+  `FUN_00475ad0` channel 1 with repeats (back to the main motion via `FUN_00475b30` over that many frames, flags
+  0x11); `FUN_00475a80` channel 1 held (flag 8); `FUN_00475a20` channel 0 on joint 9's subtree keeping channel 1.
+  `FUN_00475240` steps channel 1 (as FUN_00475100) and ends it at its last frame or when the return blend has
+  caught up with the main frame. Zombies (`FUN_004438b0`) and the agile zombie advance both counters.
+- `FUN_00442f30` per player hit: +0x1368 = result, `FUN_004430d0`, then alive → `FUN_004434a0` (result 2 → 1 with
+  a random part rand % 3; results 1 / 3 flinch, others only skeletons 0x12 / 3; 4 → groan) and, unless the result is
+  5, the hit voice `FUN_00437ab0(obj, 0)` — one rand call (the port missed it before).
+- `FUN_004435b0` flinch: motion @005a263c[skel][kind][@004e79f0[part]] (0x40f head, 0x40a, 0x40e arms, 0x40c, 0x407
+  legs …); parts < 9: channel 1 on joint 1 (10 frames back, 20 after a lost limb), flags2 0x1000; legs: the whole
+  body plays it, flags2 0x2000; object flag 0x40000000 meanwhile. `FUN_00443750` (each frame first) clears 0x1000 /
+  0x2000 once channel 1 stopped / a quarter of the motion played (result 3: at the end) and then 0x40000000;
+  `FUN_00443860` (behaviours' motion switch) does nothing during 0x2000 and only moves the legs during 0x1000.

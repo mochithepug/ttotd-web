@@ -13,6 +13,12 @@
  *                                              blendAngles (FUN_00476550), half frames lerpAngle
  *   skins        FUN_00475030 → FUN_0048fd70   skin pieces after the joints: each group's vertices moved
  *                / FUN_0048ff30               by joint · reference⁻¹, model drawn at the reference joint
+ *   channel 1    FUN_00475ad0 / FUN_00475a80   a second motion on one joint's subtree (zombie flinches): its own
+ *                / FUN_00475240               counter (+4), frame (+0xc), index (+0x1c), motion (+0x24), blend
+ *                                              (+0x2c, +0x31), repeats (+0x33), flags (+0x38); +0x36 = the active
+ *                                              channel (0 again cancels it); each joint's channel (+0x8e of its
+ *                                              record, FUN_00476160) picks whose frame / blend it shows (the slot
+ *                                              loads FUN_00475b80 only fill that channel's joints)
  * The object advances `counter` itself after posing, as each task function does (`*piVar1 += 1`).
  */
 import {
@@ -104,6 +110,19 @@ export class CharacterRig {
 
   /** Skin pieces of this skeleton (@0055ac90). */
   readonly skins: SkinPiece[];
+  /** Each joint's channel (+0x8e of its record; FUN_00476160). */
+  readonly jointCh: Int8Array;
+  /** Channel 1 (rig +4 …): counter, frame, index, motion, blend start / length, repeats, flags. */
+  counter1 = 0;
+  frame1 = 0;
+  index1 = 0;
+  motion1 = 0;
+  blendStart1 = 0;
+  blendLen1 = 0;
+  repeats1 = 0;
+  flags1 = 0;
+  /** +0x36: the active channel (1 while channel 1 runs). */
+  active = 0;
 
   constructor(type: CharacterType, skel: number, motion: number, lib: MotionLib, skins: SkinPiece[] = []) {
     this.skins = skins;
@@ -115,6 +134,23 @@ export class CharacterRig {
     this.cur = new Int32Array(type.joints * 3);
     this.A = new Int32Array(type.joints * 3);
     this.B = new Int32Array(type.joints * 3);
+    this.jointCh = new Int8Array(type.joints);
+  }
+
+  /** FUN_00476160: joint `root`'s subtree (0: every joint) shows channel `ch`. */
+  assign(root: number, ch: number) {
+    if (root === 0) {
+      this.jointCh.fill(ch);
+      return;
+    }
+    const find = (n: CharNode): CharNode | undefined => (n.joint === root ? n : n.children.map(find).find(Boolean));
+    const node = this.type.root.children.map(find).find(Boolean);
+    const mark = (n: CharNode) => {
+      if (n.joint < this.jointCh.length) this.jointCh[n.joint] = ch;
+      n.children.forEach(mark);
+    };
+    if (node) mark(node);
+    if (root < this.jointCh.length) this.jointCh[root] = ch;
   }
 
   private data(id = this.motion): Motion | undefined {
@@ -124,14 +160,22 @@ export class CharacterRig {
     return this.lib.frames(id);
   }
 
-  /** Copy stored frame i of motion `id` into root/joint slots. */
-  private load(id: number, i: number, root: Vec3, ang: Int32Array): boolean {
+  /** FUN_00475b80: copy stored frame i of motion `id` into the slots of channel `ch`'s joints (and the root, channel 0). */
+  private load(id: number, i: number, root: Vec3 | undefined, ang: Int32Array, ch = 0): boolean {
     const m = this.data(id);
     if (!m) return false;
-    const p = m.framePos(i);
-    root[0] = p[0]; root[1] = p[1]; root[2] = p[2];
-    for (let j = 0; j < this.type.joints; j++) ang.set(m.frameRot(i, j), j * 3);
+    if (root && ch === 0) {
+      const p = m.framePos(i);
+      root[0] = p[0]; root[1] = p[1]; root[2] = p[2];
+    }
+    for (let j = 0; j < this.type.joints; j++) if (this.jointCh[j] === ch) ang.set(m.frameRot(i, j), j * 3);
     return true;
+  }
+
+  /** FUN_00475b80(0xc): A = cur for channel `ch`'s joints (and the root, channel 0). */
+  private curToA(ch: number) {
+    if (ch === 0) this.rootA = [...this.rootCur];
+    for (let j = 0; j < this.type.joints; j++) if (this.jointCh[j] === ch) for (let k = 0; k < 3; k++) this.A[j * 3 + k] = this.cur[j * 3 + k]!;
   }
 
   /** FUN_004744f0: the pose of frame 0 of the start motion. Retried until the motion is loaded. */
@@ -143,18 +187,20 @@ export class CharacterRig {
     return true;
   }
 
-  /** FUN_00475890: switch to `id` from frame 0, no blend. */
+  /** FUN_00475890: switch to `id` from frame 0, no blend (channel 1 ends). */
   play(id: number) {
     this.motion = id;
     this.counter = this.prevIndex = this.index = this.frame = 0;
     this.flags = 0;
+    this.active = 0;
+    this.assign(0, 0);
     if (this.rootMotion) {
       const m = this.data(id);
       if (m) this.lastRoot = [...m.framePos(0)];
     }
   }
 
-  /** FUN_00475900: switch to `id` at `start`, blending from the current pose over `blend` (+1) frames. */
+  /** FUN_00475900: switch to `id` at `start`, blending from the current pose over `blend` (+1) frames (channel 1 ends). */
   blendTo(id: number, start: number, blend: number) {
     this.frame = start;
     this.index = Math.trunc(start / 2);
@@ -162,19 +208,133 @@ export class CharacterRig {
     this.motion = id;
     this.blendLen = blend + 1;
     this.flags = (this.flags & ~HALF) | BLEND;
-    // FUN_00475950: from = the current pose; to = the target frame
-    if (start & 1 && start === this.F(id)) this.index++;
-    this.rootA = [...this.rootCur];
-    this.A.set(this.cur);
-    if (!(start & 1) || start === this.F(id)) {
-      this.load(id, this.index, this.rootB, this.B);
+    this.start(0, id, 0);
+  }
+
+  /** FUN_00475a20: as blendTo, but only joint 9's subtree (and the root) — a running channel 1 keeps the rest. */
+  blendLower(id: number, start: number, blend: number) {
+    const was = this.active;
+    this.frame = start;
+    this.index = Math.trunc(start / 2);
+    this.blendStart = this.counter - 1;
+    this.motion = id;
+    this.blendLen = blend + 1;
+    this.flags = (this.flags & ~HALF) | BLEND;
+    this.start(9, id, 0);
+    if (was === 1) this.active = 1;
+  }
+
+  /** FUN_00475ad0: channel 1 plays `id` on joint `root`'s subtree from `start`, blend `blend`, then `repeats` + 1 frames back. */
+  overlay(root: number, id: number, start: number, blend: number, repeats: number) {
+    this.frame1 = start;
+    this.index1 = Math.trunc(start / 2);
+    this.blendStart1 = this.counter1 - 1;
+    this.blendLen1 = blend + 1;
+    this.repeats1 = repeats + 1;
+    this.motion1 = id;
+    this.flags1 = (this.flags1 & 0xc7) | BLEND;
+    this.start(root, id, 1);
+  }
+
+  /** FUN_00475a80: channel 1 plays `id` and holds it (flag 8: no end). */
+  overlayHold(root: number, id: number, start: number, blend: number) {
+    this.frame1 = start;
+    this.index1 = Math.trunc(start / 2);
+    this.blendStart1 = this.counter1 - 1;
+    this.blendLen1 = blend + 1;
+    this.motion1 = id;
+    this.flags1 = (this.flags1 & ~HALF) | 9;
+    this.start(root, id, 1);
+  }
+
+  /**
+   * FUN_00475950: channel `ch` takes joint `root`'s subtree and becomes the active channel; A = the current pose of its
+   * joints, B = motion `id`'s frame at its index (odd frames: halfway to the next, FUN_00475e80).
+   */
+  private start(root: number, id: number, ch: number) {
+    this.active = ch;
+    this.assign(root, ch);
+    const frame = ch === 0 ? this.frame : this.frame1;
+    const motion = ch === 0 ? this.motion : this.motion1;
+    if (frame & 1 && frame === this.F(motion)) {
+      if (ch === 0) this.index++;
+      else this.index1++;
+    }
+    const index = ch === 0 ? this.index : this.index1;
+    this.curToA(ch);
+    if (!(frame & 1) || frame === this.F(motion)) {
+      this.load(id, index, this.rootB, this.B, ch);
     } else {
-      // odd start mid-motion (FUN_00475e80): halfway between stored frames (approximation)
       const r1: Vec3 = [0, 0, 0], a1 = new Int32Array(this.cur.length);
-      if (this.load(id, this.index, this.rootB, this.B) && this.load(id, this.index + 1, r1, a1)) {
-        for (let k = 0; k < 3; k++) this.rootB[k] = Math.fround((r1[k]! - this.rootB[k]!) * 0.5 + this.rootB[k]!);
-        for (let k = 0; k < a1.length; k++) this.B[k] = lerpAngle(this.B[k]!, a1[k]!, 0.5);
+      if (this.load(id, index, this.rootB, this.B, ch) && this.load(id, index + 1, r1, a1, ch)) {
+        if (ch === 0) for (let k = 0; k < 3; k++) this.rootB[k] = Math.fround((r1[k]! - this.rootB[k]!) * 0.5 + this.rootB[k]!);
+        for (let j = 0; j < this.type.joints; j++) if (this.jointCh[j] === ch) for (let k = j * 3; k < j * 3 + 3; k++) this.B[k] = lerpAngle(this.B[k]!, a1[k]!, 0.5);
       }
+    }
+  }
+
+  /** Channel 1 ends: every joint back on channel 0. */
+  private stop1() {
+    this.active = 0;
+    this.assign(0, 0);
+  }
+
+  /** FUN_00475240: channel 1's frame. */
+  private step1() {
+    if (this.active !== 1) return;
+    if (!(this.flags1 & 0x10)) {
+      if (this.flags1 & BLEND) {
+        const d = this.counter1 - this.blendStart1, L = this.blendLen1 + 1;
+        if (L < d || d < 0) {
+          this.flags1 &= ~BLEND;
+          this.stop1();
+        } else if (d === L) {
+          this.counter1 = this.frame1 + 1;
+          this.flags1 &= ~BLEND;
+        }
+      }
+    } else {
+      if (this.blendLen1 + 1 <= this.counter1 - this.blendStart1) this.flags1 &= ~BLEND;
+      if (!(this.flags1 & BLEND) && this.frame === this.frame1) {
+        this.flags1 &= ~0x10;
+        this.stop1();
+      }
+    }
+    if (this.active !== 1) return;
+    const F = this.F(this.motion1);
+    if (!(this.flags1 & BLEND)) {
+      if (!(this.flags1 & 0x10)) {
+        this.frame1 = this.counter1 % (F + 1);
+        this.index1 = Math.trunc(this.frame1 / 2);
+      }
+      if (this.frame1 & 1 && this.frame1 !== F) {
+        let i0 = this.index1, i1 = this.index1 + 1;
+        if (i0 < 0) i0 = Math.trunc(F / 2);
+        if (Math.trunc(F / 2) < i1) i1 = 0;
+        this.load(this.motion1, i0, undefined, this.A, 1);
+        this.load(this.motion1, i1, undefined, this.B, 1);
+        this.blendLen1 = 2;
+        this.flags1 |= HALF;
+        this.blendStart1 = this.counter1 - 1;
+      } else {
+        if (this.frame1 & 1) this.index1++;
+        this.flags1 &= ~HALF;
+        this.load(this.motion1, this.index1, undefined, this.cur, 1);
+      }
+    }
+    if (F <= this.frame1 && !(this.flags1 & 8)) {
+      if (this.repeats1 > 0) {
+        // FUN_00475b30: blend back to the main motion over `repeats` frames
+        const n = this.repeats1;
+        this.frame1 = this.index1 = this.repeats1 = 0;
+        this.motion1 = this.motion;
+        this.blendStart1 = this.counter1 - 1;
+        this.blendLen1 = n + 1;
+        this.flags1 = (this.flags1 & 0xd7) | 0x11;
+        this.start(1, this.motion, 1);
+        return;
+      }
+      if (!(this.flags1 & 0x10)) this.stop1();
     }
   }
 
@@ -218,16 +378,24 @@ export class CharacterRig {
     if (F - 1 <= this.frame) this.nearEnd = true;
   }
 
-  /** Blend fraction (FUN_00474b30). */
+  /** Blend fraction (FUN_00474b30), channel 0. */
   private t() {
     return Math.fround((this.counter - this.blendStart) / this.blendLen);
   }
+  /** Channel 1's blend fraction. */
+  private t1() {
+    return Math.fround((this.counter1 - this.blendStart1) / this.blendLen1);
+  }
 
+  /** FUN_00475660's angles of joint j: by its channel's flags and blend fraction. */
   private jointAngles(j: number, t: number): [number, number, number] {
     const k = j * 3;
-    if (!(this.flags & (BLEND | HALF))) return [this.cur[k]!, this.cur[k + 1]!, this.cur[k + 2]!];
+    const ch1 = this.jointCh[j] === 1 && this.active === 1;
+    const flags = ch1 ? this.flags1 : this.flags;
+    if (ch1) t = this.t1();
+    if (!(flags & (BLEND | HALF))) return [this.cur[k]!, this.cur[k + 1]!, this.cur[k + 2]!];
     const a = [this.A[k]!, this.A[k + 1]!, this.A[k + 2]!], b = [this.B[k]!, this.B[k + 1]!, this.B[k + 2]!];
-    if (!(this.flags & BLEND)) return [lerpAngle(a[0]!, b[0]!, t), lerpAngle(a[1]!, b[1]!, t), lerpAngle(a[2]!, b[2]!, t)];
+    if (!(flags & BLEND)) return [lerpAngle(a[0]!, b[0]!, t), lerpAngle(a[1]!, b[1]!, t), lerpAngle(a[2]!, b[2]!, t)];
     return blendAngles(a, b, t);
   }
 
@@ -262,6 +430,7 @@ export class CharacterRig {
   pose(obj: Placement): PosedJoint[] {
     if (!this.setup()) return this.joints;
     this.step();
+    this.step1();
     const t = this.t();
     // FUN_00474880: root position and angles
     let root: Vec3;

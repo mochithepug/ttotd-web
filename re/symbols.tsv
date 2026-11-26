@@ -473,3 +473,13 @@
 00421380	fn	model_set_task	type 0x29: @00599080 / @00599170 / @00599218
 0042d260	fn	flipbook_setup	type 0x12
 0042d2f0	fn	flipbook_task	model id advances by a step
+004435b0	fn	zombie_flinch	channel-1 flinch / whole-body stagger
+004434a0	fn	zombie_hit_entry	result → flinch
+00443750	fn	zombie_flinch_done	clears flinch flags
+00443860	fn	zombie_set_motion	not during a flinch; legs only during an upper one
+00475ad0	fn	rig_overlay	channel 1 with repeats
+00475a80	fn	rig_overlay_hold	channel 1 held
+00475a20	fn	rig_blend_lower	channel 0 on joint 9's subtree
+00475950	fn	rig_channel_start	A = current pose, B = target
+00475240	fn	rig_channel1_step	channel 1 frame / end
+00476160	fn	rig_assign_channel	joint subtree → channel
