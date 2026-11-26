@@ -464,3 +464,7 @@
 00478590	fn	body_task	removed at the camera cue
 00478610	fn	body_task_wait	then the next motion
 00476360	fn	rig_model_overrides	@00518068 codes
+004796a0	fn	actor_setup	type 0x25
+004798b0	fn	actor_task	command list
+0047a360	fn	actor_idle	after command −1
+0047aaf0	fn	actor_draw	rig + extra model set

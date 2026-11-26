@@ -89,7 +89,7 @@ export interface SpawnRecord {
   /** Record word 8 as a short (+0x20; obj +0x131a): zombies start +0x1370 from it, sign-extended, | 0x60000000. */
   flagsWord?: number;
   /** Type 0x30: the raw data at extra +4 / +8 (up to 0x80 bytes) — behaviours 34 / 40 read their own layouts.
-   *  Type 0x24: [0] the model-override list at extra +0. */
+   *  Type 0x24: [0] the model-override list at extra +0. Type 0x25: [0] overrides (+8), [1] the command block (+0xc). */
   lists?: [Uint8Array | undefined, Uint8Array | undefined];
 }
 
@@ -149,6 +149,14 @@ function readPositionedRecord(src: EventFile, off: number, source: 'stage' | 'co
     // bodies (FUN_004782e0): extra +0 → the model-override list (i16 codes, −1 ends; FUN_00476360)
     const o = src.offsetOf(dv.getUint32(off + 0x24, true));
     if (o !== undefined) rec.lists = [src.data.slice(o, Math.min(o + 0x40, src.data.length)), undefined];
+  }
+  if (rec.type === 0x25 && off + 0x24 + 0x10 <= src.data.length) {
+    // cut-scene actors (FUN_004796a0): extra +8 → model overrides, +0xc → {?, rig flag mode, motion, counter} + commands
+    const raw = (p: number, n: number) => {
+      const o = src.offsetOf(p);
+      return p && o !== undefined ? src.data.slice(o, Math.min(o + n, src.data.length)) : undefined;
+    };
+    rec.lists = [raw(dv.getUint32(off + 0x24 + 8, true), 0x40), raw(dv.getUint32(off + 0x24 + 0xc, true), 0x400)];
   }
   if (rec.type === 0x22 && depth === 0 && (rec.kind === 1 || rec.kind === 2) && off + 0x24 + 0x14 <= src.data.length) {
     // the boss daemon's body (record +0x10 → spawn_record in its intro, FUN_004b48d0 / FUN_004b6460)

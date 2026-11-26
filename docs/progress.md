@@ -680,3 +680,5 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - Also from the audit: **type 0x20** — the background zombies of the opening street (and one in block 1), turning on
   the spot, knocked down by a stray shot; **type 0x24** — bodies on the ground (blocks 1, 2, 10) with their looping
   motions until a camera cue (objects/t20-t24-figures.ts). Type 0x61 = the stage results screen (presentation).
+- **Type 0x25**: the cut-scene actors — block 1's wounded agent ("James… I tried…") and the ending's two other
+  agents walking up after the boss (objects/t25-actor.ts): their command lists, talking / blinking heads, props.

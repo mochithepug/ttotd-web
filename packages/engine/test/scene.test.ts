@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -898,6 +898,27 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     }
     expect(bz.size).toBe(4);
     for (const z of bz) expect(z.place.angles[1]).not.toBe(yaw0.get(z));
+  });
+
+  it('cut-scene actors (type 0x25): block 1\'s wounded agent runs his commands — frozen until the camera cue, talks, ends frozen on the last frame, gone at his cue', () => {
+    const s = loadScene(dir!, 1, 1, Infinity, true);
+    const seen: { f: number; motion: number; head: number; frozen: boolean; dead?: boolean }[] = [];
+    let actor: Actor | undefined;
+    for (let f = 0; f < 1800; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 40 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      actor ??= s.objects.map((o) => o.obj).find((o) => o instanceof Actor) as Actor | undefined;
+      const a = actor as unknown as { rig: { motion: number }; head: number; frozen: boolean; dead?: boolean } | undefined;
+      if (a) seen.push({ f, motion: a.rig.motion, head: a.head, frozen: a.frozen, dead: a.dead });
+      if (a?.dead) break;
+    }
+    expect(seen[0]?.frozen).toBe(true);
+    expect(new Set(seen.map((x) => x.motion))).toEqual(new Set([364, 365, 367, 368]));
+    expect(seen.some((x) => x.head === 2)).toBe(true); // talking
+    expect(seen.at(-1)?.dead).toBe(true);
   });
 
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {

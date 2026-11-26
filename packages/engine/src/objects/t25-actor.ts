@@ -1,0 +1,278 @@
+/**
+ * Type 0x25 — cut-scene actors (`FUN_004796a0` → `FUN_004798b0`; re/notes/overview.md "Type 0x25"). Stage 1: block 1's
+ * man (skeleton 62 "hou", two scripts) and block 14's four player characters (skeletons 57–60).
+ *
+ * Extra: byte +0 skeleton, i16 +2 / +4 the camera cue that removes it (object flag 0x2000000: flag +2), +6 an extra
+ * model set (0 in Stage 1), +8 → model overrides (FUN_00476360), +0xc → the command block: i16 +2 rig flag mode,
+ * +4 motion, +6 counter (−1: rand % 10), then 8-byte commands (i16 op, sub, a, b; some 16 bytes with two floats):
+ *   0 / 1 sub: 0 after a frames, 1 camera (a, time b), 2 motion frame a (−1 the last; op 0 never passes), 3 flag a,
+ *       −1 at once → then motion frozen (op 1) or running (op 0) — the counter only advances when not frozen;
+ *   2 play motion a (counter b, −1 rand % 10); 3 blend to a from frame b over sub frames;
+ *   4 wait (as 0 / 1 without the freeze; sub 4: until moving away from point (f, f));
+ *   5 turn by b over a frames (sub 0 left, 1 right); 6 sub 0 stop turning, 1 keep facing the player;
+ *   7 face point (f, f); 8 sub 1 y = f, else x, z = (f, f); 9 joint 5's model @00518338[(a·3 + sub)] (not with
+ *   items 0x40 / 0x80); 10 sub = which player's part (DAT_00a39540) — other players skip to the entry with sub −2;
+ *   11 follow an object path (not in Stage 1); 12 head look (not in Stage 1); 13 sound; 14 head mode (0, 1 blink,
+ *   2 talk); 15 jump; 16 hit effect; 17 special tasks (other stages); 18 end; −1 → idle until the cue
+ *   (`FUN_0047a360`).
+ * Every frame (when waiting): the turn, then the draw `FUN_0047aaf0` (rig + node hook `LAB_0047ad60`): joint 2 by
+ * the head mode — 2 talking: skeleton's talk heads + @005b8fbc[n % 13] (n + 1 a frame), 1 blinking: the blink heads
+ * while (frame + 20·idx) % 150 < 13; big heads ×2. Skeleton 62 with motion 0x16f: model 0x81e at joint 8 for its
+ * frames 0–0x6b. Removed at once when a scene is skipped (DAT_00a1112c).
+ */
+import { rotateXLocal, rotateYLocal, scaleLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { toAngle } from '../core/angles.ts';
+import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { CharacterRig, type Placement } from '../core/rig.ts';
+
+type Vec3 = [number, number, number];
+const f32 = Math.fround;
+/** FUN_0040bd10's heading of (dx, dz). */
+const heading = (dx: number, dz: number) => toAngle(Math.atan2(dx, dz));
+const i8 = (pe: PeImage, a: number) => (pe.u8(a) << 24) >> 24;
+
+/** Talk / blink head bases by skeleton (the hook's tables). */
+const TALK: Record<number, number> = { 0x39: 0x152f, 0x3a: 0x153f, 0x3b: 0x1556, 0x3c: 0x155d, 0x3d: 0xd64, 0x3e: 0xc71 };
+const BLINK: Record<number, number> = { 0x39: 0x1537, 0x3a: 0x1547, 0x3b: 0x154f };
+
+export class Actor implements GameObject {
+  dead?: boolean;
+  flags: number;
+  readonly rig: CharacterRig;
+  readonly place: Placement;
+  readonly skel: number;
+  private readonly cue: [number, number];
+  private readonly cmds?: DataView;
+  private pc = 8;
+  /** +0x1324 frames since the last command, +0x1328 motion frozen. */
+  private waited = 0;
+  private frozen = false;
+  /** +0x1330 turn mode, +0x132c frames, +0x1358 step, +0x1354 target. */
+  private turnMode = 0;
+  private turnFrames = 0;
+  private turnStep = 0;
+  private turnTo = 0;
+  /** +0x1334 head mode, +0x1338 talk counter. */
+  private head = 0;
+  private talk = 0;
+  private idle = false;
+  private last: Vec3;
+  private readonly pe: PeImage;
+  private readonly idx: number;
+  /** The record's own override of joint 2 (the hook draws it when no talk / blink head applies). */
+  private baseHead?: number;
+  private items: DrawItem[] = [];
+
+  constructor(rec: SpawnRecord, w: World) {
+    const t = rec.tail!;
+    const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
+    this.pe = w.pe!;
+    this.skel = v.getInt8(0);
+    this.cue = [v.getInt16(2, true), v.getInt16(4, true)];
+    this.flags = (rec.param | 1) >>> 0;
+    this.idx = 0;
+    const c = rec.lists?.[1];
+    this.cmds = c ? new DataView(c.buffer, c.byteOffset, c.byteLength) : undefined;
+    const motion = this.cmds?.getInt16(4, true) ?? 0;
+    this.place = { pos: [...rec.pos!] as Vec3, angles: [...(rec.angles ?? [0, 0, 0])] as Vec3 };
+    this.last = [...this.place.pos] as Vec3;
+    this.rig = new CharacterRig(w.skeletons[this.skel]!, this.skel, motion, w.motions, w.skins[this.skel]);
+    this.rig.order = 1;
+    this.rig.rootMotion = true; // FUN_004742a0: rig flags 3 (root motion on)
+    const o = rec.lists?.[0];
+    if (o) {
+      const ov = new DataView(o.buffer, o.byteOffset, o.byteLength);
+      for (let k = 0; k * 2 + 2 <= o.byteLength; k++) {
+        const code = ov.getInt16(k * 2, true);
+        if (code < 0) break;
+        if (code < 0x24) {
+          const e = this.pe.u32(0x00518068 + code * 4);
+          this.rig.modelOverride.set(this.pe.i32(e), this.pe.i32(e + 4));
+        }
+      }
+    }
+    this.baseHead = this.rig.modelOverride.get(2);
+    const ctr = this.cmds?.getInt16(6, true) ?? 0;
+    this.rig.counter = ctr === -1 ? w.rand() % 10 : ctr;
+    this.head = this.skel >= 0x39 && this.skel <= 0x3b ? 1 : 0;
+    this.frozen = (this.cmds?.getInt16(8, true) ?? 0) === 1;
+  }
+
+  private sh(o: number) {
+    return this.cmds && o + 2 <= this.cmds.byteLength ? this.cmds.getInt16(o, true) : -1;
+  }
+  private fl(o: number) {
+    return this.cmds && o + 4 <= this.cmds.byteLength ? this.cmds.getFloat32(o, true) : 0;
+  }
+
+  /** A wait condition (subs 0–3); `op0` makes sub 2 never pass. */
+  private passes(w: World, sub: number, a: number, b: number, op0 = false): boolean {
+    if (sub === 0) return this.waited === a;
+    if (sub === 1) return w.camPath === a && b <= w.camTime;
+    if (sub === 2) {
+      if (op0) return false;
+      return a === -1 ? this.rig.frame === w.motions.frames(this.rig.motion) - 1 : this.rig.frame === a;
+    }
+    if (sub === 3) return w.flags[a] === 1;
+    return false;
+  }
+
+  update(w: World) {
+    if (w.sceneSkipped || (this.flags & 0x2000000 ? w.flags[this.cue[0]] === 1 : w.camPath === this.cue[0] && this.cue[1] <= w.camTime)) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    if (!this.idle) this.run(w);
+    this.draw0(w);
+  }
+
+  /** FUN_004798b0: commands until one waits; then the frame's turn / path. */
+  private run(w: World) {
+    const p = this.place.pos, a = this.place.angles;
+    for (let guard = 0; guard < 64; guard++) {
+      const o = this.pc, op = this.sh(o), sub = this.sh(o + 2) & 0xffff, x = this.sh(o + 4), y = this.sh(o + 6);
+      const s16 = (sub << 16) >> 16;
+      const next = (n = 8) => {
+        this.waited = 0;
+        this.pc = o + n;
+      };
+      if (op === 0 || op === 1) {
+        if (s16 === -1 || this.passes(w, sub, x, y, op === 0)) {
+          this.frozen = op === 1;
+          next();
+          continue;
+        }
+        break;
+      }
+      if (op === 2) {
+        this.rig.play(x);
+        this.rig.counter = y === -1 ? w.rand() % 10 : y;
+        next();
+        continue;
+      }
+      if (op === 3) {
+        this.rig.blendTo(x, y, s16);
+        next();
+        continue;
+      }
+      if (op === 4) {
+        if (sub === 4) {
+          const px = this.fl(o + 8), pz = this.fl(o + 12);
+          if (Math.hypot(p[2] - pz, p[0] - px) <= Math.hypot(this.last[2] - pz, this.last[0] - px)) break;
+          next(16);
+          continue;
+        }
+        if (sub <= 3 && this.passes(w, sub, x, y)) {
+          next();
+          continue;
+        }
+        break;
+      }
+      if (op === 5) {
+        this.turnFrames = x;
+        this.turnMode = 1;
+        this.turnStep = s16 === 0 ? -Math.trunc(y / x) : Math.trunc(y / x);
+        this.turnTo = s16 === 0 ? a[1] - y : a[1] + y;
+        next();
+        continue;
+      }
+      if (op === 6) {
+        if (s16 === 1) this.turnMode = 2;
+        else if (s16 === 0) this.turnMode = 0;
+        next();
+        continue;
+      }
+      if (op === 7) {
+        a[1] = heading(p[0] - this.fl(o + 8), p[2] - this.fl(o + 12)) & 0xffff;
+        this.turnMode = 0;
+        next(16);
+        continue;
+      }
+      if (op === 8) {
+        if (s16 === 1) p[1] = this.fl(o + 8);
+        else {
+          p[0] = this.fl(o + 8);
+          p[2] = this.fl(o + 12);
+        }
+        next(16);
+        continue;
+      }
+      if (op === 9) {
+        if (!(w.items && w.items.flags & 0xc0)) this.rig.modelOverride.set(5, this.pe.i16(0x00518338 + (x * 3 + s16) * 2));
+        next();
+        continue;
+      }
+      if (op === 10) {
+        next();
+        if (s16 >= 0 && s16 <= 2 && (w.playerSide ?? 0) !== s16) {
+          // another player's part: on to the entry whose sub is −2
+          let q = o + 8;
+          while (this.sh(q + 2) !== -2 && q < (this.cmds?.byteLength ?? 0)) q += 8;
+          this.pc = q;
+        }
+        continue;
+      }
+      if (op === 14) {
+        this.head = s16;
+        if (s16 === 2) this.talk = 0;
+        next();
+        continue;
+      }
+      if (op === 0xd || op === 0xb || op === 0xc || op === 0x10 || op === 0x11) {
+        // sound / object paths / head look / hit effects / special tasks: none of these happen in Stage 1's scripts
+        next();
+        continue;
+      }
+      if (op === 0x12) {
+        this.dead = true;
+        return;
+      }
+      if (op === -1) {
+        this.idle = true; // FUN_0047a360
+        return;
+      }
+      break;
+    }
+    // the frame (switchD_00479971_default)
+    this.waited++;
+    if (this.turnMode === 1) {
+      a[1] += this.turnStep;
+      if (--this.turnFrames === 0) {
+        a[1] = this.turnTo;
+        this.turnMode = 0;
+      }
+    } else if (this.turnMode === 2) a[1] = heading(p[0] - w.eye[0], p[2] - w.eye[2]) & 0xffff;
+    this.last = [p[0], p[1], p[2]];
+  }
+
+  /** FUN_0047aaf0 with the node hook LAB_0047ad60. */
+  private draw0(w: World) {
+    if (w.titleUp) {
+      this.items = [];
+      return;
+    }
+    const joints = this.rig.pose(this.place);
+    // joint 2: talking / blinking heads
+    const n = (w.frame + this.idx * 20) % 150;
+    let headModel: number | undefined;
+    if (this.head === 2 && TALK[this.skel] !== undefined) headModel = TALK[this.skel]! + i8(this.pe, 0x005b8fbc + (this.talk++ % 13));
+    else if (this.head === 1 && n < 13 && BLINK[this.skel] !== undefined) headModel = BLINK[this.skel]! + i8(this.pe, 0x005b8fbc + n);
+    const h = headModel ?? this.baseHead;
+    if (h !== undefined) this.rig.modelOverride.set(2, h);
+    else this.rig.modelOverride.delete(2);
+    const big = w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] as [number, number, number] } : undefined;
+    this.items = this.rig.draw(big);
+    // skeleton 62's motion 0x16f: the prop at joint 8 (frames 0–0x6b)
+    if (this.skel === 0x3e && this.rig.motion === 0x16f && this.rig.frame >= 0 && this.rig.frame < 0x6c && joints[8]) {
+      let m = translateLocal(joints[8].matrix, f32(-0.3), f32(-1.4), f32(0.6));
+      m = rotateXLocal(rotateYLocal(m, 0x4800), 0x1000);
+      this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
+    }
+    if (!this.frozen) this.rig.counter++;
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}

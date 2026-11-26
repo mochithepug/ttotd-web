@@ -15,8 +15,8 @@
  * Type 0x24 (`FUN_004782e0` → kind 0 `FUN_00478590` / `FUN_00478610`): bodies (Stage 1: blocks 1, 2, 10 —
  *   hito_marioaa, hito_gal, hito_man). Extra: +0 → model overrides (codes < 0x24: @00518068[code] = {joint,
  *   model}), byte +4 skeleton, +5 kind, i16 +6 / +8 camera path / time that removes it (with object flag 0x2000000:
- *   flag +6 instead), +0xa motion, +0xc frames before switching to motion +0xe (blend +0x10). Rig order 1, no root
- *   motion; counter = hp (−1: random). Not shot (no registration).
+ *   flag +6 instead), +0xa motion, +0xc frames before switching to motion +0xe (blend +0x10). Rig order 1, root
+ *   motion on (FUN_004742a0 sets flags 3); counter = hp (−1: random). Not shot (no registration).
  */
 import { translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -173,7 +173,7 @@ export class LyingBody implements GameObject {
     this.place = { pos: [...rec.pos!] as Vec3, angles: [...(rec.angles ?? [0, 0, 0])] as Vec3 };
     this.body = new CharacterRig(w.skeletons[skel]!, skel, v.getInt16(0xa, true), w.motions, w.skins[skel]);
     this.body.order = 1;
-    this.body.rootMotion = false;
+    this.body.rootMotion = true; // FUN_004742a0: rig flags 3 (root motion on)
     this.body.counter = rec.hp === -1 ? w.rand() : rec.hp;
     // FUN_00476360: model overrides
     const list = rec.lists?.[0];

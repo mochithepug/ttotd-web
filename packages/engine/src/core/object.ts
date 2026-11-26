@@ -97,6 +97,10 @@ export interface World {
   targets: number[];
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
+  /** DAT_00a1112c: a scene was skipped this frame (scene objects finish). */
+  sceneSkipped?: boolean;
+  /** DAT_00a39540: which player's part one player plays (0 = player 1). */
+  playerSide?: number;
   /** Player camera pitch (DAT_00a149ec), Sega units. */
   camPitch?: number;
   /** Live enemies (DAT_00a39546): +1 at set-up, −1 when the death motion ends. */

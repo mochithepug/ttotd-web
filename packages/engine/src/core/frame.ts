@@ -143,7 +143,7 @@ export class FrameStepper {
   /** One frame. `enter`: Enter was pressed (skips a skippable scene, ends the title card early). */
   step(enter = false) {
     const p = this.player, w = this.world;
-    if (enter) p.skip();
+    w.sceneSkipped = enter && p.skip(); // skip_task: DAT_00a1112c for one frame
     p.holdWaits = !anyonePlaying(w);
     p.step();
     this.updateCamera();

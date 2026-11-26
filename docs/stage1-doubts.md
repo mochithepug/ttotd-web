@@ -51,3 +51,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
    dead one stays in the turn list, so if the turn lands on it the others never leap again. *Check:* how often they
    leap, whether the bodies look joined up, the reflection copy in block 3, and the panel.
 
+9. **Cut-scene people (new 2026-11-26).** Bodies on the ground (blocks 1, 2, 10), the background zombies of the
+   opening street, the wounded agent in block 1's library scene and the ending's agents are now drawn. Their
+   motions move them (root motion, which the exe's rig set-up turns on). *Check:* where they stand and that they leave
+   when the scene ends; the boss's empty life bar still shows during the ending (not checked against the original).

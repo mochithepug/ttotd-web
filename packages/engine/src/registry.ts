@@ -18,6 +18,7 @@ import { Door } from './objects/t44-doors.ts';
 import { Furniture, Mouse } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
 import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
+import { Actor } from './objects/t25-actor.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -54,6 +55,11 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // FUN_004782e0 kind 0: bodies (extra byte +4 skeleton)
       const sk = rec.tail && rec.tail.byteLength > 0x12 ? (rec.tail[4]! << 24) >> 24 : -1;
       return rec.pos && w.skeletons[sk] && rec.tail![5] === 0 ? new LyingBody(rec, w) : undefined;
+    }
+    case 0x25: {
+      // FUN_004796a0: cut-scene actors (extra byte +0 skeleton)
+      const sk = rec.tail ? (rec.tail[0]! << 24) >> 24 : -1;
+      return rec.pos && w.pe && w.skeletons[sk] && rec.lists?.[1] ? new Actor(rec, w) : undefined;
     }
     case 0x40:
       // FUN_00429700: kind 1 the creatures in the water (added through w.addObject), kind 2 the crate

@@ -1423,3 +1423,21 @@ its distance)`; 0x400 toggled to hide the box).
   0x2000000: flag +6), +0xa motion, +0xc frames before motion +0xe (blend +0x10; `FUN_00478610`). Rig order 1, rig
   flags | 4, counter = hp (−1 random). Not registered for shots. Draw `FUN_00478b60` (skeleton-specific extras for
   0x53–0x55, other stages).
+
+## Type 0x25: cut-scene actors (ported 2026-11-26: `objects/t25-actor.ts`)
+
+- `FUN_004796a0` → `FUN_004798b0` (a command list; end → `FUN_0047a360` idle). Stage 1: block 1's wounded agent
+  (skeleton 62 "hou", two scripts) and block 14's ending (skeletons 57–60; 58's list ends at once for player side
+  0 — command 10). Extra: byte +0 skeleton, i16 +2 / +4 the removing cue (flag 0x2000000: flag +2), +6 an extra model
+  set (`FUN_0047aaf0`, 0 in Stage 1), +8 → model overrides, +0xc → {?, rig flag 4 mode, motion, counter (−1 rand %
+  10)} then commands (see the file's header for the op list; waits 0 / 1 / 4 by frames, camera cue, motion frame,
+  flag, passing a point; 0 / 1 also unfreeze / freeze the motion counter +0x1328).
+- Rig: FUN_004742a0 leaves +0x64 = 3 — root motion on (true for types 0x24 / 0x25 too; 0x20 sets it again).
+- Node hook `LAB_0047ad60` (joint table @0x47b4f0): joint 2 — head mode +0x1334 (command 14): 2 talking = talk heads
+  (0x39 0x152f, 0x3a 0x153f, 0x3b 0x1556, 0x3c 0x155d, 0x3d 0xd64, 0x3e 0xc71; 0x36 / 0x3f others) +
+  @005b8fbc[+0x1338++ % 13]; 1 blinking (skeletons 0x39–0x3b: 0x1537 / 0x1547 / 0x154f + @005b8fbc[n]) while n =
+  (frame + 20·+0x131f) % 150 < 13; ×2 with big heads; +0x1368 head look (`FUN_0047b570`, command 12, not in Stage 1).
+  Props by skeleton / motion: 0x3e motion 0x16f joint 8 frames 0–0x6b model 0x81e (T(−0.3, −1.4, 0.6) · rotY 0x4800 ·
+  rotX 0x1000 · S 0.15); others (0x3b / 0x3c muzzle flashes 0xe61, 0x3f joint 1 0x12a8, motions 0x353 / 0x375 /
+  0x386) are not in Stage 1's scripts.
+- DAT_00a1112c (a scene skipped this frame) removes them.
