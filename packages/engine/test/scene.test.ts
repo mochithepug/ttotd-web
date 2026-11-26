@@ -742,6 +742,10 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     const s = loadScene(dir!, 1, 3, Infinity);
     let worst = 0, n = 0;
     for (let f = 0; f < 1400; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 90 === 0 && !(b.owner instanceof Eel)) {
+        s.type(b.word);
+        break;
+      }
       s.step();
       for (const o of s.objects) if (o.obj instanceof Eel)
         for (const it of (o.obj as unknown as { items?: { patch?: { pos: number[] }[] }[] }).items ?? [])
