@@ -451,10 +451,17 @@ export class Civilian implements GameObject {
     }
     if (this.segmentDone(w)) this.run(w, this.advance(w));
     if (!(this.flags & 0x10000)) {
-      // FUN_00436f00(4.0) → FUN_004205d0 (aim point: the hips + 4, as for zombies)
+      // FUN_00436f00(4.0) → FUN_004205d0: the aim point +0x100 = joint 1's world position (FUN_00475420; skeletons
+      // ≥ 0x15 always joint 1) + 4
       w.active++;
-      const h = this.rig.rootPosition();
+      const j = this.rig.joints[1]?.matrix;
+      const h: [number, number, number] = j ? [j[12]!, j[13]!, j[14]!] : this.rig.rootPosition();
       w.aims?.push({ pos: [...this.place.pos], aim: [h[0], h[1] + 4, h[2]], slot: -1 });
+    }
+    // a scene skipped (DAT_00a1112c) and segment flag 0x20000000 clear: it leaves next frame
+    if (w.sceneSkipped && !(this.segFlags & 0x20000000) && this.leaving === 0) {
+      this.leaving = 1;
+      return this.releaseAttackers();
     }
     // leaving (FUN_0047ffc0's end): a countdown from the record's camera cue, once no attacker is left
     if (this.leaving === 0) {
@@ -470,6 +477,16 @@ export class Civilian implements GameObject {
         this.leaveCount(w);
         this.dead = true;
       }
+    }
+    this.releaseAttackers();
+  }
+
+  /** FUN_0047ffc0's end: once she is dead, each attacker loses flag 0x1000000 (no ledge fall) and gets flags2 bit 1. */
+  private releaseAttackers() {
+    if (!(this.flags & 0x4000000)) return;
+    for (const a of this.attackers as { flags?: number; flags2?: number }[]) {
+      a.flags = ((a.flags ?? 0) & ~0x1000000) >>> 0;
+      if (a.flags2 !== undefined) a.flags2 = (a.flags2 | 1) >>> 0;
     }
   }
 

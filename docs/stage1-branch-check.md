@@ -42,3 +42,10 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_00445170` death start | n/a | The +0x136c cases (never set in Stage 1). |
 | `FUN_004b3a60` letter-hit part | **fixed** | Legs are only picked (5 pairs) when the zombie is farther than 28 from the player (@0058f0d0, a double) and not kind 4; closer, head and arms only (3 pairs). |
 | `FUN_00442f30` hits | ok | n/a: the flags2 0x8 case for behaviours 0x1b / 0x1c (not reached). |
+
+## Civilians (type 0x10, objects/t10-civilian.ts)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| `FUN_0047ffc0` task | **fixed** | A skipped scene (DAT_00a1112c) makes her leave next frame unless segment flag 0x20000000; while she is dead her attackers lose flag 0x1000000 (no ledge fall) and get flags2 bit 1 (death motion swap) every frame — block 6's ledge zombie; the aim point is joint 1 (+4), not the hips. n/a: the shot-penalty path (flag 8 never reaches a civilian), the exit count 0 (only with exit path −1), [0x17] (always a no-op). |
+| `FUN_00481060` script | ok | Ops Stage 1 uses and the port leaves out: 0x13–0x15 / 0x21 / 0x22 / 0x2a effects and voices, 0x16 / 0x17 the push sphere (civilians never push), 0x1b a display global, 0x2b drill mode only, 0x25 (its state has no reader anywhere in the exe). |

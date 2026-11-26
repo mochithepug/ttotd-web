@@ -93,7 +93,7 @@ export class Zombie implements GameObject, WordOwner {
   /** Damage state (+0x131c; low 3 bits: arms lost). */
   private damage = 0;
   /** Second flag word (+0x1370). */
-  private flags2 = 0;
+  flags2 = 0;
   /** Queue places (+0x1321 among all queued zombies, −1 until ranked; +0x1322 among those not backing off) and the
    * band's allowance (+0x135c, FUN_00445750 from event op 0x0F's counts). */
   private queuePlace = -1;
