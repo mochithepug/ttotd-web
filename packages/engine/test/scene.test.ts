@@ -991,6 +991,34 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(ended).toBeGreaterThan(0);
   });
 
+  it('event op 0x68 clamps the word level (block 3: 10–19, so no two-letter words); a word set-up clears the live boxes\' words', async () => {
+    const s = loadScene(dir!, 1, 3, Infinity);
+    let clamped = false, cleared = false;
+    for (let f = 0; f < 2000 && !(clamped && cleared); f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      if (s.player.wordClamp[0] === 19) {
+        clamped = true;
+        expect(s.world.words!.clamp).toEqual([19, 10]);
+      }
+      const live = s.boxes.boxes.find((b) => b.word !== undefined && !b.owner.dead && b.finish === 0);
+      if (live && !cleared) {
+        s.world.words!.setup(0, 25);
+        expect(live.word).toBeUndefined();
+        cleared = true;
+      }
+    }
+    expect(clamped).toBe(true);
+    expect(cleared).toBe(true);
+    const { wordLevel, readWordLevelTables } = await import('@ttotd/formats');
+    const t = readWordLevelTables(s.world.pe!);
+    expect(wordLevel(t, 25, 1)).toBe(0); // two-letter words without the clamp
+    expect(wordLevel(t, 25, 1, 0.1, [19, 10])).toBe(1);
+  });
+
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {
     const s = loadScene(dir!, 1, 0, Infinity, true);
     const body = s.stepper.body as PlayerBody;

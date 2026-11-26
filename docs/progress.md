@@ -689,3 +689,6 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
   rig's second motion channel (legs: the whole body staggers), as the exe does (core/rig.ts channel 1,
   `FUN_004435b0`). Also fixed: each such hit draws one random number (the hit voice), which the port skipped — the
   random sequence after a hit now matches the exe. The agile zombie's flinch uses the same channel now.
+- **Words**: event op 0x68 (blocks 3, 4) clamps the word level — block 3's words are now level 1–2, never the
+  two-letter ones (it was ignored as "timing"); every word set-up first clears the live boxes' words so they take new
+  ones at the new level (FUN_004b3d00).

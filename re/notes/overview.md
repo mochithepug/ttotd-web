@@ -1481,3 +1481,13 @@ its distance)`; 0x400 toggled to hide the box).
   body plays it, flags2 0x2000; object flag 0x40000000 meanwhile. `FUN_00443750` (each frame first) clears 0x1000 /
   0x2000 once channel 1 stopped / a quarter of the motion played (result 3: at the end) and then 0x40000000;
   `FUN_00443860` (behaviours' motion switch) does nothing during 0x2000 and only moves the legs during 0x1000.
+
+## Word set-up details (2026-11-26)
+
+- Event op 0x68 (`FUN_0044fb50` → `FUN_004b3d50(a, b)`): DAT_005ea734 = a / 10 (default 2000), DAT_00839ca8 = b / 10
+  (default 0) — FUN_004b16b0 clamps the rank-adjusted value p to [min, max] before the < 3 test and the level.
+  Stage 1: block 3 `190 100` (p in 10–19 → level 1–2), block 4 `2000 0` (max 200). Not reset between blocks.
+- `FUN_004b1510` stores (group, budget) in DAT_00839cb8 / cb8 and calls `FUN_004b3d00` first: every owner in
+  DAT_00a3b280 with a box → `FUN_004b3cb0`: targets on it dropped, its line cleared (FUN_00401260), its letter slot
+  freed (FUN_004b23e0); both typing buffers emptied.
+- Event op 0x2f (`FUN_004b3de0`): 1 saves the rank (DAT_005eaa14), 0 restores it; Stage 1 only saves in the ending.

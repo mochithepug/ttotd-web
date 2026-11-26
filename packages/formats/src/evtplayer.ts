@@ -151,6 +151,8 @@ export class EventPlayer {
    * cleared when an enemy wait ends at 0).
    */
   sceneryWords = 0;
+  /** Event op 0x68 (FUN_0044fb50 → FUN_004b3d50): the word level's clamp, DAT_005ea734 max / DAT_00839ca8 min. */
+  wordClamp: [number, number] = [2000, 0];
   /** DAT_00a11850: changes at every script change (evt_next_script FUN_0044ec10) — placed props' lifetime. */
   sceneCount = 0;
   /**
@@ -456,6 +458,12 @@ export class EventPlayer {
           advance();
           break;
         }
+        case 0x68:
+          // FUN_0044fb50 → FUN_004b3d50(a, b): the word level's clamp (max a / 10, min b / 10)
+          this.wordClamp = [Math.trunc(w(1) / 10), Math.trunc(w(2) / 10)];
+          this.add('other', `word level clamp ${this.wordClamp[1]}–${this.wordClamp[0]}`);
+          advance();
+          break;
         case 0x66:
           // FUN_0044fb10 → FUN_004b2a20: DAT_00839c90 = n
           this.sceneryWords = w(1);

@@ -376,6 +376,21 @@ export class WordBoxes {
   }
 
   /**
+   * FUN_004b3d00 (start of every word set-up, FUN_004b1510): each owner's box (FUN_004b3cb0) — players targeting it
+   * lose the target, its line is cleared (FUN_00401260) and its letter slot freed (FUN_004b23e0); both typing buffers
+   * are emptied. The boxes then pick new words at the new level.
+   */
+  clearWords(w: World) {
+    for (const b of this.boxes) {
+      if (b.owner.dead || b.word === undefined || b.finish > 0) continue;
+      if (w.targets[0] === b.slot) w.targets[0] = -1;
+      b.word = undefined;
+      b.typed = 0;
+      this.deck.release(b.slot);
+    }
+  }
+
+  /**
    * FUN_0041ac10's count of free DAT_00a3b280 entries (14). The exe fills that table from character set-ups (rigs);
    * here: 14 less the live boxes — the same for Stage 1's owners, which all have rigs.
    */

@@ -15,8 +15,8 @@ function X — those are the likeliest gaps in ported code. Hints: sound / effec
 and the named or ported functions it calls.
 
 zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x34
-triaged (re/audit-triage.tsv): 91 covered, 66 unreachable, 43 presentation
-Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime helpers from 004bec00 left out; --all shows them)
+triaged (re/audit-triage.tsv): 47 presentation, 95 covered, 66 unreachable
+Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime helpers from 004bec00 left out; --all shows them)
 
 ### player bodies — 53 functions, 5098 bytes
 -  00488640   458  pol_load_model_slot              from 00488930  → pol_load_model_slot
@@ -164,7 +164,7 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 -  00445700    76                                   from 00443d70*  sound · → 00495660*
 -  0040fd40    45                                   from 0040ff10*  → 0040fda0*
 
-### type 0x20 — 11 functions, 1005 bytes
+### type 0x20 — 12 functions, 1041 bytes
 -  004119d0   216                                   from 00411ab0*  draw · → mtx_push, mtx_identity, mtx_translate, 004c2540*
 -  004379e0   197                                   from 00437950  draw · → 00437100*, mtx_push, mtx_translate, 004c2540*
 -  00476240   128                                   from 00475420*  
@@ -174,6 +174,7 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 -  00411da0    66                                   from 00411df0  → 004bec90*
 -  00411df0    64                           (noted) from 00437de0*  
 -  004af8d0    50                                   from 00437de0*  light · → light_set_intensity, light_set_direction, light_set_colour
+-  00484b00    36                           (noted) from 00437de0*  
 -  004906f0    26                                   from 00475030*  
 -  004b2980    12                                   from 004209e0  
 
@@ -205,11 +206,6 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 ### type 0x26 — 2 functions, 659 bytes
 -  004671b0   418                                   from 004670b0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
 -  004670b0   241                                   from 00485140*  
-
-### event op 0x20 — 3 functions, 545 bytes
--  00450540   531                                   from 00450530  
--  00450530     9                                   from root  
--  0044e770     5                                   from 00450540  
 
 ### hit lists — 4 functions, 493 bytes
 -  0040ec80   222                                   from root  
@@ -267,12 +263,6 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 ### type 0x28 — 1 functions, 235 bytes
 -  0040e7c0   235  cam_curve_eval                   from 0040e9a0*  → cam_curve_eval
 
-### event op 0x61 — 4 functions, 228 bytes
--  004b3cb0    80                                   from 004b3d00  → 00401260*, 004b23e0*
--  004b3d00    68                                   from 004b1510*  → has_word_box
--  004b4080    45                                   from 004b1510*  
--  0044fa60    35                                   from root  → word_setup
-
 ### type 0x22 — 5 functions, 218 bytes
 -  00425150   113                                   from 004b48d0*  
 -  004209c0    27                                   from 004b4840  
@@ -290,7 +280,7 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 ### type 0x52 — 3 functions, 198 bytes
 -  004883c0    81                                   from 0042d100*  draw
 -  00420590    60                                   from 0042d020*  
--  00437050    57                                   from 00437090*  → has_word_box
+-  00437050    57                                   from 00437090*  → has_word_box, 004b3cb0*
 
 ### event op 0x29 — 2 functions, 193 bytes
 -  004034d0   137                                   from 00403560  
@@ -305,16 +295,8 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 -  004966d0   155                                   from 0044f1a0  → load_queue_run
 -  0044f1a0    13                                   from root  
 
-### event op 0x2b — 2 functions, 158 bytes
--  0044f9c0   122                                   from root  
--  00484b00    36                           (noted) from 0044f9c0  
-
 ### rank / timers — 1 functions, 152 bytes
 -  0040a0f0   152                                   from 00451ff0*  
-
-### event op 0x2f — 2 functions, 134 bytes
--  004b3de0    99                                   from 0044f990  
--  0044f990    35                                   from root  
 
 ### event op 0x5d — 3 functions, 131 bytes
 -  00495a40    65                                   from 0044f1d0  
@@ -331,10 +313,6 @@ Stage 1: 920 functions reached, 410 cited as ported, 272 not cited (runtime help
 ### event op 0x50 — 2 functions, 90 bytes
 -  004960d0    59  load_request_model               from 0044ef70  → load_request_model
 -  0044ef70    31                                   from root  → load_request_model
-
-### event op 0x68 — 2 functions, 90 bytes
--  004b3d50    55                                   from 0044fb50  
--  0044fb50    35                                   from root  
 
 ### event op 0x55 — 2 functions, 81 bytes
 -  00496410    50                                   from 0044f130  

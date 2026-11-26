@@ -59,7 +59,7 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | ~~0x60~~ / ~~0x63~~ | 1 (block 4) | **done** (2026-11-25, objects/challenge.ts): the 30-second horde; op 0x63 waits for it |
 | 0x62, ~~0x63~~ | 1 each (block 4) | 0x62 P: an animated sign (FUN_004968a0); 0x63 **done** |
 | ~~0x66~~ | 11 (1,4,6,8) | **done** (2026-11-26) | DAT_00839c90: word boxes on scenery owners (breakable boxes) |
-| 0x68 | 2 (3,4) | P | word timing values (FUN_004b3d50) — not used by the port's word code |
+| ~~0x68~~ | 2 (3,4) | **done** (2026-11-26): the word level's clamp (block 3: 10–19 — no two-letter words; block 4: 0–200) |
 | ~~0x45 wait_flag 3~~ | block 14 | **done**: the boss's death sets flag 3 |
 
 ## 3. Camera

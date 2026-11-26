@@ -180,7 +180,7 @@ export function readWordLevelTables(pe: PeImage) {
  * the level as trunc((p + 5) × 0.1) — read from the machine code at 0x4b18ed; the decompiled C only shows `__ftol()`. `scale` = DAT_005ea9e4 (0.1 by default),
  * language 'A' (no ×1.2).
  */
-export function wordLevel(t: ReturnType<typeof readWordLevelTables>, budget: number, rank: number, scale = 0.1): number {
+export function wordLevel(t: ReturnType<typeof readWordLevelTables>, budget: number, rank: number, scale = 0.1, clamp: [number, number] = [2000, 0]): number {
   const f32 = Math.fround;
   let p = f32(f32(Math.trunc(budget)) * f32(scale));
   if (p > 15) {
@@ -189,8 +189,9 @@ export function wordLevel(t: ReturnType<typeof readWordLevelTables>, budget: num
       p = f32((f32(t.factor[rank]! * f32(k)) + 1) * p);
     } else p = t.mid[rank]! + p;
   } else p = t.short[rank]! + p;
-  if (p > 2000) p = 2000;
-  if (p <= 0) p = 0; // DAT_00839ca8
+  // DAT_005ea734 / DAT_00839ca8 (2000 / 0 unless event op 0x68 set them)
+  if (p > clamp[0]) p = clamp[0];
+  if (p <= clamp[1]) p = clamp[1];
   if (p < 3) return 0;
   // the level is (p + 5) × 0.1 (@004dd6c4, @004de3e0 — hidden in the decompiled __ftol), at most 19
   return Math.min(19, Math.trunc((p + 5) * Math.fround(0.1)));

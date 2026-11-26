@@ -38,6 +38,10 @@ export class WordDeck {
   /** First key per box slot (DAT_00839c80). */
   readonly slots: string[] = Array(14).fill('');
   rank = 1;
+  /** FUN_004b3d00, called by every set-up (WordBoxes.clearWords). */
+  onSetup?: () => void;
+  /** DAT_005ea734 / DAT_00839ca8: the level value's clamp (event op 0x68; 2000 / 0 until set). */
+  clamp: [number, number] = [2000, 0];
   /** The last set-up's group and budget (DAT_00839cb8 / DAT_00839cbc) — FUN_004b1990 repeats it. */
   lastSetup?: [number, number];
   private readonly tables;
@@ -108,6 +112,7 @@ export class WordDeck {
   /** FUN_004b1510(group, budget) for budget ≥ 0 or −2. */
   setup(group: number, budget: number) {
     this.lastSetup = [group, budget]; // DAT_00839cb8 / DAT_00839cbc
+    this.onSetup?.(); // FUN_004b3d00: every live box loses its word
     this.forceDefault = false;
     if (budget === -2) {
       const files = this.groupSize(group);
@@ -121,7 +126,7 @@ export class WordDeck {
       this.useFile(group, level);
       return;
     }
-    const level = wordLevel(this.tables, budget, this.effectiveRank);
+    const level = wordLevel(this.tables, budget, this.effectiveRank, 0.1, this.clamp);
     this.level = level;
     if (level === 0) this.category = 1;
     else this.useFile(group, level);

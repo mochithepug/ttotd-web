@@ -124,6 +124,7 @@ export class FrameStepper {
       this.objects.push({ obj: this.body, type: -1 });
     }
     world.freeBoxSlots ??= () => this.boxes.freeSlots();
+    if (world.words) world.words.onSetup = () => this.boxes.clearWords(world);
     world.addObject = (obj) => {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
@@ -155,6 +156,7 @@ export class FrameStepper {
       this.bodySeq = { routine: p.bodyRoutine.seq, shown: p.bodyShown.seq, hidden: p.bodyHidden };
     }
     w.inFight = p.shot?.fight !== undefined;
+    if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
     this.boxes.applySetup(p.words, w);
     w.sceneryWords = p.sceneryWords;
     w.scene = p.sceneCount;

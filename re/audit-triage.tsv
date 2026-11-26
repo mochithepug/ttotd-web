@@ -267,3 +267,15 @@
 00475950	covered	channel start — rig.ts start
 004434a0	covered	zombie hit entry — t30-zombie.ts hitEntry
 00437ab0	presentation	hit / death voice (its rand call is kept)
+004b3d00	covered	word set-up clears live boxes' words — wordbox.ts clearWords
+004b3cb0	covered	(with FUN_004b3d00)
+004b3d50	covered	event op 0x68: the word level clamp — evtplayer wordClamp, words.ts wordLevel
+0044fb50	covered	event op 0x68
+004b4080	covered	word files of a group — WordDeck.groupSize
+0044fa60	covered	event op 0x61 — WordBoxes.applySetup
+004b3de0	covered	event op 0x2f: rank save (1) / restore (0) — Stage 1 only saves it in the ending (no effect)
+0044f990	covered	event op 0x2f (no effect in Stage 1)
+0044f9c0	presentation	event op 0x2b: accuracy bonus score (score not ported)
+00450540	presentation	event op 0x20: scene light settings
+00450530	presentation	event op 0x20
+0044e770	presentation	event op 0x20 helper
