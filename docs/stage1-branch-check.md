@@ -70,3 +70,12 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_00438ca0` / `FUN_00438d40` node hook | **fixed** | The head turn (`FUN_00442c60`, shared with the zombie now) on the ground or ceiling unless flag 0x40000; the animated parts 0x23dd / 0x2410 count the frames since the segment start (DAT_00a143b0), not the game frame. n/a: skeleton 0x18's cases, model 0x2386's fade. |
 | `FUN_00438b20` → `FUN_0043b420` / `FUN_0043b460` surface following | **fixed** | Was only a floor snap on the ground. Now the exe's segment test (yaw +0x8000 — Ghidra showed +0x2000 through a float pointer): on a wall the zombie is kept 6.5 out from the wall and, when the wall ends, switches to 8 (before, it walked off the wall's end in mid-air); on the ceiling the hit within 15; on the ground the hit or the default floor within 10, else falls (11). |
 | `FUN_0040ff10` wall push-out | ok | Already ported (`pushOutOfWalls`; the header was out of date). |
+
+## Frog (type 0x11, objects/t11-frog.ts)
+
+| Function | Verdict | Notes |
+|---|---|---|
+| `FUN_004283a0` case 0 hop turn | **fixed** | Was an approximation (towards the player ± 0x1800, clamped ±0x2000). Now the exe's: the range from the angle to the player by where the frog is on screen (obj +0x70 / +0x78), cut when the frog is within 26 of either side of the view (camera yaw DAT_00a14d38 — the active camera slot 2 — ± the half view angle, state +0x10 from record +8 or atan2(320, P) − 0x200; asin(d / 26)); the pick and its clamp as the exe's five cases. |
+| `FUN_004283a0` case 1 / `FUN_0040c040` | **fixed** | At the end of a turning hop joint 1 is re-expressed under the new yaw (R_root⁻¹·Ry(−d)·R_root·R_j1), so the next hop blends from the same pose — the body no longer jumps by the turn for a frame. |
+| `FUN_00427e70` push | **fixed** (was not ported) | Joint 1's world position against last frame's push list (radius 3), the move scaled by the frog's own move this frame (×0.3, at most 0.6; 0.05 when still), not while attacking; the frog registers its sphere for others. |
+| `FUN_00427b50` task, `FUN_00428080` commands, behaviours 0 / 4–8 | ok | |

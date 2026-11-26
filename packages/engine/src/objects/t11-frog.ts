@@ -15,14 +15,13 @@
  * free, else croak (7); otherwise after 0 / 4 / 7 a hop (1), after a hop a croak (1 in 6), a turn (2 in 6) or another
  * hop — a wander hop within 53 becomes a turn to the player (5), within 76 an approach hop (2).
  * The floor is the default floor (`FUN_00428320` = DAT_00a3b80c); gravity −0.0272 while above it.
- * Not ported: the hop direction's view clamp (FUN_004283a0 case 0 keeps it in the camera's view — here: towards the
- * player ± 0x1800, within ±0x2000), the push between objects (FUN_00410230 via FUN_00427e70), the turning hop's rig angle carry (FUN_0040c040),
- * sounds, the score (+80), effects.
+ * Not ported: sounds, the score (+80), effects.
  */
-import { invert, transformPoint, type SpawnRecord } from '@ttotd/formats';
-import { toAngle } from '../core/angles.ts';
+import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, type SpawnRecord } from '@ttotd/formats';
+import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { pushTest, type Pushable } from '../core/push.ts';
 import type { WordOwner } from './wordbox.ts';
 
 type Vec3 = [number, number, number];
@@ -34,7 +33,7 @@ const s16 = (a: number) => (a << 16) >> 16;
 /** FUN_0040bd10's heading of (dx, dz). */
 const heading = (dx: number, dz: number) => toAngle(Math.atan2(dx, dz));
 
-export class Frog implements GameObject, WordOwner {
+export class Frog implements GameObject, WordOwner, Pushable {
   readonly place: Placement;
   readonly rig: CharacterRig;
   flags: number;
@@ -60,6 +59,7 @@ export class Frog implements GameObject, WordOwner {
   private p7 = 0;
   private p8 = 0x165;
   private target: Vec3 = [0, 0, 0];
+  private halfView = 0;
   private items: DrawItem[] = [];
   private readonly lib: World['motions'];
 
@@ -70,6 +70,9 @@ export class Frog implements GameObject, WordOwner {
     const skel = sh(0), motion = sh(1);
     this.p6 = sh(2); // camera path
     this.p7 = sh(3); // camera time
+    // FUN_00427fe0: state +0x10, the half view angle — record +8, or 0 → atan2(320, P) − 0x200
+    const hv = sh(4);
+    this.halfView = hv !== 0 && hv !== -1 ? hv : s16(Math.trunc(Math.atan2(320, w.projScale) * SEGA) - 0x200);
     this.cmds = [];
     for (let i = 5; i < 64 && i * 2 + 2 <= t.byteLength; i++) this.cmds.push(sh(i));
     this.place = { pos: [...(rec.pos ?? [0, 0, 0])], angles: [...(rec.angles ?? [0, 0, 0])] };
@@ -103,7 +106,42 @@ export class Frog implements GameObject, WordOwner {
     return s16(heading(this.place.pos[0] - x, this.place.pos[2] - z) - this.place.angles[1]);
   }
 
+  /** Joint 1's world position (rig +0x130: the camera matrix · its matrix). */
+  private joint1(): Vec3 {
+    const m = this.rig.joints[1]?.matrix;
+    return m ? (transformPoint(m, [0, 0, 0]).slice(0, 3) as Vec3) : [...this.place.pos];
+  }
+
+  /** +0x12c: the push sphere's centre from the last frame (registered by FUN_00436f00 → FUN_0040f8c0), radius 3. */
+  private pushCentre?: Vec3;
+  pushedBy?: Pushable['pushedBy'];
+  pushSphere(): { centre: Vec3; radius: number } | undefined {
+    return this.dead || !this.pushCentre ? undefined : { centre: this.pushCentre, radius: 3 };
+  }
+
+  /**
+   * FUN_00427e70 (not while attacking): joint 1 tested against last frame's push list; on an overlap the frog moves
+   * along the push (x, z) by depth·0.3·d — d its own move this frame (joint 1 since the task's start), at most 0.6 —
+   * or depth·0.05 when it hardly moved (d < 0.1). The frog does not take pushes from others.
+   */
+  private push(w: World, before: Vec3) {
+    const c = this.joint1(), p = this.place.pos;
+    if (this.behaviour !== 6) {
+      const hit = pushTest(w, this, c, 3);
+      if (hit) {
+        const d = f32(Math.sqrt(f32(f32((c[2] - before[2]) * (c[2] - before[2])) + f32((c[0] - before[0]) * (c[0] - before[0])))));
+        const k = d < f32(0.1) ? f32(hit.depth * f32(0.05)) : f32((d <= f32(0.6) ? f32(hit.depth * d) : hit.depth) * f32(0.3));
+        p[0] = f32(hit.dir[0] * k + p[0]);
+        p[2] = f32(hit.dir[2] * k + p[2]);
+        c[0] = f32(hit.dir[0] * k + c[0]);
+        c[2] = f32(hit.dir[2] * k + c[2]);
+      }
+    }
+    this.pushCentre = c;
+  }
+
   update(w: World) {
+    const before = this.joint1(); // DAT_005fa5d0..d8
     const e = this.playerPos(w), p = this.place.pos;
     this.dist = Math.hypot(p[2] - e[2], p[0] - e[0]);
     this.nextCommand(w);
@@ -138,6 +176,7 @@ export class Frog implements GameObject, WordOwner {
       w.active++;
       w.aims?.push({ pos: [...p], aim: [...this.worldAnchor], slot: this.player });
     }
+    this.push(w, before);
   }
 
   private play(id: number, start = 0) {
@@ -195,17 +234,55 @@ export class Frog implements GameObject, WordOwner {
     if (w.camPath === this.p6 && this.p7 <= w.camTime) this.sflags |= 1;
   }
 
+  /**
+   * FUN_004283a0 case 0 (behaviours 1 / 2): the hop's turn, kept so the frog stays in the camera's view. A range from
+   * the angle to the player `a` by where the frog is on screen (obj +0x70 / +0x78, last frame's view position): wander
+   * — right of a quarter of the depth [a − 0x1800, a], left of it [a, a + 0x1800], else [a − 0x1800, a + 0x1800];
+   * approach — right of centre [a − 0x1800, a], else [a, a + 0x1800]. Then, for each side of the view (the camera yaw
+   * ± the half view angle), when the frog is within 26 of that edge line the range is cut at the turn that keeps it
+   * inside (asin(d / 26) and the projection's half angle). The pick: a random turn in the range, clamped to ±0x2000.
+   */
+  private hopTurn(w: World): number {
+    const e = this.playerPos(w), p = this.place.pos, v = this.anchor ?? [0, 0, -1];
+    const a = this.relAngle(e[0], e[2]);
+    let lo: number, span: number;
+    if (this.behaviour === 1) {
+      if (f32(-v[2] * 0.25) < v[0]) [lo, span] = [a - 0x1800, 0x1800];
+      else if (f32(v[2] * 0.25) <= v[0]) [lo, span] = [a - 0x1800, 0x3000];
+      else [lo, span] = [a, 0x1800];
+    } else [lo, span] = v[0] > 0 ? [a - 0x1800, 0x1800] : [a, 0x1800];
+    const cy = w.camYaw, h = this.halfView, ay = this.place.angles[1];
+    const A = Math.trunc(Math.atan2(320, w.projScale) * SEGA);
+    const dx = f32(p[0] - e[0]), dz = f32(p[2] - e[2]);
+    const edge = (t: number) => {
+      const r = s16(t) * 9.587379924285257e-5;
+      return Math.abs(Math.cos(r) * dx - Math.sin(r) * dz);
+    };
+    const d1 = edge(h + cy - 0x8000), d2 = edge(cy - h - 0x8000);
+    if (d1 < 26) {
+      const u = s16(A - Math.trunc(Math.asin(d1 * f32(1 / 26)) * -SEGA) - ay + cy + 0x4000);
+      if (u > lo) lo = u; // the exe leaves the span as it was
+    }
+    if (d2 < 26) {
+      const u = s16(-A - Math.trunc(Math.asin(d2 * f32(1 / 26)) * SEGA) - ay + cy - 0x4000);
+      if (u < lo + span) {
+        if (u < lo) [lo, span] = [u, 0];
+        else span = u - lo;
+      }
+    }
+    if (lo > 0x2000) return lo;
+    const hi = lo + span;
+    if (hi > 0x2000) return (w.rand() % (0x2001 - lo)) + lo;
+    if (hi < -0x2000) return hi;
+    if (lo < -0x2000) return (w.rand() % (hi + 0x2001)) - 0x2000;
+    return (w.rand() % (span + 1)) + lo;
+  }
+
   /** Behaviours 1–3 (FUN_004283a0). */
   private hop(w: World) {
     const r = this.rig;
     if (this.step === 0) {
-      if (this.behaviour !== 3) {
-        const e = this.playerPos(w), rel = this.relAngle(e[0], e[2]);
-        let lo = this.behaviour === 1 ? rel - 0x1800 : rel, span = this.behaviour === 1 ? 0x3000 : 0x1800;
-        lo = Math.max(-0x2000, lo);
-        span = Math.max(0, Math.min(0x2000, lo + span) - lo);
-        this.p6 = lo > 0x2000 ? 0x2000 : lo + (w.rand() % (span + 1));
-      }
+      if (this.behaviour !== 3) this.p6 = this.hopTurn(w);
       if (Math.abs(this.p6) < 0x1556) {
         this.play(0x164);
         this.step = 2;
@@ -220,6 +297,16 @@ export class Frog implements GameObject, WordOwner {
       const d = r.motion === 0x166 ? 0x2000 : -0x2000;
       this.place.angles[1] = (this.place.angles[1] + d) & 0xffff;
       this.p6 = s16(this.p6 - d);
+      // FUN_0040c040: joint 1 (rig +0x10c) re-expressed as R_root⁻¹·Ry(−d)·R_root·R_j1, so the body keeps its pose
+      // under the new yaw (the next motion blends from it)
+      if (r.cur.length >= 6) {
+        const root = Array.from(r.cur.subarray(0, 3)), cj = r.cur.subarray(3, 6);
+        let m = rotateZLocal(rotateYLocal(rotateXLocal(identity(), -root[0]!), -root[1]!), -root[2]!);
+        m = rotateYLocal(m, -d);
+        m = rotateXLocal(rotateYLocal(rotateZLocal(m, root[2]!), root[1]!), root[0]!);
+        m = rotateXLocal(rotateYLocal(rotateZLocal(m, cj[2]!), cj[1]!), cj[0]!);
+        r.cur.set(anglesFromMatrix(m), 3);
+      }
       if (Math.abs(this.p6) > 0x2000) return;
       this.play(0x164);
       this.step = 2;
