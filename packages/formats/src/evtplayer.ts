@@ -68,6 +68,9 @@ export interface EvtPlayerOptions {
   followBlocks?: boolean;
 }
 
+/** Prop types a debug start carries over from the block before (doors 0x44, placed props 0x41, the opening car 0x26, chairs 0x33). */
+const PRIMED_PROP_TYPES = new Set([0x26, 0x33, 0x41, 0x44]);
+
 export class EventPlayer {
   readonly ef: EventFile;
   readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts'>;
@@ -133,6 +136,8 @@ export class EventPlayer {
   light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   /** Spawned objects accumulated during playback. */
   spawns: SpawnRecord[] = [];
+  /** A debug start's props from the block before (`prime`); the owner adds those that take no word. */
+  carried: SpawnRecord[] = [];
   /**
    * Timed challenges (op 0x60, FUN_00420a90 → task FUN_00496cd0): time limit, spawn delay, most attackers at once,
    * how many to spawn, and the records with their weights (10 slots). The engine runs them (objects/challenge.ts).
@@ -271,9 +276,33 @@ export class EventPlayer {
         }
       }
     for (let k = 0; k < 100000 && this.fades.size; k++) this.stepFades();
+    // the props the block just before leaves standing (block 1: block 0's library doors, the opening car, scenery):
+    // its spawn ops' records of prop types — not characters, which that block's own fights would have used up
+    const last = route[route.length - 1];
+    const carried: SpawnRecord[] = [];
+    if (last !== undefined)
+      for (const sc of this.ef.blocks()[last]?.scripts ?? []) {
+        let cmds;
+        try {
+          cmds = this.ef.script(sc);
+        } catch {
+          continue;
+        }
+        for (const c of cmds) {
+          if (![0x03, 0x09, 0x0a, 0x0b, 0x0c].includes(c.op) || (c.op === 0x03 && this.opts.players !== 1)) continue;
+          let records: SpawnRecord[];
+          try {
+            records = readSpawnRecords(this.ef, this.opts.common, c.offset);
+          } catch {
+            continue;
+          }
+          for (const r of records) if (PRIMED_PROP_TYPES.has(r.type)) carried.push(r);
+        }
+      }
+    this.carried = carried;
     this.opts.choice = choice;
     this.log = [];
-    this.add('flow', `primed from blocks ${route.join(' → ')} (route ${choice})`);
+    this.add('flow', `primed from blocks ${route.join(' → ')} (route ${choice})${carried.length ? `; ${carried.length} props of block ${last} carried over` : ''}`);
     return route;
   }
 

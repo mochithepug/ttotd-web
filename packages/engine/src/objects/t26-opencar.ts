@@ -52,8 +52,21 @@ export class OpeningCar implements GameObject {
   }
 
   /** One frame of FUN_004854b0's update part. */
+  /** Placed on its paths at least once. */
+  private placed = false;
+
   update(w: CarInputs) {
     const { camPath, camTime } = w;
+    if (!this.placed && camPath !== 0x30 && camPath !== 0x31 && camPath !== 0x32) {
+      // a debug start after block 0 (the car carried over): where block 0's last camera path leaves it — parked at
+      // path 0x120 / 350, the door open (path 0x121 at 150)
+      this.place(w.path(0x120, 350));
+      const d = w.path(0x121, 150);
+      if (d) this.door = d.angles[1] - 0x4000;
+      this.placed = true;
+      return;
+    }
+    this.placed = true;
     if (camPath === 0x30 || (camPath === 0x31 && camTime <= 0x15d)) {
       const id = camPath === 0x30 ? 0x11f : 0x120;
       this.moving = true;

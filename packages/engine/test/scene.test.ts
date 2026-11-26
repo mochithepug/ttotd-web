@@ -863,6 +863,17 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(worst).toBeLessThan(1.5);
   });
 
+  it('a debug start at block 1 carries block 0\'s props over: the library doors, the parked car, the scenery', () => {
+    const s = loadScene(dir!, 1, 1, Infinity, true);
+    s.step();
+    const at = (o: unknown) => ((o as { place?: { pos: number[] }; pos?: number[] }).place?.pos ?? (o as { pos?: number[] }).pos ?? []).map((v) => Math.round(v)).join(',');
+    const doors = s.objects.filter((o) => o.type === 0x44).map((o) => at(o.obj)).sort();
+    expect(doors).toEqual(['-10,36,61', '10,36,61']);
+    const car = s.objects.find((o) => o.type === 0x26);
+    expect(car && at(car.obj)).toBe('-64,0,137');
+    expect(s.objects.filter((o) => o.type === 0x41).length).toBe(2);
+  });
+
   it('block 1, the woman saved: camera_release 2 runs the stored path and mode 0x60 and starts fight 6 at once; no sudden turn before her line', () => {
     const s = loadScene(dir!, 1, 1, Infinity, true);
     let fight6At = -1, lastYaw = -1, worst = 0, sayAt = -1;

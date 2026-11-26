@@ -10,6 +10,7 @@ import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
+import { Scenery } from '../objects/t41-scenery.ts';
 import { MissionCard } from '../objects/mission-card.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
@@ -185,6 +186,13 @@ export class FrameStepper {
     w.enter = enter;
     w.defaultFloor = p.defaultFloor;
     w.fightCamDone = p.fightDone;
+    // a debug start's props from the block before (EventPlayer.prime) — only those that take no word
+    for (const rec of p.carried.splice(0)) {
+      // not the barrel stack (it spawns its barrels, with words, itself), the breakable box or the oil drum
+      if (rec.type === 0x41 && (rec.kind === 0 || rec.kind === 4 || rec.kind === 34)) continue;
+      const obj = createObject(rec, this.world);
+      if (obj && (rec.type !== 0x41 || obj instanceof Scenery) && !('wordFlags' in obj)) this.objects.push({ obj, type: rec.type });
+    }
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
     for (; this.carded < p.missionCards.length; this.carded++) {
       const c = p.missionCards[this.carded]!;
