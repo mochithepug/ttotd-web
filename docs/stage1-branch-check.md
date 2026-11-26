@@ -30,3 +30,13 @@ Stage 1's zombie records: skeleton 7 kind 0 (×24), 8 kind 0 (×6), 19 kind 2 (�
 | `FUN_00446700` behaviour 0x12 | ok | Also passes when the second camera's time (DAT_00a14d78, 0 with one player) equals the cue — no Stage 1 cue is 0. |
 | `FUN_00446080` / `FUN_00446290` / `FUN_00446350` behaviours 0xd / 0xe / 0xf | ok | 0xd's dust (FUN_00412010) presentation. |
 | `FUN_00447380` behaviour 0x1a (leap) | **fixed** | flags2 0x4000 while in the air (a kill does not start the death mid-air), killed in the air → motion 0x430, on landing flags2 0x20000000, flag 0x20000 off, the hold frames F − rand % 30 − 1 and the voice (two random numbers the port skipped), dead on landing → behaviour 6. n/a: kind 5's screen shake. |
+| `FUN_00448310` behaviour 0x21 (thrower) | **fixed** | The end of a throw releases the off-screen lock too. n/a: stage 7 branches, kind 8 (`FUN_00448be0`), skeleton 1's second throw. |
+| `FUN_0044a100` behaviour 0x22 | ok | |
+| `FUN_0044a310` behaviour 0x23 | **fixed** | The civilian's kill frame counts only when the motion is not blending in (rig +0x37 bit 1). n/a: motions 0xb4 / 0xb9 / 0x1ca / 0x1ce / 0x1d2 / 0x25d / 0x2a0 (+0x136c bits, flags2 0x100002 and the fling point) — none in Stage 1's step lists. |
+| `FUN_0044a900` behaviour 0x24 | **fixed** | The flag frame likewise only when not blending in. |
+| `FUN_0044aaf0` behaviour 0x25 (held item) | **fixed** | The throw frame only when not blending in; after the throw or the break the kind becomes 0 (its motion set) — block 6's ledge zombie. |
+| `FUN_0044af70` / `FUN_0044b280` / `FUN_0044b460` behaviours 0x26 / 0x27 / 0x28 | ok | Their rand calls are on the two-player branch. |
+| `FUN_0044bf80` behaviour 0x2d | ok | |
+| `FUN_00444130` behaviour 9 / `FUN_00445f20` behaviour 0xc | ok | |
+| `FUN_00437ab0` voices | ok | One random number in each case 0–3 (the port draws it without playing). |
+| `FUN_00445170` death start | n/a | The +0x136c cases (never set in Stage 1). |

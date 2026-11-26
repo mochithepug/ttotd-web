@@ -1135,7 +1135,10 @@ export class Zombie implements GameObject, WordOwner {
     if (this.state === 4) {
       if (r.frame < w.motions.frames(r.motion) - 1) return;
       this.flags = (this.flags & ~0x10000000) >>> 0;
-      this.flags2 = (this.flags2 & ~0x20000) >>> 0;
+      if (this.flags2 & 0x20000) {
+        this.flags2 = (this.flags2 & ~0x20000) >>> 0;
+        w.attackLock = false; // DAT_00a11a78 = 0
+      }
       if (!kind7) {
         this.behaviour = 1;
         this.state = 0;
@@ -1572,7 +1575,7 @@ export class Zombie implements GameObject, WordOwner {
       this.stepOff = o + 10;
       this.state = 2;
     } else if (this.state === 2) {
-      if (r.frame === this.stepValue && this.itemMode >= 0 && this.itemMode < w.flags.length) w.flags[this.itemMode] = 1;
+      if (r.frame === this.stepValue && !(r.flags & 1) && this.itemMode >= 0 && this.itemMode < w.flags.length) w.flags[this.itemMode] = 1; // not while blending in
       if (r.frame === w.motions.frames(r.motion) - 1 && --this.stepRepeats === 0) {
         if (this.stepValue >= 0) {
           if (sh(this.stepOff) < 1) {
@@ -1628,13 +1631,15 @@ export class Zombie implements GameObject, WordOwner {
           this.flags = (this.flags & ~0x1000000) >>> 0;
           this.flags2 = (this.flags2 | 1) >>> 0;
         }
+        this.kind = 0; // +0x1310 = 0: the item gone, its motion set is kind 0's
       };
       if (this.state === 2 && this.item) {
         if (this.item.hp < 1) {
           (this.parent as { signal?(b: number): void } | undefined)?.signal?.(0x800);
           clearLedge();
           this.state = 4;
-        } else if (r.frame === this.stepValue) {
+        } else if (r.frame === this.stepValue && !(r.flags & 1)) {
+          // the throw frame (not while blending in)
           this.item.mode = this.itemMode;
           clearLedge();
         }
@@ -1715,7 +1720,8 @@ export class Zombie implements GameObject, WordOwner {
       this.loadStep(w, false);
     } else if (this.state === 2) {
       const p = this.parent as { flags?: number } | undefined;
-      if (p && r.frame === this.killFrame && !this.parentDead) p.flags = ((p.flags ?? 0) | 0x4000000) >>> 0; // + scream
+      // the kill frame counts only when the motion is not blending in (rig +0x37 bit 1); + the scream (FUN_0044c380)
+      if (p && r.frame === this.killFrame && !(r.flags & 1) && !this.parentDead) p.flags = ((p.flags ?? 0) | 0x4000000) >>> 0;
       const m = r.motion;
       if ((m === 0x1d2 || m === 0x1ca || m === 0x1ce) && this.parentDead) return this.nextBehaviour();
       if (r.frame === w.motions.frames(m) - 1) {
