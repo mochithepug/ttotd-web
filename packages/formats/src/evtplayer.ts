@@ -641,9 +641,11 @@ export class EventPlayer {
         case 0x09:
         case 0x0a:
         case 0x0b:
-        case 0x0c: {
-          // 0x03 / 0x07 spawn only with one / two players (FUN_0041fdd0 / FUN_0041fe10, DAT_00a3b844)
-          if ((op === 0x03 && this.opts.players !== 1) || (op === 0x07 && this.opts.players !== 2)) {
+        case 0x0c:
+        case 0x0d: {
+          // 0x03 / 0x07 spawn only with one / two players (FUN_0041fdd0 / FUN_0041fe10, DAT_00a3b844); 0x0D
+          // (FUN_004201f0) not while a scene is being skipped (DAT_00a11a14)
+          if ((op === 0x03 && this.opts.players !== 1) || (op === 0x07 && this.opts.players !== 2) || (op === 0x0d && this.skipping)) {
             advance();
             break;
           }

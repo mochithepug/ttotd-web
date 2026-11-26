@@ -692,3 +692,5 @@ eases to mode 0x60's route view (path 61 @ 70), which block 9's first shot conti
 - **Words**: event op 0x68 (blocks 3, 4) clamps the word level — block 3's words are now level 1–2, never the
   two-letter ones (it was ignored as "timing"); every word set-up first clears the live boxes' words so they take new
   ones at the new level (FUN_004b3d00).
+- **Event op 0x0D** (block 1): spawns James (and, with two players, Gary) for the library scene with the wounded agent
+  — the op was not handled. Event op handlers for sound, loading and lighting triaged (190 functions left).

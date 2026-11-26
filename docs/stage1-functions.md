@@ -15,25 +15,20 @@ function X — those are the likeliest gaps in ported code. Hints: sound / effec
 and the named or ported functions it calls.
 
 zombie behaviours reached: 0x0 0x1 0x2 0x3 0x4 0x5 0x6 0x7 0x8 0x9 0xa 0xb 0xc 0xd 0xe 0xf 0x12 0x19 0x1a 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2d 0x31 0x34
-triaged (re/audit-triage.tsv): 47 presentation, 95 covered, 66 unreachable
-Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime helpers from 004bec00 left out; --all shows them)
+triaged (re/audit-triage.tsv): 128 covered, 73 presentation, 66 unreachable
+Stage 1: 909 functions reached, 414 cited as ported, 190 not cited (runtime helpers from 004bec00 left out; --all shows them)
 
-### player bodies — 53 functions, 5098 bytes
--  00488640   458  pol_load_model_slot              from 00488930  → pol_load_model_slot
+### player bodies — 44 functions, 3649 bytes
 -  00488eb0   288                                   from 004960a0  
--  00488810   282  tex_load_for_model_slot          from 00488930  → tex_load_for_model_slot
--  00476a10   275  mot_open                         from 00476c10  → mot_open
 -  00488c50   271                                   from 00488930  
 -  004889d0   229                                   from 00488930  
 -  00488b20   166                                   from 00488930  
--  00476c30   165  mot_release                      from 004960a0  → mot_release
 -  004935e0   164                                   from 00493ae0  
 -  004885a0   146                                   from 004960a0  
 -  00493690   144                                   from 00493ae0  
 -  00493a50   139                                   from 00493ae0  
 -  004532f0   134                                   from 004533e0  
 -  004884b0   133                                   from 004885a0  
--  00476b80   129  mot_register                     from 00476c10  → mot_register
 -  00488bd0   118                                   from 00488930  
 -  00488950   117                                   from 004960a0  
 -  00493b40   111                                   from 004960a0  
@@ -48,12 +43,10 @@ Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime help
 -  00496510    78                                   from 00496670  → load_queue_run
 -  004533e0    72                                   from 004533b0  
 -  004769c0    70                                   from 00476ce0  
--  00476b30    65  mot_read                         from 00476c10  → mot_read
 -  004892d0    64                                   from 00488fd0  
 -  004893a0    56                                   from 004891f0  
 -  004533b0    48                                   from 004960a0  
 -  00489180    46                                   from 004891f0  
--  004960a0    37  load_queue_run                   from 00496670  → load_queue_run
 -  00453380    37                                   from 004532f0  
 -  00493b00    32                                   from 00493b40  
 -  00493b20    31                                   from 00493b00  
@@ -61,8 +54,6 @@ Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime help
 -  00453450    21                                   from 004533e0  
 -  004b7fe0    21                                   from 004532f0  
 -  00493720    20                                   from 00493b40  
--  00488930    19  load_model_dispatch              from 004960a0  → load_model_dispatch
--  00488d60    19  load_file_dispatch               from 004960a0  → load_file_dispatch
 -  00493ae0    19                                   from 004960a0  
 -  00476c10    19                                   from 004960a0  
 -  0040e760    19                                   from 004960a0  
@@ -198,11 +189,6 @@ Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime help
 -  0040f2d0   116                                   from 0040f200*  
 -  0040f350    45                                   from 0040f200*  → 0040f4b0*
 
-### event op 0x62 — 3 functions, 689 bytes
--  004968a0   464                                   from 00420a30  sound · → 00495660*, 004bec90*
--  00493df0   129                                   from 004968a0  
--  00420a30    96                                   from root  
-
 ### type 0x26 — 2 functions, 659 bytes
 -  004671b0   418                                   from 004670b0  draw · → 004bec90*, mtx_push, mtx_translate, mtx_rotz
 -  004670b0   241                                   from 00485140*  
@@ -227,21 +213,9 @@ Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime help
 -  0040ce70    21                                   from 0040cda0*  
 -  0040ce60     2                                   from 0040cda0*  
 
-### event op 0x53 — 2 functions, 365 bytes
--  00496280   334                                   from 0044f0f0  
--  0044f0f0    31                                   from root  
-
 ### type 0x25 — 2 functions, 343 bytes
 -  0040c140   242                                   from 004798b0*  → mtx_push, mtx_transform_dir, mtx_identity, mtx_rotz
 -  0040be60   101                                   from 0040c140  
-
-### event op 0x52 — 2 functions, 331 bytes
--  00496150   300  load_request_file                from 0044f0d0  → load_request_file, load_request_model
--  0044f0d0    31                                   from root  → load_request_file
-
-### event op 0x2d — 2 functions, 324 bytes
--  00423ff0   285                                   from 004238c0*  
--  0044f940    39  evt_op_say                       from root  → evt_op_say, say
 
 ### type 0x11 — 2 functions, 269 bytes
 -  00427fe0   157                                   from 004279f0*  
@@ -270,148 +244,22 @@ Stage 1: 920 functions reached, 414 cited as ported, 260 not cited (runtime help
 -  004b48b0    26                                   from 004b4330*  
 -  004b6440    26                                   from 004b4330*  
 
-### event op 0xa — 1 functions, 207 bytes
--  0041ff80   207                                   from root  → 004bec00*, word_box_update
-
-### event op 0x28 — 2 functions, 201 bytes
--  00403440   137                                   from 004035a0  → load_request_file, load_request_model
--  004035a0    64  evt_op_area_load                 from root  → evt_op_area_load
-
 ### type 0x52 — 3 functions, 198 bytes
 -  004883c0    81                                   from 0042d100*  draw
 -  00420590    60                                   from 0042d020*  
 -  00437050    57                                   from 00437090*  → has_word_box, 004b3cb0*
 
-### event op 0x29 — 2 functions, 193 bytes
--  004034d0   137                                   from 00403560  
--  00403560    56  evt_op_area                      from root  → evt_op_area
-
-### event op 0x39 — 3 functions, 177 bytes
--  00423cf0    73                                   from 00423d40  sound · → 004bec90*, 00495660*
--  00423d40    63                                   from 0044f240  sound · → 00495660*
--  0044f240    41                                   from root  
-
-### event op 0x59 — 2 functions, 168 bytes
--  004966d0   155                                   from 0044f1a0  → load_queue_run
--  0044f1a0    13                                   from root  
-
 ### rank / timers — 1 functions, 152 bytes
 -  0040a0f0   152                                   from 00451ff0*  
-
-### event op 0x5d — 3 functions, 131 bytes
--  00495a40    65                                   from 0044f1d0  
--  0044f1d0    37                                   from root  
--  00495a90    29                                   from 00495a40  
-
-### event op 0x4f — 2 functions, 131 bytes
--  004959f0    67                                   from 0044e980  
--  0044e980    64                                   from 0044ec10*  
-
-### event op 0x30 — 1 functions, 128 bytes
--  0044f310   128  evt_op_camera                    from root  → evt_op_camera
-
-### event op 0x50 — 2 functions, 90 bytes
--  004960d0    59  load_request_model               from 0044ef70  → load_request_model
--  0044ef70    31                                   from root  → load_request_model
-
-### event op 0x55 — 2 functions, 81 bytes
--  00496410    50                                   from 0044f130  
--  0044f130    31                                   from root  
-
-### event op 0x54 — 2 functions, 81 bytes
--  004963d0    50                                   from 0044f110  
--  0044f110    31                                   from root  
-
-### event op 0x57 — 2 functions, 81 bytes
--  00496490    50                                   from 0044f170  
--  0044f170    31                                   from root  
-
-### event op 0x51 — 2 functions, 81 bytes
--  00496110    50                                   from 0044ef90  
--  0044ef90    31                                   from root  
-
-### event op 0x73 — 1 functions, 69 bytes
--  0044fd70    69  evt_op_branch_mode               from root  → evt_op_branch_mode
-
-### event op 0xd — 1 functions, 67 bytes
--  004201f0    67                                   from root  → spawn_record
-
-### event op 0x5f — 2 functions, 67 bytes
--  0044f2e0    43                                   from root  
--  00495b90    24                                   from 0044f2e0  sound · → 00495660*
-
-### event op 0x18 — 2 functions, 59 bytes
--  0044ee20    40                                   from root  
--  0046d810    19                                   from 0044ee20  
-
-### event op 0x2c — 1 functions, 57 bytes
--  0044f900    57  evt_op_skippable                 from root  → evt_op_skippable
 
 ### event interpreter — 1 functions, 44 bytes
 -  0047ed90    44                                   from 0044e8b0*  
 
-### event op 0x3a — 1 functions, 40 bytes
--  0044f270    40                                   from root  sound · → 00495660*
-
-### event op 0x19 — 1 functions, 40 bytes
--  0044ee50    40                                   from root  
-
-### event op 0x1e — 1 functions, 31 bytes
--  0044ef30    31                                   from root  
-
-### event op 0x38 — 1 functions, 31 bytes
--  0044f220    31                                   from root  sound · → 00495660*
-
-### event op 0x56 — 1 functions, 31 bytes
--  0044f150    31                                   from root  
-
-### event op 0x1f — 1 functions, 30 bytes
--  0044ef50    30                                   from root  
-
-### event op 0x1b — 1 functions, 30 bytes
--  0044eed0    30                                   from root  
-
-### event op 0x1c — 1 functions, 30 bytes
--  0044eef0    30                                   from root  
-
-### event op 0x1d — 1 functions, 30 bytes
--  0044ef10    30                                   from root  
-
-### event op 0x14 — 1 functions, 30 bytes
--  00472880    30                                   from root  
-
-### event op 0x15 — 1 functions, 30 bytes
--  004728a0    30                                   from root  
-
-### event op 0x2e — 1 functions, 30 bytes
--  0044f970    30                                   from root  sound · → 00495660*
-
 ### spawn_record — 1 functions, 22 bytes
 -  0041ff60    22                                   from 00420050*  
 
-### event op 0x58 — 1 functions, 13 bytes
--  0044f190    13                                   from root  
-
 ### type 0x61 — 1 functions, 12 bytes
 -  00423820    12                                   from root  
-
-### event op 0x23 — 1 functions, 9 bytes
--  00451320     9                                   from root  → evt_light_fade
-
-### event op 0x24 — 1 functions, 9 bytes
--  00450780     9                                   from root  
-
-### event op 0x27 — 1 functions, 9 bytes
--  00451330     9                                   from root  → evt_light_fade
-
-### event op 0x3e — 1 functions, 8 bytes
--  0044fa40     8                                   from root  
-
-### event op 0x3f — 1 functions, 8 bytes
--  0044f1c0     8                                   from root  
-
-### event op 0x3d — 1 functions, 8 bytes
--  0044fa50     8                                   from root  
 
 ### camera queue — 1 functions, 1 bytes
 -  00403090     1                                   from 0040ca70*  

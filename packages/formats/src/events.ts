@@ -41,7 +41,7 @@ export const EVT_TERMINATORS = new Set([0x4f, 0x4e, 0x71]);
 
 /** Names for the commands identified so far (others print as op_XX). */
 export const EVT_OP_NAMES: Record<number, string> = {
-  0x03: 'spawn_1p', 0x07: 'spawn_2p', 0x09: 'spawn', 0x0a: 'spawn_b', 0x0b: 'spawn_obj', 0x0c: 'spawn_light', 0x0e: 'approach_band', 0x61: 'word_setup', 0x20: 'light_fog', 0x24: 'light_fog_b', 0x21: 'param_c',
+  0x03: 'spawn_1p', 0x07: 'spawn_2p', 0x09: 'spawn', 0x0a: 'spawn_b', 0x0b: 'spawn_obj', 0x0c: 'spawn_light', 0x0d: 'spawn_unskipped', 0x0e: 'approach_band', 0x61: 'word_setup', 0x20: 'light_fog', 0x24: 'light_fog_b', 0x21: 'param_c',
   0x25: 'param_d', 0x23: 'light_fog_fade', 0x27: 'param_f', 0x2c: 'skippable', 0x2d: 'say', 0x30: 'camera', 0x41: 'wait_camera_time',
   0x42: 'wait_frames', 0x45: 'wait_flag', 0x29: 'stage_area', 0x1b: 'sky_row', 0x1c: 'sky_mode', 0x40: 'wait_camera', 0x38: 'sound', 0x3a: 'sound_b', 0x39: 'sound_repeat', 0x3b: 'sound_repeat_b', 0x18: 'light_dir', 0x19: 'light_dir_b', 0x49: 'by_players_a', 0x4a: 'by_players_b', 0x4b: 'by_players_c', 0x4d: 'segment_start',
   0x4e: 'halt', 0x4f: 'next_script', 0x6c: 'camera_1p', 0x6d: 'camera_2p', 0x71: 'return', 0x72: 'spawn_c',
@@ -188,7 +188,8 @@ export function readSpawnRecords(ef: EventFile, common: EventFile | undefined, c
   const op = ef.word(cmdOffset);
   // 0x0B (FUN_00420120) creates each record with spawn_record @00420050 — same layout as 0x09; 0x0C
   // (FUN_00420300 → FUN_00420240) the same layout into a lighter object
-  const positioned = op === 0x09 || op === 0x03 || op === 0x07 || op === 0x0b || op === 0x0c;
+  // 0x0D (FUN_004201f0): spawn_record for each, as 0x0B — but none while a scene is being skipped (DAT_00a11a14)
+  const positioned = op === 0x09 || op === 0x03 || op === 0x07 || op === 0x0b || op === 0x0c || op === 0x0d;
   const out: SpawnRecord[] = [];
   let k = 1;
   while (true) {

@@ -20,7 +20,7 @@
  * while (frame + 20·idx) % 150 < 13; big heads ×2. Skeleton 62 with motion 0x16f: model 0x81e at joint 8 for its
  * frames 0–0x6b. Removed at once when a scene is skipped (DAT_00a1112c).
  */
-import { rotateXLocal, rotateYLocal, scaleLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -267,6 +267,14 @@ export class Actor implements GameObject {
     if (this.skel === 0x3e && this.rig.motion === 0x16f && this.rig.frame >= 0 && this.rig.frame < 0x6c && joints[8]) {
       let m = translateLocal(joints[8].matrix, f32(-0.3), f32(-1.4), f32(0.6));
       m = rotateXLocal(rotateYLocal(m, 0x4800), 0x1000);
+      this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
+    }
+    // skeletons 0x21, 0x34, 0x39–0x40 with motion 0x353: model 0x81e at joint 5 from frame 0x30 (T(0.9, −1.4, 0.6) ·
+    // rotZ 0x8000 · rotY 0x1000 · S 0.15); motions 0x375 / 0x386 (props, muzzle flashes) are not in Stage 1's lists
+    const sk = this.skel;
+    if ((sk === 0x21 || sk === 0x34 || (sk >= 0x39 && sk <= 0x40)) && this.rig.motion === 0x353 && this.rig.frame >= 0x30 && joints[5]) {
+      let m = translateLocal(joints[5].matrix, f32(0.9), f32(-1.4), f32(0.6));
+      m = rotateYLocal(rotateZLocal(m, 0x8000), 0x1000);
       this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
     }
     if (!this.frozen) this.rig.counter++;

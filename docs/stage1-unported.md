@@ -41,7 +41,7 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | Op | Uses (blocks) | Status | What it is (if known) |
 |---|---|---|---|
 | ~~0x0F attack_counts~~ | 7 (0,1,2,4,10) | done 2026-11-24 | zombies allowed per distance band (queue + behaviour 5) |
-| 0x0D spawn variant | 1 (block 1) | ? | spawns a type 0x25 object (scenery) |
+| ~~0x0D spawn variant~~ | 1 (block 1) | **done** (2026-11-26) | spawn_record each unless a scene is being skipped: James and Gary (type 0x25) in block 1's library scene |
 | ~~0x10~~ | 15 | done | the area's collision meshes (DC pointers into coli1.bin) |
 | ~~0x1A~~ | 14 | done | default floor height (the float it points at, DAT_00a3b80c) |
 | 0x14, 0x15 | 1 each (block 0) | P | display globals (DAT_00a11852, DAT_00a3b70e) |

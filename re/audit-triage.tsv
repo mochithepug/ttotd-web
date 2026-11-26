@@ -279,3 +279,73 @@
 00450540	presentation	event op 0x20: scene light settings
 00450530	presentation	event op 0x20
 0044e770	presentation	event op 0x20 helper
+004201f0	covered	event op 0x0d: spawn_record each unless skipping — evtplayer / events.ts
+0041ff80	covered	event op 0x0a — evtplayer
+0044f940	covered	event op 0x2d: say — evtplayer
+00423ff0	presentation	subtitle line layout
+0044f900	covered	event op 0x2c — evtplayer skippable
+0044f310	covered	event op 0x30 — evtplayer camera
+0044fd70	covered	event op 0x73 — evtplayer
+0044e980	covered	event op 0x4f path: block start — rank restore (FUN_004b3de0(0): nothing saved in Stage 1) and sound
+004959f0	presentation	sound / stream
+0044ee20	presentation	event op 0x18: light direction (light set 0)
+0044ee50	presentation	event op 0x19: light direction (light set 1)
+0046d810	presentation	light direction
+0044ef30	presentation	event op 0x1e: display global DAT_00a3b438
+0044ef50	presentation	event op 0x1f: display / sound state DAT_00a3e7b4
+0044eed0	covered	event op 0x1b — evtplayer
+0044eef0	covered	event op 0x1c — evtplayer
+0044ef10	presentation	event op 0x1d: display global DAT_00a3b804
+00472880	covered	event op 0x14: DAT_00a11852 (translucent extras; Stage 1 0)
+004728a0	presentation	event op 0x15: display global
+0044f150	covered	event op 0x56: load request (assets up front)
+0044f190	covered	event op 0x58: load queue run (assets up front)
+00450780	presentation	event op 0x24: light settings (set 1)
+00451320	presentation	event op 0x23: light fade
+00451330	presentation	event op 0x27: light fade
+0044fa40	covered	event op 0x3e: no-op
+0044f1c0	covered	event op 0x3f: no-op
+0044fa50	covered	event op 0x3d: no-op
+0044f970	presentation	event op 0x2e: stop voice
+0044f220	presentation	event op 0x38: sound
+0044f270	presentation	event op 0x3a: sound
+0044f240	presentation	event op 0x39: sound
+00423d40	presentation	sound
+00423cf0	presentation	sound
+0044f2e0	presentation	event op 0x5f: stream
+00495b90	presentation	sound
+0044f1d0	presentation	event op 0x5d: music
+00495a40	presentation	music
+00495a90	presentation	music
+0044f1a0	covered	event op 0x59: load queue (assets up front)
+004966d0	covered	load queue (assets up front)
+0044ef70	covered	event op 0x50: load request (assets up front)
+004960d0	covered	load request model
+0044ef90	presentation	event op 0x51: sound bank
+00496110	presentation	sound bank
+0044f110	presentation	event op 0x54: sound bank
+004963d0	presentation	sound bank
+0044f130	presentation	event op 0x55: sound bank
+00496410	presentation	sound bank
+0044f170	presentation	event op 0x57: sound bank
+00496490	presentation	sound bank
+0044f0d0	covered	event op 0x52: load request file (assets up front)
+00496150	covered	load request file
+0044f0f0	presentation	event op 0x53: sound bank
+00496280	presentation	sound bank
+004035a0	covered	event op 0x28: area preload (assets up front)
+00403440	covered	area preload
+00403560	covered	event op 0x29: stage area — evtplayer
+004034d0	covered	stage area
+00420a30	presentation	event op 0x62: animated sign
+004968a0	presentation	animated sign
+00493df0	presentation	animated sign
+00488640	covered	model loading (assets up front)
+00488810	covered	texture loading (assets up front)
+00476a10	covered	motion file loading (assets up front)
+00476c30	covered	motion release
+00476b80	covered	motion register
+00476b30	covered	motion read
+00488930	covered	load dispatch
+00488d60	covered	load dispatch
+004960a0	covered	load queue run
