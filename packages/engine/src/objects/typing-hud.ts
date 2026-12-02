@@ -33,6 +33,7 @@
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import { fitToScreen } from './wordbox.ts';
+import { addLife } from '../core/stats.ts';
 
 const f32 = Math.fround;
 /** An overlay item in game view space; `light` = FUN_0046d780's angles for its light (default 0x2000, 0x2000). */
@@ -145,7 +146,8 @@ export class TypingHud {
   }
 
   /** FUN_0040aa90's first frame: the rank, its points (FUN_0040aeb0) and the popup. */
-  rankWord(w: World, pos: [number, number, number], chars: number, value: number, frames: number, noRank: boolean) {
+  /** Returns the rank (0–4 = A–E, 5 none) — FUN_0040aa90's +0x48, also for the statistics. */
+  rankWord(w: World, pos: [number, number, number], chars: number, value: number, frames: number, noRank: boolean): number {
     let rank = 5;
     if (chars >= 2 && !noRank) {
       const r = f32(frames / f32(value * f32(0.01)));
@@ -162,6 +164,7 @@ export class TypingHud {
       if (x < lim) x = lim;
     } else x = -lim;
     this.popups.push(new RankPopup([x, pos[1], pos[2]], rank));
+    return rank;
   }
 
   /** FUN_0040a330: break a box (game view position ×10, frame width +0xa4, size +0x40) into glass. */
@@ -230,8 +233,7 @@ export class TypingHud {
         this.shown = 0;
         this.sum = 0;
         this.threshold += 100;
-        const pl = w.players?.[0];
-        if (pl && pl.lives < 5) pl.lives++; // FUN_00484aa0 (DAT_00a11340 = 5); else +300 points
+        addLife(w, 0); // FUN_00484aa0 (DAT_00a11340 = 5); else +150 points
         this.oneUps.push(0);
       }
     }

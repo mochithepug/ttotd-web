@@ -13,6 +13,7 @@
  * Not ported yet: player 2, misses' effects (sound, flash, stats), flags 0x200 / 0x100 draws, the 0x800–0x2000
  * y offsets, the box's finishing animation (FUN_004b3b30).
  */
+import { statsOf, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
@@ -220,6 +221,8 @@ export class WordBox {
   /** The English matcher: 0x40 correct (a letter hit), 0x80 complete, 0x10 miss. */
   private type(w: World, key: string) {
     const t = this.word ?? '';
+    const st = statsOf(w, 0);
+    st.keys++; // FUN_00484d80: every key the target takes
     if (!this.nextKeyMatches(key)) {
       // FUN_004b32f0, a wrong key (outside mode 5): the PERFECT count is broken, the word is marked (not for word
       // flag 0x200000 owners, which FUN_004b3e50 handles — not ported)
@@ -228,6 +231,7 @@ export class WordBox {
       if (!(this.owner.wordFlags & 0x200000)) this.missed = true;
       return;
     }
+    st.correct++; // FUN_00484da0: a hit / the word complete
     this.accept(w, this.typed + (t[this.typed] === ' ' && key !== ' ' ? 2 : 1)); // a skipped space
   }
 
@@ -251,7 +255,9 @@ export class WordBox {
       // FUN_004b3b30: the PERFECT count; FUN_0040aa90's first frame: the rank and its popup at the box
       const challenge = ((w.typingFlags ?? 0) & 0x20) !== 0;
       this.hud?.wordFinished(this.missed, challenge);
-      this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge);
+      const rank = this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge) ?? 5;
+      // FUN_0040aa90 → FUN_00484d10: the word's points and its rank bonus (core/stats.ts)
+      wordFinishedPoints(statsOf(w, 0), this.value, rank, this.owner.wordFlags);
       this.hud?.shatter(w, [this.pos[0], this.pos[1], this.pos[2]], this.width, this.size); // FUN_0040a330: the glass
     }
   }

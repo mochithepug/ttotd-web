@@ -15,6 +15,7 @@
  */
 import { rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { addLife } from '../core/stats.ts';
 
 const f32 = Math.fround;
 const LIFE_CALLBACK = 0x004832e0;
@@ -69,12 +70,9 @@ export class HeldItems {
   private handOver(w: World, pe: PeImage, rec: number) {
     const me = w.players?.[0];
     if (pe.u32(rec + 24) === LIFE_CALLBACK) {
-      // FUN_00484aa0: a life up to 5 (else +300 points, not ported); only when one was added FUN_00483530 →
-      // FUN_0040b270: the "Life +1" message window (player 1: sprite 0xbe9, as the street's life box)
-      if (me && me.lives < 5) {
-        me.lives++;
-        w.itemMessages?.push(1, 0, 0xbe9);
-      }
+      // FUN_00484aa0: a life up to 5 (else +150 points); only when one was added FUN_00483530 → FUN_0040b270: the
+      // "Life +1" message window (player 1: sprite 0xbe9, as the street's life box)
+      if (me && addLife(w, 0)) w.itemMessages?.push(1, 0, 0xbe9);
       return;
     }
     // FUN_00483380: the collection count is save data (not kept); the caption

@@ -24,6 +24,7 @@ import { Daemon } from './t22-daemon.ts';
 import { BossFile } from './boss-file.ts';
 import { LifeBar } from './life-bar.ts';
 import { BossLandWave } from './effects.ts';
+import { addPoints, statsOf } from '../core/stats.ts';
 import { heading } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
@@ -605,6 +606,7 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.takeWords();
     this.flinch(w);
     if (this.hp < 1) {
+      addPoints(statsOf(w, 0), 500); // FUN_004b6ae0: +500 (both players' blocks; one player here)
       this.behaviour = 3;
       this.state = 0;
       this.finish(w);

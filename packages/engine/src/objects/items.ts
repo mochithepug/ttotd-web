@@ -22,6 +22,7 @@
  * Not ported: the HUD message (FUN_0040b0b0 / FUN_0040b270), sounds, statistics (FUN_004581a0), score, the
  * item-4 / stage-4 draw variant (FUN_00454860), game modes other than 0 (mode 1's hidden items, sub-type 11).
  */
+import { addLife, addPoints, statsOf } from '../core/stats.ts';
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage } from '@ttotd/formats';
 import type { ShotTarget } from '../core/shot.ts';
 import { toAngle } from '../core/angles.ts';
@@ -111,7 +112,7 @@ export function challengeBonus(w: World, pe: PeImage): number {
   const s = itemState(w), deck = w.words;
   s.savedRank = deck?.rank ?? 0;
   applyItem(w, item);
-  if (item === 1) for (const p of w.players ?? []) if ((p.state ?? 'playing') === 'playing' && p.lives < 5) p.lives++; // FUN_00484aa0
+  if (item === 1) (w.players ?? []).forEach((p, i) => (p.state ?? 'playing') === 'playing' && addLife(w, i)); // FUN_00484aa0
   w.itemMessages?.push(item, -160); // FUN_0040b1d0: its message, 160 higher
   if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
   return item;
@@ -210,9 +211,8 @@ class LifeUp implements GameObject {
       return;
     }
     if (this.t === 0) {
-      // collected at once (flag 8): FUN_00484aa0 — a life up to DAT_00a11340 = 5 (else +300 points, not ported)
-      const p = w.players?.[0];
-      if (p && p.lives < 5) p.lives++;
+      // collected at once (flag 8): FUN_00484aa0 — a life up to DAT_00a11340 = 5 (else +150 points)
+      addLife(w, 0);
       w.itemMessages?.push(1, 0, 0xbe9); // FUN_0040b270 (player 1: flags 2 → sprite 0xbe9 at (176, 362))
       this.t = 1;
     }
@@ -270,11 +270,13 @@ class ItemPickup implements GameObject {
   private readonly scale: number;
   private readonly yOffset: number;
   private readonly life: LifeTime;
+  private readonly points: number;
   private items: DrawItem[] = [];
 
   constructor(pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime) {
     const e = 0x005b6db8 + item * 12;
     this.item = item;
+    this.points = pe.u8(0x005b6ec0 + item);
     this.model = pe.u16(e);
     this.scale = pe.f32(e + 4);
     this.yOffset = pe.f32(e + 8);
@@ -287,8 +289,11 @@ class ItemPickup implements GameObject {
       this.dead = true;
       return;
     }
-    // collected at once (flag 8): score from the item tables — not ported
-    if (this.t === 0) this.t = 1;
+    // collected at once (flag 8): its points @005b6ec0[item] (3 → 50, 4 → 100) to the shooter (FUN_00484c40)
+    if (this.t === 0) {
+      addPoints(statsOf(w, 0), this.points);
+      this.t = 1;
+    }
     if (this.t > 0 && ++this.t > 0x31) {
       this.dead = true;
       return;

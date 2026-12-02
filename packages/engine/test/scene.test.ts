@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -891,6 +891,31 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(at).toBeGreaterThan(0);
     expect(alphas.length).toBe(0x50);
     expect(alphas[0]!).toBeGreaterThan(alphas.at(-1)!); // fades
+  });
+
+  it('statistics during play (core/stats.ts): keys and correct keys, word points by rank, the rescue; the result value', () => {
+    const s = loadScene(dir!, 1, 1, Infinity);
+    let wrong = 0;
+    for (let f = 0; f < 60 * 50 && !s.player.done; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+        if (wrong < 3 && b.word.length > 2) {
+          // a wrong key once the word is the target (FUN_004b32f0 counts it; before a target nothing does)
+          s.type(b.word[0]! + '#' + b.word.slice(1));
+          wrong++;
+        } else s.type(b.word);
+        break;
+      }
+      s.step();
+    }
+    const st = statsOf(s.world, 0);
+    expect(st.keys).toBeGreaterThan(st.correct);
+    expect(st.keys - st.correct).toBeLessThanOrEqual(3);
+    expect(st.points[0]).toBeGreaterThan(0); // word points
+    expect(st.counts[0]).toBeGreaterThan(0); // ranked words
+    expect(s.world.rescues).toBe(1); // the woman saved
+    const v = resultValue(st, s.world.rescues ?? 0);
+    expect(v).toBeGreaterThan(150);
+    expect(v).toBeLessThanOrEqual(9999);
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {

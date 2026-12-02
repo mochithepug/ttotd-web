@@ -1673,3 +1673,31 @@ its distance)`; 0x400 toggled to hide the box).
   the file from @0050e198). The port loads every model by id on demand, which gives the same pieces.
 - FUN_0048b900: the boss body's intro effect — model 0x187c (boss1q) at the body, turning 8 a frame, scaled by camera
   path 0x169 at its time, alpha 1 − that path's first target value, 0x50 frames. Not ported yet.
+
+## Play statistics and the stage result (step 1 ported 2026-12-03: engine core/stats.ts)
+
+- Typing mode keeps no points score: FUN_00484b00(p, n) only counts when n is 1. The per-player block DAT_00a143c0 +
+  p·0x208: +0x12a six category points (u16), +0x136 counts, +0x148 total; +0x142 keys / +0x144 correct keys
+  (FUN_004b32f0 → FUN_00484d80 every key the target takes, FUN_00484da0 when the result has 0x40 / 0x80);
+  +0x168 / +0x16c / +0x170 a timer, its sum and count (FUN_00484fb0 at a word's set-up, FUN_00484fe0 when it is
+  targeted — not shown by the results screen's main figure; not ported).
+- FUN_00484c40(p, points, category): category > 5 → 0; a negative amount at most down to 0; categories 1–5 also
+  counts[c] + 1 and counts[0] + 1.
+- Points in Stage 1: a finished word FUN_0040aa90 → FUN_00484d10(p, word +0x9e, rank + 1): FUN_00484cb0 (10 / 12 / 15
+  / 17 / 20 / 25 / 30 / 35 by value thresholds 0x15 0x1f 0x33 0x47 0x65 0x79 0x96) in 0 and @005b98f7[rank + 1] (A 35,
+  B 20, C 15, D 10, E 5, none 0) in rank + 1; word flag 0x10 → 10; 0x8000000 → nothing. Items @005b6ec0[item] (3 →
+  50, 4 → 100; FUN_00463eb0, FUN_00454a90). A life at 5 lives → +150 (FUN_00484aa0). Zeal killed in phase two +500
+  (FUN_004b6ae0). Rescues DAT_00a3b380[stage] + 1 (civilian segment flag 0x10000000). Not in Stage 1 / not ported:
+  other stages' boss bonuses (+700 FUN_004042d0, +1500 FUN_00415140, +550 FUN_00467ad0, +1300 FUN_0046e000, +900
+  FUN_0048c290), −150 when the player hits a civilian (FUN_00483e50 — the civilian's hit not ported), −100 per hit in
+  mode 5 only.
+- Accuracy FUN_00484dc0 = correct·100 / keys; bonus FUN_00484e00: < 81 → 0, 81–85 100, 86–90 200, 91–93 300, 94–95
+  400, 96–97 600, 98–99 800, 100 → 1200.
+- The result FUN_004929f0: Σ FUN_00484e70(p, 0…5) (category 0 × "<Pdnx"[DAT_00a3c1e0] / 100 — setting 2 default:
+  100 %) + rescues · 150 + the accuracy bonus, ≤ 9999 → DAT_0087b96c[p].
+- The results screen (type 0x61 → FUN_00492a60): history per stage @00a3c34e (100 u16 results, count @00a3c332,
+  write index @00a3c340; seeded with 50 values by FUN_004909d0 when empty; best @00a3c324 from @005c1130 defaults);
+  the rank = how many past results beat this one, as a percentage (FUN_00492880), and a deviation score from the
+  history's mean / spread (FUN_00492450). Drawn with a layout (@005bbeb0: count +4, elements +8, 0x24 bytes each:
+  i32 x, y, texture rect, +0x20 texture, +0x22 shown, +0x23 a digit table in use) toggled by FUN_00495e60 and fed by
+  FUN_00495f00 / FUN_00495eb0; the task FUN_00493460 runs states 0–10.

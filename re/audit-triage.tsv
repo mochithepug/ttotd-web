@@ -112,7 +112,7 @@
 00487aa0	covered	shot marker (objects/shot-marks.ts)
 00483cf0	covered	continue check — core/player.ts
 00453e10	unreachable	game mode 5 only (FUN_00483770)
-00484be0	presentation	score / statistics reset
+00484be0	presentation	statistics reset (stage start; port: World.stats made on first use)
 0047ed40	covered	Start key (continue) — core/player.ts Enter
 004114f0	covered	continue key — core/player.ts
 004aff90	covered	typing buffer reset at a player state change
@@ -156,12 +156,12 @@
 0040a330	presentation	word finish popup (FUN_0040aef0 3) — box animation
 0040a550	presentation	word finish popup draw
 0040a760	presentation	word finish popup light
-00485030	presentation	word score (FUN_00485030)
-00484fe0	presentation	typing statistics
-00484fb0	presentation	typing statistics
-00484d50	presentation	typing statistics
-00484d80	presentation	typing statistics
-00484da0	presentation	typing statistics
+00485030	presentation	word score helper
+00484fe0	presentation	target timer (reaction time stats — not ported)
+00484fb0	presentation	target timer start (not ported)
+00484d50	covered	stats bytes reset (core/stats.ts)
+00484d80	covered	keys counted (core/stats.ts, wordbox.ts)
+00484da0	covered	correct keys counted (core/stats.ts, wordbox.ts)
 00495b30	presentation	sound helper
 00495c40	presentation	sound helper
 004b1100	presentation	box draw extras (light, two-player states)
@@ -352,7 +352,7 @@
 00411df0	unreachable	hit blood: gated on DAT_005fa150, which is never set (only FUN_004119c0 clears it)
 00411da0	unreachable	hit blood task (DAT_005fa150 never set)
 004119d0	covered	the head burst draw (impactFlashes scale 1)
-00484b00	presentation	score add (score not ported)
+00484b00	unreachable	counts only when n is 1 — the "score" calls (80, 400, 0x5dc…) do nothing
 004af880	covered	character lighting on (DrawItem lightSet 1, web game.ts)
 004af8d0	covered	scene lighting back (web game.ts)
 00437950	covered	character shadow (rig.ts shadow)
@@ -373,7 +373,7 @@
 00458980	covered	prop debris puff (effects.ts PropDebris; Stage 1: the barrel stack only)
 00458a80	covered	prop debris draw (effects.ts PropDebris)
 004581a0	presentation	prop hit score / statistics (no rand with one player)
-00484c40	presentation	statistics
+00484c40	covered	statistics points (core/stats.ts addPoints)
 004670b0	unreachable	type 0x26 hp 4
 004671b0	unreachable	type 0x26 hp 4
 00489f30	covered	boss body behaviour dispatch — t22-boss.ts

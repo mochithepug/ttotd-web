@@ -175,6 +175,10 @@ export interface World {
    * the default floor (event op 0x1A).
    */
   floorAt?(x: number, y: number, z: number): number;
+  /** The players' play statistics (core/stats.ts; DAT_00a143c0 + p · 0x208). */
+  stats?: import('./stats.ts').PlayerStats[];
+  /** Civilians rescued this stage (DAT_00a3b380[stage]; ×150 in the result). */
+  rescues?: number;
   /** Start the screen shake for this many frames (DAT_00a3b84c = n — e.g. the boss body landing, 0x30). */
   shakeStart?: number;
   /** The players' cursors at their last shot (DAT_00a143d0 / d4: x right, y up from the centre, 640×480 units). */

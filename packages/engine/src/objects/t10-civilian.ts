@@ -274,7 +274,8 @@ export class Civilian implements GameObject {
         if (this.segFlags & 0x4000) this.frameLimit = 0;
         this.flags = this.segFlags & 0x40000 ? (this.flags & ~0x10000) >>> 0 : (this.flags | 0x10000) >>> 0;
         if (this.segFlags & 0x10000000) {
-          this.log.push('rescued (+400, rescue count — not ported)');
+          w.rescues = (w.rescues ?? 0) + 1; // DAT_00a3b380[stage] + 1 (×150 in the result; the +400 counts nothing)
+          this.log.push('rescued');
           this.segFlags = (this.segFlags & ~0x10000000) >>> 0;
         }
         this.log.push(`segment 0x${this.segFlags.toString(16)}`);
