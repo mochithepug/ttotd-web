@@ -20,6 +20,7 @@
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, transformPoint, poseProp, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { boxBroken, itemState, outlived, setUpItem, type LifeTime } from './items.ts';
+import { PropDebris } from './effects.ts';
 import { anglesFromMatrix } from '../core/angles.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
@@ -398,6 +399,9 @@ export class StackedBarrel implements GameObject, WordOwner {
     if (this.flags & 8 && this.state !== 3) {
       this.slots[this.index] = undefined;
       this.state = 3;
+      // FUN_00458980(obj, (flags & 2) == 0): the puff at the shooting player's cursor, at this barrel's depth
+      const c = w.cursors?.[(this.flags & 2) === 0 ? 1 : 0] ?? w.cursors?.[0];
+      if (c) w.addObject?.(new PropDebris(w, c, transformPoint(w.view, this.pos)[2]!));
       if (this.level === 0) this.breakFrame = 0; // the bottom row plays the break; the others burst
       else w.addObject?.(new BarrelDebris(w, this.pe, this.lastWorld ?? identity()));
       this.hp = this.life.hp;

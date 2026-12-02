@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -784,6 +784,43 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       }
     }
     expect(new Set(seen)).toEqual(new Set(['dust rain=0', 'wet rain=1']));
+  });
+
+  it('block 3: a shot barrel of the stack puffs (FUN_00458980: 0x936… at the cursor, the barrel\'s depth, facing the camera)', () => {
+    const s = loadScene(dir!, 1, 3, Infinity, true);
+    let puffs = 0, fired = false;
+    for (let f = 0; f < 3000 && !puffs; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      const barrels = s.objects.map((o) => o.obj).filter((o): o is StackedBarrel => o instanceof StackedBarrel);
+      if (barrels.length === 4 && !fired) {
+        // a real shot (FUN_0040ed70 next frame) at a barrel's centre, once it is on the screen
+        for (const b of barrels) {
+          const v = b.anchor; // its shot target (view space); a barrel with a word box only takes its word
+          if (!v || b.wordFlags !== 0) continue;
+          const c = cursorAt(v, s.world.projScale);
+          if (!fired && v[2]! < -5 && v[2]! > -60 && Math.abs(c.x) < 300 && Math.abs(c.y) < 220) {
+            (s.world.shots ??= []).push({ player: 0, x: c.x, y: c.y });
+            fired = true;
+          }
+        }
+      }
+      s.step();
+      for (const o of s.objects) {
+        if (!(o.obj instanceof PropDebris)) continue;
+        const d = o.obj.draw()[0];
+        if (d?.model !== 0x936) continue;
+        puffs++;
+        const v = transformPoint(s.world.view, [d.world[12]!, d.world[13]!, d.world[14]!]);
+        const c = s.world.cursors![0]!;
+        expect(Math.abs(-(s.world.projScale * v[0]!) / v[2]! - c.x)).toBeLessThan(1); // where the cursor was
+        expect(Math.abs(-(s.world.projScale * v[1]!) / v[2]! - c.y)).toBeLessThan(1);
+      }
+    }
+    expect(fired).toBe(true);
+    expect(puffs).toBe(1);
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {

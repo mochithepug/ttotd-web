@@ -93,7 +93,7 @@
 0040fa80	covered	hit list copy for the next frame
 0040f480	covered	shot: wall entry — core/shot.ts
 0040f4b0	covered	shot: wall entry — core/shot.ts
-0040f980	presentation	shot impact effect on walls
+0040f980	unreachable	shot impact on walls: only a shot that hits the scenery; typed shots always hit their target
 0040f200	covered	shot against props with meshes: the segment test reports the prop (core/frame.ts segmentAt owner → core/shot.ts)
 0040f2d0	covered	(with FUN_0040f200: segment in the prop's space)
 0040f6c0	covered	segment against a prop mesh in its space (core/frame.ts propSegment)
@@ -370,8 +370,8 @@
 0040b0b0	covered	item message window (items.ts ItemMessages)
 0040b110	covered	item message window task (items.ts ItemMessages)
 0040b270	covered	Life +1 message (items.ts LifeUp, civilian-gift.ts)
-00458980	presentation	breakable prop pieces effect
-00458a80	presentation	breakable prop pieces effect draw
+00458980	covered	prop debris puff (effects.ts PropDebris; Stage 1: the barrel stack only)
+00458a80	covered	prop debris draw (effects.ts PropDebris)
 004581a0	presentation	prop hit score / statistics (no rand with one player)
 00484c40	presentation	statistics
 004670b0	unreachable	type 0x26 hp 4

@@ -16,10 +16,14 @@
  *   the floor (FUN_00437100): vy · −0.25 and a small pool (FUN_00413050, 0.25 — the green pool at +0.05); once
  *   |vy| ≤ 0.15 it stops there (a pool 0.5), sinks 0.04 a frame and the spin slows by a tenth for 120 frames. Drawn
  *   T(pos) · rotY(yaw) · rotX(pitch) · S(s) — s 1, with the big-heads item 2 (skeleton 0xe: 1.8). Sounds not played.
+ * PropDebris — `FUN_00458980(prop, player)` → task `FUN_00458a80`: a shot prop's puff, models 0x936…0x94b (one a
+ *   frame; the exe ends past 0x94a but still draws that frame), at the player's cursor pushed to the prop's view depth
+ *   (+0x78), facing the camera (FUN_004c27f0 clears the rotation of the view matrix), roll 0, scale 1. The exe then
+ *   swaps in the prop's +0x1ac as the world z — not followed (its meaning in the port's props is not pinned down).
  * WaterRing — `FUN_004458e0` → task `FUN_004459a0`: model 0xe60 at a point, scale (s, 0.2, s) with s = base ±
  *   (rand % 3) · 0.1 (sign: a first rand & 1), growing 0.02 a frame, alpha 1 − t/60 (FUN_00488360), 60 frames.
  */
-import { identity, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
+import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { BloodPool } from './blood-pool.ts';
 
@@ -41,9 +45,10 @@ const KINDS: Record<number, [number, number, number]> = {
 };
 const DEFAULT_KIND: [number, number, number] = [0x935, 0x935, f32(0.1)];
 
-/** The models of these kinds and the water ring (for preloading; default: what the zombies' deaths use). */
+/** The models of these kinds, the water ring and the prop puff (for preloading; default kinds: the zombies' deaths). */
 export function effectModels(kinds: readonly number[] = [0x46, 0x61, 0x62]): number[] {
   const out = new Set<number>([0xe60]);
+  for (let m = 0x936; m <= 0x94b; m++) out.add(m); // PropDebris
   for (const k of kinds) {
     const [a, b] = KINDS[k] ?? DEFAULT_KIND;
     for (let m = a; m <= b; m++) out.add(m);
@@ -216,6 +221,39 @@ export class FlyingHead implements GameObject {
     for (let k = 0; k < 3; k++) p[k] = f32(p[k]! + this.vel[k]!);
     const m = scaleLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...p), this.yaw & 0xffff), this.pitch & 0xffff), this.scale, this.scale, this.scale);
     this.items = [{ model: this.model, world: m }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+export class PropDebris implements GameObject {
+  dead?: boolean;
+  private model = 0x935;
+  private items: DrawItem[] = [];
+  private readonly world: Mat4;
+
+  /** `depth`: the prop's view-space z; `cursor` the player's (DAT_00a143d0). */
+  constructor(w: World, cursor: { x: number; y: number }, depth: number) {
+    const P = w.projScale, d = f32(depth);
+    const view: Vec3 = [-f32((cursor.x * d) / P), -f32((cursor.y * d) / P), d];
+    const inv = invert(w.view);
+    const p = transformPoint(inv, view);
+    const m = inv.slice() as Mat4;
+    m[12] = p[0]!;
+    m[13] = p[1]!;
+    m[14] = p[2]!;
+    this.world = m;
+  }
+
+  update() {
+    if (this.model > 0x94a) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    this.items = [{ model: ++this.model, world: this.world }];
   }
 
   draw(): DrawItem[] {

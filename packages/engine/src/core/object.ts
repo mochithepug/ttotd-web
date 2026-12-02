@@ -173,6 +173,8 @@ export interface World {
    * the default floor (event op 0x1A).
    */
   floorAt?(x: number, y: number, z: number): number;
+  /** The players' cursors at their last shot (DAT_00a143d0 / d4: x right, y up from the centre, 640×480 units). */
+  cursors?: { x: number; y: number }[];
   /** FUN_00437100 with its material (DAT_00a3f320; 5 / 0x37 water) — core/frame.ts floorHitAt. */
   floorHit?(x: number, y: number, z: number): { y: number; material: number };
   /** FUN_0040fad0: the collision meshes' hit of segment a → b nearest b (point DAT_00a3f334/338/330, material DAT_00a3f320). */
