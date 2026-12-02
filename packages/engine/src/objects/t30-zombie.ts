@@ -66,6 +66,26 @@ const HANDS: Record<number, { j5: [number, number]; j8: [number, number]; empty5
   0x13: { j5: [0x221e, 0x2224], j8: [0x2216, 0x221c], empty5: 0x221c, empty8: 0x2214, item5: 0x1fae, item8: 0x1fa6 },
 };
 
+/** FUN_00441b00: motion → [footstep sound, the frames it plays at]. */
+const FOOTSTEPS: Record<number, [number, number[]]> = {
+  0xb: [0x2616a9, [10, 20, 30, 1]],
+  0xb5: [0x2616a9, [9, 0x1b]],
+  0xc5: [0x2916a9, [6, 0x24]],
+  0x131: [0x2916a9, [6, 0x24]],
+  0x125: [0x2916a9, [7, 0x12]],
+  0x1d5: [0x2616a9, [6, 0x15]],
+  0x1e8: [0x2916a9, [2, 0x1a]],
+  0x1ea: [0x3c16a9, [0x1e]],
+  0x1eb: [0x3d16a9, [0x11, 0x32]],
+  0x2de: [0x2616a9, [4, 0x14]],
+  0x330: [0x3c16a9, [0x28]],
+  0x333: [0x3c16a9, [0x28]],
+  0x339: [0x2916a9, [8, 0x1b]],
+  0x3db: [0x2616a9, [8, 0x20]],
+  0x3dc: [0x2616a9, [2, 0x1a]],
+  0x401: [0x2616a9, [6, 0x25]],
+};
+
 export class Zombie implements GameObject, WordOwner {
   readonly rig: CharacterRig;
   readonly place: Placement;
@@ -217,11 +237,11 @@ export class Zombie implements GameObject, WordOwner {
       if (this.flags2 & 0x80000000) continue;
       if (!(this.flags & 0x4000000)) {
         this.hitEntry(w, p);
-        if (this.hitResult[p] !== 5) w.rand(); // FUN_00437ab0(obj, 0): the hit voice (not played)
+        if (this.hitResult[p] !== 5) zombieVoice(w, this.skeleton, 0); // FUN_00437ab0(obj, 0): the hit voice
         continue;
       }
       this.flags2 = (this.flags2 | 0x80000000) >>> 0;
-      w.rand(); // death voice choice (FUN_00437ab0), not played
+      zombieVoice(w, this.skeleton, part === 2 ? 2 : 1); // FUN_00442f30 → FUN_00437ab0: the death voice (2 by the head)
       if (!(this.flags2 & 0x4000)) {
         this.state = 0;
         this.behaviour = this.behaviour === 0x34 || this.flags2 & 0x100000 || this.kind === 5 || this.kind === 6 ? 9 : 6;
@@ -790,6 +810,23 @@ export class Zombie implements GameObject, WordOwner {
     }
   }
 
+  /** +0x1318: the frame a footstep last played on. */
+  private stepFrame = -1;
+
+  /**
+   * FUN_00441b00 (each frame from the task FUN_00442460): at set frames of the walking / running motions a footstep —
+   * once per frame number (+0x1318).
+   */
+  private footsteps(w: World) {
+    const steps = FOOTSTEPS[this.rig.motion];
+    if (!steps) return;
+    const f = this.rig.frame;
+    if (steps[1].includes(f) && this.stepFrame !== f) {
+      w.sound?.(steps[0]);
+      this.stepFrame = f;
+    }
+  }
+
   update(w: World) {
     if (!this.begun) this.begin(w);
     this.flinchDone(w);
@@ -797,6 +834,7 @@ export class Zombie implements GameObject, WordOwner {
     this.runBehaviour(w);
     for (let k = 0; k < 3; k++) this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
     this.pushing(w);
+    this.footsteps(w);
     this.rig.pose(this.place);
     // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
     const big = w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
@@ -1197,7 +1235,7 @@ export class Zombie implements GameObject, WordOwner {
       this.throwHand = this.chooseHand(w);
       const a = row();
       if (a) r.blendTo(a.attack, 0, 4);
-      w.rand(); // attack voice (FUN_00437ab0 case 3), not played
+      zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
       this.state = 3;
     }
     if (this.state === 3) {
@@ -1415,7 +1453,7 @@ export class Zombie implements GameObject, WordOwner {
       }
       if (row) r.blendTo(row.attack, 0, 5);
       this.flags2 = ((this.flags2 & ~0x10000) | 0x80000) >>> 0;
-      w.rand(); // attack voice (FUN_00437ab0 case 3), not played
+      zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
       if (!(this.flags2 & 0x40000)) {
         this.spot = [...this.place.pos];
         this.flags2 |= 0x40000;
@@ -1523,7 +1561,7 @@ export class Zombie implements GameObject, WordOwner {
     this.stepIdx++;
     if (s.kill < 0) this.flags = (this.flags & ~0x10000000) >>> 0;
     else {
-      w.rand(); // attack voice (FUN_00437ab0 case 3)
+      zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
       this.flags = (this.flags | 0x10000000) >>> 0;
     }
     this.state = 2;
@@ -1970,7 +2008,7 @@ export class Zombie implements GameObject, WordOwner {
         if (!(this.flags2 & 0x10000000)) this.flags &= ~0x20000;
         // kind 5: screen shake 0x20 (not ported); others the landing effect (*@005a223c)
         if (this.kind !== 5) this.landingEffect(w);
-        w.rand(); // FUN_00437ab0(obj, 3): the voice (not played)
+        zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
         this.state = 4;
       // falls through
       case 4:
@@ -2036,4 +2074,36 @@ export function impactFlashes(
     s.frame++;
   }
   return flashes.filter((s) => s.frame <= 0x18);
+}
+
+/**
+ * FUN_00437ab0(obj, kind): a zombie's voice. Skeletons 0, 2, 5, 6, 9, 0xe–0x11 use the first voices of each pair, the
+ * others the second. Kind 0 (a hit): an impact @005a1f98[rand % 5] (BLOOD02…) and 0x617a9 / 0x817a9; 1 (a death): the
+ * impact and 0xe17a9 / 0xd17a9; 2 (a death by the head): 0x516a9 / 0x116a9 by rand & 1, then 0xe17a9 / 0xd17a9; 3 (an
+ * attack / a landing): @005a1fc4[rand & 1] (0x1317a9 / 0x2217a9) / @005a1fcc[rand & 1] (0x1617a9 / 0x117a9); 4: the
+ * ids @005fa694 / 98 (0 — nothing). One rand call each (kept even without a sound).
+ */
+export function zombieVoice(w: World, skeleton: number, kind: number) {
+  const other = ![0, 2, 5, 6, 9, 0xe, 0xf, 0x10, 0x11].includes(skeleton);
+  const pe = w.pe, say = (id: number) => id && w.sound?.(id);
+  const impact = () => (pe ? pe.u32(0x005a1f98 + (w.rand() % 5) * 4) : (w.rand(), 0));
+  switch (kind) {
+    case 0:
+      say(impact());
+      say(other ? 0x817a9 : 0x617a9);
+      return;
+    case 1:
+      say(impact());
+      say(other ? 0xd17a9 : 0xe17a9);
+      return;
+    case 2:
+      say(w.rand() & 1 ? 0x116a9 : 0x516a9);
+      say(other ? 0xd17a9 : 0xe17a9);
+      return;
+    case 3: {
+      const r = w.rand() & 1;
+      say(pe ? pe.u32((other ? 0x005a1fcc : 0x005a1fc4) + r * 4) : 0);
+      return;
+    }
+  }
 }

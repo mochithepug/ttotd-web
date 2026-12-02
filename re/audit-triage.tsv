@@ -12,7 +12,7 @@
 0044d1d0	unreachable	via FUN_0044d1b0
 0044d330	unreachable	via FUN_0044d1b0
 00443be0	unreachable	zombie behaviour 0xb: set only by other objects' code and the mesh floor step after a push
-00441b00	presentation	zombie footstep sounds by motion / frame
+00441b00	covered	zombie footsteps by motion / frame (t30-zombie.ts FOOTSTEPS)
 00445a40	unreachable	wading into water: no Stage 1 zombie stands in water (checked every block)
 00445ad0	covered	death effects at the frames: dust / splash / rings (t30-zombie.ts deathEffects)
 00445ca0	covered	landing effect (t30-zombie.ts landingEffect)
@@ -259,7 +259,7 @@
 00436de0	covered	node by joint — rig.ts assign
 00475950	covered	channel start — rig.ts start
 004434a0	covered	zombie hit entry — t30-zombie.ts hitEntry
-00437ab0	presentation	hit / death voice (its rand call is kept)
+00437ab0	covered	zombie voices (t30-zombie.ts zombieVoice)
 004b3d00	covered	word set-up clears live boxes' words — wordbox.ts clearWords
 004b3cb0	covered	(with FUN_004b3d00)
 004b3d50	covered	event op 0x68: the word level clamp — evtplayer wordClamp, words.ts wordLevel
@@ -504,7 +504,7 @@
 0040e0f0	covered	fight 4 player handler — frame.ts w.player
 0040e150	covered	fight 6 player handler — frame.ts w.player
 0040e180	covered	fight 7 player handler — frame.ts w.player
-00484530	presentation	gun sound in fights
+00484530	covered	the hit overlay trigger (not a gun sound; hit-overlay.ts)
 00410eb0	covered	segment start: per-player flags reset
 00487140	covered	player body standing — player-body.ts
 00487240	covered	player body counter reset — player-body.ts
@@ -584,3 +584,5 @@
 004876a0	covered	game over sprite 0x4ab — only with another player in play (one player: nothing)
 00483c30	covered	game over: 0x78 frames, then the title (web game.ts)
 00451cc0	covered	typing mode continue screen: 0x242 at (128, 200), digit at (482, 188) (web game.ts)
+004840a0	covered	the gunshot @005181dc[p] when a player fires (core/frame.ts)
+00495660	covered	sound requests (formats/sound.ts, web sound.ts)
