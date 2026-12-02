@@ -1519,3 +1519,25 @@ its distance)`; 0x400 toggled to hide the box).
   (top-left). Player 2: 0x62C at 584, torches 0x73E… leftwards from 548.
 - **Blood pool** `FUN_00412a70` (gore DAT_00a3c1e3 < 1, typing mode) from the sinking zombie, the frog, the agile
   zombie and the background zombies: tasks `FUN_00412b10` → `FUN_00412de0` → `FUN_00412f00` (objects/blood-pool.ts).
+
+## Typing HUD: word rank, PERFECT, gauge (ported 2026-12-02: `engine/src/objects/typing-hud.ts`)
+
+- **Word rank** (the box's finish task `FUN_0040aa90`, 0x5A frames): frames the player was on the word (box +0xa0[p]:
+  0 at the target's start FUN_004b3080, +1 every frame it is the target in FUN_004b32f0, max 0x708) / (word record
+  i16 +0x9e · 0.01): < 200 A, < 260 B, < 320 C, < 380 D, else E; none for 1-character words, word flag 0x10 or the
+  challenge (DAT_00839cac & 0x20). `FUN_0040aeb0`: rank points @00597a60 (bytes 40 30 20 20 20), at 100 the game rank
+  DAT_00a3b856 + 1. Popup `FUN_004adda0`: "RANK" 0x1b80 (player 2: 0x1b82) ×0.75, then 0x1cc3 (red figure) and the
+  letter 0x1cc4 + rank, at the box (x within ±(z/P)·220), fitted like a box of width 8 (FUN_004affd0), alpha
+  1.5 − t/90, squashed over the last 15 frames.
+- **PERFECT** DAT_00839c78[p] (`FUN_004b3b30`): +1 for a word finished with no wrong key (box +0x4c & 2/4), 0 on a
+  wrong key (mode ≠ 5); max 999; reset by FUN_004b2990 (game start). Shown by `FUN_004ad520` at (−30/P)·(224, −132),
+  depth 30: 0x1cab + digits 0x1cb6 + ones / 0x1cac + tens; a new count shines (FUN_004ad8a0 turns the light), 0 →
+  "MISS!!" 0x1ca5 blinking 80 frames.
+- **Gauge** `FUN_004adb50` at (−30/P)·(310, −154): every new count is added to a sum; past the threshold (400, +100
+  each time) → a life (FUN_00484aa0) and the 1UP effect 0x11b3 + frame (FUN_004ad980). Bar 0x1c28, sum 0x1c27, shown
+  sum 0x1c26 (render groups 8 / 9 / 10 = draw order).
+- All from `FUN_004aeae0` (letterbox mode 2, player state 5 / 4). Game mode DAT_00a3e760 = 1 (Original) adds the
+  item slots **F1–F4**: `FUN_004adf70` draws DAT_00a145b4 + p·0x208 (4 items 0x11–0x15, filled by FUN_00454b50),
+  `FUN_004ae220` reads key codes 0x3a–0x3d (scan codes F1–F4 via @008479f0) → `FUN_004ae370` uses one: 0x11 rank −6
+  (DAT_00a3bac4 += 2), 0x12 / 0x15 900-frame effects (DAT_00a3bad0 0x400 / 0x2000), 0x13 / 0x14 FUN_004b27e0 /
+  FUN_004b2840 (all words finish). Not ported (mode 0 only).

@@ -1346,7 +1346,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(new Set(words.map((w) => w[0]!.toUpperCase())).size).toBe(3);
     for (const w of words) expect(w.length).toBe(2); // category 1 (time budget 25 at rank 1)
     for (const b of shown) expect(b.pos[2]).toBeLessThan(0); // in front of the camera (view z < 0)
-    expect(s.boxItems().length).toBe(3 * (9 + 4)); // frame pieces + two lines of two letters
+    expect(s.boxItems().length).toBe(3 * (9 + 4) + 6); // frame pieces + two lines of two letters; PERFECT, 2 digits, gauge ×3
   });
 
   it('the first wave walks up (behaviour 1, walk 0x437); the nearest stands at the near band facing the player, the others wait facing it', () => {

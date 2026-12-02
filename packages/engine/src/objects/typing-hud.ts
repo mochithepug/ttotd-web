@@ -1,0 +1,215 @@
+/**
+ * The typing HUD of play (modes 0 / 1): the rank of each finished word, the PERFECT count and its gauge.
+ *
+ * Rank popup — the box's finish task `FUN_0040aa90` (FUN_0040aef0(box, 3), 0x5A frames). At its first frame:
+ *   rank = 5 (none) for words of fewer than 2 characters (+0x98), word flag 0x10, or the challenge's flag 0x20
+ *   (FUN_004b2730); else r = frames the player spent on the word (+0xa0[p]: 0 at the target's start FUN_004b3080, +1
+ *   each frame it is the target, FUN_004b32f0, max 0x708) / (record value +0x9e · 0.01): < 200 → 0 (A), < 260 → 1,
+ *   < 320 → 2, < 380 → 3, else 4 (E); `FUN_0040aeb0` adds @00597a60[rank] (40 30 20 20 20, a byte) and at 100 the
+ *   game rank DAT_00a3b856 + 1. The popup sits at the box's position (x within ±(z / P) · 220), each frame
+ *   `FUN_004adda0`: {x, y, z + 0.01, scale 1.2, alpha 1.5 − t / 90, sx, sy} fitted like a box of width 8
+ *   (FUN_004affd0), "RANK" 0x1b80 at scale × 0.75, z − 0.01, then the letter (0x1cc3 + 0x1cc4 + rank). Over the last 15
+ *   frames it narrows: sx = n / 15, sy = 15 / (n + 0.01) + 1 (n frames left).
+ * PERFECT — DAT_00839c78[p]: + 1 per word finished without a wrong key (FUN_004b3b30, max 999; not with the
+ *   challenge's flag 0x20), 0 on a wrong key (FUN_004b32f0, mode ≠ 5) or a word finished after one. Shown by
+ *   `FUN_004ad520` at (−224, 132) on the 640×480 screen, depth 30: "PERFECT" 0x1cab, ones 0x1cb6 + n % 10, tens
+ *   0x1cac + n / 10 (n ≤ 99). A new non-zero count: a shine for 16 frames (FUN_004ad8a0: the light turned by
+ *   (16 − t)·0x400 − 0x2000 — the digits 4 and 8 frames behind); back to 0: 0x1ca5 blinking (t & 8) for 80 frames.
+ * Gauge — `FUN_004adb50` at (−310, 154): each change of the count adds the new count to a sum; past the threshold
+ *   (400, then + 100 each time; FUN_004ada70) the sum restarts and the player gets a life (FUN_00484aa0, up to
+ *   DAT_00a11340 = 5; else 300 points, not ported) with the "1UP" 0x11b3 + frame (FUN_004ad980 → FUN_004ad9d0,
+ *   51 frames at view (−1.879, 1.597, −5.12), rotY 0x8000, scale 0.1). Bar 0x1c28, the sum 0x1c27 (x scale
+ *   (sum − 1) / threshold) and the shown sum 0x1c26 (a step towards the sum every other frame).
+ * All drawn in FUN_004aeae0 while the letterbox is in play (mode 2) for a player in play or at the continue (states
+ * 5 / 4), with FUN_004ad410: translate(p · 0.2), scale(sx · s · 0.08, sy · s · 0.08, s · 0.08), the box light
+ * (rotY 0x2000 · rotX 0x2000). Not ported: the sounds, player 2, modes 3 / 5, score.
+ */
+import { identity, rotateYLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
+import type { DrawItem, World } from '../core/object.ts';
+import { fitToScreen } from './wordbox.ts';
+
+const f32 = Math.fround;
+/** An overlay item in game view space; `light` = FUN_0046d780's angles for its light (default 0x2000, 0x2000). */
+export interface HudItem extends DrawItem {
+  light?: [number, number];
+}
+
+interface HudPos {
+  x: number;
+  y: number;
+  z: number;
+  s: number;
+  alpha: number;
+  sx: number;
+  sy: number;
+}
+
+/** FUN_004ad410 (k = 0.2, s · 0.4) / FUN_004ad8a0 (k = 0.1, the light turned): one model of the HUD. */
+function hudModel(p: HudPos, model: number, toWorld: (m: Mat4) => Mat4, light?: [number, number]): HudItem {
+  const k = light ? f32(0.1) : f32(0.2);
+  const s = f32(p.s * f32(0.4));
+  const sx = light ? s * k : f32(p.sx * s * k), sy = light ? s * k : f32(p.sy * s * k);
+  const m = scaleLocal(translateLocal(identity(), p.x * k, p.y * k, p.z * k), sx, sy, s * k);
+  const item: HudItem = { model, world: toWorld(m), overlay: true };
+  if (p.alpha < 1) item.alpha = p.alpha;
+  if (light) item.light = light;
+  return item;
+}
+
+/** FUN_004ad520 / FUN_004adb50: (−30 / P) · (x, y) at depth 30 — (224, −132) is the upper left. */
+function screenAt(x: number, y: number, projScale: number): HudPos {
+  const r = f32(-30 / projScale);
+  return { x: f32(r * x), y: f32(r * y), z: -30, s: 1, alpha: 1, sx: 1, sy: 1 };
+}
+
+/** The rank popup of a finished word (FUN_0040aa90). */
+export class RankPopup {
+  t = 0;
+  readonly pos: [number, number, number];
+  readonly rank: number;
+  constructor(pos: [number, number, number], rank: number) {
+    this.pos = pos;
+    this.rank = rank;
+  }
+
+  /** FUN_004adda0 for this frame. */
+  draw(projScale: number, toWorld: (m: Mat4) => Mat4, out: HudItem[]) {
+    const n = 0x5a - this.t;
+    const p: HudPos = { x: this.pos[0], y: this.pos[1], z: f32(this.pos[2] + f32(0.01)), s: f32(1.2), alpha: f32(1.5 - this.t * f32(1 / 90)), sx: 1, sy: 1 };
+    if (n < 15) {
+      p.sx = f32(n * f32(1 / 15));
+      p.sy = f32(15 / (n + f32(0.01)) + 1);
+    }
+    fitToScreen(p, 8, projScale);
+    const s = p.s;
+    p.s = f32(s * 0.75);
+    p.z = f32(p.z - f32(0.01));
+    out.push(hudModel(p, 0x1b80, toWorld));
+    p.s = s;
+    p.z = f32(p.z + f32(0.01));
+    if (this.rank < 5) {
+      out.push(hudModel(p, 0x1cc3, toWorld));
+      out.push(hudModel(p, 0x1cc4 + this.rank, toWorld));
+    }
+  }
+}
+
+export class TypingHud {
+  /** DAT_00839c78[0]: the PERFECT count. */
+  perfect = 0;
+  /** DAT_005f1bec: the rank points of finished words (a byte). */
+  private rankPoints = 0;
+  /** FUN_004ad520's state: the count last seen (DAT_008395a0), its timer (…a8), "broken" (…b0). */
+  private seen = 0;
+  private timer = 0;
+  private broken = false;
+  /** FUN_004adb50's state: threshold (DAT_00839580), count seen (…588), shown sum (…590), sum (…598). */
+  private threshold = 400;
+  private gaugeSeen = 0;
+  private shown = 0;
+  private sum = 0;
+  /** "1UP" effects (FUN_004ad980): their frame. */
+  private oneUps: number[] = [];
+  popups: RankPopup[] = [];
+  /** Shown this frame (FUN_004aeae0's conditions). */
+  private on = false;
+
+  /** FUN_004b3b30: a word finished — `missed` when a wrong key came while it was the target. */
+  wordFinished(missed: boolean, challenge: boolean) {
+    if (missed) this.perfect = 0;
+    else if (!challenge) this.perfect = Math.min(999, this.perfect + 1);
+  }
+
+  /** FUN_004b32f0: a wrong key (outside mode 5). */
+  miss() {
+    this.perfect = 0;
+  }
+
+  /** FUN_0040aa90's first frame: the rank, its points (FUN_0040aeb0) and the popup. */
+  rankWord(w: World, pos: [number, number, number], chars: number, value: number, frames: number, noRank: boolean) {
+    let rank = 5;
+    if (chars >= 2 && !noRank) {
+      const r = f32(frames / f32(value * f32(0.01)));
+      rank = r < 200 ? 0 : r < 260 ? 1 : r < 320 ? 2 : r < 380 ? 3 : 4;
+      this.rankPoints = (this.rankPoints + [40, 30, 20, 20, 20][rank]!) & 0xff;
+      if (this.rankPoints >= 100) {
+        if (w.words) w.words.rank++;
+        this.rankPoints = 0;
+      }
+    }
+    const lim = f32(f32(pos[2] / w.projScale) * 220);
+    let x = pos[0];
+    if (x <= -lim) {
+      if (x < lim) x = lim;
+    } else x = -lim;
+    this.popups.push(new RankPopup([x, pos[1], pos[2]], rank));
+  }
+
+  update(w: World) {
+    for (const p of this.popups) p.t++;
+    this.popups = this.popups.filter((p) => p.t <= 0x5a);
+    this.oneUps = this.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
+    const state = w.players?.[0]?.state ?? 'playing';
+    this.on = w.hud?.mode === 2 && (state === 'playing' || state === 'continue');
+    if (!this.on) return;
+    // FUN_004ad520
+    const n = this.perfect;
+    if (this.seen !== n) {
+      if (n === 0) {
+        this.broken = true;
+        this.timer = 0x50;
+      } else {
+        this.timer = 0x10; // sound 0x3616a9
+        this.broken = false;
+      }
+      this.seen = n;
+    }
+    if (this.timer !== 0 && --this.timer === 0) this.broken = false;
+    // FUN_004adb50
+    if (n !== this.gaugeSeen) {
+      this.gaugeSeen = n;
+      this.sum += n;
+      if (this.threshold < this.sum) {
+        this.shown = 0;
+        this.sum = 0;
+        this.threshold += 100;
+        const pl = w.players?.[0];
+        if (pl && pl.lives < 5) pl.lives++; // FUN_00484aa0 (DAT_00a11340 = 5); else +300 points
+        this.oneUps.push(0);
+      }
+    }
+    if (w.frame & 2) {
+      if (this.shown < this.sum) this.shown++;
+      else if (this.shown > this.sum) this.shown--;
+    }
+  }
+
+  draw(w: World, toWorld: (m: Mat4) => Mat4): HudItem[] {
+    const out: HudItem[] = [];
+    for (const p of this.popups) p.draw(w.projScale, toWorld, out);
+    for (const f of this.oneUps) {
+      // FUN_004ad9d0: view space, no 0.1 scale on the position but x
+      const m = scaleLocal(rotateYLocal(translateLocal(identity(), f32(f32(-18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
+      out.push({ model: 0x11b3 + f, world: toWorld(m), overlay: true });
+    }
+    if (!this.on) return out;
+    // FUN_004ad520: PERFECT and two digits (n ≤ 99 outside mode 3 / 0xd)
+    const n = Math.min(99, this.perfect);
+    const p = screenAt(224, -132, w.projScale);
+    if (!this.broken) {
+      const t = this.timer;
+      const shine = (d: number): [number, number] | undefined => (t === 0 ? undefined : [((t + d) * 0x400 - 0x2000) | 0, 0]);
+      out.push(hudModel(p, 0x1cab, toWorld, shine(0)));
+      out.push(hudModel(p, (n % 10) + 0x1cb6, toWorld, shine(8)));
+      out.push(hudModel(p, Math.trunc(n / 10) + 0x1cac, toWorld, shine(4)));
+    } else if (this.timer & 8) out.push(hudModel(p, 0x1ca5, toWorld));
+    // FUN_004adb50: the gauge
+    const g = screenAt(310, -154, w.projScale);
+    out.push(hudModel(g, 0x1c28, toWorld));
+    g.sx = f32((this.sum - 1) / this.threshold);
+    out.push(hudModel(g, 0x1c27, toWorld));
+    g.sx = f32(this.shown / this.threshold);
+    out.push(hudModel(g, 0x1c26, toWorld));
+    return out;
+  }
+}

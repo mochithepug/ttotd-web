@@ -19,6 +19,7 @@ import type { WordDeck } from '../core/words.ts';
 import { restartAttackTimer } from '../core/player.ts';
 import { itemWordSetup } from './items.ts';
 import { cursorAt } from '../core/shot.ts';
+import { TypingHud } from './typing-hud.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -80,8 +81,16 @@ export class WordBox {
   shown = false;
   /** Player 1 targets this box (+0x4c & 0x20). */
   targeted = false;
-  /** Wrong keys while targeted (not used by the game logic yet). */
+  /** Wrong keys while targeted. */
   misses = 0;
+  /** +0x4c & 2: a wrong key since player 1 took it as the target (FUN_004b32f0; cleared by FUN_004b3080). */
+  missed = false;
+  /** +0xa0[0]: frames it has been player 1's target (0 at the start, + 1 a frame up to 0x708; the word's rank). */
+  timer = 0;
+  /** +0x9e: the word record's value (its low half; the rank's time base, FUN_0040aa90). */
+  value = 0;
+  /** The typing HUD (set by WordBoxes). */
+  hud?: TypingHud;
   /** Frames of the finish popup left (FUN_0040aa90, box +0x4c & 0x10): then the word is cleared for a new one. */
   finish = 0;
   dead?: boolean;
@@ -139,6 +148,7 @@ export class WordBox {
       const picked = this.deck.pick(this.slot, f, o.hp, w.frame);
       if (!picked) return;
       this.word = picked.entry.text;
+      this.value = picked.entry.value & 0xffff;
       this.width = Math.trunc(f32(lineMetrics(this.pe, this.word).width + f32(2.3)));
       this.pos = [a[0], a[1], a[2]];
       this.danger = 1;
@@ -173,6 +183,7 @@ export class WordBox {
         w.targets[0] = this.slot;
         w.typingFlags = (f & ~4) | 8;
       }
+      if (w.targets[0] === this.slot && this.timer < 0x708) this.timer++;
       if (w.targets[0] === this.slot && (w.typingFlags ?? 0) & 8) {
         const g = w.typingFlags ?? 0;
         w.typingFlags = g & ~(g & 0x40 ? 0x48 : 8);
@@ -180,14 +191,20 @@ export class WordBox {
       }
     } else if (f & 0x20) {
       // FUN_004b3080 / FUN_004b32f0: no new target, keys ignored
-    } else if (key !== undefined) {
-      if (w.targets[0] === -1 && this.nextKeyMatches(key)) {
+    } else {
+      if (w.targets[0] === -1 && key !== undefined && this.nextKeyMatches(key)) {
+        // FUN_004b3080: the target taken — its timer and wrong-key flag start again
         w.targets[0] = this.slot;
-        this.type(w, key);
-        w.key = undefined; // one box takes the key (DAT_00839d10)
-      } else if (w.targets[0] === this.slot) {
-        this.type(w, key);
-        w.key = undefined;
+        this.timer = 0;
+        this.missed = false;
+      }
+      if (w.targets[0] === this.slot) {
+        // FUN_004b31f0 → FUN_004b32f0, every frame it is the target: the timer, then this frame's key
+        if (this.timer < 0x708) this.timer++;
+        if (key !== undefined) {
+          this.type(w, key);
+          w.key = undefined; // one box takes the key (DAT_00839d10)
+        }
       }
     }
     this.targeted = w.targets[0] === this.slot;
@@ -204,7 +221,11 @@ export class WordBox {
   private type(w: World, key: string) {
     const t = this.word ?? '';
     if (!this.nextKeyMatches(key)) {
+      // FUN_004b32f0, a wrong key (outside mode 5): the PERFECT count is broken, the word is marked (not for word
+      // flag 0x200000 owners, which FUN_004b3e50 handles — not ported)
       this.misses++;
+      this.hud?.miss();
+      if (!(this.owner.wordFlags & 0x200000)) this.missed = true;
       return;
     }
     this.accept(w, this.typed + (t[this.typed] === ' ' && key !== ' ' ? 2 : 1)); // a skipped space
@@ -227,6 +248,10 @@ export class WordBox {
       restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
       this.deck.release(this.slot); // FUN_004b23e0
       this.finish = 0x5b; // FUN_0040aef0(box, 3)
+      // FUN_004b3b30: the PERFECT count; FUN_0040aa90's first frame: the rank and its popup at the box
+      const challenge = ((w.typingFlags ?? 0) & 0x20) !== 0;
+      this.hud?.wordFinished(this.missed, challenge);
+      this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge);
     }
   }
 
@@ -324,7 +349,7 @@ function dangerOf(o: WordOwner, w: World): number {
 }
 
 /** FUN_004afd50 + FUN_004affd0: bring a near box to depth 10, size by depth, keep it on screen. */
-function fitToScreen(p: { x: number; y: number; z: number; s: number }, width: number, projScale: number) {
+export function fitToScreen(p: { x: number; y: number; z: number; s: number }, width: number, projScale: number) {
   if (-10 < p.z) {
     const z = p.z;
     p.z = -10;
@@ -382,6 +407,8 @@ const isWordOwner = (o: unknown): o is WordOwner => typeof o === 'object' && o !
 /** All word boxes: created with their owners (spawn_record), updated after the objects, drawn last. */
 export class WordBoxes {
   boxes: WordBox[] = [];
+  /** The rank popups, PERFECT and its gauge (FUN_004aeae0). */
+  readonly hud = new TypingHud();
   private readonly pe: PeImage;
   readonly deck: WordDeck;
   /** Word setups applied (EventPlayer.words.count). */
@@ -417,7 +444,9 @@ export class WordBoxes {
     const used = new Set(this.boxes.map((b) => b.slot));
     let slot = 0;
     while (used.has(slot) && slot < 13) slot++;
-    this.boxes.push(new WordBox(obj, slot, this.pe, this.deck));
+    const box = new WordBox(obj, slot, this.pe, this.deck);
+    box.hud = this.hud;
+    this.boxes.push(box);
     obj.boxSlot = slot; // owner +0x3c
   }
 
@@ -454,6 +483,7 @@ export class WordBoxes {
   }
 
   update(w: World) {
+    this.hud.update(w);
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
     // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).
     if (w.key === CANCEL_KEY && !((w.typingFlags ?? 0) & ~0x102) && (!w.hud || w.hud.wordsOn)) {
@@ -478,10 +508,12 @@ export class WordBoxes {
   draw(w: World, toWorld: (m: Mat4) => Mat4): DrawItem[] {
     const shown = this.boxes.filter((b) => b.shown);
     separateBoxes(shown, w.projScale);
-    return shown.flatMap((b) => {
+    const items: DrawItem[] = shown.flatMap((b) => {
       b.frameCounter = w.frame;
       b.projScale = w.projScale;
       return b.draw(toWorld);
     });
+    // FUN_004aeae0 after the boxes: the rank popups (their own tasks), PERFECT and the gauge
+    return [...items, ...this.hud.draw(w, toWorld)];
   }
 }

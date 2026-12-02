@@ -48,7 +48,7 @@ import {
   type Mat4,
   type PolModel,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type MotionLib, type World } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -222,6 +222,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // (@005b99e8 / @005b99ec + 0..8, shot-marks.ts) and the impact flash (0x3A + 0..0x18, FUN_00411ae0)
   const effects = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
   await Promise.all([...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)].map((id) => loadModel(a, id)));
+  // the typing HUD's models (objects/typing-hud.ts): RANK, its letters, PERFECT, the digits, the gauge, 1UP
+  const hud = [0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
+  await Promise.all(hud.map((id) => loadModel(a, id)));
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   const player = new EventPlayer(ef, {
@@ -471,16 +474,22 @@ function draw(g: Game) {
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const inv = invert(g.view.game);
     const toWorld = (m: Mat4) => mul(m, inv);
-    const dir = transformDir(inv, transformDir(rotateXLocal(rotateYLocal(identity(), 0x2000), 0x2000), [0, 0, 1]));
-    const len = Math.hypot(...dir) || 1;
-    const boxLight = { ...opts.lighting, lightDiffuse: [1, 1, 1] as [number, number, number], lightSpecular: [0, 0, 0] as [number, number, number], toLight: dir.map((v) => v / len) as [number, number, number] };
-    for (const d of g.boxes.draw(g.world, toWorld)) {
+    const lightAt = (yaw: number, pitch: number) => {
+      const dir = transformDir(inv, transformDir(rotateXLocal(rotateYLocal(identity(), yaw), pitch), [0, 0, 1]));
+      const len = Math.hypot(...dir) || 1;
+      return { ...opts.lighting, lightDiffuse: [1, 1, 1] as [number, number, number], lightSpecular: [0, 0, 0] as [number, number, number], toLight: dir.map((v) => v / len) as [number, number, number] };
+    };
+    const boxLight = lightAt(0x2000, 0x2000);
+    // the typing HUD (objects/typing-hud.ts) comes after the boxes: some items turn the light (FUN_004ad8a0) or fade
+    for (const d of g.boxes.draw(g.world, toWorld) as HudItem[]) {
       const m = modelCache.get(d.model);
       if (!m) {
         if (m === undefined) void loadModel(assets!.assets, d.model);
         continue;
       }
-      r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting: boxLight, fog: false, colorOverride: d.color, normalizeNormals: true });
+      const lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
+      const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha) } : {};
+      r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting, fog: false, colorOverride: d.color, normalizeNormals: true, ...fade });
     }
     for (const t of temp) t.dispose();
   }
