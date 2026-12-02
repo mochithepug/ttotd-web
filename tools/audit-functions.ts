@@ -134,6 +134,7 @@ const roots: [number, string][] = [
   [0x0040ed70, 'shot test'], [0x00451f20, 'rank / timers'], [0x004872b0, 'player bodies'], [0x0040cda0, 'fight end rule'],
   [0x004204f0, 'fight aims'], [0x0040d7a0, 'fight camera'], [0x0040ec80, 'hit lists'], [0x004aec20, 'word box draw'],
   [0x00420050, 'spawn_record'], [0x00420240, 'spawn (light)'], [0x0041fe50, 'spawn (positioned)'],
+  [0x00451f60, 'stage tasks'], // every per-stage task: events, camera, player, letterbox, scenery, the HUD (FUN_004aeae0)
 ];
 for (const op of ops) { const h = pe.u32(0x005a2a4c + op * 4); if (isFn(h)) roots.push([h, `event op 0x${op.toString(16)}`]); }
 for (const t of types) { const h = typeTable.get(t); if (h && isFn(h)) roots.push([h, `type 0x${t.toString(16)}`]); }

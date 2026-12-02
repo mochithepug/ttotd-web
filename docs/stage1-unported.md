@@ -1,5 +1,22 @@
 # Stage 1 — what is not ported yet (audit 2026-11-24)
 
+**Status 2026-12-02:** the function audit now also starts from the stage's task set-up (`FUN_00451f60`: letterbox,
+HUD, scenery, lights, rain…), which the earlier roots missed. Ported since: the word rank popup, PERFECT and its gauge,
+the box's glass, the shot marker. Still missing that shows in Stage 1, most visible first:
+- **Rain** (`FUN_0047f3c0` / task `FUN_0047f1c0`, on/off by event op 0x1D — blocks 0, 1): model 0x53 streaks
+  around the camera, falling, alpha 0.5.
+- **Hit shake** (`FUN_00484640`, task `FUN_004842d0`): when a zombie hits you, 48 frames of camera roll.
+- **Character shadows** (`FUN_00437950` / `FUN_004379e0`, model 0x110d under each character).
+- **Death / hit effects**: the death-frame table @005a2238 (`FUN_00445ad0`…: blood / dust), blood spray
+  (`FUN_004375f0`), blood on hits (`FUN_00411df0`), water splashes (`FUN_00445a40`, `FUN_0042bf90`), breakable
+  prop pieces (`FUN_00458980`), effects attached to civilians (`FUN_00482370`), the animated sign (`FUN_00493df0`),
+  the agile zombie's draw extras (`FUN_00438ff0`).
+- **Item pickup effect and BONUS message** (`FUN_0040b0b0`, `FUN_0040b1d0`).
+- **Light set 1** (event ops 0x19 / 0x24 / 0x27, blocks 1 and 14); ops 0x18 / 0x20 / 0x23 are ported (evtplayer).
+- **Systems**: score and statistics, the results screen (type 0x61 after the boss), sound / music / voices.
+Not needed for Stage 1: op 0x1E (its value is never read), the point lights (`FUN_004724a0`, op 0x15 sets 0 only),
+mode 1's item slots F1–F4. Gameplay: only `FUN_0040f0a0` (shot test, a part with its own mesh) is left.
+
 **Status 2026-11-26:** every placed-prop kind Stage 1 uses is ported (breakables with items, the oil drum, the barrel
 stack, window panes, scenery) except kind 3 (the opening car's vertex patch); the player's shot hit test is ported
 (core/shot.ts). Still open: presentation (section 7) and the screen shake.
