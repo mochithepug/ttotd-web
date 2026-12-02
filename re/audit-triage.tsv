@@ -330,9 +330,9 @@
 00403440	covered	area preload
 00403560	covered	event op 0x29: stage area — evtplayer
 004034d0	covered	stage area
-00420a30	presentation	event op 0x62: animated sign
-004968a0	presentation	animated sign
-00493df0	presentation	animated sign
+00420a30	covered	event op 0x62: the mission card (mission-card.ts)
+004968a0	covered	the mission card task (mission-card.ts)
+00493df0	covered	sprite draw with alpha (web game.ts sprite)
 00488640	covered	model loading (assets up front)
 00488810	covered	texture loading (assets up front)
 00476a10	covered	motion file loading (assets up front)

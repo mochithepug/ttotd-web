@@ -10,7 +10,7 @@ the box's glass, the shot marker. Still missing that shows in Stage 1, most visi
   and its burst~~ (done 2026-12-03: objects/effects.ts); blood on hits never runs on PC (DAT_005fa150 never set).
   Still to do: wading into water (`FUN_00445a40` → `FUN_004130c0`), ~~the eels' splash / death (`FUN_0042bf90`,
   `FUN_0041e0a0`)~~ (done: effects.ts WaterSplash / ViewFlash), ~~breakable prop debris (`FUN_00458980`)~~ (done: the barrel stack — the only Stage 1 prop that
-  makes it; kinds 43 / 58 / 67 / 69 are not placed in Stage 1), the animated sign (`FUN_00493df0`); ~~the boss body's landing wave (`FUN_0048b900`)~~ (done). Not in Stage 1:
+  makes it; kinds 43 / 58 / 67 / 69 are not placed in Stage 1), ~~the animated sign (`FUN_00493df0`)~~ (it is the mission card — already ported); ~~the boss body's landing wave (`FUN_0048b900`)~~ (done). Not in Stage 1:
   the agile zombie's draw variants (skeleton 0x18 only), behaviour 35's splash (motion 0xb4 never plays).
 - ~~**Item message window**~~ (done 2026-12-02: `FUN_0040b0b0` / `FUN_0040b1d0` / `FUN_0040af60`).
 - ~~**Light set 1**~~ (done 2026-12-03: the characters' light — every rig drawn with it; ops 0x19 / 0x24 / 0x27).
