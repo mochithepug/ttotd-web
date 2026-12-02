@@ -1649,3 +1649,14 @@ its distance)`; 0x400 toggled to hide the box).
   then replaced by prop +0x1ac; from the barrel stack (FUN_00457860) and FUN_0045f970 / 00461ae0 / 00462830 /
   00462b60 when shot. Not ported yet.
 - FUN_004c2100(0) starts the matrix from the view (then FUN_004c2690 = identity → view space, as G's file).
+
+## Light set 1: the characters' light (ported 2026-12-03)
+
+- Two light sets of the same layout: set 0 @00a11ac0 (the scene; ops 0x18 / 0x20 / 0x23, fades @00a3b3a0) and set 1
+  @00a14140 (ops 0x19 / 0x24 / 0x27, fades @00a3b2e0): +0x18 / +0x1c pitch / yaw, +0x30 / +0x34 fog, +0x240 colour,
+  +0x24c intensity. Both reset at a stage's start by FUN_004af7b0: white, intensity 0.7, direction (0, 0).
+- `FUN_004af880` puts set 1 on (intensity, direction FUN_0046d780 → FUN_004c2b70, colour) and `FUN_004af8d0` set 0
+  back, around every character's rig draw (FUN_00474ff0: zombies FUN_004438b0, civilians FUN_0047ffc0, the boss
+  FUN_004b6d70, the water creatures FUN_00429ef0, background figures, actors…). Shadows / effects after it: set 0.
+- Stage 1: set 1 stays white 0.7 except block 1 (direction 0xc000 / 0 — from above — then back to 0 / 0) and after the
+  boss (flag 3): colour 0.8 / 0.6 / 0.4, then faded to 0 (0x27, 30). The boss card's dimming touches set 0 only.

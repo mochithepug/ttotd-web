@@ -134,6 +134,12 @@ export class EventPlayer {
   /** Skipping the current scene (DAT_00a11a14). */
   skipping = false;
   light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
+  /**
+   * Light set 1 (DAT_00a14140): the characters' light — FUN_004af880 puts it on around a rig's draw (FUN_00474ff0), then
+   * FUN_004af8d0 back to set 0. Reset at the stage's start by FUN_004af7b0: white, intensity 0.7, direction (0, 0);
+   * event ops 0x19 (direction), 0x24 (as 0x20), 0x27 (as 0x23) change it. Fog stays set 0's.
+   */
+  light1: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [1, 1, 1], intensity: 0.7, pitch: 0, yaw: 0, fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   /** Spawned objects accumulated during playback. */
   spawns: SpawnRecord[] = [];
   /** A debug start's props from the block before (`prime`); the owner adds those that take no word. */
@@ -271,6 +277,9 @@ export class EventPlayer {
           if (c.op === 0x20) this.setLight(w(1), [w(2), w(3), w(4)]);
           else if (c.op === 0x23) this.startFade(w(1), w(2), w(3));
           else if (c.op === 0x18) [this.light.pitch, this.light.yaw] = [w(1), w(2)];
+          else if (c.op === 0x24) this.setLight(w(1), [w(2), w(3), w(4)], 1);
+          else if (c.op === 0x27) this.startFade(w(1), w(2), w(3), 1);
+          else if (c.op === 0x19) [this.light1.pitch, this.light1.yaw] = [w(1), w(2)];
           else if (c.op === 0x0e) {
             const fl = (k: number) => new Float32Array(new Uint32Array([w(k)]).buffer)[0]!;
             this.bands[w(1)] = [fl(2), fl(3), fl(4)];
@@ -284,7 +293,10 @@ export class EventPlayer {
           else if (c.op === 0x1f) this.hudMode = [4, 2, 2, 4, 4, 4, 2][w(1) & 0xff] ?? w(1) & 0xff;
         }
       }
-    for (let k = 0; k < 100000 && this.fades.size; k++) this.stepFades();
+    for (let k = 0; k < 100000 && (this.fades.size || this.fades1.size); k++) {
+      this.stepFades();
+      this.stepFades(1);
+    }
     // the props the block just before leaves standing (block 1: block 0's library doors, the opening car, scenery):
     // its spawn ops' records of prop types — not characters, which that block's own fights would have used up
     const last = route[route.length - 1];
@@ -351,6 +363,7 @@ export class EventPlayer {
     if (!this.holdWaits) this.interpret();
     this.updateCamera();
     this.stepFades();
+    this.stepFades(1);
     if (this.subtitle) {
       const s = this.subtitle;
       s.remaining--;
@@ -637,6 +650,20 @@ export class EventPlayer {
           this.add('light', `light direction pitch ${w(1)} yaw ${w(2)}`);
           advance();
           break;
+        case 0x19: // FUN_0044ee50: light set 1's direction
+          this.light1.pitch = w(1);
+          this.light1.yaw = w(2);
+          this.add('light', `character light direction pitch ${w(1)} yaw ${w(2)}`);
+          advance();
+          break;
+        case 0x24: // FUN_00450780 → FUN_00450540(1)
+          this.setLight(w(1), [w(2), w(3), w(4)], 1);
+          advance();
+          break;
+        case 0x27: // FUN_00451330 → FUN_00450be0(1)
+          this.startFade(w(1), w(2), w(3), 1);
+          advance();
+          break;
         case 0x0e: {
           // FUN_00420430: row, then near / mid / far as floats
           const fl = (k: number) => new Float32Array(new Uint32Array([w(k)]).buffer)[0]!;
@@ -747,7 +774,10 @@ export class EventPlayer {
    * Targets: subs 0/1/6/7/8/10 point at a float; 2/3/4 (fog colour channel) are ints; 9 = all light channels.
    */
   private fades = new Map<string, { target: number; step: number }>();
-  private startFade(sub: number, a: number, step: number) {
+  /** Set 1's fades (records @00a3b2e0). */
+  private fades1 = new Map<string, { target: number; step: number }>();
+  private startFade(sub: number, a: number, step: number, which: 0 | 1 = 0) {
+    const fades = which ? this.fades1 : this.fades, light = which ? this.light1 : this.light;
     const keys: Record<number, string[]> = { 0: ['fogStart'], 1: ['fogEnd'], 2: ['fogR'], 3: ['fogG'], 4: ['fogB'], 6: ['r'], 7: ['g'], 8: ['b'], 9: ['r', 'g', 'b'], 10: ['intensity'] };
     const ks = keys[sub];
     if (!ks) {
@@ -756,13 +786,13 @@ export class EventPlayer {
     }
     const target = sub >= 2 && sub <= 4 ? a / 255 : this.f32At(a);
     if (target === undefined) return;
-    for (const k of ks) this.fades.set(k, { target, step: sub >= 2 && sub <= 4 ? step / 255 : step });
-    if (sub <= 1) this.light.fog = true;
-    this.add('light', `fade ${ks.join('/')} → ${target.toFixed(2)} by ${step}/frame`);
+    for (const k of ks) fades.set(k, { target, step: sub >= 2 && sub <= 4 ? step / 255 : step });
+    if (sub <= 1) light.fog = true;
+    this.add('light', `${which ? 'character ' : ''}fade ${ks.join('/')} → ${target.toFixed(2)} by ${step}/frame`);
   }
 
-  private stepFades() {
-    const L = this.light;
+  private stepFades(which: 0 | 1 = 0) {
+    const L = which ? this.light1 : this.light, fades = which ? this.fades1 : this.fades;
     const get = (k: string) => ({ fogStart: L.fogStart, fogEnd: L.fogEnd, fogR: L.fogColor[0], fogG: L.fogColor[1], fogB: L.fogColor[2], r: L.color[0], g: L.color[1], b: L.color[2], intensity: L.intensity })[k]!;
     const set = (k: string, v: number) => {
       if (k === 'fogStart') L.fogStart = v;
@@ -773,21 +803,21 @@ export class EventPlayer {
       else if (k === 'intensity') L.intensity = v;
       else L.color['rgb'.indexOf(k)] = v;
     };
-    for (const [k, f] of this.fades) {
+    for (const [k, f] of fades) {
       const cur = get(k);
       // FUN_00450240: move by step towards the target; snap and stop once reached
       const next = f.target - cur >= 0 ? Math.min(cur + f.step, f.target) : Math.max(cur - f.step, f.target);
       set(k, next);
-      if (next === f.target) this.fades.delete(k);
+      if (next === f.target) fades.delete(k);
     }
   }
 
-  private setLight(sub: number, a: number[]) {
-    const L = this.light;
+  private setLight(sub: number, a: number[], which: 0 | 1 = 0) {
+    const L = which ? this.light1 : this.light, fades = which ? this.fades1 : this.fades;
     const f = (p: number) => this.f32At(p);
-    const set = (desc: string) => this.add('light', desc);
+    const set = (desc: string) => this.add('light', which ? `character ${desc}` : desc);
     const cancel: Record<number, string[]> = { 0: ['fogStart'], 1: ['fogEnd'], 2: ['fogR'], 3: ['fogG'], 4: ['fogB'], 5: ['fogR', 'fogG', 'fogB'], 6: ['r'], 7: ['g'], 8: ['b'], 9: ['r', 'g', 'b'], 10: ['intensity'] };
-    for (const k of cancel[sub] ?? []) this.fades.delete(k);
+    for (const k of cancel[sub] ?? []) fades.delete(k);
     switch (sub) {
       case 0: { const v = f(a[0]!); if (v !== undefined) { L.fogStart = v; L.fog = true; } set(`fog start ${v?.toFixed(0)}`); break; }
       case 1: { const v = f(a[0]!); if (v !== undefined) { L.fogEnd = v; L.fog = true; } set(`fog end ${v?.toFixed(0)}`); break; }

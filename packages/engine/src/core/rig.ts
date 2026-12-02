@@ -541,6 +541,8 @@ export class CharacterRig {
       out.push({ model, world: scale && j === scale.joint ? scaleLocal(p.matrix, ...scale.s) : p.matrix });
     }
     out.push(...this.skinItems(), ...this.attachedItems(scale !== undefined));
+    // FUN_004af880 … FUN_004af8d0 around FUN_00474ff0: the whole rig is lit by light set 1 (the shadow is not)
+    for (const d of out) d.lightSet = 1;
     return out;
   }
 

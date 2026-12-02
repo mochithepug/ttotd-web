@@ -13,7 +13,7 @@
 0044d330	unreachable	via FUN_0044d1b0
 00443be0	unreachable	zombie behaviour 0xb: set only by other objects' code and the mesh floor step after a push
 00441b00	presentation	zombie footstep sounds by motion / frame
-00445a40	presentation	water splash entering water (material 0x37 / 5) — FUN_00413410
+00445a40	unreachable	wading into water: no Stage 1 zombie stands in water (checked every block)
 00445ad0	covered	death effects at the frames: dust / splash / rings (t30-zombie.ts deathEffects)
 00445ca0	covered	landing effect (t30-zombie.ts landingEffect)
 00445d80	presentation	death effects table @005a2238
@@ -282,7 +282,7 @@
 0044e980	covered	event op 0x4f path: block start — rank restore (FUN_004b3de0(0): nothing saved in Stage 1) and sound
 004959f0	presentation	sound / stream
 0044ee20	presentation	event op 0x18: light direction (light set 0)
-0044ee50	presentation	event op 0x19: light direction (light set 1)
+0044ee50	covered	event op 0x19: light set 1 direction (evtplayer light1)
 0046d810	presentation	light direction
 0044ef30	presentation	event op 0x1e: display global DAT_00a3b438
 0044ef50	presentation	event op 0x1f: display / sound state DAT_00a3e7b4
@@ -293,9 +293,9 @@
 004728a0	presentation	event op 0x15: display global
 0044f150	covered	event op 0x56: load request (assets up front)
 0044f190	covered	event op 0x58: load queue run (assets up front)
-00450780	presentation	event op 0x24: light settings (set 1)
+00450780	covered	event op 0x24: light set 1 settings (evtplayer light1)
 00451320	presentation	event op 0x23: light fade
-00451330	presentation	event op 0x27: light fade
+00451330	covered	event op 0x27: light set 1 fade (evtplayer light1)
 0044fa40	covered	event op 0x3e: no-op
 0044f1c0	covered	event op 0x3f: no-op
 0044fa50	covered	event op 0x3d: no-op
@@ -353,8 +353,8 @@
 00411da0	unreachable	hit blood task (DAT_005fa150 never set)
 004119d0	covered	the head burst draw (impactFlashes scale 1)
 00484b00	presentation	score add (score not ported)
-004af880	presentation	object lighting set-up
-004af8d0	presentation	object lighting restore
+004af880	covered	character lighting on (DrawItem lightSet 1, web game.ts)
+004af8d0	covered	scene lighting back (web game.ts)
 00437950	covered	character shadow (rig.ts shadow)
 004379e0	covered	character shadow (rig.ts shadow)
 00476240	covered	rig node visibility (skeleton 0x17 / node 9 models) — default draw

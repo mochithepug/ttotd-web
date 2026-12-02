@@ -504,14 +504,19 @@ function draw(g: Game) {
   r.clear(0, 0, 0);
   if (g.view) {
     const opts = { world: identity(), view: g.view.view, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog };
+    // light set 1 (the characters', FUN_004af880): its own colour / intensity / direction; fog stays set 0's. The boss
+    // card's dimming (FUN_004251d0) touches set 0 only.
+    const charLighting = d3dLighting({ ...p.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0).
     const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity() }));
     const temp: GpuModel[] = [];
-    const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number }[] = [];
+    type Lighting = typeof opts.lighting;
+    const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
     // render groups after the default 8 (FUN_004c0260: 0xd shadows, 0xe rain): drawn after the scene's translucent pass
-    const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number }[] = [];
+    const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
     for (const items of [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]) {
-      for (const d of items as { model: number; world: Mat4; patch?: Parameters<typeof patchedModel>[1]; alpha?: number; group?: number }[]) {
+      for (const d of items as { model: number; world: Mat4; patch?: Parameters<typeof patchedModel>[1]; alpha?: number; group?: number; lightSet?: 1 }[]) {
+        const lighting = d.lightSet === 1 ? charLighting : opts.lighting;
         const m = modelCache.get(d.model);
         if (!m) {
           if (m === undefined) void loadModel(assets!.assets, d.model);
@@ -521,25 +526,25 @@ function draw(g: Game) {
         if (d.patch?.length) temp.push((gpu = r.upload([patchedModel(m.model, d.patch)])));
         if (d.group !== undefined && d.group > 8) {
           const a = d.alpha !== undefined && d.alpha < 1 ? Math.max(0, d.alpha) : undefined;
-          later.push({ group: d.group, gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: a });
+          later.push({ group: d.group, gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: a, lighting });
           continue;
         }
         if (d.alpha !== undefined && d.alpha < 1) {
           // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
-          deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha) });
+          deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha), lighting });
           continue;
         }
-        r.draw(gpu, m.tex, { ...opts, world: d.world, pass: 'opaque' });
+        r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque' });
         const depth = translucentDepth(gpu, mul(d.world, opts.view));
-        if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth });
+        if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting });
       }
     }
     // The exe's deferred pass: every translucent mesh after all opaque ones, models far to near. This is
     // what lets the mirrored street under the wet road (st1_01b) show through the puddles.
     deferred.sort((a, b) => b.depth - a.depth);
-    for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, world: d.world, pass: 'translucent', alphaScale: d.alpha });
+    for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha });
     later.sort((a, b) => a.group - b.group || b.depth - a.depth);
-    for (const d of later) r.draw(d.gpu, d.tex, { ...opts, world: d.world, alphaScale: d.alpha });
+    for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha });
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const inv = invert(g.view.game);

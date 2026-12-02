@@ -195,7 +195,7 @@ export class ChainRig {
         const p = this.seams(j, model, w);
         if (p) cache.set(model, p);
       }
-      if (model > 0) out.push({ model, world: M, patch: cache.get(model) });
+      if (model > 0) out.push({ model, world: M, patch: cache.get(model), lightSet: 1 }); // set 1 (FUN_00429ef0 → FUN_004af880)
       if (opts.stopAt7 && j === 7) break;
     }
     return out;

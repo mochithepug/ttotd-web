@@ -13,7 +13,7 @@ the box's glass, the shot marker. Still missing that shows in Stage 1, most visi
   makes it; kinds 43 / 58 / 67 / 69 are not placed in Stage 1), the animated sign (`FUN_00493df0`), the agile zombie's
   draw extras (`FUN_00438ff0`), behaviour 35's effect (`FUN_0042d500`), the boss body's intro effect (`FUN_0048b900`).
 - ~~**Item message window**~~ (done 2026-12-02: `FUN_0040b0b0` / `FUN_0040b1d0` / `FUN_0040af60`).
-- **Light set 1** (event ops 0x19 / 0x24 / 0x27, blocks 1 and 14); ops 0x18 / 0x20 / 0x23 are ported (evtplayer).
+- ~~**Light set 1**~~ (done 2026-12-03: the characters' light — every rig drawn with it; ops 0x19 / 0x24 / 0x27).
 - **Systems**: score and statistics, the results screen (type 0x61 after the boss), sound / music / voices.
 Not needed for Stage 1: op 0x1E (its value is never read), the point lights (`FUN_004724a0`, op 0x15 sets 0 only),
 mode 1's item slots F1–F4. Gameplay: only `FUN_0040f0a0` (shot test, a part with its own mesh) is left.

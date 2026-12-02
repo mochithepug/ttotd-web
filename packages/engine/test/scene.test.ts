@@ -851,6 +851,29 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(flashes).toBeGreaterThanOrEqual(splashes);
   });
 
+  it('light set 1, the characters\' light (ops 0x19 / 0x24 / 0x27): white 0.7 from the start; block 1 lights from above; after the boss (block 14) it warms, then fades out', () => {
+    const one = loadScene(dir!, 1, 1, Infinity);
+    expect(one.player.light1).toMatchObject({ color: [1, 1, 1], intensity: 0.7 });
+    const pitches = new Set<number>();
+    for (let f = 0; f < 600; f++) {
+      one.step();
+      pitches.add(one.player.light1.pitch);
+    }
+    expect(pitches.has(0xc000)).toBe(true);
+    const boss = loadScene(dir!, 1, 14, Infinity);
+    const reds: number[] = [];
+    for (let f = 0; f < 60 * 150 && !boss.player.done; f++) {
+      for (const b of boss.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        boss.type(b.word);
+        break;
+      }
+      boss.step();
+      reds.push(boss.player.light1.color[0]);
+    }
+    expect(reds.some((r) => Math.abs(r - 0.8) < 1e-6)).toBe(true); // 0x24 sub 6: 0.8
+    expect(reds.at(-1)).toBe(0); // 0x27 faded it out
+  });
+
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
     let swoop = false;

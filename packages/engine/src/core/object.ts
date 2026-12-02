@@ -32,6 +32,8 @@ export interface DrawItem {
   alpha?: number;
   /** Render group (FUN_004c0260, default 8): later groups are drawn after the scene — 0xd shadows, 0xe rain. */
   group?: number;
+  /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */
+  lightSet?: 1;
 }
 
 /** FUN_0040af60's arguments: the item, its frame t (0…0x78), the y offset (0, or −160 for the challenge bonus). */
