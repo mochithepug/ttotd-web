@@ -285,6 +285,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // G's file (FUN_00425420): the cover, the pages, Stage 1's picture page and the boss's name plates
   for (const id of [0x81e, 0x81f, 0x18d1]) await loadModel(a, id);
   for (const id of [0xcf, 0xdd]) await loadSprite(a, id);
+  // the boss's life bar (FUN_00423ae0): blue 0xc9, red 0xca, yellow 0xcb, the frame 0xcc
+  for (let id = 0xc9; id <= 0xcc; id++) await loadSprite(a, id);
   // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
   // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
   for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
@@ -377,7 +379,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0,
   };
   // debug: the running game for inspection from the console / test scripts
-  if (new URLSearchParams(location.search).has('dev')) (window as unknown as { ttotdGame?: Game }).ttotdGame = game;
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages });
   // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames); `autotype=N` only
   // for the first N frames
   const q = new URLSearchParams(location.search);
@@ -599,10 +601,7 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   $('game-subtitle').textContent = ''; // the subtitle is drawn with the game's font (drawTitle)
   // debug line until the real HUD (lives display, score) is ported
   const me = g.world.players?.[0], deck = g.world.words;
-  // the boss's life bar (FUN_00423ae0 draws DAT_00a3b7d0) — a plain bar for now
-  const bar = $('game-bossbar'), boss = g.world.bossBar;
-  bar.hidden = boss === undefined;
-  if (boss !== undefined) (bar.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, boss)) * 100}%`;
+  $('game-bossbar').hidden = true; // the boss's life bar is drawn from the exe's sprites (drawTitle)
   const ch = g.world.challengeHud, chEl = $('game-challenge');
   chEl.hidden = !ch;
   chEl.hidden = true; // drawn from the exe's sprites (drawTitle)
@@ -659,6 +658,22 @@ function drawTitle(g: Game, rect: DOMRect) {
       if (img) ctx.drawImage(img, x * s, 392 * s, img.width * 0.7 * s, img.height * 0.7 * s);
       x += 11.2;
     }
+  }
+  // the boss's life bar (objects/life-bar.ts, FUN_00423ae0): scaled pieces, anchor flags 0x29 (left edge, centred
+  // vertically) from x − 86.4 (172.8 across); the frame centred, ×(0.72, 0.8)
+  const lb = g.world.lifeBar;
+  if (lb?.visible) {
+    const piece = (id: number, x: number, sx: number, sy: number, centred = false) => {
+      const img = spriteImages.get(id);
+      if (!img || sx <= 0) return;
+      const pw = img.width * sx, ph = img.height * sy;
+      ctx.drawImage(img, (centred ? x - pw / 2 : x) * s, (lb.y - ph / 2) * s, pw * s, ph * s);
+    };
+    piece(0xcc, lb.x, 0.72, 0.8, true);
+    const left = lb.x - 86.4;
+    piece(0xc9, left, lb.shown * 10.8, 0.8);
+    piece(0xcb, left + lb.shown * 172.8, (lb.trail - lb.shown) * 10.8, 0.8);
+    piece(0xca, left + lb.trail * 172.8, (1 - lb.trail) * 10.8, 0.8);
   }
   // G's file's name plates (objects/boss-file.ts: FUN_00425420 → FUN_00493cb0, top-left, fading in)
   for (const sp of g.world.bossFile?.sprites ?? []) sprite(sp.id, sp.x, sp.y, 0, sp.alpha);

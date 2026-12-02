@@ -531,3 +531,5 @@
 00425150	covered	the boss card light step (web game.ts)
 00425420	covered	G's file, the boss intro (objects/boss-file.ts)
 004253d0	covered	starts G's file (objects/boss-file.ts)
+00423ca0	covered	starts the boss life bar (objects/life-bar.ts)
+00423ae0	covered	the boss life bar: blue / yellow / red, blink at 0 (objects/life-bar.ts, web game.ts)

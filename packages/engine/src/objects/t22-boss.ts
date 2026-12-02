@@ -23,6 +23,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { Daemon } from './t22-daemon.ts';
 import { BossFile } from './boss-file.ts';
+import { LifeBar } from './life-bar.ts';
 import { heading } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
@@ -239,7 +240,8 @@ export class BossDaemon extends Daemon implements WordOwner {
       if (++this.i >= 300) {
         this.hp = this.maxHp;
         this.speedSet = 0;
-        this.bar = true; // FUN_00423ca0
+        this.bar = true;
+        w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
         w.enemies++;
         w.attackers++;
         b.blendTo(M.idle, 0, 3);

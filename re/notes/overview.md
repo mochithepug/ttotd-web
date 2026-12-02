@@ -1589,3 +1589,12 @@ its distance)`; 0x400 toggled to hide the box).
   (77 car_1, 207 boss1q, 208 boss1z, …), 0x54 = texture sets (443 / 448 scr_tod_boss / scr_tod_boss1 — the scroll,
   496 / 497 scr_bosmater / _st1 — the boss name plate). Ruled out: types 0x33 (the van 0x1847), 0x41 kind 52 (its doors
   0x1848 / 0x1849), actors 57–60 (no parts), char_adv04 / boss1q models, eff_* files, no movie files in the data.
+
+## The boss's life bar (`FUN_00423ca0` → task `FUN_00423ae0`, ported 2026-12-03)
+
+- Started by the boss with (320, 35); y + 8. Follows DAT_00a3b7d0 (hp / max; −1 ends it). +0x40 blue starts 0, +0x44
+  the yellow's end starts 1. Each frame: target ≤ blue → blue = target; else blue += 0.01 (f32: full on frame 101) and
+  the yellow end = blue. Then the yellow end −= 0.001, not below blue. Target 0: a counter (from 1, checked after + 1)
+  hides it while counter % 10 < 5; the task ends when it was 120.
+- Sprites 16×16 (anchor 0x29: left edge, centred vertically), ×(10.8·width, 0.8) from x − 86.4 (172.8 across): 0xc9 blue
+  0…blue, 0xcb yellow blue…end, 0xca red end…1; the frame 0xcc (256×32) centred, ×(0.72, 0.8).

@@ -12,6 +12,7 @@ export * from './objects/t11-frog.ts';
 export * from './objects/t31-agile.ts';
 export * from './objects/t22-boss.ts';
 export * from './objects/boss-file.ts';
+export * from './objects/life-bar.ts';
 export * from './objects/challenge.ts';
 export * from './objects/mission-card.ts';
 export * from './objects/blood-pool.ts';
