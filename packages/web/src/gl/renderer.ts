@@ -20,6 +20,7 @@ uniform vec3 uEye;         // world-space eye (LOCALVIEWER = TRUE, the D3D7 defa
 uniform vec3 uColor;       // material diffuse RGB
 uniform float uAlpha;      // material diffuse alpha
 uniform float uAmbientScale; // material ambient = colour × scale
+uniform bool uNormalize;    // unit normals (the word boxes: drawn at a scale the exe does not use)
 uniform vec3 uSpecular;
 uniform float uPower;
 out vec4 vDiffuse;
@@ -39,6 +40,7 @@ void main() {
   if (uLit) {
     // normals by the inverse-transpose; NORMALIZENORMALS is FALSE, so no renormalisation
     vec3 n = transpose(inverse(mat3(uWorld))) * aNormal;
+    if (uNormalize) n = normalize(n);
     vec3 l = normalize(uToLight);
     float ndl = dot(n, l);
     vec3 c = uColor * uAmbientScale * (uAmbientRS + uLa);
@@ -141,6 +143,11 @@ export interface DrawOptions {
   pass?: 'opaque' | 'translucent';
   /** Faded draw (FUN_004c2de0): the material alpha times this, every mesh blended (in the translucent pass). */
   alphaScale?: number;
+  /**
+   * Unit normals. The word boxes are placed through a ×0.1 scale the exe does not have (game view space at a tenth);
+   * without this their normals grow ×10 and the danger colour saturates to yellow.
+   */
+  normalizeNormals?: boolean;
 }
 
 /**
@@ -176,7 +183,7 @@ export class Renderer {
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
     this.prog = this.link(VS, FS);
-    for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uSpecular', 'uPower',
+    for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
       'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange']) {
       this.u[n] = gl.getUniformLocation(this.prog, n);
     }
@@ -356,6 +363,7 @@ export class Renderer {
         gl.uniform3fv(this.u.uColor!, o.colorOverride ?? m.color);
         gl.uniform1f(this.u.uAlpha!, m.alpha * (o.alphaScale ?? 1));
         gl.uniform1f(this.u.uAmbientScale!, m.ambientScale);
+        gl.uniform1i(this.u.uNormalize!, o.normalizeNormals ? 1 : 0);
         gl.uniform3fv(this.u.uSpecular!, m.specular);
         gl.uniform1f(this.u.uPower!, m.power);
         gl.uniform1i(this.u.uFog!, o.fog && s.fogEnable ? 1 : 0);

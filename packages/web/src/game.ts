@@ -476,7 +476,7 @@ function draw(g: Game) {
         if (m === undefined) void loadModel(assets!.assets, d.model);
         continue;
       }
-      r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting: boxLight, fog: false, colorOverride: d.color });
+      r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting: boxLight, fog: false, colorOverride: d.color, normalizeNormals: true });
     }
     for (const t of temp) t.dispose();
   }
