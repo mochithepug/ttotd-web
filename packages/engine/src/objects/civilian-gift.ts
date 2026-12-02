@@ -6,7 +6,8 @@
  * Each frame (`FUN_00482370`, from the civilian task after its pose): the joint's matrix · rotX · rotZ · rotY ·
  * T(x, y, z) · S(scale) draws the model (kinds 3–6 also a second model at the same place, @ the switch below); then
  * the callback. When the civilian's segment flags hold the mask, the callback clears it and the item is gone:
- *   `FUN_004832e0` (the life record @00512ac8): a life for the player (`FUN_00484aa0`);
+ *   `FUN_004832e0` (the life record @00512ac8): a life for the player (`FUN_00484aa0`) and, when one was added,
+ *     the "Life +1" window (`FUN_00483530` → `FUN_0040b270`);
  *   `FUN_00483380` (the others): a collection count (save data DAT_00a3bae0[kind] — no save data here) and a caption
  *     (`FUN_00467470(@00512a36[kind])` → task `FUN_00467360`, see GiftCaption).
  * One player (DAT_00a3b840 = 1): the item goes to that player — no rand call.
@@ -68,7 +69,12 @@ export class HeldItems {
   private handOver(w: World, pe: PeImage, rec: number) {
     const me = w.players?.[0];
     if (pe.u32(rec + 24) === LIFE_CALLBACK) {
-      if (me && me.lives < 5) me.lives++; // FUN_00484aa0
+      // FUN_00484aa0: a life up to 5 (else +300 points, not ported); only when one was added FUN_00483530 →
+      // FUN_0040b270: the "Life +1" message window (player 1: sprite 0xbe9, as the street's life box)
+      if (me && me.lives < 5) {
+        me.lives++;
+        w.itemMessages?.push(1, 0, 0xbe9);
+      }
       return;
     }
     // FUN_00483380: the collection count is save data (not kept); the caption

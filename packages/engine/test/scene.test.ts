@@ -1,7 +1,7 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile } from '../src/index.ts';
-import { mul, transformPoint } from '@ttotd/formats';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems } from '../src/index.ts';
+import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -740,6 +740,29 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(heldFrames).toBeGreaterThan(0);
     expect(caption).toBe({ 0x10db: 0x62f, 0x10c4: 0x631, 0x10e1: 0x635 }[held]);
     expect(captionFrames).toBe(0x96);
+  });
+
+  it('a civilian\'s life item (record @00512ac8, FUN_004832e0): +1 life and the "Life +1" window; none at 5 lives', () => {
+    const s = loadScene(dir!, 1, 13, Infinity);
+    const w = s.world, pe = w.pe!, me = w.players![0]!;
+    const pushed: number[][] = [];
+    const msgs = w.itemMessages!;
+    const push = msgs.push.bind(msgs);
+    msgs.push = (item: number, y = 0, extra?: number) => {
+      pushed.push([item, y, extra ?? -1]);
+      push(item, y, extra);
+    };
+    for (const lives of [3, 5]) {
+      me.lives = lives;
+      const h = new HeldItems();
+      h.attach(0x00512ac8, 0x800000);
+      const held = h.step(w, pe, [undefined, undefined, undefined, undefined, undefined, { matrix: identity() }], 0);
+      expect(held.items[0]?.model).toBe(0x1100); // the LIFE box in her hand (joint 5)
+      const r = h.step(w, pe, [], 0x940100);
+      expect(r.segFlags).toBe(0x140100); // the mask is cleared
+    }
+    expect(me.lives).toBe(5);
+    expect(pushed).toEqual([[1, 0, 0xbe9]]); // only the first: at 5 lives none was added
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
