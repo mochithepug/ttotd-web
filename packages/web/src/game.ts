@@ -661,13 +661,12 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   const ch = g.world.challengeHud, chEl = $('game-challenge');
   chEl.hidden = !ch;
   chEl.hidden = true; // drawn from the exe's sprites (drawTitle)
-  // continue / game over are drawn from the exe's sprites (drawTitle); the keys go in the status line
+  // continue / game over are drawn from the exe's sprites (drawTitle) — no extra text, as in the original
   $('game-continue').hidden = true;
   // the debug line (lives · rank · word level) only in the dev mode
   const dev = new URLSearchParams(location.search).has('dev');
   $('game-debug').textContent = dev && me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
   if (p.done) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
-  else if (me?.state === 'continue') setStatus('Enter: continue · any other key: count down faster');
   else setStatus(g.note ?? '');
 }
 
@@ -728,18 +727,17 @@ function drawTitle(g: Game, rect: DOMRect) {
   ctx.clearRect(0, 0, w, h);
   const s = w / 640;
   if (g.world.results) drawResults(ctx, g.world.results, s);
-  // the continue countdown (FUN_00483970 → FUN_00487620 / FUN_00487660, FUN_004940a0 → layer 2, anchor 0: top-left):
-  // "CONTINUE" 0x242 at (@005b99d8[p] = 48, 170) and the digit 0x5f + (countdown >> 12) at (48 + 212, 160), both
-  // ×(0.6, 0.8). Game over with one player draws nothing (FUN_004876a0 only while another player is in play) for
-  // 0x78 frames, then the title.
+  // the continue countdown in typing mode (FUN_00451cc0; FUN_00493d60, anchor 0: top-left, scale 1): "CONTINUE?"
+  // 0x242 at (128, 200) and the digit 0x5f + (countdown >> 12) at (482, 188). (FUN_00487620 / FUN_00487660's smaller
+  // per-player pair at (48 / 368, 170) is the other modes'.) Game over with one player draws nothing for 0x78 frames.
   const pl = g.world.players?.[0];
   if (pl?.state === 'continue') {
     const put = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
-      if (img) ctx.drawImage(img, x * s, y * s, img.width * 0.6 * s, img.height * 0.8 * s);
+      if (img) ctx.drawImage(img, x * s, y * s, img.width * s, img.height * s);
     };
-    put(0x242, 48, 170);
-    put(0x5f + Math.max(0, Math.min(9, (pl.countdown ?? 0) >> 12)), 48 + 212, 160);
+    put(0x242, 128, 200);
+    put(0x5f + Math.max(0, Math.min(9, (pl.countdown ?? 0) >> 12)), 482, 188);
   }
   // the lives (FUN_00487d40, player 1) while the letterbox is gone (mode 2): "1P" at (30, 412), then a torch per life
   // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0)

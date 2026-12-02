@@ -1704,9 +1704,11 @@ its distance)`; 0x400 toggled to hide the box).
 
 ## Continue / game over screens (drawn 2026-12-03)
 
-- The countdown (state 4, FUN_00483970 → FUN_00487620 / FUN_00487660 → FUN_004940a0 → FUN_00494000: a layer-2
-  sprite queue, anchor 0 = top-left): "CONTINUE?" sprite 0x242 at (@005b99d8[p] — 48 / 368, 170) ×(0.6, 0.8) and the
-  digit 0x5f + (DAT_00a14428 >> 12) at (+212, 160) ×(0.6, 0.8).
+- Typing mode's countdown (FUN_00451cc0, by the user's capture of the original): "CONTINUE?" sprite 0x242 at (128,
+  200) and the digit 0x5f + (DAT_00a11854 >> 12) at (482, 188), scale 1, anchor 0 (top-left; FUN_00493d60). The
+  per-player pair FUN_00487620 / FUN_00487660 (0x242 at (@005b99d8[p] = 48 / 368, 170) ×(0.6, 0.8), the digit at
+  +212, 160; FUN_004940a0 → the layer-2 queue FUN_00494000, its flags | 0x700 = a blend mode) is for the other
+  modes (the state-4 task draws it only when FUN_00411600 allows, not in typing mode).
 - Game over (state 6, FUN_00483b90 → FUN_00483c30): 0x78 frames, then FUN_00484430(9) (the title); FUN_004876a0's
   sprite 0x4ab (×(0.6, 0.7) at @005b99e0[p], 170) only while another player is still in play (DAT_00a3b840 ≠ 0) —
   with one player nothing is drawn.

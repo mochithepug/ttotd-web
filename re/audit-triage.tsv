@@ -579,7 +579,8 @@
 00492780	presentation	results: the high-score name entry (not ported)
 004927f0	presentation	results: the high-score name entry (not ported)
 004926f0	presentation	results: the high-score name entry (not ported)
-00487620	covered	the continue sprite 0x242 (web game.ts)
-00487660	covered	the continue digit 0x5f + n (web game.ts)
+00487620	unreachable	the per-player CONTINUE sprite: other modes (typing mode draws FUN_00451cc0)
+00487660	unreachable	the per-player continue digit: other modes
 004876a0	covered	game over sprite 0x4ab — only with another player in play (one player: nothing)
 00483c30	covered	game over: 0x78 frames, then the title (web game.ts)
+00451cc0	covered	typing mode continue screen: 0x242 at (128, 200), digit at (482, 188) (web game.ts)
