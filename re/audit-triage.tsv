@@ -64,10 +64,10 @@
 004848a0	unreachable	the player hurting a civilian (−1 life, rank −2): needs flag 8 from the shot, which a civilian (word owner) always absorbs in typing mode
 00483540	unreachable	the civilian-hit marker (with FUN_004848a0)
 004826d0	covered	civilian push radius fade (op 0x16): civilians never take part in pushing, no effect
-00482370	presentation	effects attached to a civilian's joints (civilian ops 0x13 / 0x14 / 0x15; etc_1.bin models) — not voice lists as noted earlier
-00482140	presentation	civilian op 0x13: attach an effect
-004821c0	presentation	civilian op 0x14: attach an effect
-00482250	presentation	civilian op 0x15: a weighted random pick (of the attached effects)
+00482370	covered	civilian held items: drawn + callback (none visible in Stage 1 — notes "Civilians' held items")
+00482140	covered	civilian op 0x13: attach a held item (notes "Civilians' held items")
+004821c0	covered	civilian op 0x14: attach the picked held item
+00482250	covered	civilian op 0x15: weighted pick of a held item
 00476490	unreachable	civilian translucent extras: only with DAT_00a11852 (op 0x14; Stage 1 sets 0)
 004827a0	presentation	civilian voice set (op 0x2a)
 00495bb0	presentation	sound

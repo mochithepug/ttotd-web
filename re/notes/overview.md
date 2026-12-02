@@ -1606,3 +1606,20 @@ its distance)`; 0x400 toggled to hide the box).
 - State 8 (before each run, 180 frames): FUN_00493cb0 with sprite 0xb90 − i / 60 at (320, 180), anchor 10, alpha
   (struct field 11 → FUN_004c4e40's colour alpha) 1 − (i % 60) / 60. Sprites 0xb8d…0xb90 are the digits 0…3: "3, 2, 1".
 - State 4 (the run), its first 30 steps (i < 0x1e): sprite 0xb8d "0", alpha 1 − (i % 30) / 30.
+
+## Civilians' held items (ops 0x13 / 0x14 / 0x15) — checked 2026-12-03, nothing to port for Stage 1
+
+- Op 0x15 (`FUN_00482250`) picks a record from a weighted list {i32 weight, record}… −1; op 0x14 (`FUN_004821c0`)
+  attaches the pick, op 0x13 (`FUN_00482140`) a fixed record, each with a flag mask. Record (31 words): joint, model,
+  kind, rotX / rotY / rotZ, a callback, then six {x, y, z, scale} rows (by civilian +0x82). `FUN_00482370` (every
+  frame from `FUN_0047ffc0`) draws them at the joint and runs the callback; when the civilian's segment flags hit
+  the mask the callback hands it over:
+  - `FUN_004832e0` (record @00512ac8, model 0x1100 common.bin, kind −1): a life (`FUN_00484aa0`) — used by five
+    scripts (e.g. kind 33 @0051648c), none in Stage 1.
+  - `FUN_00483380` (records @00512b48…, etc_1.bin models): a collectible — DAT_00a3bae0[kind] + 1 (save data,
+    `FUN_0044e5f0`) and a 150-frame caption (`FUN_00467470` → `FUN_00467360`: sprite @00512a36[kind] at (320, 378) +
+    0x652 under it; kind 0 is 0x62f, Japanese "got the shotgun").
+- Stage 1: only the block 13 woman (kind 40 @00516eac) has one — op 0x15 on @00516e90 (kind 0 ×12, 2 ×3, 6 ×1),
+  handed over at segment 0x940100 ("Thank you. Please take this."). The user's capture of the original shows nothing
+  in her hand and no caption: the item models (etc_1.bin) and the caption's texture set are not loaded in play
+  (FUN_00493cb0 draws only a loaded set), so only the hidden save-data count changes. Not ported on purpose.

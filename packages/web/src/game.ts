@@ -380,7 +380,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0,
   };
   // debug: the running game for inspection from the console / test scripts
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id) });
   // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames); `autotype=N` only
   // for the first N frames
   const q = new URLSearchParams(location.search);
