@@ -300,6 +300,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   for (let id = 0xc9; id <= 0xcc; id++) await loadSprite(a, id);
   // the results screen (FUN_00492a60): the layout atlas 0x240, the gauge 0xdb5 / 0xdb6, the portraits 0 / 1
   for (const id of [0x240, 0xdb5, 0xdb6, 0, 1]) await loadSprite(a, id);
+  // the continue screen (FUN_00487620 / FUN_00487660): "CONTINUE" 0x242 and the digits 0x5f…0x68
+  for (let id = 0x242; id <= 0x242; id++) await loadSprite(a, id);
+  for (let id = 0x5f; id <= 0x68; id++) await loadSprite(a, id);
   // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
   // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
   for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
@@ -506,8 +509,9 @@ function stepFrame(g: Game, enter: boolean) {
   // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
   g.bars = g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE));
   g.stepper.step(enter);
-  // game over (player state 6): shown for 3 s, then back to the menu (the results / title flow is not ported)
-  if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 180) {
+  // game over (player state 6): with one player nothing is drawn; FUN_00483c30 waits 0x78 frames, then the title
+  // (here: back to the menu — the title / name entry flow is not ported)
+  if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
     quitGame();
     return;
   }
@@ -657,12 +661,13 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   const ch = g.world.challengeHud, chEl = $('game-challenge');
   chEl.hidden = !ch;
   chEl.hidden = true; // drawn from the exe's sprites (drawTitle)
-  const cont = $('game-continue');
-  cont.hidden = !me || (me.state ?? 'playing') === 'playing';
-  if (me?.state === 'continue') cont.innerHTML = `CONTINUE? ${Math.max(0, (me.countdown ?? 0) >> 12)}<small>Enter: continue · any key: count faster</small>`;
-  else if (me?.state === 'over') cont.textContent = 'GAME OVER';
-  $('game-debug').textContent = me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
+  // continue / game over are drawn from the exe's sprites (drawTitle); the keys go in the status line
+  $('game-continue').hidden = true;
+  // the debug line (lives · rank · word level) only in the dev mode
+  const dev = new URLSearchParams(location.search).has('dev');
+  $('game-debug').textContent = dev && me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
   if (p.done) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
+  else if (me?.state === 'continue') setStatus('Enter: continue · any other key: count down faster');
   else setStatus(g.note ?? '');
 }
 
@@ -723,6 +728,19 @@ function drawTitle(g: Game, rect: DOMRect) {
   ctx.clearRect(0, 0, w, h);
   const s = w / 640;
   if (g.world.results) drawResults(ctx, g.world.results, s);
+  // the continue countdown (FUN_00483970 → FUN_00487620 / FUN_00487660, FUN_004940a0 → layer 2, anchor 0: top-left):
+  // "CONTINUE" 0x242 at (@005b99d8[p] = 48, 170) and the digit 0x5f + (countdown >> 12) at (48 + 212, 160), both
+  // ×(0.6, 0.8). Game over with one player draws nothing (FUN_004876a0 only while another player is in play) for
+  // 0x78 frames, then the title.
+  const pl = g.world.players?.[0];
+  if (pl?.state === 'continue') {
+    const put = (id: number, x: number, y: number) => {
+      const img = spriteImages.get(id);
+      if (img) ctx.drawImage(img, x * s, y * s, img.width * 0.6 * s, img.height * 0.8 * s);
+    };
+    put(0x242, 48, 170);
+    put(0x5f + Math.max(0, Math.min(9, (pl.countdown ?? 0) >> 12)), 48 + 212, 160);
+  }
   // the lives (FUN_00487d40, player 1) while the letterbox is gone (mode 2): "1P" at (30, 412), then a torch per life
   // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0)
   const me = g.world.players?.[0];

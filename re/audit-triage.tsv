@@ -394,8 +394,8 @@
 00423da0	covered	skip_task — evtplayer skip
 00423d80	covered	skip_task_start
 00423e40	covered	skip flag clear (DAT_00a1112c) — frame.ts sceneSkipped
-004940a0	covered	"press Enter to skip" sign (web game.ts)
-00494000	presentation	sprite draw
+004940a0	covered	layer sprite (web game.ts)
+00494000	covered	layer sprite queue (web game.ts)
 0041fe50	covered	spawn (positioned) — FrameStepper.add
 0040ec80	covered	hit lists per frame — core/shot.ts
 004106f0	covered	hit list helper
@@ -579,3 +579,7 @@
 00492780	presentation	results: the high-score name entry (not ported)
 004927f0	presentation	results: the high-score name entry (not ported)
 004926f0	presentation	results: the high-score name entry (not ported)
+00487620	covered	the continue sprite 0x242 (web game.ts)
+00487660	covered	the continue digit 0x5f + n (web game.ts)
+004876a0	covered	game over sprite 0x4ab — only with another player in play (one player: nothing)
+00483c30	covered	game over: 0x78 frames, then the title (web game.ts)

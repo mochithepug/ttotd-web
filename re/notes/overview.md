@@ -1701,3 +1701,12 @@ its distance)`; 0x400 toggled to hide the box).
   history's mean / spread (FUN_00492450). Drawn with a layout (@005bbeb0: count +4, elements +8, 0x24 bytes each:
   i32 x, y, texture rect, +0x20 texture, +0x22 shown, +0x23 a digit table in use) toggled by FUN_00495e60 and fed by
   FUN_00495f00 / FUN_00495eb0; the task FUN_00493460 runs states 0–10.
+
+## Continue / game over screens (drawn 2026-12-03)
+
+- The countdown (state 4, FUN_00483970 → FUN_00487620 / FUN_00487660 → FUN_004940a0 → FUN_00494000: a layer-2
+  sprite queue, anchor 0 = top-left): "CONTINUE?" sprite 0x242 at (@005b99d8[p] — 48 / 368, 170) ×(0.6, 0.8) and the
+  digit 0x5f + (DAT_00a14428 >> 12) at (+212, 160) ×(0.6, 0.8).
+- Game over (state 6, FUN_00483b90 → FUN_00483c30): 0x78 frames, then FUN_00484430(9) (the title); FUN_004876a0's
+  sprite 0x4ab (×(0.6, 0.7) at @005b99e0[p], 170) only while another player is still in play (DAT_00a3b840 ≠ 0) —
+  with one player nothing is drawn.
