@@ -25,7 +25,7 @@
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage } from '@ttotd/formats';
 import type { ShotTarget } from '../core/shot.ts';
 import { toAngle } from '../core/angles.ts';
-import type { DrawItem, GameObject, ItemState, World } from '../core/object.ts';
+import type { DrawItem, GameObject, ItemMessage, ItemState, World } from '../core/object.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -80,7 +80,10 @@ function release(w: World, pe: PeImage, item: number, pos: Vec3, lifetime: LifeT
   s.savedRank = deck?.rank ?? 0;
   applyItem(w, item);
   if (item === 1) w.addObject?.(new LifeUp(w, pos, lifetime));
-  else w.addObject?.(new ItemPickup(pe, item, pos, lifetime));
+  else {
+    w.addObject?.(new ItemPickup(pe, item, pos, lifetime));
+    w.itemMessages?.push(item); // FUN_0040b0b0: the item's message (mode 5 has none)
+  }
   if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
 }
 
@@ -109,6 +112,7 @@ export function challengeBonus(w: World, pe: PeImage): number {
   s.savedRank = deck?.rank ?? 0;
   applyItem(w, item);
   if (item === 1) for (const p of w.players ?? []) if ((p.state ?? 'playing') === 'playing' && p.lives < 5) p.lives++; // FUN_00484aa0
+  w.itemMessages?.push(item, -160); // FUN_0040b1d0: its message, 160 higher
   if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
   return item;
 }
@@ -209,6 +213,7 @@ class LifeUp implements GameObject {
       // collected at once (flag 8): FUN_00484aa0 — a life up to DAT_00a11340 = 5 (else +300 points, not ported)
       const p = w.players?.[0];
       if (p && p.lives < 5) p.lives++;
+      w.itemMessages?.push(1, 0, 0xbe9); // FUN_0040b270 (player 1: flags 2 → sprite 0xbe9 at (176, 362))
       this.t = 1;
     }
     if (this.t > 0 && ++this.t > 0x31) {
@@ -230,6 +235,31 @@ class LifeUp implements GameObject {
 }
 
 /** FUN_00463de0 / task FUN_00463eb0: any other item. */
+/**
+ * The item messages (`FUN_0040b0b0` / `FUN_0040b1d0` / `FUN_0040b270` → tasks `FUN_0040b110` / `FUN_0040b220`): each
+ * takes a ticket (DAT_005f1bed) and waits for its turn (DAT_005f1bee); shown for t = 0…0x78, then the next. Drawn by
+ * `FUN_0040af60` (web game.ts): the window sprite @00597a7c[item] centred at (320, 362 + y) and over it the item's model
+ * @00597ad4[item] at view (−(x + bx) / P, −(y + by) / P, −1), rotY(364·t − 21840), scale s · 0.03 ({bx, by, s}
+ * @00597b30[item]), white light.
+ */
+export class ItemMessages implements GameObject {
+  private queue: ItemMessage[] = [];
+
+  push(item: number, y = 0, extra?: number) {
+    this.queue.push(extra === undefined ? { item, t: 0, y } : { item, t: 0, y, extra });
+  }
+
+  update(w: World) {
+    const m = this.queue[0];
+    w.itemMessage = m ? { ...m } : undefined;
+    if (m && ++m.t > 0x78) this.queue.shift();
+  }
+
+  draw(): DrawItem[] {
+    return [];
+  }
+}
+
 class ItemPickup implements GameObject {
   dead?: boolean;
   flags = 0x80000009;

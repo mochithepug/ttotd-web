@@ -1545,7 +1545,7 @@ its distance)`; 0x400 toggled to hide the box).
   (DAT_00a3bac4 += 2), 0x12 / 0x15 900-frame effects (DAT_00a3bad0 0x400 / 0x2000), 0x13 / 0x14 FUN_004b27e0 /
   FUN_004b2840 (all words finish). Not ported (mode 0 only).
 
-## Item message window (found 2026-12-02, not ported yet)
+## Item message window (ported 2026-12-02: engine objects/items.ts ItemMessages, web game.ts loadSpriteQuad)
 
 - `FUN_00458220` (an item comes out) → `FUN_0040b0b0(prop)` (not for item 1, not in mode 5): task `FUN_0040b110`
   with item = prop +0x1a0, flags = prop +0x34, a ticket DAT_005f1bed++. Messages queue: a task draws only while its
@@ -1556,4 +1556,5 @@ its distance)`; 0x400 toggled to hide the box).
   @00597a7c[item] at (x + 320, y + 362), FUN_00493d60 4th arg 2.0 (likely depth), flags 10 (centred). Sprites are
   256×64 (scr_tod_itm_*.bin: 6 "Genre Dictionary — Same genre words" 0xb93, 11 "Alien Dictionary" 0xbcf, 7–9 / 17
   "Tranquilizer" 0xe4f, 5 0xdde, 19 0xc1b, 20 0xe32…); the window leaves room on its left for the icon, so the icon
-  is drawn over the sprite (the port's 2D overlay canvas would cover a WebGL icon — needs a GL sprite or ordering).
+  is drawn over the sprite. The port draws the window as a textured quad in the 3D view (depth always, no depth write)
+  so the model can go over it; the 2D overlay canvas would have covered it.

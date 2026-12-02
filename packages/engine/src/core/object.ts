@@ -32,6 +32,15 @@ export interface DrawItem {
   group?: number;
 }
 
+/** FUN_0040af60's arguments: the item, its frame t (0…0x78), the y offset (0, or −160 for the challenge bonus). */
+export interface ItemMessage {
+  item: number;
+  t: number;
+  y: number;
+  /** FUN_0040b110's extra sprite for a life (0xbe9 at (176, 362) for player 1), if any. */
+  extra?: number;
+}
+
 /** Motions by global id: frame counts from the exe table, data once loaded. */
 /** A zombie in the queue: its distance key and where its places go (+0x1321 all, +0x1322 not backing off). */
 export interface QueueEntry {
@@ -123,6 +132,10 @@ export interface World {
   missionCard?: import('../objects/mission-card.ts').MissionCardView;
   /** Clears the challenge flag DAT_0087b95c (a player was hit: the challenge fails). */
   clearChallenge?: () => void;
+  /** The item message on screen this frame (objects/items.ts ItemMessages: FUN_0040af60's item, frame, y offset). */
+  itemMessage?: ItemMessage;
+  /** The item message queue (set by the stepper). */
+  itemMessages?: { push(item: number, y?: number, extra?: number): void };
   /** DAT_00a3b804 (event op 0x1D): 1 = it rains (objects/rain.ts). */
   rain?: number;
   /** DAT_00a14430: an attack hit player 1 this frame (FUN_004846d0) — the screen shake starts (core/frame.ts). */

@@ -14,6 +14,7 @@ import { Scenery } from '../objects/t41-scenery.ts';
 import { MissionCard } from '../objects/mission-card.ts';
 import { ShotMarks } from '../objects/shot-marks.ts';
 import { Rain } from '../objects/rain.ts';
+import { ItemMessages } from '../objects/items.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
@@ -196,6 +197,10 @@ export class FrameStepper {
     this.objects.push({ obj: this.marks, type: -1 });
     // FUN_00451f60 → FUN_0047f3c0: the rain's drops (150 rand calls at the stage's start), task FUN_0047f1c0
     this.objects.push({ obj: new Rain(world.rand), type: -1 });
+    // the item messages' queue (FUN_0040b0b0 … tasks FUN_0040b110 / FUN_0040b220)
+    const messages = new ItemMessages();
+    world.itemMessages = messages;
+    this.objects.push({ obj: messages, type: -1 });
     world.freeBoxSlots ??= () => this.boxes.freeSlots();
     if (world.words) world.words.onSetup = () => this.boxes.clearWords(world);
     world.addObject = (obj) => {

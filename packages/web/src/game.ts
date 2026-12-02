@@ -47,6 +47,8 @@ import {
   STAGE_EVENT_FILES,
   type Mat4,
   type PolModel,
+  scaleLocal,
+  translateLocal,
 } from '@ttotd/formats';
 import { CANCEL_KEY, CrtRand, FrameStepper, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
 import { Assets } from './assets';
@@ -116,6 +118,32 @@ async function loadSprite(a: Assets, id: number) {
   const t = (await a.textures(set.name, false))?.get(k);
   if (t) spriteImages.set(id, textureCanvas(t));
 }
+/**
+ * Sprites drawn inside the 3D view (the item message window, which its item model is drawn over): a quad with the
+ * sprite's texture, depth test always, no depth write, blended (ISP 0xE4000000, TSP 0x94902000), unlit.
+ */
+const spriteQuads = new Map<number, { gpu: GpuModel; tex: TextureSource; width: number; height: number } | null>();
+
+async function loadSpriteQuad(a: Assets, id: number) {
+  if (spriteQuads.has(id) || !renderer) return;
+  spriteQuads.set(id, null);
+  const setIndex = a.pe.i32(0x005c1258 + id * 4), texId = a.pe.i32(0x005c5028 + id * 4);
+  const set = a.sets.find((s) => s.index === setIndex);
+  const k = set ? set.textures.findIndex((t) => t.id === texId) : -1;
+  if (!set || k < 0) return;
+  const tex = await a.textures(set.name, false);
+  const t = tex?.get(k);
+  if (!tex || !t) return;
+  // a unit quad, (−0.5, −0.5)…(0.5, 0.5); texture row 0 is the picture's bottom
+  const v = new Float32Array([-0.5, 0.5, 0, 0, 0, 1, 0, 1, -0.5, -0.5, 0, 0, 0, 1, 0, 0, 0.5, 0.5, 0, 0, 0, 1, 1, 1, 0.5, -0.5, 0, 0, 0, 1, 1, 0]);
+  const model: PolModel = {
+    index: 0, offset: 0, flags: 0, center: [0, 0, 0], radius: 1,
+    meshes: [{ pcw: 0, isp: 0xe4000000, tsp: 0x94902000, tcw: 0, center: [0, 0, 0], radius: 1, texture: k, specularPower: 0, ambientScale: 1, alpha: 1, color: [1, 1, 1], specular: [0, 0, 0],
+      prims: [{ flags: 0, list: false, cull: 0, smooth: true, vertices: v, sources: new Int32Array(4) }] }],
+  };
+  spriteQuads.set(id, { gpu: renderer.upload([model]), tex, width: t.width, height: t.height });
+}
+
 /** Models by global id (null while loading or missing). */
 const modelCache = new Map<number, { gpu: GpuModel; tex?: TextureSource; model: PolModel } | null>();
 
@@ -225,6 +253,13 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // the typing HUD's models (objects/typing-hud.ts): the glass, RANK, its letters, PERFECT, the digits, the gauge, 1UP
   const hud = [0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
   await Promise.all(hud.map((id) => loadModel(a, id)));
+  // the item messages (FUN_0040af60): each item's window sprite and model
+  for (let i = 1; i < 22; i++) {
+    const sp = a.pe.i32(0x00597a7c + i * 4), md = a.pe.i32(0x00597ad4 + i * 4);
+    if (sp) await loadSpriteQuad(a, sp);
+    if (md) await loadModel(a, md);
+  }
+  await loadSpriteQuad(a, 0xbe9);
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   const player = new EventPlayer(ef, {
@@ -499,6 +534,32 @@ function draw(g: Game) {
       const lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
       const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha) } : {};
       r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting, fog: false, colorOverride: d.color, normalizeNormals: true, ...fade });
+    }
+    // FUN_0040af60: the item message — its window, then the item's model over it (objects/items.ts ItemMessages)
+    const msg = g.world.itemMessage, pe = assets!.assets.pe;
+    if (msg) {
+      const P = g.world.projScale;
+      // a sprite centred at (x, y) on the 640×480 screen, in front of everything (game view space, z = −1)
+      const quad = (id: number, x: number, y: number) => {
+        const q = spriteQuads.get(id);
+        if (!q) {
+          if (q === undefined) void loadSpriteQuad(assets!.assets, id);
+          return;
+        }
+        const local = scaleLocal(translateLocal(identity(), (x - 320) / P, (240 - y) / P, -1), q.width / P, q.height / P, 1);
+        r.draw(q.gpu, q.tex, { ...opts, world: toWorld(local), lit: false, fog: false, culling: false });
+      };
+      const sprite = pe.i32(0x00597a7c + msg.item * 4), model = pe.i32(0x00597ad4 + msg.item * 4);
+      if (sprite) quad(sprite, 320, 362 + msg.y);
+      if (msg.extra) quad(msg.extra, 176, 362 + msg.y);
+      const m = model ? modelCache.get(model) : undefined;
+      if (model && m === undefined) void loadModel(assets!.assets, model);
+      if (m) {
+        const e = 0x00597b30 + msg.item * 12, k = Math.fround(pe.f32(e + 8) * 0.03);
+        let local = translateLocal(identity(), -pe.f32(e) / P, -(msg.y + pe.f32(e + 4)) / P, -1);
+        local = scaleLocal(rotateYLocal(local, (364 * msg.t - 21840) & 0xffff), k, k, k);
+        r.draw(m.gpu, m.tex, { ...opts, world: toWorld(local), lighting: boxLight, fog: false, normalizeNormals: true });
+      }
     }
     for (const t of temp) t.dispose();
   }

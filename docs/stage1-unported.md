@@ -10,7 +10,7 @@ the box's glass, the shot marker. Still missing that shows in Stage 1, most visi
   (`FUN_004375f0`), blood on hits (`FUN_00411df0`), water splashes (`FUN_00445a40`, `FUN_0042bf90`), breakable
   prop pieces (`FUN_00458980`), effects attached to civilians (`FUN_00482370`), the animated sign (`FUN_00493df0`),
   the agile zombie's draw extras (`FUN_00438ff0`).
-- **Item pickup effect and BONUS message** (`FUN_0040b0b0`, `FUN_0040b1d0`).
+- ~~**Item message window**~~ (done 2026-12-02: `FUN_0040b0b0` / `FUN_0040b1d0` / `FUN_0040af60`).
 - **Light set 1** (event ops 0x19 / 0x24 / 0x27, blocks 1 and 14); ops 0x18 / 0x20 / 0x23 are ported (evtplayer).
 - **Systems**: score and statistics, the results screen (type 0x61 after the boss), sound / music / voices.
 Not needed for Stage 1: op 0x1E (its value is never read), the point lights (`FUN_004724a0`, op 0x15 sets 0 only),
