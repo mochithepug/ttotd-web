@@ -358,6 +358,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     players: [{ lives: startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
     civilians: 0,
     stage,
+    sound: (id) => sound.play(id),
     // the save's results history per stage (FUN_00492880) — kept in this browser
     resultHistory: {
       load: (st) => {

@@ -175,6 +175,8 @@ export interface World {
    * the default floor (event op 0x1A).
    */
   floorAt?(x: number, y: number, z: number): number;
+  /** A sound request (FUN_00495660(id) — formats/sound.ts; the web plays it). */
+  sound?(id: number): void;
   /** The stage (1-based; the results screen's history and defaults). */
   stage?: number;
   /** The results screen (objects/results.ts) for the screen layer; resultsUp while it runs. */

@@ -291,6 +291,7 @@ class ItemPickup implements GameObject {
     }
     // collected at once (flag 8): its points @005b6ec0[item] (3 → 50, 4 → 100) to the shooter (FUN_00484c40)
     if (this.t === 0) {
+      w.sound?.(0x3616a9); // ITEM_22
       addPoints(statsOf(w, 0), this.points);
       this.t = 1;
     }

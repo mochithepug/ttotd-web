@@ -228,10 +228,12 @@ export class WordBox {
       // flag 0x200000 owners, which FUN_004b3e50 handles — not ported)
       this.misses++;
       this.hud?.miss();
+      w.sound?.(0x5517a9); // FUN_004b32f0: MISINPUT1 (player 1)
       if (!(this.owner.wordFlags & 0x200000)) this.missed = true;
       return;
     }
     st.correct++; // FUN_00484da0: a hit / the word complete
+    if (this.owner.wordFlags & 8) w.sound?.(0x3416a9); // FUN_004b32f0, owner word flag 8: GUN5 (player 1)
     this.accept(w, this.typed + (t[this.typed] === ' ' && key !== ' ' ? 2 : 1)); // a skipped space
   }
 

@@ -83,6 +83,7 @@ export class Results implements GameObject {
     this.digits = l.elements.map(() => undefined);
     // FUN_00492a60: the HUD's lives hidden (DAT_00a14048 | 0x10), bars in (mode 4), two "enemies" for the script
     w.setHudMode?.(4);
+    w.sound?.(0x80000000); // FUN_00492a60: the music off
     w.enemies = 2;
     w.resultsUp = true;
     // FUN_00492880 (one player)
@@ -219,6 +220,7 @@ export class Results implements GameObject {
         this.alpha = f32(this.alpha + f32(0.02));
         if (this.alpha >= 1) {
           this.alpha = 1;
+          w.sound?.(0x10000003); // FUN_00491440: the music (index 3)
           this.state = 1;
           this.sub = 0;
           // FUN_00491af0
@@ -235,6 +237,7 @@ export class Results implements GameObject {
         this.revealThen(0x71, 0xb, [1, 1, 1, 1, 2, 3, 2, 2, 1, 1, 1, 1], 0x1c, () => {
           this.num(0x94, this.value, 4, 3);
           this.show(0x8e, true);
+          w.sound?.(0x716a9); // BLOOD07: the splat
         }, 0x1e, () => {}, 1); // one player: sub-state 3 → 8 (1 frame) → state 3
         break;
       case 3:
@@ -245,12 +248,14 @@ export class Results implements GameObject {
           if ((r >= 0xb && r <= 0x13) || s > 2) s = 3;
           this.setDigit(0xbb, 0x005c1118, s);
           this.show(0xbb, true);
+          w.sound?.(0x716a9);
         }, 0x65, () => {
           // FUN_00491fc0: within the top 10 — a life and "+1"
           if (this.place < 0xb) {
             addLife(w, 0);
             this.setNumber(0x9a, 1, false, 0x005b9fc0, 1);
             this.show(0x99, true);
+            w.sound?.(0x716a9);
           }
         }, 0xf0, () => (w.enemies = 1));
         break;

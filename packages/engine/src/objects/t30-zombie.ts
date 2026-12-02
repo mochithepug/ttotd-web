@@ -213,6 +213,7 @@ export class Zombie implements GameObject, WordOwner {
       this.sparks.push({ part, frame: 0 }); // FUN_004430d0 weapon 1 → FUN_00411bc0(obj, part, 0.75)
       const res = this.hitResult[p];
       if (res === 1 || res === 3 || res === 4) this.kindByArms(w); // FUN_004430d0 → FUN_004432f0
+      if (res === 5) w.sound?.(this.skeleton === 2 ? 0xf16a9 : 0x1116a9); // FUN_004430d0: a part already done
       if (this.flags2 & 0x80000000) continue;
       if (!(this.flags & 0x4000000)) {
         this.hitEntry(w, p);
