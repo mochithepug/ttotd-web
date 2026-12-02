@@ -282,6 +282,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   await loadSprite(a, 0x69f);
   // the boss card's scroll (FUN_004251d0): scr_tod_boss1 0xb85…0xb8c
   for (let id = 0xb85; id <= 0xb8c; id++) await loadSprite(a, id);
+  // G's file (FUN_00425420): the cover, the pages, Stage 1's picture page and the boss's name plates
+  for (const id of [0x81e, 0x81f, 0x18d1]) await loadModel(a, id);
+  for (const id of [0xcf, 0xdd]) await loadSprite(a, id);
   // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
   // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
   for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
@@ -657,6 +660,8 @@ function drawTitle(g: Game, rect: DOMRect) {
       x += 11.2;
     }
   }
+  // G's file's name plates (objects/boss-file.ts: FUN_00425420 → FUN_00493cb0, top-left, fading in)
+  for (const sp of g.world.bossFile?.sprites ?? []) sprite(sp.id, sp.x, sp.y, 0, sp.alpha);
   // the boss card's scroll (FUN_004251d0, 30 ≤ t ≤ 150): four sprites 0xb85… centred at ((i + 1) · 128, 334)
   const bc = g.world.bossCard;
   if (bc !== undefined && bc >= 0x1e && bc <= 0x96) for (let i = 0; i < 4; i++) sprite(0xb85 + i, (i + 1) * 128, 334, 10);

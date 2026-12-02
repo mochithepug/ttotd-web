@@ -187,6 +187,10 @@ export interface World {
    * towards 0.4 for t < 30 and back for t > 150; the instruction scroll (sprites 0xb85…0xb88) shows in between.
    */
   bossCard?: number;
+  /** Camera path `id` at time `t` (FUN_0040e8b0), for objects that drive the camera themselves (G's file). */
+  sampleCamera?(id: number, t: number): { eye: number[]; target: number[] } | undefined;
+  /** G's file's name plates (objects/boss-file.ts), for the screen layer. */
+  bossFile?: import('../objects/boss-file.ts').BossFileView;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
   cameraOverride?: { eye: [number, number, number]; target: [number, number, number] };
   /** The default floor (event op 0x1A, DAT_00a3b80c). */

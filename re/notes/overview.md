@@ -1570,7 +1570,14 @@ its distance)`; 0x400 toggled to hide the box).
   (type 0x24, `FUN_004782e0`, extra +0). The civilians' own skeletons have only a face on the head — the women had
   no hair until this was ported.
 
-## Looking for "G's file" in the boss intro (2026-12-02, not found)
+## "G's file" — the boss intro (found and ported 2026-12-02: engine objects/boss-file.ts)
+
+- Found through its models (etc_2.bin #2 / #3 = 0x81e cover / 0x81f page, after the user spotted the textures):
+  task `FUN_00425420`, started by `FUN_004253d0(@0058fc38)` from the daemon's set-up `FUN_004b4330` (kind 1); it
+  waits for flag 2 (DAT_00a396c2, the daemon at camera time 830) and drives the camera on path 64 itself. The earlier
+  search below missed it because the audit had FUN_00425420 as an "effect task".
+
+### The earlier search (kept for the record)
 
 - The user's video shows, between "Suffer, like G did" + the car sweep and the scroll, ~5 s of Kuarl with a 3D folding
   book ("G's file" cover) — in our run that is block 14's `wait 300 frames` at frame ~958 (camera path 63 held at

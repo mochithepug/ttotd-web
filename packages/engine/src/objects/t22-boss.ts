@@ -22,6 +22,7 @@ import { identity, rotateYLocal, transformDir, transformPoint, type SpawnRecord 
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { Daemon } from './t22-daemon.ts';
+import { BossFile } from './boss-file.ts';
 import { heading } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
@@ -86,6 +87,8 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.phase2Hp = i16(rec.tail, 14);
     this.awake = true;
     this.wingState = 0;
+    // FUN_004b4330 (kind 1): FUN_004253d0(@0058fc38) — G's file, waiting for flag 2 (objects/boss-file.ts)
+    if (w.pe) w.addObject?.(new BossFile(w.pe));
   }
 
   /** A completed word (word flags 4): a hit from the player. */
@@ -227,6 +230,7 @@ export class BossDaemon extends Daemon implements WordOwner {
       }
       if (t === 591) this.talking = 0;
       if (t === 830) {
+        w.flags[2] = 1; // DAT_00a396c2: G's file opens (FUN_00425420)
         this.place.pos = [-1054, 30, F(0xc3ef8ccd)];
         this.state = 2;
         this.i = 0;

@@ -189,6 +189,7 @@ export class FrameStepper {
     this.sample = sample;
     this.fightCam = new FightCamera(pe);
     world.spawn = (rec, parent) => this.add(rec, parent);
+    world.sampleCamera = (id, t) => this.sample(id, t);
     world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z, this.propMeshes());
     world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b, this.propMeshes());
     world.pushOut ??= (c, r) => pushOutAt(this.player, this.coli, c, r, this.propMeshes());

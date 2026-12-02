@@ -75,8 +75,6 @@
 004b1990	covered	repeat the last word set-up — t22-boss.ts phase one state 10 (WordDeck.lastSetup)
 0048b6f0	unreachable	game mode 3 only
 0040a030	unreachable	game mode 4 only
-004253d0	presentation	an effect object (FUN_00425420)
-00425420	presentation	effect task
 004b4840	covered	the daemon's exit at record +6 / +8 — t22-daemon.ts endPath / endTime
 004b7140	covered	path sample into the object — Daemon.follow
 0048b8c0	covered	angle helper (heading)
@@ -382,7 +380,6 @@
 004671b0	unreachable	type 0x26 hp 4
 00489f30	covered	boss body behaviour dispatch — t22-boss.ts
 0048b900	presentation	boss body intro effect task
-00425420	presentation	effect task
 00438ff0	presentation	agile zombie draw extras
 00438fb0	presentation	agile zombie draw extras
 00439030	presentation	agile zombie draw extras
@@ -532,3 +529,5 @@
 00487ce0	covered	starts the hit on the screen (objects/hit-overlay.ts)
 004251d0	covered	the boss card: light fade + instruction scroll (t22-boss.ts bossCard, web game.ts)
 00425150	covered	the boss card light step (web game.ts)
+00425420	covered	G's file, the boss intro (objects/boss-file.ts)
+004253d0	covered	starts G's file (objects/boss-file.ts)
