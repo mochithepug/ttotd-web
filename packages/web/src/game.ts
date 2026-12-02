@@ -222,8 +222,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // (@005b99e8 / @005b99ec + 0..8, shot-marks.ts) and the impact flash (0x3A + 0..0x18, FUN_00411ae0)
   const effects = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
   await Promise.all([...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)].map((id) => loadModel(a, id)));
-  // the typing HUD's models (objects/typing-hud.ts): RANK, its letters, PERFECT, the digits, the gauge, 1UP
-  const hud = [0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
+  // the typing HUD's models (objects/typing-hud.ts): the glass, RANK, its letters, PERFECT, the digits, the gauge, 1UP
+  const hud = [0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
   await Promise.all(hud.map((id) => loadModel(a, id)));
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;

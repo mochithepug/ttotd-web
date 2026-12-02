@@ -18,13 +18,19 @@
  * Gauge — `FUN_004adb50` at (−310, 154): each change of the count adds the new count to a sum; past the threshold
  *   (400, then + 100 each time; FUN_004ada70) the sum restarts and the player gets a life (FUN_00484aa0, up to
  *   DAT_00a11340 = 5; else 300 points, not ported) with the "1UP" 0x11b3 + frame (FUN_004ad980 → FUN_004ad9d0,
- *   51 frames at view (−1.879, 1.597, −5.12), rotY 0x8000, scale 0.1). Bar 0x1c28, the sum 0x1c27 (x scale
+ *   51 frames at view (−1.879, 1.597, −5.12), rotZ 0x8000, scale 0.1). Bar 0x1c28, the sum 0x1c27 (x scale
  *   (sum − 1) / threshold) and the shown sum 0x1c26 (a step towards the sum every other frame).
+ * Glass — the box breaks (`FUN_0040a330`, FUN_0040aa90's first frame): its position fitted like the box (FUN_004affd0,
+ *   the scale left at size · 0.95), then 5 rows (r = 1 … −3) of `width` shards (task `FUN_0040a550`, 60 frames): at
+ *   (x + (c + k) · s · 0.75, y + r · s · 0.75, z) for k = width / 2 down by 1 (c = (width − 1) / 2 − width / 2), scale
+ *   (1 − (rand % 25) · 0.01) · s, speed (k · 0.05, (rand % 5) · 0.07, (rand % 5) · −0.05), spins ((rand % 20) ·
+ *   0x2000 / 90, (rand % 80) · …, (rand % 20) · …), model 0xd56 + rand % 5. Each frame: vy −= 0.01, moved, turned
+ *   rotX · rotY · rotZ, sized by depth like a box, alpha 1 − (t / 60)².
  * All drawn in FUN_004aeae0 while the letterbox is in play (mode 2) for a player in play or at the continue (states
  * 5 / 4), with FUN_004ad410: translate(p · 0.2), scale(sx · s · 0.08, sy · s · 0.08, s · 0.08), the box light
  * (rotY 0x2000 · rotX 0x2000). Not ported: the sounds, player 2, modes 3 / 5, score.
  */
-import { identity, rotateYLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
+import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import { fitToScreen } from './wordbox.ts';
 
@@ -94,7 +100,20 @@ export class RankPopup {
   }
 }
 
+/** One glass piece of a broken box (FUN_0040a550). */
+interface Shard {
+  t: number;
+  pos: [number, number, number];
+  vel: [number, number, number];
+  rot: [number, number, number];
+  spin: [number, number, number];
+  scale: number;
+  model: number;
+}
+
 export class TypingHud {
+  /** The broken boxes' glass (FUN_0040a330). */
+  private shards: Shard[] = [];
   /** DAT_00839c78[0]: the PERFECT count. */
   perfect = 0;
   /** DAT_005f1bec: the rank points of finished words (a byte). */
@@ -145,7 +164,45 @@ export class TypingHud {
     this.popups.push(new RankPopup([x, pos[1], pos[2]], rank));
   }
 
+  /** FUN_0040a330: break a box (game view position ×10, frame width +0xa4, size +0x40) into glass. */
+  shatter(w: World, pos: [number, number, number], width: number, size: number) {
+    const s = f32(size * f32(0.95));
+    const p = { x: pos[0], y: pos[1], z: pos[2], s };
+    fitToScreen(p, width, w.projScale);
+    const c = Math.trunc((width - 1) / 2) - Math.trunc(width / 2);
+    for (let r = 1; r > -4; r--) {
+      for (let k = Math.trunc(width / 2), n = width; n > 0; n--, k--) {
+        const scale = f32(f32(1 - (w.rand() % 25) * f32(0.01)) * s);
+        const vy = f32((w.rand() % 5) * f32(0.07)), vz = f32((w.rand() % 5) * f32(-0.05));
+        const spin: [number, number, number] = [0, 0, 0];
+        spin[0] = Math.trunc(((w.rand() % 20) * 0x2000) / 0x5a);
+        spin[1] = Math.trunc(((w.rand() % 80) * 0x2000) / 0x5a);
+        spin[2] = Math.trunc(((w.rand() % 20) * 0x2000) / 0x5a);
+        const model = (w.rand() % 5) + 0xd56;
+        this.shards.push({
+          t: 0,
+          pos: [f32((c + k) * s * f32(0.75) + p.x), f32(r * s * f32(0.75) + p.y), p.z],
+          vel: [f32(k * f32(0.05)), vy, vz],
+          rot: [0, 0, 0],
+          spin,
+          scale,
+          model,
+        });
+      }
+    }
+  }
+
   update(w: World) {
+    // FUN_0040a550
+    for (const g of this.shards) {
+      if (++g.t > 0x3c) continue;
+      g.vel[1] = f32(g.vel[1] - f32(0.01));
+      for (const i of [0, 1, 2] as const) {
+        g.pos[i] = f32(g.pos[i] + g.vel[i]);
+        g.rot[i] += g.spin[i];
+      }
+    }
+    this.shards = this.shards.filter((g) => g.t <= 0x3c);
     for (const p of this.popups) p.t++;
     this.popups = this.popups.filter((p) => p.t <= 0x5a);
     this.oneUps = this.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
@@ -186,10 +243,22 @@ export class TypingHud {
 
   draw(w: World, toWorld: (m: Mat4) => Mat4): HudItem[] {
     const out: HudItem[] = [];
+    for (const g of this.shards) {
+      if (g.t === 0) continue;
+      const z = g.pos[2];
+      let s = g.scale;
+      if (z < -32) s = f32((f32(-32 - z) / 32 + 1) * s);
+      if (-28 < z) s = f32((1 - f32(z + 28) / 28) * s);
+      const k = f32(0.1);
+      let m = translateLocal(identity(), g.pos[0] * k, g.pos[1] * k, z * k);
+      m = rotateZLocal(rotateYLocal(rotateXLocal(m, Math.trunc(g.rot[0]) & 0xffff), Math.trunc(g.rot[1]) & 0xffff), Math.trunc(g.rot[2]) & 0xffff);
+      const f = g.t * f32(1 / 60);
+      out.push({ model: g.model, world: toWorld(scaleLocal(m, s * k, s * k, s * k)), overlay: true, alpha: f32(1 - f * f) });
+    }
     for (const p of this.popups) p.draw(w.projScale, toWorld, out);
     for (const f of this.oneUps) {
       // FUN_004ad9d0: view space, no 0.1 scale on the position but x
-      const m = scaleLocal(rotateYLocal(translateLocal(identity(), f32(f32(-18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
+      const m = scaleLocal(rotateZLocal(translateLocal(identity(), f32(f32(-18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
       out.push({ model: 0x11b3 + f, world: toWorld(m), overlay: true });
     }
     if (!this.on) return out;

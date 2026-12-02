@@ -1536,6 +1536,9 @@ its distance)`; 0x400 toggled to hide the box).
 - **Gauge** `FUN_004adb50` at (−30/P)·(310, −154): every new count is added to a sum; past the threshold (400, +100
   each time) → a life (FUN_00484aa0) and the 1UP effect 0x11b3 + frame (FUN_004ad980). Bar 0x1c28, sum 0x1c27, shown
   sum 0x1c26 (render groups 8 / 9 / 10 = draw order).
+- **Glass** (`FUN_0040a330`, the finish task's first frame; also FUN_004b32f0 on a wrong key for word flag 0x200000):
+  the box breaks into 5 rows × width shards, models 0xd56 + rand % 5 (task `FUN_0040a550`, 60 frames, falling 0.01 a
+  frame, spinning rotX·rotY·rotZ, alpha 1 − (t/60)², sized by depth like the box). 7 rand calls a shard.
 - All from `FUN_004aeae0` (letterbox mode 2, player state 5 / 4). Game mode DAT_00a3e760 = 1 (Original) adds the
   item slots **F1–F4**: `FUN_004adf70` draws DAT_00a145b4 + p·0x208 (4 items 0x11–0x15, filled by FUN_00454b50),
   `FUN_004ae220` reads key codes 0x3a–0x3d (scan codes F1–F4 via @008479f0) → `FUN_004ae370` uses one: 0x11 rank −6

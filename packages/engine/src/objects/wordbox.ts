@@ -252,6 +252,7 @@ export class WordBox {
       const challenge = ((w.typingFlags ?? 0) & 0x20) !== 0;
       this.hud?.wordFinished(this.missed, challenge);
       this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge);
+      this.hud?.shatter(w, [this.pos[0], this.pos[1], this.pos[2]], this.width, this.size); // FUN_0040a330: the glass
     }
   }
 

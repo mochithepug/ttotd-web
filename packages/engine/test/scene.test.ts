@@ -977,7 +977,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
 
   it('block 1, the woman saved: camera_release 2 runs the stored path and mode 0x60 and starts fight 6 at once; no sudden turn before her line', () => {
     const s = loadScene(dir!, 1, 1, Infinity, true);
-    let fight6At = -1, lastYaw = -1, worst = 0, sayAt = -1;
+    let fight6At = -1, lastYaw = -1, worst = 0, sayAt = -1, gap = -1;
     for (let f = 0; f < 3300; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
         s.type(b.word);
@@ -986,7 +986,11 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       s.step();
       if (fight6At < 0) {
         const rel = s.player.log.find((e) => e.text === 'after the fight: path 55 366–433');
-        if (rel && s.player.log.some((e) => e.frame >= rel.frame && e.text.startsWith('fight 6'))) fight6At = f;
+        const f6 = rel && s.player.log.find((e) => e.frame >= rel.frame && e.text.startsWith('fight 6'));
+        if (rel && f6) {
+          fight6At = f;
+          gap = f6.frame - rel.frame;
+        }
       }
       if (sayAt < 0 && s.player.log.some((e) => /Please, help him/.test(e.text))) sayAt = f;
       const yaw = s.world.camYaw & 0xffff;
@@ -994,7 +998,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       lastYaw = yaw;
     }
     expect(fight6At).toBeGreaterThan(2900);
-    expect(fight6At).toBeLessThan(2940); // at camera time 360, not after the fight
+    expect(gap).toBe(0); // the release starts fight 6 in the same frame (camera time 360), not after the fight
     expect(sayAt).toBeGreaterThan(fight6At);
     expect(worst).toBeLessThan(400); // no cut (a few degrees a frame at most)
   });
