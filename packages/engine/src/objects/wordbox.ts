@@ -45,6 +45,8 @@ export interface WordOwner {
   letterHit?(w: World, player: number): void;
   /** The word is complete (hp 0, dead flag 0x4000000). */
   wordDone?(w: World, player: number): void;
+  /** The view position of the part `player`'s last letter hit (+0x190: the joint's +0x278..+0x280), if any. */
+  hitPartView?(w: World, player: number): Vec3 | undefined;
   /** Set by the owner (FUN_004b3cb0): drop the target on it, its word and its letter; the box clears it. */
   dropWord?: boolean;
 }
@@ -212,9 +214,13 @@ export class WordBox {
   private accept(w: World, to = this.typed + 1) {
     const t = this.word ?? '';
     this.typed = to;
-    // FUN_004b31f0: the cursor on the owner; a correct letter pulls the trigger (DAT_00839c70) — core/shot.ts
-    if (this.owner.anchor) (w.shots ??= []).push({ player: 0, ...cursorAt(this.owner.anchor, w.projScale) });
+    // FUN_004b31f0: the letter first (FUN_004b32f0 → the part hit), then the cursor — on that part (word flags
+    // 0x20000000, not 0x10, a part set) or else on the owner's anchor; a correct letter pulls the trigger
+    // (DAT_00839c70) — core/shot.ts
     this.owner.letterHit?.(w, 0);
+    const f = this.owner.wordFlags, part = f & 0x20000000 && !(f & 0x10) ? this.owner.hitPartView?.(w, 0) : undefined;
+    const at = part ?? this.owner.anchor;
+    if (at) (w.shots ??= []).push({ player: 0, ...cursorAt(at, w.projScale) });
     if (this.typed >= t.length) {
       w.targets[0] = -1;
       this.owner.wordDone?.(w, 0);

@@ -24,6 +24,7 @@ import { identity, invert, rotateXLocal, rotateYLocal, scaleLocal, transformDir,
 import { restartAttackTimer } from '../core/player.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, type Pushable } from '../core/push.ts';
+import { partView } from '../core/shot.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { heading, impactFlashes, turnHead, turnTowards } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -119,6 +120,11 @@ export class AgileZombie implements GameObject, WordOwner {
   }
 
   // --- word / hits ------------------------------------------------------------------------------------------------
+  /** FUN_004b31f0's cursor: +0x190, taken as 2 (see the header) — the head. */
+  hitPartView(w: World) {
+    return partView(this.rig, 2, w);
+  }
+
   /** Word flags 4 (FUN_004b32f0): a completed word is a hit from player `p` (+0x34 |= bit | 8, −0x1000). */
   wordDone(_w: World, player: number) {
     this.flags = ((this.flags | (1 << (player + 1)) | 8) & ~0x1000) >>> 0;

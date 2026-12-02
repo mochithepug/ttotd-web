@@ -3,7 +3,7 @@
  * `FUN_004876e0` draws it from the player task; render mode 0xF). Six slots per player (DAT_00a11600, 0x30 bytes):
  * view position (cursor x / P, cursor y / P, −1), angles from FUN_0040bd10 of that direction (yaw + 0x8000, −pitch),
  * a frame counter; shown while the counter ≤ 8. Each frame: T(pos) · rotY(yaw) · rotX(pitch) in view space, the
- * model @005b99e8[player] + frame at scale 0.05 and @005b99ec[player] + frame at 0.25 (0.375 for weapon type 4;
+ * model @005b99e8[player] + frame at scale 0.05 and then @005b99ec[player] + frame at a further 0.25 (0.375 for type 4;
  * type 3 none). Player 1: 0x175… and 0xBAD…. Not ported: the shells (DAT_00a11360), player 2.
  */
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, scaleLocal, translateLocal } from '@ttotd/formats';
@@ -38,8 +38,10 @@ export class ShotMarks implements GameObject {
     for (const m of this.marks) {
       if (!m || m.frame > 8) continue;
       const base = rotateXLocal(rotateYLocal(translateLocal(identity(), ...m.pos), m.yaw), m.pitch);
-      this.items.push({ model: inner + m.frame, world: mul(scaleLocal(base, 0.05, 0.05, 0.05), inv) });
-      this.items.push({ model: outer + m.frame, world: mul(scaleLocal(base, 0.25, 0.25, 0.25), inv) });
+      // the second scale is applied on top of the first (no pop in between): 0.05 · 0.25
+      const s1 = scaleLocal(base, 0.05, 0.05, 0.05);
+      this.items.push({ model: inner + m.frame, world: mul(s1, inv) });
+      this.items.push({ model: outer + m.frame, world: mul(scaleLocal(s1, 0.25, 0.25, 0.25), inv) });
       m.frame++;
     }
   }

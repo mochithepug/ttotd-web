@@ -62,6 +62,14 @@ export function partTargets(obj: { flags: number; rig: CharacterRig }, w: World)
   return out;
 }
 
+/** A joint's part centre in view space (FUN_0040efd0's +0x278..+0x280: the joint model's bounds centre). */
+export function partView(rig: CharacterRig, joint: number, w: World): Vec3 | undefined {
+  const p = rig.joints[joint], model = p?.node.model ?? 0;
+  if (!p) return undefined;
+  const b = model > 0 ? w.modelBounds?.(model) : undefined;
+  return transformPoint(mul(p.matrix, w.view), b ? b.center : [0, 0, 0]) as Vec3;
+}
+
 /** What the objects registered this frame. */
 export function collectTargets(objects: readonly unknown[], w: World): ShotTarget[] {
   const out: ShotTarget[] = [];

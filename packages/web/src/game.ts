@@ -218,6 +218,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   const opSlot = readCameraSlots(a.pe).find((x) => x.file === `op_st${stage}.bin`);
   const objPaths = opSlot && fs.has(`cam/${opSlot.file}`) ? { file: new CameraFile(await a.file(`cam/${opSlot.file}`), opSlot.ids.length), ids: opSlot.ids } : undefined;
   await Promise.all(OPENING_CAR_MODELS.map((id) => loadModel(a, id)));
+  // the hit effects' frames, so the first shot shows them (they last only 9 / 25 frames): the shot marker
+  // (@005b99e8 / @005b99ec + 0..8, shot-marks.ts) and the impact flash (0x3A + 0..0x18, FUN_00411ae0)
+  const effects = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
+  await Promise.all([...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)].map((id) => loadModel(a, id)));
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   const player = new EventPlayer(ef, {

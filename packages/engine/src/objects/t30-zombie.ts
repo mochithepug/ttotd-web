@@ -29,6 +29,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
 import { BloodPool } from './blood-pool.ts';
+import { partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -178,6 +179,12 @@ export class Zombie implements GameObject, WordOwner {
     while (i > 0 && this.partsHit.has(pair[i]!)) i--;
     this.partsHit.add(pair[i]!);
     this.hitPart[player] = pair[i]!;
+  }
+
+  /** FUN_004b31f0's cursor: the part this letter hit. */
+  hitPartView(w: World, player: number) {
+    const j = this.hitPart[player]!;
+    return j > 0 ? partView(this.rig, j, w) : undefined;
   }
 
   /** The word is complete: head hit, hp 0, dead flag. */
