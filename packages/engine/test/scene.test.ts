@@ -709,7 +709,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(seen).toEqual(['b90', 'b8f', 'b8e', 'b8d', 'b90', 'b8f', 'b8e', 'b8d']);
   });
 
-  it('block 13: the woman holds a random item (op 0x15 → 0x14) and hands it over with its caption (FUN_00483380)', () => {
+  it('block 13: the woman holds a random item (op 0x15 → 0x14) and walks up facing the camera and hands it over with its caption (FUN_00483380)', () => {
     const s = loadScene(dir!, 1, 13, Infinity, true); // on into block 14: the caption outlasts the block
     const models = [0x10db, 0x10c4, 0x10e1];
     let held = 0, heldFrames = 0, caption: number | undefined, captionFrames = 0;
@@ -728,7 +728,13 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       }
       if (s.world.giftCaption) {
         caption = s.world.giftCaption.id;
-        captionFrames++;
+        if (captionFrames++ === 0 && civ) {
+          // op 5 (−1, 18.0 as a float): she has walked up to the player and faces the camera
+          const p = civ.place.pos, e = s.world.eye;
+          const toward = Math.round((Math.atan2(p[0] - e[0], p[2] - e[2]) * 0x8000) / Math.PI);
+          expect(Math.abs((((civ.place.angles[1] - toward) % 0x10000) + 0x18000) % 0x10000 - 0x8000)).toBeLessThan(0x100);
+          expect(Math.hypot(p[0] - e[0], p[2] - e[2])).toBeLessThan(19);
+        }
       }
     }
     expect(heldFrames).toBeGreaterThan(0);

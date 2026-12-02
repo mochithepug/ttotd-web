@@ -220,7 +220,8 @@ export class Civilian implements GameObject {
       }
       case 0x05:
         this.moving = a[0]!;
-        this.moveDist = a[1]!;
+        // +0x3c: a float (FUN_00480860 compares it as one — e.g. 0x41900000 = 18)
+        this.moveDist = new Float32Array(new Int32Array([a[1]!]).buffer)[0]!;
         if (a[0]! > 0) this.target = this.point(w, a[0]!);
         break;
       case 0x06:
