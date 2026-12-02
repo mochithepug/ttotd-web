@@ -1569,3 +1569,16 @@ its distance)`; 0x400 toggled to hide the box).
 - Set by: civilians (`FUN_0047fa70`, record extra data +8), cut-scene actors (`FUN_004796a0`, extra +8), bodies
   (type 0x24, `FUN_004782e0`, extra +0). The civilians' own skeletons have only a face on the head — the women had
   no hair until this was ported.
+
+## Looking for "G's file" in the boss intro (2026-12-02, not found)
+
+- The user's video shows, between "Suffer, like G did" + the car sweep and the scroll, ~5 s of Kuarl with a 3D folding
+  book ("G's file" cover) — in our run that is block 14's `wait 300 frames` at frame ~958 (camera path 63 held at
+  830; the daemon's intro state 2 waits DAT_00598608 = 300).
+- The cover texture is tod_book.bin texture 0 (models 0x2a5 / 0x2a6). Those models are only drawn by the book code
+  `FUN_00498610` / `FUN_00498530` / `FUN_00498570`, called from menus / results / name entry (FUN_00408d70,
+  FUN_004a2590…, FUN_004a9de0) — all under the top-level mode dispatcher FUN_004520f0, none from play.
+- Block 14 loads nothing book-like: event ops 0x51–0x58 queue resource loads (not sounds): 0x53 = pol files
+  (77 car_1, 207 boss1q, 208 boss1z, …), 0x54 = texture sets (443 / 448 scr_tod_boss / scr_tod_boss1 — the scroll,
+  496 / 497 scr_bosmater / _st1 — the boss name plate). Ruled out: types 0x33 (the van 0x1847), 0x41 kind 52 (its doors
+  0x1848 / 0x1849), actors 57–60 (no parts), char_adv04 / boss1q models, eff_* files, no movie files in the data.
