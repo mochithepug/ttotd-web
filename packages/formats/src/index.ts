@@ -22,3 +22,4 @@ export * from './enemy.ts';
 export * from './civilian.ts';
 export * from './coli.ts';
 export * from './layout.ts';
+export * from './sound.ts';

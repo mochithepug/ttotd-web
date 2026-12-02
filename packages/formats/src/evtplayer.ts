@@ -50,6 +50,8 @@ export interface EvtLogEntry {
 
 export interface EvtPlayerOptions {
   rules: BlockRule[];
+  /** A sound request (FUN_00495660(id): formats/sound.ts resolves it). */
+  sound?: (id: number) => void;
   /** Dialogue lookup (variant already chosen). */
   dialogue: (id: number) => Speech | undefined;
   /** Shared comevtbl, to resolve pointers into it. */
@@ -73,7 +75,7 @@ const PRIMED_PROP_TYPES = new Set([0x26, 0x33, 0x41, 0x44]);
 
 export class EventPlayer {
   readonly ef: EventFile;
-  readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts'>;
+  readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound'>;
   block = 0;
   scriptIndex = 0;
   /** File offset of the next command, or undefined when the block's scripts are done. */
@@ -327,10 +329,16 @@ export class EventPlayer {
     return route;
   }
 
-  /** Show dialogue `id` as a subtitle (event op 0x2D; a civilian's op 0x1D → FUN_004239a0). */
+  /** Sounds repeating (op 0x39 → task FUN_00423cf0). */
+  private repeats: { id: number; left: number; every: number; t: number }[] = [];
+
+  /** Show dialogue `id` as a subtitle (event op 0x2D; a civilian's op 0x1D → FUN_004239a0) and play its voice. */
   say(id: number, who = '') {
     const speech = this.opts.dialogue(id);
-    if (speech && !this.skipping) this.subtitle = { speech, remaining: speech.durationFrames, line: 0 };
+    if (speech && !this.skipping) {
+      this.subtitle = { speech, remaining: speech.durationFrames, line: 0 };
+      if (speech.voiceSound) this.opts.sound?.(speech.voiceSound); // FUN_004239a0: FUN_00495660(the voice)
+    }
     this.add('say', `${who}say ${id}${speech ? `: “${speech.lines.map((l) => l.text).join(' / ')}”` : ''}`);
   }
 
@@ -364,6 +372,17 @@ export class EventPlayer {
     this.updateCamera();
     this.stepFades();
     this.stepFades(1);
+    // FUN_00423cf0: the repeating sounds
+    this.repeats = this.repeats.filter((r) => {
+      if (r.left <= 0 || this.skipping) return false;
+      if (r.t === r.every) {
+        r.t = 0;
+        this.opts.sound?.(r.id);
+        r.left--;
+      }
+      r.t++;
+      return true;
+    });
     if (this.subtitle) {
       const s = this.subtitle;
       s.remaining--;
@@ -476,7 +495,26 @@ export class EventPlayer {
           break;
         case 0x38:
         case 0x3a:
-          if (op === 0x38 || !this.skipping) this.add('sound', `play sound 0x${(w(1) >>> 0).toString(16)}`);
+          // FUN_0044f220 / FUN_0044f270 (0x3a not while a scene is skipped): FUN_00495660(id)
+          if (op === 0x38 || !this.skipping) {
+            this.add('sound', `play sound 0x${(w(1) >>> 0).toString(16)}`);
+            this.opts.sound?.(w(1) >>> 0);
+          }
+          advance();
+          break;
+        case 0x39:
+          // FUN_0044f240 → FUN_00423d40(id, count, every): played now and again every `every` frames, count − 1 more
+          // times (task FUN_00423cf0; ends when a scene is skipped)
+          this.opts.sound?.(w(1) >>> 0);
+          this.repeats.push({ id: w(1) >>> 0, left: (w(2) << 16 >> 16) - 1, every: w(3) << 16 >> 16, t: 1 });
+          this.add('sound', `play sound 0x${(w(1) >>> 0).toString(16)} ×${w(2)} every ${w(3)}`);
+          advance();
+          break;
+        case 0x5f:
+          // FUN_0044f2e0 → FUN_00495b90: stop the music (0x80000000), then play the third word
+          this.opts.sound?.(0x80000000);
+          this.opts.sound?.(w(3) >>> 0);
+          this.add('sound', `stream 0x${(w(3) >>> 0).toString(16)}`);
           advance();
           break;
         case 0x42:

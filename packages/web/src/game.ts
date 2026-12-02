@@ -4,6 +4,7 @@
  * the registry picks the class for a spawn record's type, unported types are skipped), then drawing.
  * Fights last until their enemies are dead (typing kills them; damage to the player is not ported yet).
  */
+import { GameSound } from './sound.ts';
 import {
   CameraFile,
   CollisionFiles,
@@ -142,6 +143,9 @@ async function loadSpriteQuad(a: Assets, id: number) {
   spriteQuads.set(id, { gpu: renderer.upload([model]), tex, width: t.width, height: t.height });
 }
 
+/** The running game's sounds (sound.ts). */
+let gameSound: GameSound | undefined;
+
 /** Models by global id (null while loading or missing). */
 const modelCache = new Map<number, { gpu: GpuModel; tex?: TextureSource; model: PolModel } | null>();
 
@@ -270,7 +274,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   await loadSprite(a, 0x652);
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
+  // the game's sounds (FUN_00495660 → web sound.ts): the WAVs of the player's own game folder
+  gameSound?.stopAll();
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
+  const sound = gameSound;
   const player = new EventPlayer(ef, {
+    sound: (id) => sound.play(id),
     rules: readBlockRules(a.pe, stage - 1),
     dialogue: (id) => readDialogue(a.pe, id, 0) ?? readDialogue(a.pe, id, 2),
     common,
@@ -454,6 +463,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
 }
 
 export function quitGame() {
+  gameSound?.stopAll();
+  gameSound = undefined;
   token++;
   cancelAnimationFrame(raf);
   game = undefined;
