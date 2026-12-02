@@ -88,6 +88,12 @@ export class Civilian implements GameObject {
     this.exitTime = dv.getInt16(4, true);
     this.exitCount = dv.getInt16(6, true);
     const pe = w.pe;
+    // FUN_0047fa70: the parts list (extra data +8 → rig +0x1170; FUN_00476360 / FUN_004763d0) — faces, hair
+    const parts = rec.lists?.[0];
+    if (pe && parts) {
+      const pv = new DataView(parts.buffer, parts.byteOffset, parts.byteLength);
+      this.rig.setParts(pe, Array.from({ length: parts.byteLength >> 1 }, (_, k) => pv.getInt16(k * 2, true)));
+    }
     w.civilians = (w.civilians ?? 0) + 1; // FUN_0047fa70: DAT_00a3e7a8 + 1
     if (pe) this.run(w, civilianStartScript(pe, this.kind));
     // attackers (FUN_00420050 each), hp scaled by rank

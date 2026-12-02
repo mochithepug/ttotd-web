@@ -82,14 +82,9 @@ export class Actor implements GameObject {
     const o = rec.lists?.[0];
     if (o) {
       const ov = new DataView(o.buffer, o.byteOffset, o.byteLength);
-      for (let k = 0; k * 2 + 2 <= o.byteLength; k++) {
-        const code = ov.getInt16(k * 2, true);
-        if (code < 0) break;
-        if (code < 0x24) {
-          const e = this.pe.u32(0x00518068 + code * 4);
-          this.rig.modelOverride.set(this.pe.i32(e), this.pe.i32(e + 4));
-        }
-      }
+      const codes: number[] = [];
+      for (let k = 0; k * 2 + 2 <= o.byteLength; k++) codes.push(ov.getInt16(k * 2, true));
+      this.rig.setParts(this.pe, codes); // FUN_00476360 + the draw hook FUN_004763d0
     }
     this.baseHead = this.rig.modelOverride.get(2);
     const ctr = this.cmds?.getInt16(6, true) ?? 0;

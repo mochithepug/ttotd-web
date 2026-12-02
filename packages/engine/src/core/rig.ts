@@ -107,6 +107,35 @@ export class CharacterRig {
   joints: PosedJoint[] = [];
   /** Per-joint model override (node block +0, e.g. the daemon's mouth). */
   readonly modelOverride = new Map<number, number>();
+  /** Extra models drawn at a joint after the rig (the parts list's codes ≥ 0x24: hair, hats — FUN_004763d0). */
+  readonly attached: { joint: number; model: number }[] = [];
+
+  /**
+   * The parts list (rig +0x1170, i16 codes until a negative one) into the {joint, model} pairs @00518068[code]:
+   * `FUN_00476360` at the set-up puts codes < 0x24 in place of the joint's model (faces); the draw hook (rig
+   * +0x1174 = `FUN_004763d0`) draws codes ≥ 0x24 at their joint's matrix — ×(1.5, 1, 1.5) on joint 2 with the
+   * big-heads item.
+   */
+  setParts(pe: { u32(a: number): number; i32(a: number): number }, codes: Iterable<number>) {
+    for (const code of codes) {
+      if (code < 0) break;
+      const e = pe.u32(0x00518068 + code * 4);
+      const joint = pe.i32(e), model = pe.i32(e + 4);
+      if (code < 0x24) this.modelOverride.set(joint, model);
+      else this.attached.push({ joint, model });
+    }
+  }
+
+  /** FUN_004763d0: the attached models at their joints (`big`: the big-heads item). */
+  attachedItems(big = false): DrawItem[] {
+    const out: DrawItem[] = [];
+    for (const a of this.attached) {
+      const p = this.joints[a.joint];
+      if (!p || a.model <= 0) continue;
+      out.push({ model: a.model, world: big && a.joint === 2 ? scaleLocal(p.matrix, 1.5, 1, 1.5) : p.matrix });
+    }
+    return out;
+  }
 
   /** Skin pieces of this skeleton (@0055ac90). */
   readonly skins: SkinPiece[];
@@ -511,7 +540,7 @@ export class CharacterRig {
       if (!p || model <= 0) continue;
       out.push({ model, world: scale && j === scale.joint ? scaleLocal(p.matrix, ...scale.s) : p.matrix });
     }
-    out.push(...this.skinItems());
+    out.push(...this.skinItems(), ...this.attachedItems(scale !== undefined));
     return out;
   }
 

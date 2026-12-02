@@ -179,18 +179,11 @@ export class LyingBody implements GameObject {
     this.body.order = 1;
     this.body.rootMotion = true; // FUN_004742a0: rig flags 3 (root motion on)
     this.body.counter = rec.hp === -1 ? w.rand() : rec.hp;
-    // FUN_00476360: model overrides
+    // FUN_00476360: model overrides; codes ≥ 0x24 drawn at their joints (FUN_004763d0)
     const list = rec.lists?.[0];
     if (list && w.pe) {
       const lv = new DataView(list.buffer, list.byteOffset, list.byteLength);
-      for (let k = 0; k * 2 + 2 <= list.byteLength; k++) {
-        const c = lv.getInt16(k * 2, true);
-        if (c < 0) break;
-        if (c < 0x24) {
-          const e = w.pe.u32(0x00518068 + c * 4);
-          this.body.modelOverride.set(w.pe.i32(e), w.pe.i32(e + 4));
-        }
-      }
+      this.body.setParts(w.pe, Array.from({ length: list.byteLength >> 1 }, (_, k) => lv.getInt16(k * 2, true)));
     }
   }
 

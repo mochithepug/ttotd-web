@@ -1558,3 +1558,14 @@ its distance)`; 0x400 toggled to hide the box).
   "Tranquilizer" 0xe4f, 5 0xdde, 19 0xc1b, 20 0xe32…); the window leaves room on its left for the icon, so the icon
   is drawn over the sprite. The port draws the window as a textured quad in the 3D view (depth always, no depth write)
   so the model can go over it; the 2D overlay canvas would have covered it.
+
+## Character parts lists: heads, hair, hats (ported 2026-12-02: CharacterRig.setParts)
+
+- Rig +0x1170 = an i16 list of codes (−1 ends) into the {joint, model} pairs @00518068[code] (81 pairs @00517de0);
+  rig +0x1174 = the draw hook, `FUN_004763d0` by default (`FUN_00476490`, translucent, with the point lights).
+  `FUN_00476360` (at the set-up): codes < 0x24 replace the joint's model (the hito_kao_* heads); the hook, called by
+  the rig draw `FUN_00475030`, draws codes ≥ 0x24 at their joint's matrix (etc_komono_* hair / hats), ×(1.5, 1, 1.5)
+  on joint 2 with the big-heads item.
+- Set by: civilians (`FUN_0047fa70`, record extra data +8), cut-scene actors (`FUN_004796a0`, extra +8), bodies
+  (type 0x24, `FUN_004782e0`, extra +0). The civilians' own skeletons have only a face on the head — the women had
+  no hair until this was ported.

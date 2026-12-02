@@ -164,6 +164,9 @@ function readPositionedRecord(src: EventFile, off: number, source: 'stage' | 'co
     if (c !== undefined) rec.children = [readPositionedRecord(src, c, source, depth + 1)];
   }
   if (rec.type === 0x10 && depth === 0 && off + 0x24 + 0x10 <= src.data.length) {
+    // extra +8 → the parts list (i16 codes, −1 ends; FUN_0047fa70 → rig +0x1170: faces, hair)
+    const p = dv.getUint32(off + 0x24 + 8, true), o = src.offsetOf(p);
+    if (p && o !== undefined) rec.lists = [src.data.slice(o, Math.min(o + 0x40, src.data.length)), undefined];
     const n = dv.getInt32(off + 0x24 + 0xc, true);
     rec.children = [];
     for (let k = 0; k < n && k < 8; k++) {
