@@ -50,7 +50,7 @@ import {
   scaleLocal,
   translateLocal,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -261,6 +261,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // civilians' held items (objects/civilian-gift.ts): every record's model, and the gift captions
   // (@00512a36[kind] + 0x652 under it)
   await Promise.all(HeldItems.models(a.pe).map((id) => loadModel(a, id)));
+  // ground effects and water rings (objects/effects.ts: FUN_00412080's kinds, model 0xe60)
+  await Promise.all(effectModels().map((id) => loadModel(a, id)));
   for (let k = 0; k < 0x21; k++) {
     const id = a.pe.i16(0x00512a36 + k * 4);
     if (id > 0) await loadSprite(a, id);

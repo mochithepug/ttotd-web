@@ -29,6 +29,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
 import { BloodPool } from './blood-pool.ts';
+import { GroundEffect, WaterRing } from './effects.ts';
 import { partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -466,9 +467,59 @@ export class Zombie implements GameObject, WordOwner {
     if (this.flags & 0x1000000 && (this.kind < 4 || this.kind > 6)) {
       this.rig.blendTo(0x432, 0, 1);
       this.flags &= ~0x4000;
+    } else this.pickDeathByDirection(w);
+    this.deathTable(w);
+  }
+
+  /** FUN_004454f0: the death motion's effect frames (+0x13a4): @005a2720 + (motion − 0x412) · 12, else none. */
+  private deathFrames = 0;
+  private deathTable(w: World) {
+    const m = this.rig.motion;
+    this.deathFrames = m >= 0x412 && m <= 0x419 && w.pe ? 0x005a2720 + (m - 0x412) * 12 : 0;
+  }
+
+  /**
+   * FUN_00445ad0 (@005a2238, each death frame): at the table's next frame, an effect on the ground (objects/effects.ts):
+   * dry → dust 0x46 at the floor, facing the eye's yaw, scale (0.5, 1.5, 1.5) — skeletons 0xf–0x11 a flat 0x61 at its
+   * height (1, 0.3, 1); rain (DAT_00a3b804) or water → 0x61 facing the eye, and in water (material 5 / 0x37, once:
+   * +0x1370 0x10000) two rings (1, 0.5) at the water's height.
+   */
+  private deathEffects(w: World) {
+    const pe = w.pe, t = this.deathFrames;
+    if (!pe || !t || this.rig.frame !== pe.i32(t)) return;
+    this.deathFrames = t + 4;
+    const p = this.place.pos, hit = w.floorHit?.(p[0], f32(p[1] + 20), p[2]) ?? { y: p[1], material: 0 };
+    const water = hit.material === 0x37 || hit.material === 5;
+    if (w.rain !== 1 && !water) {
+      if (this.skeleton >= 0xf && this.skeleton <= 0x11) w.addObject?.(new GroundEffect(w, { pos: [p[0], p[1], p[2]], kind: 0x61, facing: 1, scale: [1, f32(0.3), 1] }));
+      else w.addObject?.(new GroundEffect(w, { pos: [p[0], hit.y, p[2]], kind: 0x46, facing: 2, scale: [0.5, 1.5, 1.5] }));
       return;
     }
-    this.pickDeathByDirection(w);
+    let y = p[1];
+    if (water && !(this.flags2 & 0x10000)) {
+      w.addObject?.(new WaterRing(w, [p[0], hit.y, p[2]], 1));
+      w.addObject?.(new WaterRing(w, [p[0], hit.y, p[2]], 0.5));
+      this.flags2 = (this.flags2 | 0x10000) >>> 0;
+      y = hit.y;
+    }
+    w.addObject?.(new GroundEffect(w, { pos: [p[0], y, p[2]], kind: 0x61, facing: 1 }));
+  }
+
+  /**
+   * FUN_00445ca0 (@005a223c, a fall's landing; once: +0x1370 0x10000): at the floor — water → two rings and 0x61; rain
+   * → 0x61; else dust 0x46 facing the eye's yaw (scale by depth).
+   */
+  private landingEffect(w: World) {
+    if (this.flags2 & 0x10000) return;
+    const p = this.place.pos, hit = w.floorHit?.(p[0], f32(p[1] + 20), p[2]) ?? { y: p[1], material: 0 };
+    const pos: Vec3 = [p[0], hit.y, p[2]];
+    if (hit.material === 5 || hit.material === 0x37) {
+      w.addObject?.(new WaterRing(w, pos, 1));
+      w.addObject?.(new WaterRing(w, pos, 0.5));
+      w.addObject?.(new GroundEffect(w, { pos, kind: 0x61, facing: 1 }));
+    } else if (w.rain === 1) w.addObject?.(new GroundEffect(w, { pos, kind: 0x61, facing: 1 }));
+    else w.addObject?.(new GroundEffect(w, { pos, kind: 0x46, facing: 2 }));
+    this.flags2 = (this.flags2 | 0x10000) >>> 0;
   }
 
   /** FUN_00445320: the death motion by the angle between the player's view and the zombie's facing. */
@@ -523,6 +574,7 @@ export class Zombie implements GameObject, WordOwner {
       this.deathStart(w);
       this.state = 2;
     }
+    this.deathEffects(w); // (*@005a2238)(obj)
     if (r.frame >= w.motions.frames(r.motion) - 1 || this.flags & 0x1000000) {
       this.flags2 &= ~0x200;
       if (this.flags & 0x1000000) {
@@ -537,8 +589,8 @@ export class Zombie implements GameObject, WordOwner {
   /**
    * Behaviour 12 (FUN_00445f20): falling off a ledge after death (flag 0x1000000, motion 0x432). The motion tips it
    * over until frame 60; then gravity −0.03675 a frame to the floor (FUN_00437100); on landing (not in water) the
-   * lying motion 0x431, bounce ×−0.25; once slower than 0.15 the death ends (sinking). (Landing effects — dust,
-   * splash, blood — not ported.)
+   * lying motion 0x431, bounce ×−0.25; once slower than 0.15 the death ends (sinking). The landing effect (dust /
+   * splash) on the first touch.
    */
   private fallOffLedge(w: World) {
     const r = this.rig;
@@ -561,6 +613,7 @@ export class Zombie implements GameObject, WordOwner {
     p[1] = floor;
     this.vel[1] = f32(this.vel[1] * -0.25);
     if (!(this.flags2 & 0x10000)) {
+      this.landingEffect(w); // (*@005a223c)(obj) — sets 0x10000: the lying motion starts once
       r.blendTo(0x431, w.rand() % 10, 10);
       this.flags &= ~0x4000;
     }
@@ -651,6 +704,7 @@ export class Zombie implements GameObject, WordOwner {
     const floor = w.floorAt?.(p[0], p[1], p[2]) ?? -Infinity;
     if (floor < p[1] + this.vel[1]) return;
     p[1] = floor;
+    this.landingEffect(w); // (*@005a223c)(obj)
     if (this.flingCount < 0x78 && Math.abs(this.vel[1]) > 0.15) {
       this.vel[1] = f32(this.vel[1] * -0.25); // bounce
       return;
@@ -1903,7 +1957,8 @@ export class Zombie implements GameObject, WordOwner {
         this.acc = [0, 0, 0];
         this.hold = w.motions.frames(r.motion) - (w.rand() % 0x1e) - 1;
         if (!(this.flags2 & 0x10000000)) this.flags &= ~0x20000;
-        // kind 5: screen shake 0x20 (not ported); others the landing effect @005a223c (presentation)
+        // kind 5: screen shake 0x20 (not ported); others the landing effect (*@005a223c)
+        if (this.kind !== 5) this.landingEffect(w);
         w.rand(); // FUN_00437ab0(obj, 3): the voice (not played)
         this.state = 4;
       // falls through

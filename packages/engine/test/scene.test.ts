@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -763,6 +763,27 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     }
     expect(me.lives).toBe(5);
     expect(pushed).toEqual([[1, 0, 0xbe9]]); // only the first: at 5 lives none was added
+  });
+
+  it('death effects (FUN_00445ad0 at the death motion\'s frames): dust when dry, a splash while it rains', () => {
+    const seen: string[] = [];
+    for (const block of [1, 3]) {
+      const s = loadScene(dir!, 1, block, Infinity);
+      for (let f = 0; f < 60 * 45 && !s.player.done; f++) {
+        for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+          s.type(b.word);
+          break;
+        }
+        s.step();
+        for (const o of s.objects) {
+          if (!(o.obj instanceof GroundEffect)) continue;
+          const m = o.obj.draw()[0]?.model; // its first frame: the effect was made this frame
+          if (m === 0x94) seen.push(`dust rain=${s.world.rain ?? 0}`);
+          if (m === 0x1384) seen.push(`wet rain=${s.world.rain ?? 0}`);
+        }
+      }
+    }
+    expect(new Set(seen)).toEqual(new Set(['dust rain=0', 'wet rain=1']));
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {

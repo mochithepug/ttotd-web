@@ -83,6 +83,19 @@ export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: num
 }
 
 /**
+ * FUN_00437100 as the effects read it: the hit's height and material (DAT_00a3f338 / DAT_00a3f320) — water (5 / 0x37)
+ * included; no hit → the default floor, material 0.
+ */
+export function floorHitAt(p: EventPlayer, coli: CollisionFiles | undefined, x: number, y: number, z: number, props: readonly PropMesh[] = []): { y: number; material: number } {
+  let hit = propSegment(props, coli, [x, y - 1000, z], [x, y, z]);
+  for (const ptr of p.collision) {
+    const m = coli?.mesh(ptr);
+    if (m) hit = segmentHit(m, [x, y - 1000, z], [x, y, z], hit);
+  }
+  return !hit || hit.material === 0 ? { y: p.defaultFloor, material: 0 } : { y: hit.point[1], material: hit.material };
+}
+
+/**
  * FUN_0040ff10 on the area meshes: the sphere's nearest contact → the push-out: direction (normalised) and depth
  * r − distance (the exe picks r − d or d + r by an entry field FUN_0040fda0 never writes — a leftover from the push
  * test, in practice ≥ 0). Props' own meshes too (FUN_0040fd40).
@@ -191,6 +204,7 @@ export class FrameStepper {
     world.spawn = (rec, parent) => this.add(rec, parent);
     world.sampleCamera = (id, t) => this.sample(id, t);
     world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z, this.propMeshes());
+    world.floorHit ??= (x, y, z) => floorHitAt(this.player, this.coli, x, y, z, this.propMeshes());
     world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b, this.propMeshes());
     world.pushOut ??= (c, r) => pushOutAt(this.player, this.coli, c, r, this.propMeshes());
     // FUN_004872b0: the player's body (skeleton 57), run by the player task
