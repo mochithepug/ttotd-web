@@ -280,6 +280,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     if (id > 0) await loadSprite(a, id);
   }
   await loadSprite(a, 0x69f);
+  // the boss card's scroll (FUN_004251d0): scr_tod_boss1 0xb85…0xb8c
+  for (let id = 0xb85; id <= 0xb8c; id++) await loadSprite(a, id);
   // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
   // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
   for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
@@ -475,7 +477,11 @@ function draw(g: Game) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 
   const p = g.player;
-  const sl = p.light;
+  // the boss card (FUN_00425150 / FUN_004251d0): the light colour steps (c − 0.4) / 30 down a frame for t < 30, back
+  // up for t > 150 (29 steps each way)
+  const card = g.world.bossCard;
+  const dim = card === undefined ? 0 : card < 0x1e ? card : card > 0x96 ? Math.max(0, 29 - (card - 0x96)) : 29;
+  const sl = dim ? { ...p.light, color: p.light.color.map((c) => c - (dim * (c - 0.4)) / 30) as [number, number, number] } : p.light;
   const fog = sl.fog ? { color: sl.fogColor } : (false as const);
   // The exe clears every frame to black (ID3DXContext SetClearColor(0, 0, 0, 1) once at start-up, Clear(3)
   // after BeginScene, FUN_004bf3c0) — not the fog colour: the title card shows on black.
@@ -651,6 +657,9 @@ function drawTitle(g: Game, rect: DOMRect) {
       x += 11.2;
     }
   }
+  // the boss card's scroll (FUN_004251d0, 30 ≤ t ≤ 150): four sprites 0xb85… centred at ((i + 1) · 128, 334)
+  const bc = g.world.bossCard;
+  if (bc !== undefined && bc >= 0x1e && bc <= 0x96) for (let i = 0; i < 4; i++) sprite(0xb85 + i, (i + 1) * 128, 334, 10);
   const ch = g.world.challengeHud, pe = assets?.assets.pe;
   if (ch && pe) {
     const big = (n: number) => pe.i16(0x0058ce0c + n * 2), small = (n: number) => pe.i16(0x0058ce20 + n * 2);

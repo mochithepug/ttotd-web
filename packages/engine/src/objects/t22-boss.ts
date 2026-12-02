@@ -243,8 +243,11 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.i = 0;
       }
     } else if (this.state === 3) {
-      if (++this.i < 0xb4) this.showBox(false); // the banner (sprites 0xb85…) — not drawn
-      else {
+      if (++this.i < 0xb4) {
+        this.showBox(false);
+        w.bossCard = this.i; // FUN_004251d0(i, 0xb85, 0): the light fade and the scroll (web game.ts)
+      } else {
+        w.bossCard = undefined;
         this.behaviour = 1;
         this.showBox(true);
         this.i = 0;

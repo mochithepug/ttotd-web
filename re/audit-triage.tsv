@@ -75,7 +75,6 @@
 004b1990	covered	repeat the last word set-up — t22-boss.ts phase one state 10 (WordDeck.lastSetup)
 0048b6f0	unreachable	game mode 3 only
 0040a030	unreachable	game mode 4 only
-004251d0	presentation	scene light colour shift
 004253d0	presentation	an effect object (FUN_00425420)
 00425420	presentation	effect task
 004b4840	covered	the daemon's exit at record +6 / +8 — t22-daemon.ts endPath / endTime
@@ -372,7 +371,6 @@
 0040be60	covered	angle helper
 00427fe0	covered	frog command start — t11-frog.ts (its view-clamp angle +0x10 is part of the doubt on hop directions)
 00436820	covered	shooters of a hit (one player: player 0)
-00425150	presentation	scene light flash (boss)
 0040b0b0	presentation	item pickup effect
 0040b110	presentation	item pickup effect task
 0040b270	presentation	item effect
@@ -532,3 +530,5 @@
 004beb60	covered	task allocator (runtime)
 00487b90	covered	the hit on the screen (objects/hit-overlay.ts) — earlier misread as a muzzle flash
 00487ce0	covered	starts the hit on the screen (objects/hit-overlay.ts)
+004251d0	covered	the boss card: light fade + instruction scroll (t22-boss.ts bossCard, web game.ts)
+00425150	covered	the boss card light step (web game.ts)

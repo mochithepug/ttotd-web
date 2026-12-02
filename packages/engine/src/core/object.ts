@@ -182,6 +182,11 @@ export interface World {
   challengeHud?: { time: number; remaining: number; showRest?: boolean; result?: 'clear' | 'time over'; resultFrame?: number };
   /** The boss's life bar, 0–1 (DAT_00a3b7d0; FUN_00423ca0 shows it), undefined when there is none. */
   bossBar?: number;
+  /**
+   * The boss's card (FUN_004b48d0 state 3 → FUN_004251d0(t, 0xb85, 0)), its frame 1…0xb3: the scene light fades
+   * towards 0.4 for t < 30 and back for t > 150; the instruction scroll (sprites 0xb85…0xb88) shows in between.
+   */
+  bossCard?: number;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
   cameraOverride?: { eye: [number, number, number]; target: [number, number, number] };
   /** The default floor (event op 0x1A, DAT_00a3b80c). */
