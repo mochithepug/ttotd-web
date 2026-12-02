@@ -64,3 +64,8 @@ found / not ported. Each line: what, where to look in the game, what the port do
 - **Challenge and hits** (2026-11-27): the mission card says only "Defeat 10 zombies in 30 seconds", but the exe's hit
   routine `FUN_004846d0` clears DAT_0087b95c on every accepted hit, and the challenge's states 0 / 1 then end it as
   "TIME OVER". Ported as the code says; worth a check in the original (does one hit end the challenge?).
+
+- **The daemon's wings and the shadow (2026-12-02).** `FUN_004b6d70` draws the body and then the wings, each through
+  `FUN_00474ff0`, which ends with the shadow (`FUN_00437950`) of the object in DAT_00a115a0 — for the wings, the wing
+  object at the body's joint 1, so its shadow would sit at that height in the air unless its flags (+0x34 & 0x80000,
+  +0x1fc & 1) rule it out; not traced. The port gives only the body a shadow.

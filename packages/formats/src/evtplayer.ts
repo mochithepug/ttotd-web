@@ -163,6 +163,8 @@ export class EventPlayer {
    * cleared when an enemy wait ends at 0).
    */
   sceneryWords = 0;
+  /** DAT_00a3b804: rain on (op 0x1D, FUN_0044ef10; 0 at the stage's start, FUN_0047f3c0). */
+  rain = 0;
   /** Event op 0x30 commands with mode 0x21 so far (each clears the off-screen attack lock DAT_00a11a78). */
   fightCommands = 0;
   /** Segment starts so far (event op 0x4d). */
@@ -523,6 +525,12 @@ export class EventPlayer {
           // FUN_0044fb50 → FUN_004b3d50(a, b): the word level's clamp (max a / 10, min b / 10)
           this.wordClamp = [Math.trunc(w(1) / 10), Math.trunc(w(2) / 10)];
           this.add('other', `word level clamp ${this.wordClamp[1]}–${this.wordClamp[0]}`);
+          advance();
+          break;
+        case 0x1d:
+          // FUN_0044ef10: DAT_00a3b804 = n — the rain (engine objects/rain.ts)
+          this.rain = w(1);
+          this.add('other', `rain ${this.rain ? 'on' : 'off'}`);
           advance();
           break;
         case 0x66:

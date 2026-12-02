@@ -5,7 +5,7 @@
  * and rank (core/player.ts), then FUN_0040cda0's fight-end rule. Drawing, the sky and the letterbox stay with the
  * caller.
  */
-import { invert, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, invert, rotateXLocal, rotateYLocal, translateLocal, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, tickPlayers } from './player.ts';
@@ -13,6 +13,7 @@ import { Challenge } from '../objects/challenge.ts';
 import { Scenery } from '../objects/t41-scenery.ts';
 import { MissionCard } from '../objects/mission-card.ts';
 import { ShotMarks } from '../objects/shot-marks.ts';
+import { Rain } from '../objects/rain.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
@@ -134,6 +135,24 @@ export class FrameStepper {
   lastShot?: unknown;
   private challenged = 0;
   private readonly marks = new ShotMarks();
+  /** FUN_00484640: DAT_00a3b84c (frames of shake left) and DAT_00a3e7a4 (this frame's value). */
+  private shakeTimer = 0;
+  private shake = 0;
+
+  /** FUN_00484640 (task FUN_004842d0): a hit (DAT_00a14430) starts 0x30 frames; the value trunc(cos(n · 0x1800) · n). */
+  private stepShake(w: World) {
+    if (w.hitEffect) {
+      w.hitEffect = false;
+      this.shakeTimer = 0x30;
+    }
+    if (--this.shakeTimer < 1) {
+      this.shakeTimer = 0;
+      this.shake = 0;
+      return;
+    }
+    const n = this.shakeTimer;
+    this.shake = Math.trunc(Math.cos(n * 0x1800 * 9.587379924285257e-5) * n);
+  }
   /** FUN_0047f4a0's previous mode DAT_00a3b85c and its slide counter (+0x50). */
   private hudPrev = 5;
   private hudCount = 0;
@@ -175,6 +194,8 @@ export class FrameStepper {
     }
     // FUN_00487aa0 / FUN_004876e0: the shot markers (drawn by the player task)
     this.objects.push({ obj: this.marks, type: -1 });
+    // FUN_00451f60 → FUN_0047f3c0: the rain's drops (150 rand calls at the stage's start), task FUN_0047f1c0
+    this.objects.push({ obj: new Rain(world.rand), type: -1 });
     world.freeBoxSlots ??= () => this.boxes.freeSlots();
     if (world.words) world.words.onSetup = () => this.boxes.clearWords(world);
     world.addObject = (obj) => {
@@ -253,6 +274,7 @@ export class FrameStepper {
     if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
     this.boxes.applySetup(p.words, w);
     w.sceneryWords = p.sceneryWords;
+    w.rain = p.rain;
     if (p.fightCommands !== this.fightCommands) {
       this.fightCommands = p.fightCommands;
       w.attackLock = false; // FUN_0044f310 (op 0x30 0x21)
@@ -341,7 +363,15 @@ export class FrameStepper {
     w.fightCamAimed = r.aimed ?? false;
     if (mode === 'return' && r.back) p.endFight();
     const o = w.cameraOverride;
-    const c = cameraFromSample(o ? { eye: [...o.eye], target: [...o.target], roll: 0 } : r.cam);
+    let c = cameraFromSample(o ? { eye: [...o.eye], target: [...o.target], roll: 0 } : r.cam);
+    // FUN_0040c690: the look-at again through T(eye)·rotY(yaw)·rotX(pitch)·(0, shake, −1000) — the hit's shake
+    // (DAT_00a3e7a4) tips it up and down; with 0 it gives the same angles, so only a shake rebuilds it
+    if (this.shake !== 0) {
+      const m = rotateXLocal(rotateYLocal(translateLocal(identity(), ...c.eye), c.yaw & 0xffff), c.pitch & 0xffff);
+      const t = transformPoint(m, [0, this.shake, -1000]);
+      c = cameraFromSample({ eye: c.eye, target: [t[0]!, t[1]!, t[2]!], roll: c.roll });
+    }
+    this.stepShake(w);
     this.camera = c;
     w.eye = c.eye;
     w.view = cameraView(c);

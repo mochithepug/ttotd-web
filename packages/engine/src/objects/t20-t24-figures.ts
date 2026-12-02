@@ -137,7 +137,7 @@ export class BackgroundZombie implements GameObject {
   private draw0(w: World) {
     const joints = this.rig.pose(this.place);
     const big = w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] as [number, number, number] } : undefined;
-    this.items = this.rig.draw(big);
+    this.items = [...this.rig.draw(big), ...this.rig.shadow(this.place.pos, this.flags)];
     for (const j of [4, 7, 11, 14]) {
       const pj = joints[j], c = pj?.node.children[0];
       if (pj && c && c.model > 0) this.items.push({ model: c.model, world: translateLocal(pj.matrix, ...c.offset) });
@@ -207,7 +207,7 @@ export class LyingBody implements GameObject {
       this.wait = 0;
     }
     this.body.pose(this.place);
-    this.items = this.body.draw();
+    this.items = [...this.body.draw(), ...this.body.shadow(this.place.pos)];
     this.body.counter++;
   }
 

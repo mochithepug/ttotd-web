@@ -145,7 +145,7 @@ export class Daemon implements GameObject {
     b.pose(this.place);
     const items: DrawItem[] = [];
     for (let j = 1; j < b.joints.length; j++) items.push(...this.drawNode(j));
-    items.push(...b.skinItems());
+    items.push(...b.skinItems(), ...b.shadow(this.place.pos)); // the wings' own shadow (FUN_00474ff0 again) left out
     const j1 = b.joints[1]?.matrix;
     if (j1) {
       this.wingPlace.pos = [j1[12]!, j1[13]!, j1[14]!];

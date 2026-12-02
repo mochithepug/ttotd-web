@@ -724,7 +724,7 @@ export class BossBody implements GameObject {
       return;
     }
     r.pose(this.place);
-    this.items = r.draw();
+    this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags)];
   }
 
   /** Behaviour 0 (FUN_00489f50). */

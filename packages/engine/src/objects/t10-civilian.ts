@@ -447,7 +447,7 @@ export class Civilian implements GameObject {
       else for (let k = 0; k < 3; k++) this.place.pos[k]! += this.glideStep[k]!;
     }
     this.rig.pose(this.place);
-    this.items = this.rig.draw();
+    this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
     // motion counter by the loop rules (FUN_0047ffc0)
     const r = this.rig, len = w.motions.frames(r.motion);
     if (this.loops < 0) r.counter++;

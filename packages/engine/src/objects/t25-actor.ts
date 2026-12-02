@@ -262,7 +262,7 @@ export class Actor implements GameObject {
     if (h !== undefined) this.rig.modelOverride.set(2, h);
     else this.rig.modelOverride.delete(2);
     const big = w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] as [number, number, number] } : undefined;
-    this.items = this.rig.draw(big);
+    this.items = [...this.rig.draw(big), ...this.rig.shadow(this.place.pos, this.flags)];
     // skeleton 62's motion 0x16f: the prop at joint 8 (frames 0–0x6b)
     if (this.skel === 0x3e && this.rig.motion === 0x16f && this.rig.frame >= 0 && this.rig.frame < 0x6c && joints[8]) {
       let m = translateLocal(joints[8].matrix, f32(-0.3), f32(-1.4), f32(0.6));

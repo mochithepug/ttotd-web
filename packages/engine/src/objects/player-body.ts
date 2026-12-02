@@ -50,7 +50,7 @@ export class PlayerBody implements GameObject {
     this.items = [];
     if (this.shown && !w.titleUp) {
       this.rig.pose(this.place);
-      this.items = this.rig.draw();
+      this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos)];
     }
     this.rig.counter++;
   }

@@ -68,6 +68,7 @@ export function hurtPlayer(w: World, p: number): boolean {
   s.hits++;
   w.words?.adjustRank(-2);
   s.grace = 0x5a;
+  if (p === 0) w.hitEffect = true; // DAT_00a14430 = 1: the shake (FUN_00484640)
   restartAttackTimer(w);
   if (!w.inFight && s.lives < 1) s.lives = 1;
   return true;

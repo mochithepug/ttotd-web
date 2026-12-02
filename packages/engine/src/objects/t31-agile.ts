@@ -803,7 +803,7 @@ export class AgileZombie implements GameObject, WordOwner {
       if (!(this.flags & 0x4000000) && (model === 0x23dd || model === 0x2410)) model += 1 + ((w.animFrame ?? 0) % 0x32);
       out.push({ model, world: M });
     }
-    out.push(...this.rig.skinItems());
+    out.push(...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags)); // FUN_00474ff0's shadow
     return out;
   }
 

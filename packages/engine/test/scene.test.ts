@@ -94,7 +94,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     const first = daemon[0]!;
     expect(first.pos.map(Math.round)).toEqual([-406, 153, 142]); // on the rooftop
     expect(first.motion).toBe(1102); // record +0x26
-    expect(first.items).toBe(26); // body 15 parts + 2 eyes + body skin + wings 6 + 2 wing skins
+    expect(first.items).toBe(27); // + the shadow (FUN_00437950); body 15 parts + 2 eyes + body skin + wings 6 + 2 wing skins
     expect(daemon.some((d) => d.motion === 0x448)).toBe(true);
     expect(daemon.some((d) => d.motion === 1092)).toBe(true); // after 0x448 ends
     const b1 = daemon.filter((d) => d.behaviour === 1 && d.items > 0);
@@ -122,7 +122,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     for (const z of zombies) {
       const feet = Math.min(...z.rig.joints.filter(Boolean).map((j) => j!.matrix[13]!));
       expect(Math.abs(feet - z.place.pos[1])).toBeLessThan(1.5);
-      expect(z.draw().length).toBe(16); // 15 parts + the belly skin
+      expect(z.draw().length).toBe(17); // 15 parts + the belly skin + the shadow
       expect(z.draw()[15]!.patch!.length).toBe(8);
     }
   });
@@ -1316,11 +1316,41 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(parts(40, 1)).toBe(12);
   });
 
+  it('a hit shakes the camera: 47 frames of trunc(cos(n · 0x1800) · n) up and down (FUN_00484640), then still', () => {
+    const s = loadScene(dir!, 1, 1, Infinity);
+    for (let f = 0; f < 10; f++) s.step();
+    s.world.hitEffect = true; // FUN_004846d0: DAT_00a14430 = 1
+    const seen: number[] = [];
+    for (let f = 0; f < 50; f++) {
+      s.step();
+      seen.push((s.stepper as unknown as { shake: number }).shake);
+    }
+    expect(seen.slice(0, 4)).toEqual([47, 46, 45, 44].map((n) => Math.trunc(Math.cos(n * 0x1800 * 9.587379924285257e-5) * n)));
+    expect(seen.slice(47)).toEqual([0, 0, 0]);
+    expect(Math.max(...seen.map(Math.abs))).toBeGreaterThan(30);
+  });
+
+  it('rain (op 0x1D, FUN_0047f1c0): 50 drops of model 0x53 around the eye in the street, none while it is off', () => {
+    const s = loadScene(dir!, 1, 0, Infinity, true);
+    let on = -1;
+    for (let f = 0; f < 2000 && on < 0; f++) {
+      s.step();
+      if (s.world.rain === 1) on = f;
+    }
+    expect(on).toBeGreaterThan(0);
+    s.step();
+    const rain = s.objects.map((o) => o.obj).find((o) => o.constructor.name === 'Rain')!;
+    const drops = rain.draw(s.world).filter((d) => d.model === 0x53);
+    expect(drops.length).toBe(50);
+    for (const d of drops) expect(Math.hypot(d.world[12]! - s.world.eye[0], d.world[14]! - s.world.eye[2])).toBeLessThan(45);
+  });
+
   it('frogs (type 0x11, block 3): hop about, one leaps at the camera and hits for 9; a typed one is knocked back and sinks; the fight ends when all are gone', () => {
     const s = loadScene(dir!, 1, 3, Infinity);
+    s.world.players![0]!.lives = 9; // only one frog is typed: the others' hits must not end the game first
     const seen = new Set<number>();
     let typed: Frog | undefined, typedGone = false, maxFrogs = 0, ended = false;
-    for (let f = 0; f < 60 * 30 && !ended; f++) {
+    for (let f = 0; f < 60 * 40 && !ended; f++) {
       s.step();
       const frogs = s.objects.map((o) => o.obj).filter((o): o is Frog => o instanceof Frog);
       maxFrogs = Math.max(maxFrogs, frogs.length);

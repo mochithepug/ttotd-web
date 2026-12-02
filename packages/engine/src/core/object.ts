@@ -28,6 +28,8 @@ export interface DrawItem {
   overlay?: boolean;
   /** Drawn with this alpha (FUN_00488360 → FUN_004c2de0: every mesh blended, e.g. the fading blood pool). */
   alpha?: number;
+  /** Render group (FUN_004c0260, default 8): later groups are drawn after the scene — 0xd shadows, 0xe rain. */
+  group?: number;
 }
 
 /** Motions by global id: frame counts from the exe table, data once loaded. */
@@ -121,6 +123,10 @@ export interface World {
   missionCard?: import('../objects/mission-card.ts').MissionCardView;
   /** Clears the challenge flag DAT_0087b95c (a player was hit: the challenge fails). */
   clearChallenge?: () => void;
+  /** DAT_00a3b804 (event op 0x1D): 1 = it rains (objects/rain.ts). */
+  rain?: number;
+  /** DAT_00a14430: an attack hit player 1 this frame (FUN_004846d0) — the screen shake starts (core/frame.ts). */
+  hitEffect?: boolean;
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
   /** DAT_00a1112c: a scene was skipped this frame (scene objects finish). */

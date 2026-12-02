@@ -3,10 +3,9 @@
 **Status 2026-12-02:** the function audit now also starts from the stage's task set-up (`FUN_00451f60`: letterbox,
 HUD, scenery, lights, rain…), which the earlier roots missed. Ported since: the word rank popup, PERFECT and its gauge,
 the box's glass, the shot marker. Still missing that shows in Stage 1, most visible first:
-- **Rain** (`FUN_0047f3c0` / task `FUN_0047f1c0`, on/off by event op 0x1D — blocks 0, 1): model 0x53 streaks
-  around the camera, falling, alpha 0.5.
-- **Hit shake** (`FUN_00484640`, task `FUN_004842d0`): when a zombie hits you, 48 frames of camera roll.
-- **Character shadows** (`FUN_00437950` / `FUN_004379e0`, model 0x110d under each character).
+- ~~**Rain**~~ (done 2026-12-02: objects/rain.ts), ~~**hit shake**~~ (done: core/frame.ts stepShake — the look-at
+  tipped up and down, not a roll), ~~**character shadows**~~ (done: CharacterRig.shadow, render group 0xd drawn
+  after the scene).
 - **Death / hit effects**: the death-frame table @005a2238 (`FUN_00445ad0`…: blood / dust), blood spray
   (`FUN_004375f0`), blood on hits (`FUN_00411df0`), water splashes (`FUN_00445a40`, `FUN_0042bf90`), breakable
   prop pieces (`FUN_00458980`), effects attached to civilians (`FUN_00482370`), the animated sign (`FUN_00493df0`),
