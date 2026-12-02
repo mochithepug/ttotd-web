@@ -274,10 +274,15 @@ export class TypingHud {
     } else if (this.timer & 8) out.push(hudModel(p, 0x1ca5, toWorld));
     // FUN_004adb50: the gauge
     const g = screenAt(310, -154, w.projScale);
+    // render groups 8 / 9 / 10 (FUN_004c0260) put the three at one depth in that order: the shown sum (green) over
+    // the sum (its yellow tip while the green catches up) over the bar. Here each later one a hair nearer the eye,
+    // or they fight over the depth and flicker.
     out.push(hudModel(g, 0x1c28, toWorld));
     g.sx = f32((this.sum - 1) / this.threshold);
+    g.z = f32(-30 + 0.05);
     out.push(hudModel(g, 0x1c27, toWorld));
     g.sx = f32(this.shown / this.threshold);
+    g.z = f32(-30 + 0.1);
     out.push(hudModel(g, 0x1c26, toWorld));
     return out;
   }
