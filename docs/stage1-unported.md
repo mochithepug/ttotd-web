@@ -22,7 +22,7 @@ stack, window panes, scenery) except kind 3 (the opening car's vertex patch); th
 **Status 2026-11-25:** every gameplay item of the audit below is ported (struck through), except the scenery
 objects of section 6 — the placed props (type 0x41, 19 kinds; kinds 0 / 4 / 34 are breakables with words that may
 hold items) and the other scenery types — and the presentation of section 7 (sound / music / voices, score / HUD /
-results, the boss's banners and countdown, death and hit effects). Uncertain readings: `docs/stage1-doubts.md`.
+results, death and hit effects). Uncertain readings: `docs/stage1-doubts.md`.
 
 How this list was made: every script of all 15 blocks of `evt/st1evtbl.bin`, every spawn record they create
 (civilian attackers included) and every civilian script reachable from the civilians in it, compared with what the
@@ -50,7 +50,7 @@ Status: **G** = changes gameplay (a scene plays wrongly or cannot finish), **P**
 | ~~Type 0x11 — frog (`FUN_004279f0`), single-letter words~~ | block 3 (×3) | G | **done** (2026-11-25, t11-frog.ts) |
 | ~~Type 0x31 — agile zombie~~ (`FUN_004383c0`), skeleton 25 "zstin" | block 4 (1 for one player) | G | **done** (2026-11-25, t31-agile.ts): behaviours 19, 7, 8, 9/12/13, 10, 11, 14–16, 1, 2, 4, 17 |
 | ~~Type 0x40 kind 1 — creatures in the water (mol.bin), one-letter words~~ | blocks 3, 8 (×4 each) | **done** (2026-11-26, t40-eels.ts): path, wander, turn-taking leaps, death; kind 2 the panel; voices / effects / score not drawn |
-| ~~Type 0x22 kind 1 — the boss (daemon) + its body (type 0x23)~~ | block 14 | **done** (2026-11-25, t22-boss.ts): intro (G's file, the scroll), both phases, death → flag 3, the life bar (life-bar.ts); banners / sounds / effects not drawn |
+| ~~Type 0x22 kind 1 — the boss (daemon) + its body (type 0x23)~~ | block 14 | **done** (2026-11-25, t22-boss.ts): intro (G's file, the scroll), both phases, death → flag 3, the life bar (life-bar.ts), both scrolls, the 3-2-1-0 countdown; sounds / effects not drawn |
 
 ## 2. Event script commands (only logged by our player)
 

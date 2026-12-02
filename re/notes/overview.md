@@ -1598,3 +1598,11 @@ its distance)`; 0x400 toggled to hide the box).
   hides it while counter % 10 < 5; the task ends when it was 120.
 - Sprites 16×16 (anchor 0x29: left edge, centred vertically), ×(10.8·width, 0.8) from x − 86.4 (172.8 across): 0xc9 blue
   0…blue, 0xcb yellow blue…end, 0xca red end…1; the frame 0xcc (256×32) centred, ×(0.72, 0.8).
+
+## The boss's phase two: the second card and the countdown (FUN_004b54f0, ported 2026-12-03)
+
+- State 2 → 3 the first time (DAT_00846d38, Stage 1): FUN_00425150, then 179 frames of FUN_004251d0(i, 0xb89, 0) —
+  the light fade and the scroll 0xb89…0xb8c ("Zeal will attack you when the counter reaches zero!").
+- State 8 (before each run, 180 frames): FUN_00493cb0 with sprite 0xb90 − i / 60 at (320, 180), anchor 10, alpha
+  (struct field 11 → FUN_004c4e40's colour alpha) 1 − (i % 60) / 60. Sprites 0xb8d…0xb90 are the digits 0…3: "3, 2, 1".
+- State 4 (the run), its first 30 steps (i < 0x1e): sprite 0xb8d "0", alpha 1 − (i % 30) / 30.

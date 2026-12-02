@@ -683,6 +683,32 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     }
   });
 
+  it('phase two: the second scroll (0xb89…) once, then "3, 2, 1" (0xb90 → 0xb8e, fading) and 0xb8d before each run', () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    const seen: string[] = [];
+    let cardFrames = 0, last = '';
+    for (let f = 0; f < 60 * 120 && seen.filter((x) => x === 'b8d').length < 2; f++) {
+      const d = s.objects.map((o) => o.obj).find((o): o is BossDaemon => o instanceof BossDaemon);
+      const two = d && d.behaviour === 2;
+      for (const b of s.boxes.boxes) if (!two && b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const w = s.world;
+      if (w.bossCard !== undefined && w.bossCardBase === 0xb89) cardFrames++;
+      const c = w.bossCount;
+      const k = c ? c.id.toString(16) : '';
+      if (k && k !== last) {
+        seen.push(k);
+        expect(c!.alpha).toBe(1); // each sprite starts solid and fades
+      }
+      last = k;
+    }
+    expect(cardFrames).toBe(0xb3);
+    expect(seen).toEqual(['b90', 'b8f', 'b8e', 'b8d', 'b90', 'b8f', 'b8e', 'b8d']);
+  });
+
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
     let swoop = false;

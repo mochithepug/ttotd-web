@@ -187,9 +187,17 @@ export interface World {
   lifeBar?: LifeBarView;
   /**
    * The boss's card (FUN_004b48d0 state 3 → FUN_004251d0(t, 0xb85, 0)), its frame 1…0xb3: the scene light fades
-   * towards 0.4 for t < 30 and back for t > 150; the instruction scroll (sprites 0xb85…0xb88) shows in between.
+   * towards 0.4 for t < 30 and back for t > 150; the instruction scroll (four sprites from bossCardBase) shows in
+   * between. Phase two's first run shows the second card (FUN_004b54f0 state 3: base 0xb89, "Zeal will attack…").
    */
   bossCard?: number;
+  /** The scroll's first sprite: 0xb85 (phase one), 0xb89 (phase two). */
+  bossCardBase?: number;
+  /**
+   * Phase two's sprite at (320, 180), centred (FUN_004b54f0): the "3, 2, 1" before each run (0xb90 − i / 60, alpha
+   * 1 − (i % 60) / 60) and 0xb8d for the run's first 30 steps (alpha 1 − (i % 30) / 30).
+   */
+  bossCount?: { id: number; alpha: number };
   /** Camera path `id` at time `t` (FUN_0040e8b0), for objects that drive the camera themselves (G's file). */
   sampleCamera?(id: number, t: number): { eye: number[]; target: number[] } | undefined;
   /** G's file's name plates (objects/boss-file.ts), for the screen layer. */

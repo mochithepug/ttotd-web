@@ -15,8 +15,7 @@
  * camera-relative paths 0x162 / 0x163 (speed @005eb3dc[rank]) — only then can it be typed — and strikes (7) at the
  * path's time @00598a90; a "3, 2, 1" before each run. Death: it falls (motion 1091), the camera circles it, and after
  * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
- * Not ported: sounds and voices, the banner sprites (0xb85…, 0xb89…, the countdown digits 0xb90 − n), the dust /
- * shake effects, the death effect object (FUN_004b7480), the time display, score.
+ * Not ported: sounds and voices, the dust / shake effects, the death effect object (FUN_004b7480), the time display, score.
  */
 import { identity, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -203,6 +202,7 @@ export class BossDaemon extends Daemon implements WordOwner {
   override update(w: World) {
     this.libRef = w.motions;
     this.items = [];
+    w.bossCount = undefined;
     if (this.behaviour === 0) this.intro(w);
     else if (this.behaviour === 1) this.phaseOne(w);
     else if (this.behaviour === 2) this.phaseTwo(w);
@@ -252,6 +252,7 @@ export class BossDaemon extends Daemon implements WordOwner {
       if (++this.i < 0xb4) {
         this.showBox(false);
         w.bossCard = this.i; // FUN_004251d0(i, 0xb85, 0): the light fade and the scroll (web game.ts)
+        w.bossCardBase = 0xb85;
       } else {
         w.bossCard = undefined;
         this.behaviour = 1;
@@ -476,7 +477,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.flags = (this.flags & ~0x40000000) >>> 0;
         this.i = 0;
         if (this.firstRun) {
-          // Stage 1, the first time (DAT_00846d38): a 180-frame banner (sprites 0xb89…, not drawn) first
+          // Stage 1, the first time (DAT_00846d38): a 180-frame card first (FUN_00425150, then state 3)
           this.firstRun = false;
           this.state = 3;
           break;
@@ -484,7 +485,13 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.state = 8;
         break;
       case 3:
-        if (++this.i < 0xb4) break;
+        // FUN_004251d0(i, 0xb89, 0): the light fade and the scroll "Zeal will attack you when the counter reaches zero!"
+        if (++this.i < 0xb4) {
+          w.bossCard = this.i;
+          w.bossCardBase = 0xb89;
+          break;
+        }
+        w.bossCard = undefined;
         this.accel = [0, f32(0.15), 0];
         this.vel = [0, 0, 0];
         this.i = 0;
@@ -492,7 +499,8 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.state = 8;
         break;
       case 4: {
-        // the run: path time at @005eb3dc[rank] a frame; the strike at @00598a90[n]
+        // the run: path time at @005eb3dc[rank] a frame; the strike at @00598a90[n]. Its first 30 steps: sprite 0xb8d
+        if (this.i < 0x1e) w.bossCount = { id: 0xb8d, alpha: f32(1 - (this.i % 0x1e) * f32(1 / 30)) };
         const rank = w.words?.effectiveRank ?? 0;
         this.runFrac += w.pe ? w.pe.f32(0x005eb3dc + rank * 4) : 0.4;
         if (1 < this.runFrac) {
@@ -525,8 +533,9 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.state = 8;
         break;
       case 8:
-        // "3, 2, 1" (sprites 0xb90 − n, not drawn), then the run; on its second frame FUN_004b1990: the word set-up
-        // again (every box loses its word; a fresh list)
+        // "3, 2, 1" (sprite 0xb90 − i / 60, fading over each second), then the run; on its second frame
+        // FUN_004b1990: the word set-up again (every box loses its word; a fresh list)
+        w.bossCount = { id: 0xb90 - Math.trunc(this.i / 0x3c), alpha: f32(1 - (this.i % 0x3c) * f32(1 / 60)) };
         if (this.i === 1) {
           const last = w.words?.lastSetup;
           if (last) w.words!.setup(last[0], last[1]);
