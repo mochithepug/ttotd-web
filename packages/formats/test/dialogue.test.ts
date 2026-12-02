@@ -14,8 +14,8 @@ describe.skipIf(!dir)('dialogue table (real exe)', () => {
     expect(james.voiceSound).not.toBe(gary.voiceSound); // separate James / Gary recordings
     const d3 = readDialogue(pe, 3, 0)!;
     expect(d3.lines).toEqual([
-      { text: "I've already taken care of G.", nextBelow: 130 },
-      { text: 'This is only the beginning.', nextBelow: 0 },
+      { text: "I've already taken care of G.", x: 0, nextBelow: 130 },
+      { text: 'This is only the beginning.', x: 0, nextBelow: 0 },
     ]);
     expect(readDialogue(pe, 6, 0)).toBeUndefined(); // "Let's go Gary!" exists only for two players
     expect(readDialogue(pe, 6, 2)!.lines[0]!.text).toBe("Let's go Gary!");

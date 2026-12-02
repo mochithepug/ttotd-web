@@ -58,8 +58,6 @@ import { Renderer, translucentDepth, type GpuModel, type TextureSource } from '.
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Cut-scene letterbox bar height in 640×480 pixels (provisional, as in the Stage view). */
-const CINE_BAR = 60;
 /**
  * Frames the bars take to slide in or out (provisional: the exe's bar code is not found yet — see
  * re/notes/overview.md "Letterbox bars"; the user reports they slide out rather than vanish).
@@ -276,6 +274,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   // the lives (FUN_00487d40): "1P" 0x62B and the torch flames 0x736–0x73C
   for (let id = 0x62b; id <= 0x62b; id++) await loadSprite(a, id);
   for (let id = 0x736; id <= 0x73c; id++) await loadSprite(a, id);
+  // the subtitle font (FUN_00423ff0: @004decf0[char], '~' 0x69f)
+  for (let c = 0x20; c < 0x80; c++) {
+    const id = a.pe.i16(0x004decf0 + c * 2);
+    if (id > 0) await loadSprite(a, id);
+  }
+  await loadSprite(a, 0x69f);
   // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
   // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
   for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
@@ -576,13 +580,14 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   Object.assign(skip.style, { left: `${384 * sx}px`, top: `${18 * sy}px`, width: `${256 * sx}px`, height: `${32 * sy}px` });
   // skip_task @00423da0: visible while frame % 60 < 45
   skip.style.visibility = p.skippable && skipSign && p.frame % 60 < 45 ? 'visible' : 'hidden';
-  // Letterbox bars slide in from / out to the screen edges.
-  const off = (1 - g.bars) * CINE_BAR * sy;
+  // Letterbox bars (FUN_0047f4a0): model 0x96f, 0.1 high, at view (0, ±0.35, −1) — from the edge to 0.30·P of the
+  // centre (48 of 480 rows); sliding 0.0025 a frame over 0x28 frames (0.1·P in all)
+  const P = g.world.projScale; // 240 · cot(fov / 2): view units at depth 1 → 640×480 rows
+  const barH = 240 - 0.3 * P, off = (1 - g.bars) * 0.1 * P * sy;
   for (const [id, dir] of [['game-bar-top', -1], ['game-bar-bottom', 1]] as const)
-    Object.assign($(id).style, { height: `${CINE_BAR * sy}px`, transform: `translateY(${dir * off}px)`, visibility: g.bars > 0 ? 'visible' : 'hidden' });
+    Object.assign($(id).style, { height: `${barH * sy}px`, transform: `translateY(${dir * off}px)`, visibility: g.bars > 0 ? 'visible' : 'hidden' });
   drawTitle(g, rect);
-  const sub = p.subtitle;
-  $('game-subtitle').textContent = sub ? sub.speech.lines[sub.line]?.text ?? '' : '';
+  $('game-subtitle').textContent = ''; // the subtitle is drawn with the game's font (drawTitle)
   // debug line until the real HUD (lives display, score) is ported
   const me = g.world.players?.[0], deck = g.world.words;
   // the boss's life bar (FUN_00423ae0 draws DAT_00a3b7d0) — a plain bar for now
@@ -633,6 +638,19 @@ function drawTitle(g: Game, rect: DOMRect) {
     ctx.drawImage(img, x * s + (1 - ax) * hw, y * s + (1 - ay) * hh, img.width * s, img.height * s);
     ctx.globalAlpha = 1;
   };
+  // the subtitle (FUN_004238c0 → FUN_00423ff0): a font sprite per character (@004decf0[c]; '~' 0x69f), ×0.7,
+  // top-left at (320 − 5.6·n + x + 11.2·i, 392); characters without a sprite only advance
+  const sub = g.player.subtitle, line = sub?.speech.lines[sub.line], fpe = assets?.assets.pe;
+  if (line && fpe) {
+    let x = 320 - line.text.length * 5.6 + line.x;
+    for (const ch of line.text) {
+      const c = ch.charCodeAt(0);
+      const id = ch === '~' ? 0x69f : c < 0x80 ? fpe.i16(0x004decf0 + c * 2) : 0;
+      const img = id ? spriteImages.get(id) : undefined;
+      if (img) ctx.drawImage(img, x * s, 392 * s, img.width * 0.7 * s, img.height * 0.7 * s);
+      x += 11.2;
+    }
+  }
   const ch = g.world.challengeHud, pe = assets?.assets.pe;
   if (ch && pe) {
     const big = (n: number) => pe.i16(0x0058ce0c + n * 2), small = (n: number) => pe.i16(0x0058ce20 + n * 2);
