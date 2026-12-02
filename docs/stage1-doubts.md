@@ -69,3 +69,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
   `FUN_00474ff0`, which ends with the shadow (`FUN_00437950`) of the object in DAT_00a115a0 — for the wings, the wing
   object at the body's joint 1, so its shadow would sit at that height in the air unless its flags (+0x34 & 0x80000,
   +0x1fc & 1) rule it out; not traced. The port gives only the body a shadow.
+
+- **The block 13 woman's gift** (civilian kind 40): the PC data gives her a random collectible from @00516e90 (shotgun
+  12/16, kinds 2 / 6 otherwise) with a Japanese caption; a capture of the original (likely another release) shows her
+  holding the LIFE box (record @00512ac8, a life) with short hair. Ported as the PC data has it, by the user's choice.

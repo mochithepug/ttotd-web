@@ -709,6 +709,33 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(seen).toEqual(['b90', 'b8f', 'b8e', 'b8d', 'b90', 'b8f', 'b8e', 'b8d']);
   });
 
+  it('block 13: the woman holds a random item (op 0x15 → 0x14) and hands it over with its caption (FUN_00483380)', () => {
+    const s = loadScene(dir!, 1, 13, Infinity, true); // on into block 14: the caption outlasts the block
+    const models = [0x10db, 0x10c4, 0x10e1];
+    let held = 0, heldFrames = 0, caption: number | undefined, captionFrames = 0;
+    for (let f = 0; f < 600; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const civ = s.objects.map((o) => o.obj).find((o): o is Civilian => o instanceof Civilian);
+      const m = civ?.draw().find((d) => models.includes(d.model ?? -1));
+      if (m) {
+        held = m.model!;
+        heldFrames++;
+        expect(caption).toBeUndefined(); // still in her hand
+      }
+      if (s.world.giftCaption) {
+        caption = s.world.giftCaption.id;
+        captionFrames++;
+      }
+    }
+    expect(heldFrames).toBeGreaterThan(0);
+    expect(caption).toBe({ 0x10db: 0x62f, 0x10c4: 0x631, 0x10e1: 0x635 }[held]);
+    expect(captionFrames).toBe(0x96);
+  });
+
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
     let swoop = false;

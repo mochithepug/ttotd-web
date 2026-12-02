@@ -7,6 +7,7 @@ import type { AimEntry } from './fightcam.ts';
 import type { PlayerStatus } from './player.ts';
 import type { WordDeck } from './words.ts';
 import type { LifeBarView } from '../objects/life-bar.ts';
+import type { GiftCaptionView } from '../objects/civilian-gift.ts';
 import type { PeImage, AttackTable, CharacterType, Mat4, Motion, ObjectPathSample, PropMotion, SkinPiece, SpawnRecord } from '@ttotd/formats';
 
 /** New position and normal for some vertex records of a skin model (FUN_00490870 / FUN_004908c0). */
@@ -185,6 +186,8 @@ export interface World {
   bossBar?: number;
   /** The life bar task's state for the HUD (objects/life-bar.ts, FUN_00423ae0). */
   lifeBar?: LifeBarView;
+  /** A civilian's gift caption (objects/civilian-gift.ts, FUN_00467360). */
+  giftCaption?: GiftCaptionView;
   /**
    * The boss's card (FUN_004b48d0 state 3 → FUN_004251d0(t, 0xb85, 0)), its frame 1…0xb3: the scene light fades
    * towards 0.4 for t < 30 and back for t > 150; the instruction scroll (four sprites from bossCardBase) shows in

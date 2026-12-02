@@ -13,7 +13,7 @@
  * flags 0x10 (within a distance), 0x20 (facing it), 0x40 (walked past it). She leaves (FUN_00437090) a countdown
  * (record i16 +6) after the camera reaches record path +2 / time +4, once no attacker is left.
  * Off the screen with segment flag 0x2000000 (no fight, no attacker left) she is gone. Not yet: being hit / killed
- * (0x13 / 0x14 scripts — steps 2–3),
+ * (0x13 / 0x14 scripts — steps 2–3); her held items (ops 0x13–0x15) are in civilian-gift.ts.
  * the rescue reward (segment flag 0x10000000: +400, rescue count), sounds, voice lines (0x1D), callbacks (0x10),
  * (the motion start FUN_00481970 is ported: root motion by segment flag 0x100000, turn / position alignment, blend).
  */
@@ -22,6 +22,7 @@ import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { onScreen } from './held-item.ts';
+import { HeldItems, pickHeldItem } from './civilian-gift.ts';
 
 export class Civilian implements GameObject {
   readonly rig: CharacterRig;
@@ -74,6 +75,9 @@ export class Civilian implements GameObject {
   /** Script log (for tests and the dev tools). */
   readonly log: string[] = [];
   private items: DrawItem[] = [];
+  /** Her held items (ops 0x13 / 0x14) and op 0x15's pick (+0x74) — objects/civilian-gift.ts. */
+  private readonly held = new HeldItems();
+  private heldPick = 0;
 
   constructor(rec: SpawnRecord, w: World) {
     const t = rec.tail ?? new Uint8Array(16);
@@ -282,6 +286,18 @@ export class Civilian implements GameObject {
       case 0x2b:
         // mode 6: +0xBC = a[0], +0xC0 = the address of a[1..] — nothing in Stage 1 reads them
         break;
+      case 0x13: // FUN_00482140: hold a given item record, handed over on the mask
+        this.held.attach(a[0]! >>> 0, a[1]!);
+        this.log.push(`hold 0x${(a[0]! >>> 0).toString(16)}`);
+        break;
+      case 0x14: // FUN_004821c0: hold op 0x15's pick
+        this.held.attach(this.heldPick, a[0]!);
+        this.log.push(`hold the pick 0x${this.heldPick.toString(16)}`);
+        break;
+      case 0x15: // FUN_00482250: a weighted random pick of an item record
+        if (w.pe) this.heldPick = pickHeldItem(w.pe, a[0]! >>> 0, w.rand);
+        this.log.push(`pick 0x${this.heldPick.toString(16)}`);
+        break;
       default:
         this.log.push(`op 0x${op.toString(16)} ${a.join(' ')} (not ported)`);
     }
@@ -454,6 +470,12 @@ export class Civilian implements GameObject {
     }
     this.rig.pose(this.place);
     this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
+    // FUN_00482370: her held items, handed over when the segment flags hold their mask
+    if (w.pe) {
+      const h = this.held.step(w, w.pe, this.rig.joints, this.segFlags);
+      this.items.push(...h.items);
+      this.segFlags = h.segFlags;
+    }
     // motion counter by the loop rules (FUN_0047ffc0)
     const r = this.rig, len = w.motions.frames(r.motion);
     if (this.loops < 0) r.counter++;

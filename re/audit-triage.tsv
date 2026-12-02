@@ -533,3 +533,7 @@
 004253d0	covered	starts G's file (objects/boss-file.ts)
 00423ca0	covered	starts the boss life bar (objects/life-bar.ts)
 00423ae0	covered	the boss life bar: blue / yellow / red, blink at 0 (objects/life-bar.ts, web game.ts)
+004832e0	covered	held item callback: a life (objects/civilian-gift.ts)
+00483380	covered	held item callback: collectible + caption (objects/civilian-gift.ts)
+00467470	covered	the gift caption task (GiftCaption)
+00467360	covered	the gift caption draw (GiftCaption, web game.ts)

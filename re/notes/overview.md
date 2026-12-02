@@ -1607,7 +1607,7 @@ its distance)`; 0x400 toggled to hide the box).
   (struct field 11 → FUN_004c4e40's colour alpha) 1 − (i % 60) / 60. Sprites 0xb8d…0xb90 are the digits 0…3: "3, 2, 1".
 - State 4 (the run), its first 30 steps (i < 0x1e): sprite 0xb8d "0", alpha 1 − (i % 30) / 30.
 
-## Civilians' held items (ops 0x13 / 0x14 / 0x15) — checked 2026-12-03, nothing to port for Stage 1
+## Civilians' held items (ops 0x13 / 0x14 / 0x15) — ported 2026-12-03 (objects/civilian-gift.ts)
 
 - Op 0x15 (`FUN_00482250`) picks a record from a weighted list {i32 weight, record}… −1; op 0x14 (`FUN_004821c0`)
   attaches the pick, op 0x13 (`FUN_00482140`) a fixed record, each with a flag mask. Record (31 words): joint, model,
@@ -1620,6 +1620,8 @@ its distance)`; 0x400 toggled to hide the box).
     `FUN_0044e5f0`) and a 150-frame caption (`FUN_00467470` → `FUN_00467360`: sprite @00512a36[kind] at (320, 378) +
     0x652 under it; kind 0 is 0x62f, Japanese "got the shotgun").
 - Stage 1: only the block 13 woman (kind 40 @00516eac) has one — op 0x15 on @00516e90 (kind 0 ×12, 2 ×3, 6 ×1),
-  handed over at segment 0x940100 ("Thank you. Please take this."). The user's capture of the original shows nothing
-  in her hand and no caption: the item models (etc_1.bin) and the caption's texture set are not loaded in play
-  (FUN_00493cb0 draws only a loaded set), so only the hidden save-data count changes. Not ported on purpose.
+  handed over at segment 0x940100 ("Thank you. Please take this."). Ported as the PC data has it (the user's
+  choice): she shows the pick in her hand (joint 5, row 0 — no op sets +0x82) and the caption shows on the handover.
+  The pick's FUN_004960d0 / FUN_004963d0 are load requests (as G's file's), so the model and caption set are loaded.
+  A capture of another release shows her with the life box (record @00512ac8) and short hair instead — a data
+  difference between releases, not followed here (docs/stage1-doubts.md).

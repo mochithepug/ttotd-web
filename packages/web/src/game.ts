@@ -50,7 +50,7 @@ import {
   scaleLocal,
   translateLocal,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -258,6 +258,14 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     if (md) await loadModel(a, md);
   }
   await loadSpriteQuad(a, 0xbe9);
+  // civilians' held items (objects/civilian-gift.ts): every record's model, and the gift captions
+  // (@00512a36[kind] + 0x652 under it)
+  await Promise.all(HeldItems.models(a.pe).map((id) => loadModel(a, id)));
+  for (let k = 0; k < 0x21; k++) {
+    const id = a.pe.i16(0x00512a36 + k * 4);
+    if (id > 0) await loadSprite(a, id);
+  }
+  await loadSprite(a, 0x652);
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   const player = new EventPlayer(ef, {
@@ -675,6 +683,12 @@ function drawTitle(g: Game, rect: DOMRect) {
     piece(0xc9, left, lb.shown * 10.8, 0.8);
     piece(0xcb, left + lb.shown * 172.8, (lb.trail - lb.shown) * 10.8, 0.8);
     piece(0xca, left + lb.trail * 172.8, (1 - lb.trail) * 10.8, 0.8);
+  }
+  // a civilian's gift caption (FUN_00467360): the item's sprite centred at (320, 378), 0x652 at (322, 410)
+  const gift = g.world.giftCaption;
+  if (gift) {
+    sprite(gift.id, 320, 378, 10, gift.alpha);
+    sprite(0x652, 322, 410, 10, gift.alpha);
   }
   // G's file's name plates (objects/boss-file.ts: FUN_00425420 → FUN_00493cb0, top-left, fading in)
   for (const sp of g.world.bossFile?.sprites ?? []) sprite(sp.id, sp.x, sp.y, 0, sp.alpha);
