@@ -1660,3 +1660,16 @@ its distance)`; 0x400 toggled to hide the box).
   FUN_004b6d70, the water creatures FUN_00429ef0, background figures, actors…). Shadows / effects after it: set 0.
 - Stage 1: set 1 stays white 0.7 except block 1 (direction 0xc000 / 0 — from above — then back to 0 / 0) and after the
   boss (flag 3): colour 0.8 / 0.6 / 0.4, then faded to 0 (0x27, 30). The boss card's dimming touches set 0 only.
+
+## Kuarl's "missing head" — checked 2026-12-03: not a bug
+
+- The boss body (skeleton 0x44) draws only its rig (`FUN_0048b890` → FUN_00474ff0; no parts list in FUN_00489e30).
+  Joint 2 (the head, a child of the torso joint 1) is model 0x2cd — a short bandage-wrapped piece; the armour sits
+  around it. Ids 0x2c0…0x2d0 are in both char_adv04.bin (file 38, the fixed table @0050e198's choice) and boss1q.bin
+  (file 207) and are the same models in both, so the port draws what the exe draws.
+- Resource requests (queue @00838d10, handlers @005e98f0 by type): event op 0x52 (FUN_0044f0d0 → FUN_00496150)
+  **loads** a pol file, op 0x53 (FUN_0044f0f0 → FUN_00496280, type 4 → FUN_00488eb0) **unloads** one (clears the ids'
+  loaded flag 0x8000, frees it) — not "loads" as noted earlier. FUN_004960d0(id) loads one model by id (FUN_00488640:
+  the file from @0050e198). The port loads every model by id on demand, which gives the same pieces.
+- FUN_0048b900: the boss body's intro effect — model 0x187c (boss1q) at the body, turning 8 a frame, scaled by camera
+  path 0x169 at its time, alpha 1 − that path's first target value, 0x50 frames. Not ported yet.
