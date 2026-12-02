@@ -6,10 +6,11 @@ the box's glass, the shot marker. Still missing that shows in Stage 1, most visi
 - ~~**Rain**~~ (done 2026-12-02: objects/rain.ts), ~~**hit shake**~~ (done: core/frame.ts stepShake — the look-at
   tipped up and down, not a roll), ~~**character shadows**~~ (done: CharacterRig.shadow, render group 0xd drawn
   after the scene).
-- **Death / hit effects**: the death-frame table @005a2238 (`FUN_00445ad0`…: blood / dust), blood spray
-  (`FUN_004375f0`), blood on hits (`FUN_00411df0`), water splashes (`FUN_00445a40`, `FUN_0042bf90`), breakable
-  prop pieces (`FUN_00458980`), effects attached to civilians (`FUN_00482370`), the animated sign (`FUN_00493df0`),
-  the agile zombie's draw extras (`FUN_00438ff0`).
+- **Death / hit effects**: ~~the death-frame effects (dust / splash / rings), the landing effects, the flying head
+  and its burst~~ (done 2026-12-03: objects/effects.ts); blood on hits never runs on PC (DAT_005fa150 never set).
+  Still to do: wading into water (`FUN_00445a40` → `FUN_004130c0`), the eels' splash / death (`FUN_0042bf90`,
+  `FUN_0041e0a0`), breakable prop debris (`FUN_00458980`), the animated sign (`FUN_00493df0`), the agile zombie's
+  draw extras (`FUN_00438ff0`), behaviour 35's effect (`FUN_0042d500`), the boss body's intro effect (`FUN_0048b900`).
 - ~~**Item message window**~~ (done 2026-12-02: `FUN_0040b0b0` / `FUN_0040b1d0` / `FUN_0040af60`).
 - **Light set 1** (event ops 0x19 / 0x24 / 0x27, blocks 1 and 14); ops 0x18 / 0x20 / 0x23 are ported (evtplayer).
 - **Systems**: score and statistics, the results screen (type 0x61 after the boss), sound / music / voices.

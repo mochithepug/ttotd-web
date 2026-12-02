@@ -1625,3 +1625,27 @@ its distance)`; 0x400 toggled to hide the box).
   The pick's FUN_004960d0 / FUN_004963d0 are load requests (as G's file's), so the model and caption set are loaded.
   A capture of another release shows her with the life box (record @00512ac8) and short hair instead — a data
   difference between releases, not followed here (docs/stage1-doubts.md).
+
+## Effects pass (2026-12-03)
+
+- **Hit blood never runs on PC**: `FUN_00411df0` / `00411da0` / `00411cc0` / `00411c00` / `00411eb0` / `00411fd0` are
+  gated on DAT_005fa150 ≠ 0, and the only write is `FUN_004119c0` clearing it (7 raw refs: 1 write, 6 reads).
+- **Ground effects** `FUN_00412080` (via 00412010 / 00412070) → task `FUN_00412740`: a flipbook of models first…last
+  by a kind byte (also the collision materials 1/2/3/5/6/0x33…: shot impacts on walls, `FUN_0040f980`, not ported —
+  typed shots always hit their target). Facing 1 / 2 (pitch 0) towards the eye; scale by view depth (> −15: z ·
+  −0.0667, at least 0.25) unless given. objects/effects.ts GroundEffect.
+- **Death effects** (behaviour 6 calls (*@005a2238) = `FUN_00445ad0` every frame; the table pointer +0x13a4 set by
+  `FUN_004454f0` after every death-motion pick): frames @005a2720 + (motion − 0x412)·12 — 0x412 {30, 56}, 0x413 {40},
+  0x414 {25}, 0x415 {37, 104}, 0x416 / 0x417 {48}, 0x418 {41}, 0x419 {39}. Dry: dust 0x46 at the floor (facing 2,
+  scale 0.5 / 1.5 / 1.5); skeletons 0xf–0x11 a flat 0x61 at the body (1, 0.3, 1). Rain or water: 0x61 (facing 1);
+  water (material 5 / 0x37, once: +0x1370 0x10000) two rings `FUN_004458e0` (1, 0.5). Landing (*@005a223c) =
+  `FUN_00445ca0` once (same flag) on the knocked-off / ledge / leap landings. (*@005a2234) = `FUN_00445a40`, wading
+  into water → `FUN_00413410` → two `FUN_004130c0` objects: not ported yet.
+- **Flying head** `FUN_00437500(obj, +0x330 head model)` with the burst `FUN_00411ab0(obj, 2)` (= the impact flash at
+  full size, `FUN_004119d0`), when a killing hit blows the head off: see effects.ts FlyingHead. Joint records: obj +
+  0x210 + 0x90·k: +0 model, +0x68 view position, +0x78 radius.
+- **Prop debris** `FUN_00458980(prop, player)` → `FUN_00458a80`: models 0x936…0x94a, a billboard (FUN_004c27f0 clears
+  the rotation of the view-including matrix) at the player's cursor pushed to the prop's view depth (+0x78), world z
+  then replaced by prop +0x1ac; from the barrel stack (FUN_00457860) and FUN_0045f970 / 00461ae0 / 00462830 /
+  00462b60 when shot. Not ported yet.
+- FUN_004c2100(0) starts the matrix from the view (then FUN_004c2690 = identity → view space, as G's file).

@@ -14,8 +14,8 @@
 00443be0	unreachable	zombie behaviour 0xb: set only by other objects' code and the mesh floor step after a push
 00441b00	presentation	zombie footstep sounds by motion / frame
 00445a40	presentation	water splash entering water (material 0x37 / 5) — FUN_00413410
-00445ad0	presentation	death effects table @005a2238 (blood / dust at set frames)
-00445ca0	presentation	death effects table @005a2238
+00445ad0	covered	death effects at the frames: dust / splash / rings (t30-zombie.ts deathEffects)
+00445ca0	covered	landing effect (t30-zombie.ts landingEffect)
 00445d80	presentation	death effects table @005a2238
 00445e40	presentation	death effects table @005a2238
 0040fe80	covered	nearest overlap of FUN_00410230 — core/push.ts
@@ -28,14 +28,14 @@
 004ab7e0	unreachable	stage 7 only
 0044c550	unreachable	task of FUN_0044c520 (not a Stage 1 type)
 0042d500	presentation	behaviour 35 at motion 0xb4 frame 0x16: an animated effect object (FUN_0042d430)
-004458e0	presentation	blood pool object (model 0xe60)
-004459a0	presentation	blood pool draw
-00412a70	presentation	blood under a sinking corpse (gore setting, typing mode)
-00412b10	presentation	blood draw
-00412de0	presentation	blood draw
-00412f00	presentation	blood draw
-00411cc0	presentation	impact effect object (FUN_00411c00)
-00411c00	presentation	impact effect draw
+004458e0	covered	water ring (effects.ts WaterRing)
+004459a0	covered	water ring draw (effects.ts WaterRing)
+00412a70	covered	green pool under a corpse (blood-pool.ts)
+00412b10	covered	green pool task (blood-pool.ts)
+00412de0	covered	green pool task (blood-pool.ts)
+00412f00	covered	green pool task (blood-pool.ts)
+00411cc0	unreachable	hit blood object (DAT_005fa150 never set)
+00411c00	unreachable	hit blood draw (DAT_005fa150 never set)
 0043c420	unreachable	agile zombie, skeleton ≠ 0x19 (Stage 1: 0x19 → FUN_0043cf40)
 0043c060	covered	FUN_00475900 wrapper (rig.blendTo)
 00437020	covered	on which side of the screen (FUN_00444e90's use, ported)
@@ -50,8 +50,8 @@
 00475a80	covered	channel 1 held motion — rig.ts overlayHold
 00443750	covered	flinch end check — t30-zombie.ts flinchDone
 004432f0	covered	zombie kind from the arm models after a hit — t30-zombie.ts kindByArms
-00437500	presentation	blood spray object (FUN_004375f0)
-004375f0	presentation	blood spray draw
+00437500	covered	the flying head (effects.ts FlyingHead)
+004375f0	covered	the flying head task (effects.ts FlyingHead)
 00443b60	covered	zombie floor follow — t30-zombie.ts pushing()
 0040ff10	covered	mesh push-out — core/frame.ts pushOutAt (area meshes)
 0040fd40	covered	prop mesh hits enter the nearest-hit list (core/frame.ts propSegment / pushOutAt)
@@ -102,12 +102,12 @@
 004742a0	covered	rig set-up — core/rig.ts
 00474740	covered	rig pose helper — core/rig.ts
 00476d40	covered	rig motion frame — core/rig.ts
-004763d0	presentation	rig skin draw helper
+004763d0	covered	parts attached at joints (rig.ts setParts / attached)
 00476160	covered	joint channel assignment — rig.ts assign
 00420980	covered	word box slot (FUN_00420980) — WordBoxes.attach
 00496670	covered	load queue run (assets loaded up front)
 00496450	covered	load request (assets loaded up front)
-00487d40	presentation	HUD: the lives (torch sprites 0x736+)
+00487d40	covered	the lives torches (web game.ts drawTitle)
 004876e0	covered	shot markers drawn (objects/shot-marks.ts); the shells not ported
 00487aa0	covered	shot marker (objects/shot-marks.ts)
 00483cf0	covered	continue check — core/player.ts
@@ -212,8 +212,6 @@
 004b41e0	covered	word list relocation — formats/words.ts
 00454270	covered	key input helper
 00453eb0	covered	key input helper
-00412a70	presentation	blood pool under a fallen figure
-00412b10	presentation	blood pool task
 00478e70	unreachable	type 0x24 skeleton 0x55 extras (other stages)
 00479020	unreachable	type 0x24 skeleton 0x55 extras (other stages)
 004792f0	unreachable	type 0x24 skeleton 0x53 (other stages)
@@ -228,7 +226,7 @@
 0047a410	unreachable	type 0x25 command 0x11 sub 0 (not in Stage 1's lists)
 0047a4c0	unreachable	type 0x25 command 0x11 sub 1
 0047a570	unreachable	type 0x25 command 0x11 sub 2
-00412010	unreachable	type 0x25 command 0x11 sub 3
+00412010	covered	ground effect spawn (effects.ts GroundEffect)
 0047a5b0	unreachable	type 0x25 command 0x11 sub 4
 0047a610	unreachable	type 0x25 command 0x11 sub 5
 0047a940	unreachable	type 0x25 command 0x11 sub 6
@@ -277,7 +275,7 @@
 004201f0	covered	event op 0x0d: spawn_record each unless skipping — evtplayer / events.ts
 0041ff80	covered	event op 0x0a — evtplayer
 0044f940	covered	event op 0x2d: say — evtplayer
-00423ff0	presentation	subtitle line layout
+00423ff0	covered	subtitle layout (web game.ts drawTitle)
 0044f900	covered	event op 0x2c — evtplayer skippable
 0044f310	covered	event op 0x30 — evtplayer camera
 0044fd70	covered	event op 0x73 — evtplayer
@@ -345,20 +343,20 @@
 00488d60	covered	load dispatch
 004960a0	covered	load queue run
 0044df30	unreachable	zombie riding on the player's object (record param flag 8: none in Stage 1)
-004454f0	presentation	death motion → effect-frame table (+0x13a4) for the death effects
+004454f0	covered	death motion → effect frames (t30-zombie.ts deathTable)
 00445700	presentation	death voice / sound
 00436fa0	covered	on-screen test — t30-zombie.ts (obj_on_screen)
 004209e0	covered	attack/box slot free (DAT_00a3b280 entry)
 004209c0	covered	attack slot free
 004b2980	covered	letter slot free (deck release)
-00411df0	presentation	blood / score on a hit (FUN_00411df0)
-00411da0	presentation	blood effect
-004119d0	presentation	hit impact effect draw
+00411df0	unreachable	hit blood: gated on DAT_005fa150, which is never set (only FUN_004119c0 clears it)
+00411da0	unreachable	hit blood task (DAT_005fa150 never set)
+004119d0	covered	the head burst draw (impactFlashes scale 1)
 00484b00	presentation	score add (score not ported)
 004af880	presentation	object lighting set-up
 004af8d0	presentation	object lighting restore
-00437950	presentation	character shadow draw
-004379e0	presentation	character shadow draw
+00437950	covered	character shadow (rig.ts shadow)
+004379e0	covered	character shadow (rig.ts shadow)
 00476240	covered	rig node visibility (skeleton 0x17 / node 9 models) — default draw
 004906f0	covered	skin piece draw — rig.ts skinItems
 00478c40	covered	type 0x24 node hook (default draw in Stage 1)
@@ -369,9 +367,9 @@
 0040be60	covered	angle helper
 00427fe0	covered	frog command start — t11-frog.ts (its view-clamp angle +0x10 is part of the doubt on hop directions)
 00436820	covered	shooters of a hit (one player: player 0)
-0040b0b0	presentation	item pickup effect
-0040b110	presentation	item pickup effect task
-0040b270	presentation	item effect
+0040b0b0	covered	item message window (items.ts ItemMessages)
+0040b110	covered	item message window task (items.ts ItemMessages)
+0040b270	covered	Life +1 message (items.ts LifeUp, civilian-gift.ts)
 00458980	presentation	breakable prop pieces effect
 00458a80	presentation	breakable prop pieces effect draw
 004581a0	presentation	prop hit score / statistics (no rand with one player)
@@ -396,7 +394,7 @@
 00423da0	covered	skip_task — evtplayer skip
 00423d80	covered	skip_task_start
 00423e40	covered	skip flag clear (DAT_00a1112c) — frame.ts sceneSkipped
-004940a0	presentation	"press Enter to skip" sprite
+004940a0	covered	"press Enter to skip" sign (web game.ts)
 00494000	presentation	sprite draw
 0041fe50	covered	spawn (positioned) — FrameStepper.add
 0040ec80	covered	hit lists per frame — core/shot.ts
@@ -410,8 +408,8 @@
 00454900	covered	prop motion position — formats poseProp
 00423250	covered	title card task — t60-titlecard.ts
 004236d0	covered	title card end — t60-titlecard.ts
-00493cb0	presentation	sprite helper
-00493d60	presentation	sprite helper
+00493cb0	covered	sprite draw (web game.ts sprite)
+00493d60	covered	sprite draw (web game.ts sprite)
 00488300	covered	model draw (DrawItem)
 0040c5c0	presentation	title card layout helper
 0040c5a0	presentation	title card layout helper
@@ -513,9 +511,9 @@
 00487260	covered	player body motion end — player-body.ts
 00467570	covered	challenge clear bonus pick — items.ts challengeBonus
 00454a90	covered	challenge clear bonus apply — items.ts challengeBonus
-0040b1d0	presentation	bonus HUD message
-0040b220	presentation	bonus HUD message task
-0040af60	presentation	bonus HUD message draw
+0040b1d0	covered	bonus message (items.ts challengeBonus)
+0040b220	covered	bonus message task (items.ts ItemMessages)
+0040af60	covered	item message draw (web game.ts)
 0046140a	presentation	bonus item effect draw
 00497130	covered	challenge spawn helper — challenge.ts
 00497560	covered	challenge end helper — challenge.ts
@@ -537,3 +535,10 @@
 00483380	covered	held item callback: collectible + caption (objects/civilian-gift.ts)
 00467470	covered	the gift caption task (GiftCaption)
 00467360	covered	the gift caption draw (GiftCaption, web game.ts)
+00411eb0	unreachable	gated on DAT_005fa150 (never set)
+00411fd0	unreachable	gated on DAT_005fa150 (never set)
+00412070	covered	ground effect spawn (effects.ts GroundEffect)
+00412080	covered	ground effect set-up: kinds table (effects.ts GroundEffect)
+00412740	covered	ground effect flipbook draw (effects.ts GroundEffect)
+00411ab0	covered	the head burst (impact flash at full size, t30-zombie.ts)
+00413050	covered	small green pool from the flying head (BloodPool scale)
