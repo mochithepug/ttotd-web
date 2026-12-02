@@ -14,7 +14,7 @@
  *   At the end time: FUN_00425150 (the light steps of the scroll that follows); next frame (Stage 1): the letterbox
  *     slides away (mode 1), the camera is put back, the task ends.
  */
-import { cameraFromSample, cameraView, identity, invert, mul, rotateYLocal, scaleLocal, translateLocal, type PeImage } from '@ttotd/formats';
+import { identity, invert, mul, rotateYLocal, scaleLocal, translateLocal, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 
 const f32 = Math.fround;
@@ -118,7 +118,9 @@ export class BossFile implements GameObject {
     if (!s) return;
     const eye: [number, number, number] = [s.eye[0]!, s.eye[1]!, s.eye[2]!], target: [number, number, number] = [s.target[0]!, s.target[1]!, s.target[2]!];
     w.cameraOverride = { eye, target };
-    const inv = invert(cameraView(cameraFromSample({ eye: [...eye], target: [...target], roll: 0 })));
+    // the exe draws the pages with the view off (FUN_004c2100(0)): screen-fixed. Place them with the view this frame
+    // is drawn with (the camera was set before the objects run), not the one just sampled — that one is next frame's.
+    const inv = invert(w.view);
     for (const p of this.pages) {
       if (p.s <= 0) continue;
       const local = scaleLocal(rotateYLocal(translateLocal(identity(), p.x, p.y, p.z), p.rot & 0xffff), p.s, p.s, p.s);

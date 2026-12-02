@@ -1,7 +1,7 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door } from '../src/index.ts';
-import { transformPoint } from '@ttotd/formats';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile } from '../src/index.ts';
+import { mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
 const dir = process.env.TTOTD_DIR;
@@ -659,6 +659,28 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(hp).toEqual([300, 265, 230, 195, 160, 125, 90, 55, 20, -15]);
     expect(collapsed).toBe(true);
     expect(s.world.flags[3]).toBe(1);
+  });
+
+  it("G's file (FUN_00425420): the book is fixed on the screen while the camera flies path 64", () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    const at: number[][] = [], eyes: number[][] = [];
+    for (let f = 0; f < 60 * 30 && at.length < 60; f++) {
+      s.step();
+      const book = s.objects.map((o) => o.obj).find((o): o is BossFile => o instanceof BossFile);
+      const cover = book?.draw().find((d) => d.model === 0x81e);
+      if (!cover) continue;
+      // the cover's origin in the view this frame is drawn with
+      at.push(transformPoint(mul(cover.world, s.world.view), [0, 0, 0]).slice(0, 3));
+      eyes.push([...s.world.eye]);
+    }
+    expect(at.length).toBe(60);
+    expect(Math.hypot(...eyes[0]!.map((v, k) => v - eyes.at(-1)![k]!))).toBeGreaterThan(1); // the camera moves
+    for (const p of at) {
+      expect(p[0]).toBeCloseTo(0.18, 4);
+      expect(p[1]).toBeCloseTo(-0.07, 4);
+      // −1, then −1.08 once it has turned to −0x4200 (pushed behind the pages)
+      expect(Math.min(Math.abs(p[2]! + 1), Math.abs(p[2]! + 1.08))).toBeLessThan(1e-4);
+    }
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
