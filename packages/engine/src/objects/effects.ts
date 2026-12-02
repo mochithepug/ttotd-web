@@ -28,6 +28,9 @@
  *   trunc(t · 136.53), the puddle 0x1aec scaled (cos a · s · 3, 1, cos a · s · 3) — it spreads — and the bubbles
  *   0x166e + g_rng_counter % 30 (@00a11a48; here the frame counter) scaled sin a · s — they shrink; then 30 frames the
  *   puddle at (3s, 1, 3s) and 30 more fading (alpha (40 − n) · 0.025). The water creatures' death (sound not played).
+ * BossLandWave — the boss body landing (its intro, `FUN_00489f50` state 2 at frame 0x46) → task `FUN_0048b900`: model
+ *   0x187c at the body's position, yaw +8 a frame (from 0), scaled by camera path 0x169's eye point at its frame t
+ *   (1, 2, … — FUN_0040e8b0 used as a curve), alpha 1 − that path's target x (FUN_00488360); gone after t 0x50.
  * WaterRing — `FUN_004458e0` → task `FUN_004459a0`: model 0xe60 at a point, scale (s, 0.2, s) with s = base ±
  *   (rand % 3) · 0.1 (sign: a first rand & 1), growing 0.02 a frame, alpha 1 − t/60 (FUN_00488360), 60 frames.
  */
@@ -329,6 +332,38 @@ export class WaterSplash implements GameObject {
     }
     const k = f32(s * 3);
     this.items = [{ model: 0x1aec, world: scaleLocal(this.base, k, 1, k), alpha: f32((0x28 - this.n) * f32(0.025)) }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+export class BossLandWave implements GameObject {
+  dead?: boolean;
+  private t = 1;
+  private yaw = 0;
+  private items: DrawItem[] = [];
+  private readonly pos: Vec3;
+
+  constructor(pos: readonly number[]) {
+    this.pos = [pos[0]!, pos[1]!, pos[2]!];
+  }
+
+  update(w: World) {
+    if (this.t > 0x50) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    this.yaw += 8;
+    const c = w.sampleCamera?.(0x169, this.t);
+    this.items = [];
+    if (c) {
+      const m = scaleLocal(rotateYLocal(translateLocal(identity(), ...this.pos), this.yaw & 0xffff), c.eye[0]!, c.eye[1]!, c.eye[2]!);
+      this.items.push({ model: 0x187c, world: m, alpha: f32(1 - c.target[0]!) });
+    }
+    this.t++;
   }
 
   draw(): DrawItem[] {

@@ -15,7 +15,7 @@
  * camera-relative paths 0x162 / 0x163 (speed @005eb3dc[rank]) — only then can it be typed — and strikes (7) at the
  * path's time @00598a90; a "3, 2, 1" before each run. Death: it falls (motion 1091), the camera circles it, and after
  * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
- * Not ported: sounds and voices, the dust / shake effects, the death effect object (FUN_004b7480), the time display, score.
+ * Not ported: sounds and voices, the death effect object (FUN_004b7480), the time display, score.
  */
 import { identity, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -23,6 +23,7 @@ import { CharacterRig, type Placement } from '../core/rig.ts';
 import { Daemon } from './t22-daemon.ts';
 import { BossFile } from './boss-file.ts';
 import { LifeBar } from './life-bar.ts';
+import { BossLandWave } from './effects.ts';
 import { heading } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
@@ -762,6 +763,11 @@ export class BossBody implements GameObject {
         }
         break;
       case 2:
+        // frame 0x46: it lands — the wave (FUN_0048b900, objects/effects.ts) and the screen shake 0x30 (DAT_00a3b84c)
+        if (r.frame === 0x46) {
+          w.addObject?.(new BossLandWave(this.place.pos));
+          w.shakeStart = 0x30;
+        }
         if (r.frame === w.motions.frames(r.motion) - 0x19) {
           r.blendTo(0x3b9, 0, 5);
           this.state = 3;

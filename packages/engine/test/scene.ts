@@ -159,8 +159,11 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
   const boxes = new WordBoxes(pe, deck);
   // the same frame step as PLAY (core/frame.ts)
   const stepper = new FrameStepper(player, world, boxes, (id, t) => {
+    // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
     const k = camSlot.ids.indexOf(id);
-    return k < 0 ? undefined : cam.sample(k, t);
+    if (k >= 0) return cam.sample(k, t);
+    const j = slot.ids.indexOf(id);
+    return j < 0 ? undefined : op.sample(j, t);
   }, pe, (() => {
     const read = (n: string) => (existsSync(join(dir, 'coli', n)) ? new Uint8Array(readFileSync(join(dir, 'coli', n))) : undefined);
     return new CollisionFiles(read(coliFileName(pe, 0)), read(coliFileName(pe, stage)));

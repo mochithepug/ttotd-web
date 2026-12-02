@@ -163,6 +163,10 @@ export class FrameStepper {
       this.shakeTimer = 0x30;
       this.hitOverlay.start(w.hitDamage ?? 0); // FUN_00484530 → FUN_00487ce0
     }
+    if (w.shakeStart) {
+      this.shakeTimer = w.shakeStart; // another object sets DAT_00a3b84c directly
+      w.shakeStart = undefined;
+    }
     if (--this.shakeTimer < 1) {
       this.shakeTimer = 0;
       this.shake = 0;

@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -872,6 +872,25 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     }
     expect(reds.some((r) => Math.abs(r - 0.8) < 1e-6)).toBe(true); // 0x24 sub 6: 0.8
     expect(reds.at(-1)).toBe(0); // 0x27 faded it out
+  });
+
+  it('the boss body lands in its intro: a wave (FUN_0048b900, model 0x187c on camera path 0x169) and the screen shake', () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    const alphas: number[] = [];
+    let wave: BossLandWave | undefined, at = -1;
+    for (let f = 0; f < 1300 && !(wave && wave.dead); f++) {
+      s.step();
+      wave ??= s.objects.map((o) => o.obj).find((o): o is BossLandWave => o instanceof BossLandWave);
+      if (wave && at < 0) at = s.world.frame;
+      const d = wave?.draw()[0];
+      if (d) {
+        expect(d.model).toBe(0x187c);
+        alphas.push(d.alpha!);
+      }
+    }
+    expect(at).toBeGreaterThan(0);
+    expect(alphas.length).toBe(0x50);
+    expect(alphas[0]!).toBeGreaterThan(alphas.at(-1)!); // fades
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {

@@ -27,7 +27,7 @@
 00448be0	unreachable	behaviour 33 kind 8 only
 004ab7e0	unreachable	stage 7 only
 0044c550	unreachable	task of FUN_0044c520 (not a Stage 1 type)
-0042d500	presentation	behaviour 35 at motion 0xb4 frame 0x16: an animated effect object (FUN_0042d430)
+0042d500	unreachable	behaviour 35 at motion 0xb4: no Stage 1 zombie plays it (checked every block)
 004458e0	covered	water ring (effects.ts WaterRing)
 004459a0	covered	water ring draw (effects.ts WaterRing)
 00412a70	covered	green pool under a corpse (blood-pool.ts)
@@ -377,10 +377,10 @@
 004670b0	unreachable	type 0x26 hp 4
 004671b0	unreachable	type 0x26 hp 4
 00489f30	covered	boss body behaviour dispatch — t22-boss.ts
-0048b900	presentation	boss body intro effect task
-00438ff0	presentation	agile zombie draw extras
-00438fb0	presentation	agile zombie draw extras
-00439030	presentation	agile zombie draw extras
+0048b900	covered	the boss body landing wave (effects.ts BossLandWave)
+00438ff0	unreachable	agile zombie draw variants: the fade is for skeleton 0x18 (behaviour 5), DAT_00a11852 is never set
+00438fb0	unreachable	agile zombie draw variants (see 00438ff0)
+00439030	unreachable	agile zombie draw variants (see 00438ff0)
 00488420	presentation	model draw helper
 004b44f0	covered	daemon set-up helper — t22-daemon.ts
 004b48b0	covered	daemon set-up helper — t22-daemon.ts

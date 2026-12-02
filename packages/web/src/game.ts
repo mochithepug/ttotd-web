@@ -379,8 +379,11 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), await coliFile(coliFileName(a.pe, stage)));
   if (my !== token) return;
   const stepper = new FrameStepper(player, world, boxes, (id, t) => {
+    // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
     const k = slot.ids.indexOf(id);
-    return k < 0 ? undefined : camFile.sample(k, t);
+    if (k >= 0) return camFile.sample(k, t);
+    const j = objPaths ? objPaths.ids.indexOf(id) : -1;
+    return j < 0 ? undefined : objPaths!.file.sample(j, t);
   }, a.pe, coli);
   game = {
     stage, areas, sky: new Sky(readSkyTable(a.pe)), camFile, camIds: slot.ids, player, world, stepper, boxes,
