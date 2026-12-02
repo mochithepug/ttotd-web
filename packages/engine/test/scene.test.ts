@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -821,6 +821,34 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     }
     expect(fired).toBe(true);
     expect(puffs).toBe(1);
+  });
+
+  it('block 3: a typed water creature flashes (FUN_0041e0a0) and leaves a splash on the water (FUN_0042bf90)', () => {
+    const s = loadScene(dir!, 1, 3, Infinity, true);
+    let flashes = 0, splashes = 0, eelDeaths = 0;
+    const seen = new Set<unknown>();
+    for (let f = 0; f < 3000 && !splashes; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      for (const o of s.objects) {
+        if (seen.has(o.obj)) continue;
+        if (o.obj instanceof ViewFlash) flashes++;
+        else if (o.obj instanceof WaterSplash) {
+          splashes++;
+          // on the water: the default floor + its index · 0.01
+          const y = o.obj.draw()[0]?.world[13] ?? s.world.defaultFloor;
+          expect(Math.abs(y! - (s.world.defaultFloor ?? 0))).toBeLessThan(0.05);
+        } else if (o.obj instanceof Eel && (o.obj as unknown as { dying: boolean }).dying) eelDeaths++;
+        else continue;
+        seen.add(o.obj);
+      }
+    }
+    expect(eelDeaths).toBeGreaterThan(0);
+    expect(splashes).toBeGreaterThan(0);
+    expect(flashes).toBeGreaterThanOrEqual(splashes);
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {

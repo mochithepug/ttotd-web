@@ -8,8 +8,8 @@ the box's glass, the shot marker. Still missing that shows in Stage 1, most visi
   after the scene).
 - **Death / hit effects**: ~~the death-frame effects (dust / splash / rings), the landing effects, the flying head
   and its burst~~ (done 2026-12-03: objects/effects.ts); blood on hits never runs on PC (DAT_005fa150 never set).
-  Still to do: wading into water (`FUN_00445a40` → `FUN_004130c0`), the eels' splash / death (`FUN_0042bf90`,
-  `FUN_0041e0a0`), ~~breakable prop debris (`FUN_00458980`)~~ (done: the barrel stack — the only Stage 1 prop that
+  Still to do: wading into water (`FUN_00445a40` → `FUN_004130c0`), ~~the eels' splash / death (`FUN_0042bf90`,
+  `FUN_0041e0a0`)~~ (done: effects.ts WaterSplash / ViewFlash), ~~breakable prop debris (`FUN_00458980`)~~ (done: the barrel stack — the only Stage 1 prop that
   makes it; kinds 43 / 58 / 67 / 69 are not placed in Stage 1), the animated sign (`FUN_00493df0`), the agile zombie's
   draw extras (`FUN_00438ff0`), behaviour 35's effect (`FUN_0042d500`), the boss body's intro effect (`FUN_0048b900`).
 - ~~**Item message window**~~ (done 2026-12-02: `FUN_0040b0b0` / `FUN_0040b1d0` / `FUN_0040af60`).

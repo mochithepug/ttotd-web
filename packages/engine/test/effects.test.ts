@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { identity } from '@ttotd/formats';
 import { CrtRand } from '../src/core/rand.ts';
 import { BloodPool } from '../src/objects/blood-pool.ts';
-import { FlyingHead, GroundEffect, WaterRing } from '../src/objects/effects.ts';
+import { FlyingHead, GroundEffect, ViewFlash, WaterRing, WaterSplash } from '../src/objects/effects.ts';
 import type { GameObject, World } from '../src/core/object.ts';
 
 function fakeWorld(): { w: World; added: GameObject[] } {
@@ -62,4 +62,36 @@ describe('effects (objects/effects.ts)', () => {
     expect(pools.length).toBeGreaterThanOrEqual(2); // a small one per bounce, the big one where it stops
     expect(h.dead).toBe(true);
   });
+
+  it('view flash (FUN_0041e0a0 → FUN_0041e020): models 0x3a…0x52 at a fixed view point, scale 0.3', () => {
+    const { w } = fakeWorld();
+    const f = new ViewFlash([1, 2, -10]);
+    const models: number[] = [];
+    for (let i = 0; i < 40 && !f.dead; i++) {
+      f.update(w);
+      const d = f.draw()[0];
+      if (d) {
+        models.push(d.model!);
+        expect([d.world[12], d.world[13], d.world[14]]).toEqual([1, 2, -10]); // identity view
+        expect(d.world[0]).toBeCloseTo(0.3, 6);
+      }
+    }
+    expect(models).toEqual(Array.from({ length: 0x19 }, (_, i) => 0x3a + i));
+  });
+
+  it('water splash (FUN_0042bf90 → FUN_0042c010 / FUN_0042c120): 120 frames spreading (t 0x77 … 0), then 29 holding, 30 fading', () => {
+    const { w } = fakeWorld();
+    const sp = new WaterSplash([0, 0, 0], 0, 1);
+    const puddle: { k: number; alpha: number }[] = [];
+    for (let i = 0; i < 400 && !sp.dead; i++) {
+      sp.update(w);
+      const d = sp.draw().find((x) => x.model === 0x1aec);
+      if (d) puddle.push({ k: d.world[0]!, alpha: d.alpha ?? 1 });
+    }
+    expect(puddle.length).toBe(120 + 29 + 30);
+    expect(puddle[0]!.k).toBeLessThan(0.1); // starts small
+    expect(puddle[119]!.k).toBeCloseTo(3, 4); // spread to 3s (t 0: cos 0)
+    expect(puddle.at(-1)!.alpha).toBeCloseTo(0.25, 4); // faded
+  });
 });
+

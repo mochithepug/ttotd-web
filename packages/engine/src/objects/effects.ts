@@ -20,10 +20,18 @@
  *   frame; the exe ends past 0x94a but still draws that frame), at the player's cursor pushed to the prop's view depth
  *   (+0x78), facing the camera (FUN_004c27f0 clears the rotation of the view matrix), roll 0, scale 1. The exe then
  *   swaps in the prop's +0x1ac as the world z — not followed (its meaning in the port's props is not pinned down).
+ * ViewFlash — `FUN_0041e0a0(obj + 0x40)` → task `FUN_0041e020`: the impact flash models 0x3a…0x52 (one a frame) at the
+ *   object's view-space position (+0x70, taken when made — it stays put on the screen), scale 0.3 (0.15 with
+ *   DAT_00a3bb42 = 1, not modelled). The water creatures when shot.
+ * WaterSplash — `FUN_0042bf90(obj, x, y, z, s)` → tasks `FUN_0042c010` / `FUN_0042c120` (FUN_004c2100(0) /
+ *   FUN_004c20c0(1) are a matrix push / pop): T(x, y, z) · rotY(obj yaw +0x68); 120 frames (t 0x77 … 0): a =
+ *   trunc(t · 136.53), the puddle 0x1aec scaled (cos a · s · 3, 1, cos a · s · 3) — it spreads — and the bubbles
+ *   0x166e + g_rng_counter % 30 (@00a11a48; here the frame counter) scaled sin a · s — they shrink; then 30 frames the
+ *   puddle at (3s, 1, 3s) and 30 more fading (alpha (40 − n) · 0.025). The water creatures' death (sound not played).
  * WaterRing — `FUN_004458e0` → task `FUN_004459a0`: model 0xe60 at a point, scale (s, 0.2, s) with s = base ±
  *   (rand % 3) · 0.1 (sign: a first rand & 1), growing 0.02 a frame, alpha 1 − t/60 (FUN_00488360), 60 frames.
  */
-import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
+import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { BloodPool } from './blood-pool.ts';
 
@@ -254,6 +262,73 @@ export class PropDebris implements GameObject {
       return;
     }
     this.items = [{ model: ++this.model, world: this.world }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+export class ViewFlash implements GameObject {
+  dead?: boolean;
+  private model = 0x3a;
+  private items: DrawItem[] = [];
+  private readonly view: Vec3;
+
+  constructor(view: readonly number[]) {
+    this.view = [view[0]!, view[1]!, view[2]!];
+  }
+
+  update(w: World) {
+    if (this.model > 0x52) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    const k = f32(0.3);
+    const local = scaleLocal(translateLocal(identity(), ...this.view), k, k, k);
+    this.items = [{ model: this.model++, world: mul(local, invert(w.view)) }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+export class WaterSplash implements GameObject {
+  dead?: boolean;
+  private t = 0x78;
+  private phase = 1;
+  private n = 0;
+  private items: DrawItem[] = [];
+  private readonly base: Mat4;
+  private readonly s: number;
+
+  constructor(pos: Vec3, yaw: number, s: number) {
+    this.base = rotateYLocal(translateLocal(identity(), ...pos), yaw & 0xffff);
+    this.s = s;
+  }
+
+  update(w: World) {
+    const s = this.s, RAD = 9.587379924285257e-5;
+    if (this.phase === 1) {
+      if (--this.t === 0) this.phase = 2;
+      const a = Math.trunc(this.t * f32(136.53334));
+      const k = f32(Math.cos(a * RAD) * s * 3), b = f32(Math.sin(a * RAD) * s);
+      this.items = [
+        { model: 0x1aec, world: scaleLocal(this.base, k, 1, k) },
+        { model: 0x166e + ((w.animFrame ?? 0) % 30), world: scaleLocal(this.base, b, b, b) },
+      ];
+      return;
+    }
+    // FUN_0042c120: t counts up; past 0x1d the fade counter n too; past 0x1d of that, gone (the exe draws that frame)
+    if (++this.t > 0x1d && ++this.n > 0x1d + 1) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    const k = f32(s * 3);
+    this.items = [{ model: 0x1aec, world: scaleLocal(this.base, k, 1, k), alpha: f32((0x28 - this.n) * f32(0.025)) }];
   }
 
   draw(): DrawItem[] {

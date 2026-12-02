@@ -40,7 +40,7 @@
  *   y drift +0x40 past 0x1800) while sliding +z (0.8 − 0.025 a frame, then +3); shot (flag 8): thrown up (vy 0.6,
  *   −0.02722 a frame) tumbling (±0x200, slowing by 1/32) until a corner (@005a1cc0: ±5.62, ±3.77) is below the
  *   floor + 0.2, then it rolls about that corner until flat. Removed after 2 script changes (block 3) or 4.
- * Not ported: voices, the score, the death / splash effects (`FUN_0041e0a0`, `FUN_0042bf90`), the panel's hit
+ * Not ported: voices, the score, the panel's hit
  * marker (`FUN_0042bea0`), lighting (vertex colours by depth); variant 2 and stage-specific cases (other stages).
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
@@ -48,6 +48,7 @@ import { ChainRig } from '../core/chain-rig.ts';
 import type { DrawItem, GameObject, VertexPatch, World } from '../core/object.ts';
 import type { ShotTarget } from '../core/shot.ts';
 import type { WordOwner } from './wordbox.ts';
+import { ViewFlash, WaterSplash } from './effects.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -258,6 +259,10 @@ export class Eel implements GameObject, WordOwner {
 
   private die(w: World) {
     const s = this.s;
+    // FUN_00429ef0's shot path: the flash at its view position (FUN_0041e0a0), then (kind 1) the splash at its x / z,
+    // the default floor + index · 0.01, scale 1 (FUN_0042bf90) — objects/effects.ts
+    w.addObject?.(new ViewFlash(this.view));
+    w.addObject?.(new WaterSplash([this.pos[0], f32((w.defaultFloor ?? 0) + this.idx * f32(0.01)), this.pos[2]], this.angles[1], 1));
     this.rig.blendTo(0x242, 0, 4);
     w.attackers--;
     w.enemies--;

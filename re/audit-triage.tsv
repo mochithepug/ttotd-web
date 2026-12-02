@@ -174,11 +174,11 @@
 0042ce40	unreachable	(with FUN_0042cad0)
 0042cf40	unreachable	(with FUN_0042cad0)
 00490830	unreachable	(with FUN_0042cad0)
-0042bf90	presentation	water creature splash effect
-0042c010	presentation	splash effect task
-0042c120	presentation	splash effect task
-0041e0a0	presentation	death effect
-0041e020	presentation	death effect task
+0042bf90	covered	water creature splash (effects.ts WaterSplash)
+0042c010	covered	water splash, spreading (effects.ts WaterSplash)
+0042c120	covered	water splash, fading (effects.ts WaterSplash)
+0041e0a0	covered	the flash at a view point (effects.ts ViewFlash)
+0041e020	covered	the flash draw (effects.ts ViewFlash)
 00473570	unreachable	chain rig draw mode 1 (the creatures use mode 3)
 004734e0	unreachable	chain rig draw mode 2
 004732f0	unreachable	chain rig per-node draw for mode 1
