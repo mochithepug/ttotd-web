@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -916,6 +916,36 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     const v = resultValue(st, s.world.rescues ?? 0);
     expect(v).toBeGreaterThan(150);
     expect(v).toBeLessThanOrEqual(9999);
+  });
+
+  it('the results screen after the boss (type 0x61 → FUN_00492a60): rows, the result and the place, then the end', () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    const saved = new Map<number, ResultHistory>();
+    s.world.resultHistory = { load: (st) => saved.get(st), save: (st, h) => void saved.set(st, structuredClone(h)) };
+    let results: Results | undefined, sawResult = false, sawPlace = false, ended = false;
+    for (let f = 0; f < 60 * 200 && !ended; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      results ??= s.objects.map((o) => o.obj).find((o): o is Results => o instanceof Results);
+      const v = s.world.results;
+      if (v) {
+        const shown = (e: number) => v.layout.elements[e]!.shown;
+        if (shown(0x8e) && v.digits[0x97]) sawResult = true; // the result's last digit
+        if (shown(0xbb)) sawPlace = true;
+      }
+      if (results?.dead) ended = true;
+    }
+    expect(results).toBeDefined();
+    expect(results!.value).toBeGreaterThan(0);
+    expect(results!.place).toBeGreaterThanOrEqual(1);
+    expect(sawResult).toBe(true);
+    expect(sawPlace).toBe(true);
+    expect(ended).toBe(true);
+    expect(s.world.enemies).toBe(0);
+    expect(saved.get(0)!.count).toBe(51); // seeded with 50, plus this one
   });
 
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {

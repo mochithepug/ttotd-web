@@ -50,7 +50,7 @@ import {
   scaleLocal,
   translateLocal,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -298,6 +298,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   for (const id of [0xcf, 0xdd]) await loadSprite(a, id);
   // the boss's life bar (FUN_00423ae0): blue 0xc9, red 0xca, yellow 0xcb, the frame 0xcc
   for (let id = 0xc9; id <= 0xcc; id++) await loadSprite(a, id);
+  // the results screen (FUN_00492a60): the layout atlas 0x240, the gauge 0xdb5 / 0xdb6, the portraits 0 / 1
+  for (const id of [0x240, 0xdb5, 0xdb6, 0, 1]) await loadSprite(a, id);
   // the challenge (FUN_00496a80, FUN_00497210 / FUN_004973a0): big digits 0xB9E…, small digits 0xDE2…, "Rest" 0xE3F,
   // "×" 0xE3B, the zombie head 0xE3E, "complete" 0xBEB / "failed" 0xBEC
   for (const id of [0xe3f, 0xe3b, 0xe3e, 0xbeb, 0xbec]) await loadSprite(a, id);
@@ -343,6 +345,25 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     hitPlayer: (p, hit, damage) => void hurtPlayer(world, p, hit, damage), // FUN_004846d0: a life, rank −2 (core/player.ts)
     players: [{ lives: startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
     civilians: 0,
+    stage,
+    // the save's results history per stage (FUN_00492880) — kept in this browser
+    resultHistory: {
+      load: (st) => {
+        try {
+          const v = localStorage.getItem(`ttotd.results.${st}`);
+          return v ? (JSON.parse(v) as ResultHistory) : undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      save: (st, h) => {
+        try {
+          localStorage.setItem(`ttotd.results.${st}`, JSON.stringify(h));
+        } catch {
+          /* storage full / off */
+        }
+      },
+    },
     view: identity(),
     projScale: 240 * cameraProjection(0x1d3b, 4 / 3)[5]!,
     inFight: false,
@@ -394,6 +415,18 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   };
   // debug: the running game for inspection from the console / test scripts
   if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id) });
+  // dev: `results` opens the results screen at once with sample statistics (objects/results.ts)
+  if (new URLSearchParams(location.search).has('dev') && new URLSearchParams(location.search).has('results')) {
+    const st = statsOf(world, 0);
+    addPoints(st, 1834);
+    [[1, 35, 12], [2, 20, 9], [3, 15, 6], [4, 10, 2], [5, 5, 1]].forEach(([c, pts, n]) => {
+      for (let i = 0; i < n!; i++) addPoints(st, pts!, c);
+    });
+    st.keys = 412;
+    st.correct = 398;
+    world.rescues = 2;
+    stepper.objects.push({ obj: new Results(world, a.pe, stage - 1), type: 0x61 });
+  }
   // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames); `autotype=N` only
   // for the first N frames
   const q = new URLSearchParams(location.search);
@@ -633,6 +666,53 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   else setStatus(g.note ?? '');
 }
 
+/**
+ * The results screen (objects/results.ts): the layout's shown elements cut from sprite 0x240's texture (FUN_00495c50
+ * hands the device 1 − v1 … 1 − v0; the port's textures are decoded top-down, so rows v0 … v1 here; top-left at
+ * (x, y); drawn w × h of the texture), a digit table's
+ * rectangle where one is set; the panel FUN_00491560: sprite 0xdb5 centred at (61, 240), the bar 0xdb6 in 32-row
+ * strips from y 496 up to its top (FUN_00490a70: texture rows k … k + 32 of 512, centred on x 61, bottom at y), and the
+ * portrait (sprite 0 for player 1) centred at (155, 115) × 0.25.
+ */
+function drawResults(ctx: CanvasRenderingContext2D, r: ResultsView, s: number) {
+  const atlas = spriteImages.get(0x240);
+  if (atlas) {
+    const W = atlas.width, H = atlas.height;
+    r.layout.elements.forEach((e, i) => {
+      if (!e.shown) return;
+      const d = r.digits[i], src = d ? d.table.elements[d.index] : e, alphas = d ? d.table.alphas : r.layout.alphas;
+      if (!src) return;
+      const a = r.alpha * (alphas[src.texture] ?? 1);
+      if (a <= 0) return;
+      ctx.globalAlpha = Math.min(1, a);
+      // the texture rectangle u0…u1 × v0…v1 (the port decodes textures top-down: no flip), drawn w × h of the texture
+      // (frame edges and panel middles stretch a small patch)
+      const dw = src.w * W, dh = src.h * H;
+      ctx.drawImage(atlas, src.u0 * W, src.v0 * H, Math.max(1, (src.u1 - src.u0) * W), Math.max(1, (src.v1 - src.v0) * H), e.x * s, e.y * s, dw * s, dh * s);
+    });
+    ctx.globalAlpha = 1;
+  }
+  const put = (id: number, x: number, y: number, k: number) => {
+    const img = spriteImages.get(id);
+    if (!img || r.alpha <= 0) return;
+    ctx.globalAlpha = Math.min(1, r.alpha);
+    ctx.drawImage(img, (x - (img.width * k) / 2) * s, (y - (img.height * k) / 2) * s, img.width * k * s, img.height * k * s);
+    ctx.globalAlpha = 1;
+  };
+  put(0xdb5, 61, 240, 1);
+  const bar = spriteImages.get(0xdb6);
+  if (bar && r.bar !== undefined) {
+    const W = bar.width, H = bar.height, top = r.bar;
+    ctx.globalAlpha = Math.min(1, r.alpha);
+    for (let k = 0, y = 496; k < top; k += 32, y -= 32) {
+      const f = Math.min(k + 32, top), rows = ((f - k) / 512) * H;
+      ctx.drawImage(bar, 0, (k / 512) * H, W, rows, (61 - W / 2) * s, (y - rows) * s, W * s, rows * s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  put(r.player, 155, 115, 0.25);
+}
+
 /** The chapter title card's sprites, centred on their 640×480 points (FUN_004ac0e0 with anchor flags 10). */
 function drawTitle(g: Game, rect: DOMRect) {
   const cv = $<HTMLCanvasElement>('game-title');
@@ -642,6 +722,7 @@ function drawTitle(g: Game, rect: DOMRect) {
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
   const s = w / 640;
+  if (g.world.results) drawResults(ctx, g.world.results, s);
   // the lives (FUN_00487d40, player 1) while the letterbox is gone (mode 2): "1P" at (30, 412), then a torch per life
   // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0)
   const me = g.world.players?.[0];

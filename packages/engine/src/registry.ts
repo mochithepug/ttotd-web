@@ -21,6 +21,7 @@ import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 import { Actor } from './objects/t25-actor.ts';
 import { BurningCar, ModelSet } from './objects/t28-t29.ts';
 import { Flipbook } from './objects/t12-flipbook.ts';
+import { Results } from './objects/results.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -43,6 +44,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:
       return new TitleCard();
+    case 0x61:
+      // FUN_00492a60: the stage results screen
+      return w.pe ? new Results(w, w.pe, (w.stage ?? 1) - 1) : undefined;
     case 0x33:
       // FUN_004216f0: hp 4 a chair, hp 2 a fixed model (the other variants are other stages')
       return rec.pos && rec.tail && (rec.hp === 4 || rec.hp === 2) ? new Furniture(rec) : undefined;

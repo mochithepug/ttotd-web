@@ -175,6 +175,13 @@ export interface World {
    * the default floor (event op 0x1A).
    */
   floorAt?(x: number, y: number, z: number): number;
+  /** The stage (1-based; the results screen's history and defaults). */
+  stage?: number;
+  /** The results screen (objects/results.ts) for the screen layer; resultsUp while it runs. */
+  results?: import('../objects/results.ts').ResultsView;
+  resultsUp?: boolean;
+  /** The stored results per stage (the save's history; web: local storage). */
+  resultHistory?: { load(stage: number): import('../objects/results.ts').ResultHistory | undefined; save(stage: number, h: import('../objects/results.ts').ResultHistory): void };
   /** The players' play statistics (core/stats.ts; DAT_00a143c0 + p · 0x208). */
   stats?: import('./stats.ts').PlayerStats[];
   /** Civilians rescued this stage (DAT_00a3b380[stage]; ×150 in the result). */
