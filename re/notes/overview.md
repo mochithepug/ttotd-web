@@ -1544,3 +1544,16 @@ its distance)`; 0x400 toggled to hide the box).
   `FUN_004ae220` reads key codes 0x3a–0x3d (scan codes F1–F4 via @008479f0) → `FUN_004ae370` uses one: 0x11 rank −6
   (DAT_00a3bac4 += 2), 0x12 / 0x15 900-frame effects (DAT_00a3bad0 0x400 / 0x2000), 0x13 / 0x14 FUN_004b27e0 /
   FUN_004b2840 (all words finish). Not ported (mode 0 only).
+
+## Item message window (found 2026-12-02, not ported yet)
+
+- `FUN_00458220` (an item comes out) → `FUN_0040b0b0(prop)` (not for item 1, not in mode 5): task `FUN_0040b110`
+  with item = prop +0x1a0, flags = prop +0x34, a ticket DAT_005f1bed++. Messages queue: a task draws only while its
+  ticket = DAT_005f1bee, for t = 0…0x78, then DAT_005f1bee++. Life (item 1): `FUN_0040b270` from FUN_00463bf0, flags
+  2 / 4 → also sprite 0xbe9 at (176, 362) / 0xbea at (464, 362). Challenge bonus: `FUN_0040b1d0` (y − 160).
+- Draw `FUN_0040af60(item, x, y, t)`: the icon model @00597ad4[item] at view (−(x + bx)/P, −(y + by)/P, −1),
+  rotY(364·t − 21840), scale s · 0.03, white light ({bx, by, s} @00597b30[item·3]); then the window sprite
+  @00597a7c[item] at (x + 320, y + 362), FUN_00493d60 4th arg 2.0 (likely depth), flags 10 (centred). Sprites are
+  256×64 (scr_tod_itm_*.bin: 6 "Genre Dictionary — Same genre words" 0xb93, 11 "Alien Dictionary" 0xbcf, 7–9 / 17
+  "Tranquilizer" 0xe4f, 5 0xdde, 19 0xc1b, 20 0xe32…); the window leaves room on its left for the icon, so the icon
+  is drawn over the sprite (the port's 2D overlay canvas would cover a WebGL icon — needs a GL sprite or ordering).
