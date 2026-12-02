@@ -83,6 +83,7 @@ export class Breakable implements GameObject, WordOwner {
     if (this.frame === 0 && this.flags & 8) {
       this.frame = 1;
       this.flags &= ~8;
+      w.sound?.(this.pe.u32(0x005b5b14 + this.sub * 12)); // FUN_004590c0: @005b5b10[sub] +4, the break
       boxBroken(w, this.pe, this.group, this.pos, { hp: this.hp, scene: this.life.scene, count: this.life.count });
     }
     this.flags = (this.flags & 0xfffffff1) >>> 0;
@@ -399,6 +400,7 @@ export class StackedBarrel implements GameObject, WordOwner {
     if (this.flags & 8 && this.state !== 3) {
       this.slots[this.index] = undefined;
       this.state = 3;
+      w.sound?.(0x1a16a9); // FUN_00457860: a barrel shot
       // FUN_00458980(obj, (flags & 2) == 0): the puff at the shooting player's cursor, at this barrel's depth
       const c = w.cursors?.[(this.flags & 2) === 0 ? 1 : 0] ?? w.cursors?.[0];
       if (c) w.addObject?.(new PropDebris(w, c, transformPoint(w.view, this.pos)[2]!));
@@ -423,7 +425,10 @@ export class StackedBarrel implements GameObject, WordOwner {
       this.ax += this.spin;
       this.pos[0] = f32(this.vel[0] + this.pos[0]);
       this.pos[2] = f32(this.vel[2] + this.pos[2]);
-      if (this.collide(floor)) this.state = 2;
+      if (this.collide(floor)) {
+        this.state = 2;
+        w.sound?.(0x1c16a9); // FUN_00457860: it lands
+      }
       this.drawAt(translateLocal(this.rot(translateLocal(identity(), ...this.pos)), 0, f32(-3.770148), 0));
     } else if (this.state === 2) {
       const d = this.lie - this.ax - this.spin;

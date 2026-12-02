@@ -75,6 +75,9 @@ export class Civilian implements GameObject {
   /** Script log (for tests and the dev tools). */
   readonly log: string[] = [];
   private items: DrawItem[] = [];
+  /** Op 0x21's voice and its countdown (+0x84 / +0x88). */
+  private voiceId = 0;
+  private voiceIn = 0;
   /** Her held items (ops 0x13 / 0x14) and op 0x15's pick (+0x74) — objects/civilian-gift.ts. */
   private readonly held = new HeldItems();
   private heldPick = 0;
@@ -281,6 +284,10 @@ export class Civilian implements GameObject {
         this.log.push(`segment 0x${this.segFlags.toString(16)}`);
         break;
       }
+      case 0x21: // +0x84 / +0x88: a voice played after a[1] frames (FUN_0047ffc0)
+        this.voiceId = a[0]! >>> 0;
+        this.voiceIn = a[1]!;
+        break;
       case 0x1b:
         // DAT_00a3e7b4: the letterbox mode (not in mode 10)
         w.setHudMode?.(a[0]! & 0xff);
@@ -472,6 +479,8 @@ export class Civilian implements GameObject {
     }
     this.rig.pose(this.place);
     this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
+    // FUN_0047ffc0: op 0x21's voice when its countdown runs out
+    if (this.voiceIn !== 0 && --this.voiceIn === 0) w.sound?.(this.voiceId);
     // FUN_00482370: her held items, handed over when the segment flags hold their mask
     if (w.pe) {
       const h = this.held.step(w, w.pe, this.rig.joints, this.segFlags);

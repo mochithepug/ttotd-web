@@ -89,8 +89,9 @@ export class Frog implements GameObject, WordOwner, Pushable {
   }
 
   /** The word is complete (FUN_00427c50: flag 8 → hp 0, dead flag, behaviour 8, box off). */
-  wordDone() {
+  wordDone(w?: World) {
     if (this.flags & 0x4000000) return;
+    w?.sound?.(0x716a9); // FUN_00427c50: the splat
     this.hp = 0;
     this.flags = (this.flags | 0x4000000 | 0x8000) >>> 0;
     this.behaviour = 8;
@@ -436,6 +437,7 @@ export class Frog implements GameObject, WordOwner, Pushable {
   private croak(w: World) {
     if (this.step === 0) {
       this.play(0x165);
+      w.sound?.(0x3716a9); // FUN_00429250: the croak
       this.p6 = (w.rand() % 0x1a) + 0x40;
       this.p7 = this.p6 - (w.rand() % 0x1a);
       this.step = 1;

@@ -262,6 +262,9 @@ export class Eel implements GameObject, WordOwner {
     // FUN_00429ef0's shot path: the flash at its view position (FUN_0041e0a0), then (kind 1) the splash at its x / z,
     // the default floor + index · 0.01, scale 1 (FUN_0042bf90) — objects/effects.ts
     w.addObject?.(new ViewFlash(this.view));
+    // FUN_00429ef0, Stage 1: the death cry 0x1e18a9 / 0x1d18a9 by rand & 1; the splash FUN_0042bf90 plays 0x118a9
+    w.sound?.(w.rand() & 1 ? 0x1d18a9 : 0x1e18a9);
+    w.sound?.(0x118a9);
     w.addObject?.(new WaterSplash([this.pos[0], f32((w.defaultFloor ?? 0) + this.idx * f32(0.01)), this.pos[2]], this.angles[1], 1));
     this.rig.blendTo(0x242, 0, 4);
     w.attackers--;
@@ -645,6 +648,7 @@ export class Panel implements GameObject {
       }
       case 4:
         if (this.flags & 8) {
+          w.sound?.(0x1116a9); // FUN_0042b7e0: the panel hit
           this.state = 2;
           this.vy = f32(0.6);
           this.rv[0] = (w.rand() % 0x401) - 0x200;
