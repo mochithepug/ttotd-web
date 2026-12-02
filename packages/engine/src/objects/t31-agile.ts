@@ -26,7 +26,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, type Pushable } from '../core/push.ts';
 import { partView } from '../core/shot.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
-import { heading, impactFlashes, turnHead, turnTowards } from './t30-zombie.ts';
+import { heading, impactFlashes, turnHead, turnTowards, zombieVoice } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
 type Vec3 = [number, number, number];
@@ -143,6 +143,11 @@ export class AgileZombie implements GameObject, WordOwner {
     if (!(this.flags & 0x100)) {
       if (!(this.flags & 0x1000)) this.hp -= 0x23; // FUN_00436c50(0x23)
       if (this.hp < 1) this.flags = (this.flags | 0x4000000) >>> 0;
+      // FUN_00438910's sounds: the head with model 0x23cb — the voice (3) and 0x1116a9; else the hit voice (0)
+      if (part === 2 && this.rig.joints[2]?.node.model === 0x23cb) {
+        zombieVoice(w, this.skeleton, 3);
+        w.sound?.(0x1116a9);
+      } else zombieVoice(w, this.skeleton, 0);
     }
     this.hitPart = part;
     if (this.flags2 & 0x200000) return;
@@ -159,6 +164,7 @@ export class AgileZombie implements GameObject, WordOwner {
       this.flags2 |= 0x200000;
       this.state = 0;
       this.behaviour = 2;
+      zombieVoice(w, this.skeleton, part === 2 ? 2 : 1); // FUN_00438780: the death voice (2 by the head)
     }
   }
 
@@ -432,13 +438,13 @@ export class AgileZombie implements GameObject, WordOwner {
 
   private run(w: World) {
     switch (this.behaviour) {
-      case 19: return this.entrance();
+      case 19: return this.entrance(w);
       case 7: return this.stand(w);
       case 8: return this.approach(w);
       case 9: case 12: case 13: return this.leap(w);
       case 10: return this.jumpBack(w);
       case 11: return this.fall(w);
-      case 14: case 15: case 16: return this.jumpOnto();
+      case 14: case 15: case 16: return this.jumpOnto(w);
       case 1: return this.flinch(w);
       case 2: return this.knockedDown(w);
       case 4: return this.sink(w);
@@ -447,7 +453,7 @@ export class AgileZombie implements GameObject, WordOwner {
   }
 
   /** Behaviour 19 (FUN_0043d240): the entrance motion (record +4), hits ignored; then 7. */
-  private entrance() {
+  private entrance(w: World) {
     const r = this.rig;
     if (this.state === 0) {
       this.flags2 &= ~0x80000;
@@ -456,6 +462,7 @@ export class AgileZombie implements GameObject, WordOwner {
       this.state = 1;
     }
     if (r.frame >= this.frames(r.motion) - 2) {
+      w.sound?.(0x2916a9); // FUN_0043d240: the landing at the motion's end
       this.flags = (this.flags & ~0x100) >>> 0;
       this.flags2 |= 0x80000;
       this.set(7);
@@ -495,7 +502,8 @@ export class AgileZombie implements GameObject, WordOwner {
       return;
     }
     this.flags2 = ((this.flags2 | 0x180000) & ~0x400) >>> 0;
-    this.set(9); // + a voice
+    w.sound?.(0x2416a9); // FUN_0043a210 (skeletons 0x16 / 0x18 / 0x19): the jump
+    this.set(9);
   }
 
   /** FUN_0043bc90: the hit at the attack row's frame. */
@@ -576,11 +584,14 @@ export class AgileZombie implements GameObject, WordOwner {
   }
 
   /** Behaviours 14 / 15 / 16 (FUN_0043afa0): jump onto the wall / ceiling found; then 7 there. */
-  private jumpOnto() {
+  private jumpOnto(w: World) {
     const r = this.rig;
     if (this.state === 0) {
       this.flags2 &= ~0xe0;
       this.jump(this.place.pos, this.jumpTarget);
+      // FUN_0043afa0: the 0x23cb head's voice (3), the jump 0x2416a9
+      if (this.rig.joints[2]?.node.model === 0x23cb) zombieVoice(w, this.skeleton, 3);
+      w.sound?.(0x2416a9);
       this.loadAnim(this.behaviour === 14 ? 0x004efc90 : this.behaviour === 15 ? 0x004efc60 : 0x004efcc0);
       this.state = 1;
     }
@@ -693,6 +704,7 @@ export class AgileZombie implements GameObject, WordOwner {
       p[1] = fl.y;
       this.material = fl.material;
       this.vel = [f32(this.vel[0] * 0.5), f32(this.vel[1] * -0.5), f32(this.vel[2] * 0.5)];
+      w.sound?.(0x2716a9); // FUN_00439210: the thud
       if (Math.abs(this.vel[1]) > 0.15 && this.count < 0x78) {
         this.flags = (this.flags & ~0x4000) >>> 0;
         return;
@@ -768,6 +780,7 @@ export class AgileZombie implements GameObject, WordOwner {
     const r = this.rig;
     if (this.state === 0) {
       r.blendTo(0x144, 0, 5);
+      w.sound?.(0x1c17a9); // FUN_0043b110: getting up
       this.state = 1;
     }
     if (r.frame < this.frames(r.motion) - 1) return;
