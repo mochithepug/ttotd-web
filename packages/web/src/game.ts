@@ -318,7 +318,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     },
     attackTable: (sk, set) => readAttackTable(a.pe, sk, set),
     attackSlots: [0, 0],
-    hitPlayer: (p) => void hurtPlayer(world, p), // FUN_004846d0: a life, rank −2 (core/player.ts)
+    hitPlayer: (p, hit, damage) => void hurtPlayer(world, p, hit, damage), // FUN_004846d0: a life, rank −2 (core/player.ts)
     players: [{ lives: startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
     civilians: 0,
     view: identity(),

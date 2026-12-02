@@ -140,6 +140,8 @@ export interface World {
   rain?: number;
   /** DAT_00a14430: an attack hit player 1 this frame (FUN_004846d0) — the screen shake starts (core/frame.ts). */
   hitEffect?: boolean;
+  /** DAT_00a14432: that attack's damage (which mark the screen shows, objects/hit-overlay.ts). */
+  hitDamage?: number;
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
   /** DAT_00a1112c: a scene was skipped this frame (scene objects finish). */

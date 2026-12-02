@@ -14,6 +14,7 @@ import { Scenery } from '../objects/t41-scenery.ts';
 import { MissionCard } from '../objects/mission-card.ts';
 import { ShotMarks } from '../objects/shot-marks.ts';
 import { Rain } from '../objects/rain.ts';
+import { HitOverlay } from '../objects/hit-overlay.ts';
 import { ItemMessages } from '../objects/items.ts';
 import { itemTimerTick } from '../objects/items.ts';
 import { PlayerBody } from '../objects/player-body.ts';
@@ -139,12 +140,15 @@ export class FrameStepper {
   /** FUN_00484640: DAT_00a3b84c (frames of shake left) and DAT_00a3e7a4 (this frame's value). */
   private shakeTimer = 0;
   private shake = 0;
+  /** FUN_00487b90: the hit on the screen. */
+  private readonly hitOverlay = new HitOverlay();
 
   /** FUN_00484640 (task FUN_004842d0): a hit (DAT_00a14430) starts 0x30 frames; the value trunc(cos(n · 0x1800) · n). */
   private stepShake(w: World) {
     if (w.hitEffect) {
       w.hitEffect = false;
       this.shakeTimer = 0x30;
+      this.hitOverlay.start(w.hitDamage ?? 0); // FUN_00484530 → FUN_00487ce0
     }
     if (--this.shakeTimer < 1) {
       this.shakeTimer = 0;
@@ -197,6 +201,7 @@ export class FrameStepper {
     this.objects.push({ obj: this.marks, type: -1 });
     // FUN_00451f60 → FUN_0047f3c0: the rain's drops (150 rand calls at the stage's start), task FUN_0047f1c0
     this.objects.push({ obj: new Rain(world.rand), type: -1 });
+    this.objects.push({ obj: this.hitOverlay, type: -1 });
     // the item messages' queue (FUN_0040b0b0 … tasks FUN_0040b110 / FUN_0040b220)
     const messages = new ItemMessages();
     world.itemMessages = messages;

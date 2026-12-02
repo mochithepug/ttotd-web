@@ -112,8 +112,6 @@
 00496450	covered	load request (assets loaded up front)
 00487d40	presentation	HUD: the lives (torch sprites 0x736+)
 004876e0	covered	shot markers drawn (objects/shot-marks.ts); the shells not ported
-00487b90	presentation	gun muzzle flash timer
-00487b70	presentation	gun muzzle flash
 00487aa0	covered	shot marker (objects/shot-marks.ts)
 00483cf0	covered	continue check — core/player.ts
 00453e10	unreachable	game mode 5 only (FUN_00483770)
@@ -514,7 +512,6 @@
 0040e150	covered	fight 6 player handler — frame.ts w.player
 0040e180	covered	fight 7 player handler — frame.ts w.player
 00484530	presentation	gun sound in fights
-00487ce0	presentation	gun sound
 00410eb0	covered	segment start: per-player flags reset
 00487140	covered	player body standing — player-body.ts
 00487240	covered	player body counter reset — player-body.ts
@@ -533,3 +530,5 @@
 00497190	covered	challenge helper — challenge.ts
 004119c0	unreachable	item 13 effect (other stages)
 004beb60	covered	task allocator (runtime)
+00487b90	covered	the hit on the screen (objects/hit-overlay.ts) — earlier misread as a muzzle flash
+00487ce0	covered	starts the hit on the screen (objects/hit-overlay.ts)

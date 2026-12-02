@@ -59,7 +59,7 @@ export function restartAttackTimer(w: World) {
 }
 
 /** FUN_004846d0: an attack reaches player `p`. Returns whether it counted. */
-export function hurtPlayer(w: World, p: number): boolean {
+export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
   const s = w.players?.[p];
   // FUN_00484850 (mode 6): hits count in player states 1, 4 (the continue countdown) and 5 (playing)
   if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over') return false;
@@ -68,7 +68,11 @@ export function hurtPlayer(w: World, p: number): boolean {
   s.hits++;
   w.words?.adjustRank(-2);
   s.grace = 0x5a;
-  if (p === 0) w.hitEffect = true; // DAT_00a14430 = 1: the shake (FUN_00484640)
+  // hit ≠ 0: DAT_00a14430 = 1, DAT_00a14432 = damage — the shake (FUN_00484640) and the hit on the screen (FUN_00487ce0)
+  if (p === 0 && hit) {
+    w.hitEffect = true;
+    w.hitDamage = damage;
+  }
   restartAttackTimer(w);
   if (!w.inFight && s.lives < 1) s.lives = 1;
   return true;

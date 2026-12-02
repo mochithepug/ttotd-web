@@ -134,7 +134,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     attackSlots: [0, 0],
     hitPlayer: (player, hit, damage) => {
       hits.push({ frame: world.frame, player, hit, damage });
-      hurtPlayer(world, player);
+      hurtPlayer(world, player, hit, damage);
     },
     players: [{ lives: startLives(pe), grace: 0, hits: 0, startLives: startLives(pe) }],
     civilians: 0,
