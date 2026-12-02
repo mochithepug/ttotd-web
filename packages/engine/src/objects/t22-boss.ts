@@ -168,9 +168,11 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.flags = (this.flags & ~0xe) >>> 0;
     return true;
   }
-  private flinch(w: World) {
+  /** FUN_004b6870 / FUN_004b6ae0: the flinch and its cry (0x2a18a9; the killing word 0x2818a9 instead). */
+  private flinch(w: World, cry = 0x2a18a9) {
     this.flags = (this.flags | 0x40000100) >>> 0;
     this.body.blendTo(FLINCH[w.rand() & 1]!, 0, 3);
+    w.sound?.(cry);
   }
   private facePlayer(w: World) {
     this.place.angles[1] = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]) & 0xffff;
@@ -346,7 +348,10 @@ export class BossDaemon extends Daemon implements WordOwner {
         break;
       case 7:
         if (this.flinching) break;
-        if (this.swoopT === SWOOP_AT[this.speedSet]) b.blendTo(SWOOP[this.speedSet]!, 0, 3);
+        if (this.swoopT === SWOOP_AT[this.speedSet]) {
+          b.blendTo(SWOOP[this.speedSet]!, 0, 3);
+          w.sound?.(0x2000019a); // FUN_004b4b90 state 7: Zeal's swoop cry (a voice)
+        }
         if (b.motion === SWOOP[this.speedSet] && this.motionEnded()) b.blendTo(M.idle, 0, 3);
         this.relTarget(w, this.pathN, this.t);
         this.t = f32(this.t + (this.speedSet === 0 ? 1 : 1.3));
@@ -372,9 +377,10 @@ export class BossDaemon extends Daemon implements WordOwner {
           this.flags = (this.flags & ~0x100) >>> 0;
           if (this.taunt !== 0) {
             b.blendTo(M.taunt, 0, 3);
-            // FUN_004b1990: the word set-up again (a fresh list for a random-file budget); the taunt voice not played
+            // FUN_004b1990: the word set-up again (a fresh list for a random-file budget), and 0x3018a9
             const last = w.words?.lastSetup;
             if (last) w.words!.setup(last[0], last[1]);
+            w.sound?.(0x3018a9);
             this.taunt = 0;
             this.t = 0;
             this.pathN = (w.rand() % 3) + 0x1e; // FUN_004b7380
@@ -541,10 +547,12 @@ export class BossDaemon extends Daemon implements WordOwner {
         if (this.i === 1) {
           const last = w.words?.lastSetup;
           if (last) w.words!.setup(last[0], last[1]);
+          w.sound?.(0x3018a9);
         }
         if (this.i++ > 0xb3) {
           w.targets[0] = -1;
           b.blendTo(M.run, 0, 3);
+          w.sound?.(0x4317a9); // the run
           this.flags = (this.flags & ~0x100) >>> 0;
           this.i = 0;
           this.state = 4;
@@ -604,7 +612,7 @@ export class BossDaemon extends Daemon implements WordOwner {
   private damageTwo(w: World): boolean {
     if (!(this.flags & 8) || this.flinching) return false;
     this.takeWords();
-    this.flinch(w);
+    this.flinch(w, this.hp < 1 ? 0x2818a9 : 0x2a18a9); // the killing word: 0x2818a9
     if (this.hp < 1) {
       addPoints(statsOf(w, 0), 500); // FUN_004b6ae0: +500 (both players' blocks; one player here)
       this.behaviour = 3;
@@ -669,6 +677,7 @@ export class BossDaemon extends Daemon implements WordOwner {
           const fall = [4.55, 4, 3.1, 2.8, 2.4, 1.8, 1.1, 1.1, 1.1];
           if (b.counter < 0x8d) p[1] = floor + (fall[b.counter - 0x84] ?? 1.1);
           b.counter++;
+          if (b.counter === 0x92) w.sound?.(0x2a16a9); // FUN_004b5f60: it hits the ground (the death effect object not drawn)
           if (b.counter === this.lib().frames(b.motion)) {
             this.state = 5;
             this.talking = 0;
@@ -732,7 +741,11 @@ export class BossBody implements GameObject {
     if (this.behaviour === 0) this.intro(w);
     else if (this.behaviour === 1) this.fight(w);
     else if (this.behaviour === 2) {
-      // FUN_0048ad20: collapse
+      // FUN_0048ad20: collapse — at frame 0x68 it hits the ground (a light shake, 0x2216a9)
+      if (r.frame === 0x68) {
+        w.shakeIfIdle = 0x18;
+        w.sound?.(0x2216a9);
+      }
       if (r.frame !== w.motions.frames(r.motion)) r.counter++;
       else {
         w.enemies--;
@@ -766,12 +779,16 @@ export class BossBody implements GameObject {
         break;
       case 2:
         // frame 0x46: it lands — the wave (FUN_0048b900, objects/effects.ts) and the screen shake 0x30 (DAT_00a3b84c)
+        if (r.frame === 0x32) w.sound?.(0x18a9); // FUN_00489f50 (kind 0): the roar
         if (r.frame === 0x46) {
           w.addObject?.(new BossLandWave(this.place.pos));
           w.shakeStart = 0x30;
+          w.sound?.(0x2316a9); // the landing
+          w.sound?.(0x2b16a9);
         }
         if (r.frame === w.motions.frames(r.motion) - 0x19) {
           r.blendTo(0x3b9, 0, 5);
+          w.sound?.(0x417a9);
           this.state = 3;
         }
         break;
@@ -824,6 +841,13 @@ export class BossBody implements GameObject {
         this.state = 1;
       // falls through
       case 1: {
+        // FUN_0048a200: the walk's footsteps (a light shake each) — 0x3be at 0x37 / 0x81 / 0xcf / 0x11a, 0x3bf at 0x2d /
+        // 0x67 / 0xa7 / 0xe1
+        const steps = r.motion === 958 ? [0x37, 0x81, 0xcf, 0x11a] : r.motion === 959 ? [0x2d, 0x67, 0xa7, 0xe1] : [];
+        if (steps.includes(r.frame)) {
+          w.shakeIfIdle = 0x18;
+          w.sound?.(0x218a9);
+        }
         this.place.angles[1] = heading(p[0] - e[0], p[2] - e[2]) & 0xffff;
         const rank = w.words?.effectiveRank ?? 0;
         const k = (5 - rank) * 0.005 + 0.1, v = ahead();
@@ -832,12 +856,16 @@ export class BossBody implements GameObject {
         const a = row(this.speedSet + this.variant * 2);
         if (a.range < d || this.flags & 0x40000000) break;
         r.blendTo(a.motion, 0, 5);
+        w.shakeIfIdle = 0x18;
+        w.sound?.(0x218a9); // the swing's step
         this.state = 2;
         this.flags = (this.flags | 0x10000000) >>> 0;
         break;
       }
       case 2: {
         const a = row(this.speedSet + this.variant * 2);
+        // the row's voice frame (+8): the swing's roar
+        if (pe && r.frame === pe.i16(0x00518ac0 + (this.speedSet + this.variant * 2) * 12 + 8) && !(this.flags & 0x40000000)) w.sound?.(0x18a9);
         if (r.frame === a.hit && !(this.flags & 0x40000000)) {
           if (dm) dm.bodyHits++;
           w.hitPlayer(0, 1, a.damage);
@@ -853,8 +881,15 @@ export class BossBody implements GameObject {
         const v = ahead();
         p[0] = f32(v[0] * 0.1 + p[0]);
         p[2] = f32(v[2] * 0.1 + p[2]);
+        // backing off: 0x3bb at 0x4b / 0xa6, 0x3bc at 0x3c / 0x84 — a step and a light shake
+        const back = r.motion === 955 ? [0x4b, 0xa6] : r.motion === 956 ? [0x3c, 0x84] : [];
+        if (back.includes(r.frame)) {
+          w.shakeIfIdle = 0x18;
+          w.sound?.(0x418a9);
+        }
         if (70 <= d) {
           r.blendTo(this.t([953, 954]), 0, 5);
+          w.sound?.(0x417a9);
           this.state = 4;
         }
         break;

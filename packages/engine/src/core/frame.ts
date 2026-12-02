@@ -167,6 +167,10 @@ export class FrameStepper {
       this.shakeTimer = w.shakeStart; // another object sets DAT_00a3b84c directly
       w.shakeStart = undefined;
     }
+    if (w.shakeIfIdle) {
+      if (this.shakeTimer === 0) this.shakeTimer = w.shakeIfIdle;
+      w.shakeIfIdle = undefined;
+    }
     if (--this.shakeTimer < 1) {
       this.shakeTimer = 0;
       this.shake = 0;

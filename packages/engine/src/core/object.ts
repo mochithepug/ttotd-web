@@ -190,6 +190,8 @@ export interface World {
   rescues?: number;
   /** Start the screen shake for this many frames (DAT_00a3b84c = n — e.g. the boss body landing, 0x30). */
   shakeStart?: number;
+  /** Start the shake only if none is running ("if (DAT_00a3b84c == 0) DAT_00a3b84c = n" — the boss body's steps). */
+  shakeIfIdle?: number;
   /** The players' cursors at their last shot (DAT_00a143d0 / d4: x right, y up from the centre, 640×480 units). */
   cursors?: { x: number; y: number }[];
   /** FUN_00437100 with its material (DAT_00a3f320; 5 / 0x37 water) — core/frame.ts floorHitAt. */
