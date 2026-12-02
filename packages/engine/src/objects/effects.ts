@@ -9,11 +9,19 @@
  *   z: others with z > −15 → max(z · −0.0667, 0.25) (smaller up close), kind 0x53 with z > −35 → |max(z, −0.001)| ·
  *   −0.02857; then uniform. Sounds (FUN_00412620) not played; kinds 0x50 / 0x53 tint the light (FUN_004c2b30, not
  *   ported). Kind 0x5a also starts 0x5b and 0x5c.
+ * FlyingHead — `FUN_00437500(obj, model)` → task `FUN_004375f0`: a blown-off head (typing mode; zombie hit at hp < 1,
+ *   one time in four). From its joint (world position; the joint's angles), first frame: vy = (rand % 20 + 1) · 0.01 +
+ *   0.3, gravity −0.0204, horizontal rotY(camera yaw) · (0, 0, −0.2) (away from the camera); spin yaw ±(rand & 0x7ff
+ *   + 0x800) (sign: a rand & 1 first), pitch +(rand & 0x7ff + 0x800). Each frame v += g, angles += spin, pos += v; on
+ *   the floor (FUN_00437100): vy · −0.25 and a small pool (FUN_00413050, 0.25 — the green pool at +0.05); once
+ *   |vy| ≤ 0.15 it stops there (a pool 0.5), sinks 0.04 a frame and the spin slows by a tenth for 120 frames. Drawn
+ *   T(pos) · rotY(yaw) · rotX(pitch) · S(s) — s 1, with the big-heads item 2 (skeleton 0xe: 1.8). Sounds not played.
  * WaterRing — `FUN_004458e0` → task `FUN_004459a0`: model 0xe60 at a point, scale (s, 0.2, s) with s = base ±
  *   (rand % 3) · 0.1 (sign: a first rand & 1), growing 0.02 a frame, alpha 1 − t/60 (FUN_00488360), 60 frames.
  */
 import { identity, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { BloodPool } from './blood-pool.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -133,6 +141,81 @@ export class WaterRing implements GameObject {
     this.s = f32(this.s + f32(0.02));
     this.alpha = f32(this.alpha - f32(1 / 60));
     this.t++;
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+export class FlyingHead implements GameObject {
+  dead?: boolean;
+  private state = 0;
+  private timer = 0;
+  private readonly pos: Vec3;
+  private vel: Vec3 = [0, 0, 0];
+  private gravity = 0;
+  private pitch: number;
+  private yaw: number;
+  private spinYaw = 0;
+  private spinPitch = 0;
+  private items: DrawItem[] = [];
+  private readonly model: number;
+  private readonly scale: number;
+
+  constructor(w: World, pos: Vec3, angles: [number, number], model: number, skeleton: number) {
+    this.pos = [...pos];
+    [this.pitch, this.yaw] = angles;
+    this.model = model;
+    this.scale = w.items && w.items.flags & 2 ? (skeleton === 0xe ? f32(1.8) : 2) : 1;
+  }
+
+  update(w: World) {
+    const p = this.pos;
+    if (this.state === 0) {
+      this.gravity = f32(-0.020416);
+      this.vel[1] = f32(((w.rand() % 0x14) + 1) * f32(0.01) + f32(0.3));
+      const h = transformPoint(rotateYLocal(identity(), w.camYaw & 0xffff), [0, 0, f32(-0.2)]);
+      this.vel[0] = f32(h[0]!);
+      this.vel[2] = f32(h[2]!);
+      const sign = 1 - 2 * (w.rand() & 1);
+      this.spinYaw = sign * ((w.rand() & 0x7ff) + 0x800);
+      this.spinPitch = (w.rand() & 0x7ff) + 0x800;
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      const floor = w.floorHit?.(p[0], p[1], p[2]) ?? { y: -Infinity, material: 0 };
+      if (p[1] + this.vel[1] <= floor.y) {
+        p[1] = floor.y;
+        this.vel[1] = f32(this.vel[1] * -0.25);
+        // models 0x23dc / 0x210e: only a sound; others a small pool
+        if (this.model !== 0x23dc && this.model !== 0x210e) w.addObject?.(new BloodPool([p[0], f32(floor.y + f32(0.05)), p[2]], this.yaw, 0.25));
+        if (Math.abs(this.vel[1]) <= f32(0.15)) {
+          this.gravity = 0;
+          this.vel = [0, 0, 0];
+          w.addObject?.(new BloodPool([p[0], f32(floor.y + f32(0.05)), p[2]], this.yaw, 0.5));
+          this.state = 2;
+          this.timer = 0x78;
+        }
+      }
+    }
+    if (this.state === 2) {
+      if (this.timer < 1) {
+        this.dead = true;
+        this.items = [];
+        return;
+      }
+      p[1] = f32(p[1] - f32(0.04));
+      this.spinYaw -= Math.trunc(this.spinYaw / 10);
+      this.spinPitch -= Math.trunc(this.spinPitch / 10);
+      this.timer--;
+    }
+    this.vel[1] = f32(this.vel[1] + this.gravity);
+    this.yaw = (this.yaw + this.spinYaw) | 0;
+    this.pitch = (this.pitch + this.spinPitch) | 0;
+    for (let k = 0; k < 3; k++) p[k] = f32(p[k]! + this.vel[k]!);
+    const m = scaleLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...p), this.yaw & 0xffff), this.pitch & 0xffff), this.scale, this.scale, this.scale);
+    this.items = [{ model: this.model, world: m }];
   }
 
   draw(): DrawItem[] {

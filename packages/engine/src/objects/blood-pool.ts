@@ -25,11 +25,13 @@ export class BloodPool implements GameObject {
   private items: DrawItem[] = [];
   private readonly pos: Vec3;
   private readonly yaw: number;
-  private readonly scale = 1;
+  private readonly scale: number;
 
-  constructor(pos: Vec3, yaw: number) {
+  /** `scale` +0x118: 1 from a corpse (FUN_00412a70); FUN_00413050's argument from a flying head (0.25 / 0.5). */
+  constructor(pos: Vec3, yaw: number, scale = 1) {
     this.pos = pos;
     this.yaw = yaw;
+    this.scale = scale;
   }
 
   update(w: World) {

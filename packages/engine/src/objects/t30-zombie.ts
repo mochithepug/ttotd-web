@@ -24,12 +24,12 @@
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
-import { rotationMatrix, toAngle } from '../core/angles.ts';
+import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
 import { BloodPool } from './blood-pool.ts';
-import { GroundEffect, WaterRing } from './effects.ts';
+import { FlyingHead, GroundEffect, WaterRing } from './effects.ts';
 import { partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -111,7 +111,7 @@ export class Zombie implements GameObject, WordOwner {
   private hitPart = [0, 0];
   private partsHit = new Set<number>();
   /** Impact effects (FUN_00411ae0 tasks): body part, frame 0–24. */
-  private sparks: { part: number; frame: number }[] = [];
+  private sparks: { part: number; frame: number; scale?: number }[] = [];
   /** Sink timer of behaviour 7 (+0x1334). */
   private sinkTimer = 0;
   /** Behaviour 15: distance to walk (+0x1374) and where it started (+0x13c4). */
@@ -361,7 +361,7 @@ export class Zombie implements GameObject, WordOwner {
    * done; next 1 — the limb comes off: 2, then (not done) 3, model m, the children gone, done; next 2 → 5; next
    * another model → 1, model m, n + 1 (part 1 only while levels remain). Flag 0x800 → 0; a dead zombie's 2 → 0. At
    * hp < 1: the head (part 2, hit fewer than twice, result ≠ 5, skeletons other than 3 / 0x12 / 0x18) blows off one time
-   * in four (rand & 3 = 0: model 0; the burst and blood FUN_00411ab0 / FUN_00437500 not drawn). Each hit costs 0x23 hp
+   * in four (rand & 3 = 0: model 0, the burst FUN_00411ab0 and the flying head FUN_00437500). Each hit costs 0x23 hp
    * unless flag 0x1000 (a letter sets it). Score, statistics not ported.
    */
   private partDamage(w: World, part: number): number {
@@ -426,8 +426,18 @@ export class Zombie implements GameObject, WordOwner {
     }
     if (this.hp < 1) {
       const sk = this.skeleton;
-      if (sk !== 3 && sk !== 0x12 && sk !== 0x18 && part === 2 && (this.partHits.get(2) ?? 0) < 2 && result !== 5 && (w.rand() & 3) === 0)
+      if (sk !== 3 && sk !== 0x12 && sk !== 0x18 && part === 2 && (this.partHits.get(2) ?? 0) < 2 && result !== 5 && (w.rand() & 3) === 0) {
+        // FUN_00411ab0(obj, 2): the burst at the head (FUN_004119d0 — the impact flash at full size); FUN_00437500:
+        // the head flies off (objects/effects.ts FlyingHead, its model +0x330 before it is taken off)
+        this.sparks.push({ part: 2, frame: 0, scale: 1 });
+        const j = this.rig.joints[2];
+        const model = this.rig.modelOverride.get(2) ?? j?.node.model ?? 0;
+        if (j && model > 1) {
+          const [ax, ay] = anglesFromMatrix(j.matrix);
+          w.addObject?.(new FlyingHead(w, [j.matrix[12]!, j.matrix[13]!, j.matrix[14]!], [ax, ay], model, sk));
+        }
         this.setPartModel(w, 2, 0, this.partHits.get(2) ?? 0);
+      }
       this.flags = (this.flags | 0x4000000) >>> 0;
     }
     return result;
