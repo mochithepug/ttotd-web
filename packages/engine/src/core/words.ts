@@ -118,8 +118,11 @@ export class WordDeck {
     return i;
   }
 
-  /** FUN_004b1510(group, budget) for budget ≥ 0 or −2. */
-  setup(group: number, budget: number) {
+  /**
+   * FUN_004b1510(group, budget) for budget ≥ 0 or −2. `rankFree`: FUN_004b1510(−1, budget) — group 0, and
+   * FUN_004b16b0(budget, 1) takes the level from the budget alone (no rank, no clamp).
+   */
+  setup(group: number, budget: number, rankFree = false) {
     this.lastSetup = [group, budget]; // DAT_00839cb8 / DAT_00839cbc
     this.onSetup?.(); // FUN_004b3d00: every live box loses its word
     this.forceDefault = false;
@@ -135,7 +138,8 @@ export class WordDeck {
       this.useFile(group, level);
       return;
     }
-    const level = wordLevel(this.tables, budget, this.effectiveRank, 0.1, this.clamp);
+    const p = Math.fround(Math.trunc(budget) * Math.fround(0.1));
+    const level = rankFree ? (p < 3 ? 0 : Math.min(19, Math.trunc((p + 5) * Math.fround(0.1)))) : wordLevel(this.tables, budget, this.effectiveRank, 0.1, this.clamp);
     this.level = level;
     if (level === 0) this.category = 1;
     else this.useFile(group, level);

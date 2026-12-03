@@ -131,8 +131,15 @@ export class TypingHud {
   /** "1UP" effects (FUN_004ad980): their frame. */
   private oneUps: number[] = [];
   popups: RankPopup[] = [];
-  /** Shown this frame (FUN_004aeae0's conditions). */
+  /** Shown this frame (FUN_004aeae0's conditions; the how-to-play screen 9 draws it always, FUN_004aefb0). */
   private on = false;
+  /** The how-to-play's gauge demonstration (FUN_004adab0(n)): the shown sum's bar at x scale n · 0.01, on top. */
+  fill?: number;
+
+  /** FUN_004ad980: the "1UP" effect. */
+  oneUp() {
+    this.oneUps.push(0);
+  }
 
   /** FUN_004b3b30: a word finished — `missed` when a wrong key came while it was the target. */
   wordFinished(missed: boolean, challenge: boolean) {
@@ -210,7 +217,7 @@ export class TypingHud {
     this.popups = this.popups.filter((p) => p.t <= 0x5a);
     this.oneUps = this.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
     const state = w.players?.[0]?.state ?? 'playing';
-    this.on = w.hud?.mode === 2 && (state === 'playing' || state === 'continue');
+    this.on = w.screen === 9 || (w.hud?.mode === 2 && (state === 'playing' || state === 'continue'));
     if (!this.on) return;
     // FUN_004ad520
     const n = this.perfect;
@@ -286,6 +293,12 @@ export class TypingHud {
     g.sx = f32(this.shown / this.threshold);
     g.z = f32(-30 + 0.1);
     out.push(hudModel(g, 0x1c26, toWorld));
+    if (this.fill !== undefined) {
+      // FUN_004adab0: render group 10 (FUN_004c0260), drawn after the gauge
+      g.sx = f32(this.fill * f32(0.01));
+      g.z = f32(-30 + 0.15);
+      out.push(hudModel(g, 0x1c26, toWorld));
+    }
     return out;
   }
 }

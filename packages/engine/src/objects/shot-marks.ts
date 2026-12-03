@@ -23,13 +23,17 @@ export class ShotMarks implements GameObject {
 
   /** FUN_00487aa0 for player 1's shot through screen point (x, y). */
   add(x: number, y: number, projScale: number) {
-    const v: [number, number, number] = [x / projScale, y / projScale, -1];
+    this.addView([x / projScale, y / projScale, -1]);
+  }
+
+  /** A mark at view-space point `v` on the depth −1 plane (FUN_004ad2a0 projects a joint there). */
+  addView(v: [number, number, number]) {
     const [pitch, yaw] = lookAngles(v[0], v[1], v[2]);
     this.marks[this.next] = { pos: v, yaw: (yaw + 0x8000) & 0xffff, pitch: -pitch, frame: 0 };
     this.next = (this.next + 1) % 6;
   }
 
-  update(w: World) {
+  update(w: Pick<World, 'pe' | 'view'>) {
     this.items = [];
     const pe = w.pe;
     if (!pe) return;

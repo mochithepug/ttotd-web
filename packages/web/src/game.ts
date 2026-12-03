@@ -56,7 +56,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -652,6 +652,7 @@ interface TitleRun {
   scene: TitleScene;
   sky: Sky;
   cam: CameraFile;
+  camIndex: number;
   light: SceneLight;
   light1: SceneLight;
   enter: boolean;
@@ -700,8 +701,9 @@ export async function startTitle(fs: GameFS) {
   const light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   // the original opens on the logo (DAT_005f2c88 set at the title's set-up): no intro
   const scene = new TitleScene({ pe: a.pe, skeletons: readCharacterTypes(a.pe), skins: readSkins(a.pe), motions: assets.motions, rand: () => rng.next(), sound: (id) => sound.play(id) }, light, true);
+  const camIndex = slot.ids.indexOf(TITLE_CAMERA_PATH);
   title = {
-    fs, scene, cam, light,
+    fs, scene, cam, camIndex, light,
     light1: { ...DEFAULT_SCENE_LIGHT, color: [1, 1, 1], intensity: 0.7, pitch: 0, yaw: 0, fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] },
     sky: new Sky(readSkyTable(a.pe)), enter: false, acc: 0, last: performance.now(),
   };
@@ -725,8 +727,12 @@ function titleFrame(now: number) {
       void startModeSelect(t.fs); // FUN_00472240(4)
       return;
     }
-    // 'demo' (frame 1380 → FUN_00472210, the attract demo): not ported — the title stays
-    const c = t.scene.camera((time) => t.cam.sample(TITLE_CAMERA_PATH, time));
+    // frame 1380 → FUN_00472210: screen 9, the how-to-play scene of the attract loop
+    if (r === 'demo') {
+      void startTutorial(t.fs);
+      return;
+    }
+    const c = t.scene.camera((time) => t.cam.sample(t.camIndex, time));
     const view = cameraView(cameraFromSample(c));
     t.view = { view: mul(view, D3D_VIEW_FLIP), eye: c.eye };
     t.sky.update(0, 1, c.eye); // FUN_0047efe0: row 0, turning
@@ -778,6 +784,141 @@ function drawTitleScreen(t: TitleRun) {
     put(0x247, 183, 426, 0);
   }
   if (o.prompt) put(0x974, 160, 334, 5);
+}
+
+// --- the how-to-play scene (screen 9, engine objects/tutorial.ts) -------------------------------------------------
+
+interface TutorialRun {
+  fs: GameFS;
+  scene: TutorialScene;
+  cam: CameraFile;
+  camIndex: number;
+  light: SceneLight;
+  enter: boolean;
+  acc: number;
+  last: number;
+  view?: { view: Mat4; eye: [number, number, number]; game: Mat4 };
+}
+let tutorial: TutorialRun | undefined;
+
+export async function startTutorial(fs: GameFS) {
+  playMode = true;
+  quitGame();
+  const my = ++token;
+  $('game').hidden = false;
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const a = assets.assets;
+  await assets.motions.preload();
+  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  const slot = readCameraSlots(a.pe).find((x) => x.file === 'cp_tuto.bin');
+  if (!slot || !fs.has('cam/cp_tuto.bin')) {
+    void startOpening(fs);
+    return;
+  }
+  const cam = new CameraFile(await a.file('cam/cp_tuto.bin'), slot.ids.length);
+  await loadModel(a, TUTORIAL_SCENERY);
+  // the shot markers (@005b99e8 / @005b99ec + 0..8) and the hit flash 0x96a: loaded before they are first shown
+  const marks = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
+  await Promise.all([...marks, 0x96a].map((id) => loadModel(a, id)));
+  // the word boxes' frame and the typing HUD's models (as for play)
+  const hud = [0x129e, 0x1373, 0x170c, 0x12a3, 0x19d, 0x1738, 0x12c5, 0x13dd, 0x1769, 0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
+  await Promise.all(hud.map((id) => loadModel(a, id)));
+  const panels = Array.from({ length: 10 }, (_, i) => a.pe.i32(0x005e9e88 + i * 0x14));
+  for (const id of [...panels, ...TUTORIAL_HUD, 0x974]) await loadSprite(a, id);
+  if (my !== token) return;
+  gameSound?.stopAll();
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
+  const sound = gameSound;
+  sound.arcadeMusic = true;
+  const rng = new CrtRand(Date.now() & 0x7fffffff);
+  // the words: group 0 (FUN_004b1510(−1, 100) → level 1)
+  const wordFiles = new Map<string, WordEntry[]>();
+  for (let level = 1; ; level++) {
+    const name = wordFileName(a.pe, 0, level);
+    if (!name) break;
+    if (fs.has(`word/${name}`)) wordFiles.set(name, decodeWordList(await a.file(`word/${name}`)));
+  }
+  if (my !== token) return;
+  const scene = new TutorialScene({
+    pe: a.pe, skeletons: readCharacterTypes(a.pe), skins: readSkins(a.pe), motions: assets.motions,
+    rand: () => rng.next(), sound: (id) => sound.play(id),
+    deck: new WordDeck(a.pe, (name) => wordFiles.get(name), rng, 10),
+    projScale: 240 * cameraProjection(0x1d3b, 4 / 3)[5]!,
+  });
+  const camIndex = slot.ids.indexOf(TUTORIAL_CAMERA_PATH);
+  tutorial = { fs, scene, cam, camIndex, light: { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] }, enter: false, acc: 0, last: performance.now() };
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdTutorial: tutorial, ttotdSprites: spriteImages });
+  setStatus('');
+  $('game-help').textContent = 'Enter: to the title';
+  raf = requestAnimationFrame(tutorialFrame);
+}
+
+function tutorialFrame(now: number) {
+  raf = requestAnimationFrame(tutorialFrame);
+  const t = tutorial;
+  if (!t) return;
+  t.acc += Math.min(now - t.last, 250) * 0.06;
+  t.last = now;
+  for (let n = 0; t.acc >= 1 && n < 8; n++) {
+    t.acc -= 1;
+    const enter = t.enter;
+    t.enter = false;
+    // FUN_004ad210, the first task: the camera at its time, before the timeline and the zombies
+    const c = cameraFromSample(t.cam.sample(t.camIndex, t.scene.camTime));
+    const view = cameraView(c);
+    t.view = { view: mul(view, D3D_VIEW_FLIP), eye: c.eye, game: view };
+    t.scene.view = view;
+    const r = t.scene.step(enter);
+    if (r === 'title') {
+      void startTitle(t.fs).then(() => gameSound?.play(0x121a9));
+      return;
+    }
+    if (r === 'next') {
+      // FUN_00472210 → screen 5, the gameplay demo (not ported yet) → 0xf → the opening
+      void startOpening(t.fs);
+      return;
+    }
+  }
+  const r = renderer!, canvas = r.canvas;
+  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  canvas.style.width = `${cw}px`;
+  canvas.style.height = `${ch}px`;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  r.clear(0, 0, 0);
+  if (t.view) {
+    const lighting = d3dLighting(t.light);
+    const opts = { world: identity(), view: t.view.view, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, lighting, eye: t.view.eye, fog: false as const };
+    drawScene3D(r, opts, lighting, [[{ model: TUTORIAL_SCENERY, world: identity() }], t.scene.draw()]);
+    drawTypingLayer(r, opts, t.view.game, (tw) => t.scene.drawTyping(tw));
+  }
+  const ov = $('game-overlay');
+  const rect = canvas.getBoundingClientRect();
+  Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  const cv = $<HTMLCanvasElement>('game-title');
+  const cw2 = Math.round(rect.width * dpr), ch2 = Math.round(rect.height * dpr);
+  if (cv.width !== cw2 || cv.height !== ch2) { cv.width = cw2; cv.height = ch2; }
+  const ctx = cv.getContext('2d')!;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const s = cv.width / 640;
+  const put = (id: number, x: number, y: number) => {
+    const img = spriteImages.get(id);
+    if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
+  };
+  for (const o of t.scene.overlay()) put(o.id, o.x, o.y);
+  // FUN_00410ee0 on screen 9: "PRESS ENTER KEY" at (160, 398)
+  if (t.scene.frame > 3 && (t.scene.frame & 0x20) === 0) put(0x974, 160, 398);
+}
+
+export function quitTutorial() {
+  if (!tutorial) return;
+  tutorial = undefined;
+  cancelAnimationFrame(raf);
+  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
 /** A game is over (game over, Esc): in play mode back to the title, else back to the tools page. */
@@ -897,6 +1038,7 @@ export function quitTitle() {
 /** `keepMusic`: the track plays on into the next screen (the opening → the title → the menu). */
 export function quitGame(keepMusic = false) {
   quitBoot();
+  quitTutorial();
   quitTitle();
   quitMenu();
   gameSound?.stopAll(keepMusic);
@@ -1017,25 +1159,7 @@ function draw(g: Game) {
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
-    const inv = invert(g.view.game);
-    const toWorld = (m: Mat4) => mul(m, inv);
-    const lightAt = (yaw: number, pitch: number) => {
-      const dir = transformDir(inv, transformDir(rotateXLocal(rotateYLocal(identity(), yaw), pitch), [0, 0, 1]));
-      const len = Math.hypot(...dir) || 1;
-      return { ...opts.lighting, lightDiffuse: [1, 1, 1] as [number, number, number], lightSpecular: [0, 0, 0] as [number, number, number], toLight: dir.map((v) => v / len) as [number, number, number] };
-    };
-    const boxLight = lightAt(0x2000, 0x2000);
-    // the typing HUD (objects/typing-hud.ts) comes after the boxes: some items turn the light (FUN_004ad8a0) or fade
-    for (const d of g.boxes.draw(g.world, toWorld) as HudItem[]) {
-      const m = modelCache.get(d.model);
-      if (!m) {
-        if (m === undefined) void loadModel(assets!.assets, d.model);
-        continue;
-      }
-      const lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
-      const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha) } : {};
-      r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting, fog: false, colorOverride: d.color, normalizeNormals: true, ...fade });
-    }
+    const { toWorld, boxLight } = drawTypingLayer(r, opts, g.view.game, (tw) => g.boxes.draw(g.world, tw));
     // FUN_0040af60: the item message — its window, then the item's model over it (objects/items.ts ItemMessages)
     const msg = g.world.itemMessage, pe = assets!.assets.pe;
     if (msg) {
@@ -1068,6 +1192,34 @@ function draw(g: Game) {
 
 
 type SceneOpts = DrawOptions & { lighting: ReturnType<typeof d3dLighting> };
+
+/**
+ * Word boxes and the typing HUD (FUN_004aec20 / FUN_004aeae0), in front of the scene: game view space at one tenth,
+ * tinted, lit by their own white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space
+ * (FUN_0046d780 → FUN_004c2b70); some HUD items turn the light (FUN_004ad8a0) or fade. `gameView`: the camera without
+ * the D3D flip.
+ */
+function drawTypingLayer(r: Renderer, opts: SceneOpts, gameView: Mat4, items: (toWorld: (m: Mat4) => Mat4) => DrawItem[]) {
+  const inv = invert(gameView);
+  const toWorld = (m: Mat4) => mul(m, inv);
+  const lightAt = (yaw: number, pitch: number) => {
+    const dir = transformDir(inv, transformDir(rotateXLocal(rotateYLocal(identity(), yaw), pitch), [0, 0, 1]));
+    const len = Math.hypot(...dir) || 1;
+    return { ...opts.lighting, lightDiffuse: [1, 1, 1] as [number, number, number], lightSpecular: [0, 0, 0] as [number, number, number], toLight: dir.map((v) => v / len) as [number, number, number] };
+  };
+  const boxLight = lightAt(0x2000, 0x2000);
+  for (const d of items(toWorld) as HudItem[]) {
+    const m = modelCache.get(d.model);
+    if (!m) {
+      if (m === undefined) void loadModel(assets!.assets, d.model);
+      continue;
+    }
+    const lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
+    const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha) } : {};
+    r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting, fog: false, colorOverride: d.color, normalizeNormals: true, ...fade });
+  }
+  return { toWorld, boxLight };
+}
 
 /** Models with some meshes left out (DrawItem.hiddenMeshes), by "model|meshes". */
 const meshVariants = new Map<string, GpuModel>();
@@ -1461,6 +1613,14 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowDown') menu.down = true;
     else if (e.key === 'Enter' && !e.repeat) menu.enter = true;
     else if (e.key === 'Escape') void startTitle(menu.fs);
+    else return;
+    e.preventDefault();
+    return;
+  }
+  // the how-to-play scene: Enter to the title (FUN_0040eae0); on the tool page Esc to the tools
+  if (tutorial) {
+    if (e.key === 'Enter' && !e.repeat) tutorial.enter = true;
+    else if (e.key === 'Escape' && !document.body.classList.contains('play')) quitGame();
     else return;
     e.preventDefault();
     return;

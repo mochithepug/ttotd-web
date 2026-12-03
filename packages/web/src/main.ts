@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startGame, startOpening } from './game';
+import { setPlayMode, startGame, startOpening, startTutorial } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -73,6 +73,7 @@ async function load(fs: GameFS) {
       $<HTMLInputElement>('play-block').value = String(block);
       startGame(fs, stage, Number(params.get('at') ?? 0), block).catch(showError);
     }
+    if (params.get('play') === 'tutorial') startTutorial(fs).catch(showError);
   }
   if (params.get('tab')) showTab(params.get('tab')!);
 }
