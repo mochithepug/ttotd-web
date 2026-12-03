@@ -106,9 +106,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.pe && w.skeletons[sk] ? new BackgroundZombie(rec, w) : undefined;
     }
     case 0x24: {
-      // FUN_004782e0 kind 0: bodies (extra byte +4 skeleton)
+      // FUN_004782e0: bodies (extra byte +4 skeleton, +5 mode: 0 lying, 3 falling, 4 sliding)
       const sk = rec.tail && rec.tail.byteLength > 0x12 ? (rec.tail[4]! << 24) >> 24 : -1;
-      return rec.pos && w.skeletons[sk] && rec.tail![5] === 0 ? new LyingBody(rec, w) : undefined;
+      return rec.pos && w.skeletons[sk] && [0, 3, 4].includes(rec.tail![5]!) ? new LyingBody(rec, w) : undefined;
     }
     case 0x25: {
       // FUN_004796a0: cut-scene actors (extra byte +0 skeleton)

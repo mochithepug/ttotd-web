@@ -80,6 +80,8 @@ export class Civilian implements GameObject {
   /** Op 0x21's voice and its countdown (+0x84 / +0x88). */
   private voiceId = 0;
   private voiceIn = 0;
+  /** [0x16] (op 0x22): the next {voice, frames} pair of the list in the exe, 0 none. */
+  private voiceList = 0;
   /** Her held items (ops 0x13 / 0x14) and op 0x15's pick (+0x74) — objects/civilian-gift.ts. */
   private readonly held = new HeldItems();
   private heldPick = 0;
@@ -302,6 +304,17 @@ export class Civilian implements GameObject {
           this.segFlags = (this.segFlags & ~0x10000000) >>> 0;
         }
         this.log.push(`segment 0x${this.segFlags.toString(16)}`);
+        break;
+      }
+      case 0x22: {
+        // a list of {voice, frames} pairs (−1 ends): the first now as op 0x21, the rest each after the one before
+        const pe = w.pe, at = a[0]! >>> 0;
+        if (!at || !pe) this.voiceList = 0;
+        else {
+          this.voiceId = pe.u32(at);
+          this.voiceIn = pe.i32(at + 4);
+          this.voiceList = pe.i32(at + 8) === -1 ? 0 : at + 8;
+        }
         break;
       }
       case 0x21: // +0x84 / +0x88: a voice played after a[1] frames (FUN_0047ffc0)
@@ -554,7 +567,16 @@ export class Civilian implements GameObject {
     this.rig.pose(this.place);
     this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
     // FUN_0047ffc0: op 0x21's voice when its countdown runs out
-    if (this.voiceIn !== 0 && --this.voiceIn === 0) w.sound?.(this.voiceId);
+    if (this.voiceIn !== 0 && --this.voiceIn === 0) {
+      w.sound?.(this.voiceId);
+      // op 0x22's list: the next pair
+      const pe = w.pe, at = this.voiceList;
+      if (at && pe) {
+        this.voiceId = pe.u32(at);
+        this.voiceIn = pe.i32(at + 4);
+        this.voiceList = pe.i32(at + 8) === -1 ? 0 : at + 8;
+      }
+    }
     // FUN_00482370: her held items, handed over when the segment flags hold their mask
     if (w.pe) {
       const h = this.held.step(w, w.pe, this.rig.joints, this.segFlags);

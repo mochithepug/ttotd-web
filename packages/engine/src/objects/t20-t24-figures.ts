@@ -165,11 +165,19 @@ export class LyingBody implements GameObject {
   private readonly next: [number, number];
   private frames = 0;
   private items: DrawItem[] = [];
+  /** Tail byte +5 (+0x1310): 0 lying, 3 falling to the floor (FUN_00478850), 4 sliding (FUN_00478950). */
+  private readonly mode: number;
+  private step = 0;
+  private vy = 0;
+  private slide = 0x27;
+  /** +0x1328: the motion held at its last frame (modes 3 / 4). */
+  private held = false;
 
   constructor(rec: SpawnRecord, w: World) {
     const t = rec.tail!;
     const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
     const skel = v.getInt8(4);
+    this.mode = v.getInt8(5);
     this.cue = [v.getInt16(6, true), v.getInt16(8, true)];
     this.wait = v.getInt16(0xc, true);
     this.next = [v.getInt16(0xe, true), v.getInt16(0x10, true)];
@@ -199,9 +207,26 @@ export class LyingBody implements GameObject {
       this.body.blendTo(this.next[0], 0, this.next[1]);
       this.wait = 0;
     }
+    const p = this.place.pos;
+    if (this.mode === 3 && this.step === 0) {
+      // FUN_00478850: falls (−0.0272 a frame) to the default floor
+      this.vy = Math.fround(this.vy - Math.fround(0.027222222));
+      p[1] = Math.fround(p[1] + this.vy);
+      const floor = w.defaultFloor ?? -Infinity;
+      if (p[1] <= floor) [p[1], this.step] = [floor, 1];
+    } else if (this.mode === 4) {
+      // FUN_00478950: slides (0.6463, 0, 0.6135) a frame for 0x27 frames, then 0x19 still
+      if (this.step === 0) {
+        p[0] = Math.fround(p[0] + Math.fround(0.6462512));
+        p[2] = Math.fround(p[2] + Math.fround(0.6135011));
+        if (this.slide-- < 1) [this.step, this.slide] = [1, 0x19];
+      } else if (this.step === 1 && this.slide-- < 1) this.step = 2;
+    }
     this.body.pose(this.place);
     this.items = [...this.body.draw(), ...this.body.shadow(this.place.pos)];
-    this.body.counter++;
+    // FUN_00478b60: modes 3 / 4 hold the motion's last frame
+    if (this.mode >= 3 && this.body.frame === w.motions.frames(this.body.motion) - 1) this.held = true;
+    if (!this.held) this.body.counter++;
   }
 
   draw(): DrawItem[] {

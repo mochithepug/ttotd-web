@@ -91,8 +91,10 @@ found / not ported. Each line: what, where to look in the game, what the port do
     After flag 8, 24 of them sink 10 frames apart; 6 stay. The bob from the wading ripples (the boss's and zombies'
     steps) is not ported, so the boards only follow the waves. (An earlier note in this list called 0x13 "scene
     objects with sub-behaviours" — that came from misreading the task table, which holds {type, fn} pairs.)
+18. **Type 0x24 modes 3 / 4** (block 5: a body that falls to the floor; block 14: one that slides) hold their motion's
+    last frame once it ends. **Civilian op 0x22**: a list of {voice, frames} pairs played one after another.
 
 ## Not ported yet (Stage 2)
 
-- Type 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
-- Civilian op 0x22 (timed voice lines).
+- Type 0x2b (block 11): a flickering point light. The port has no point lights yet, so it is not drawn.
+- Some details listed under each item above (splashes, lights, ripples, the hopper's halves, the fly's real flight).
