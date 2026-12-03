@@ -81,9 +81,13 @@ found / not ported. Each line: what, where to look in the game, what the port do
     at a time leaps at the player. Typed, they burst into a splat. One typed while still falling splits into two
     halves in the exe (motions 0xc1 / 0xc2 via FUN_00476da0). The port gives it the same splat as the others. Block
     21's kind 1 makes as many as there are free word slots. *Check:* how many drop there.
+16. **Type 0x43, the big flies (blocks 5, 14): approximated.** Their model assembly (body, head, legs, wings) is
+    exact. Their flight is not: the exe's steering, spline paths and speeds are x87 temporaries the decompile hides.
+    The port circles them round their place and sends one at a time diving at the player, hitting within 5. Unplayed,
+    the dives cost all the lives in block 5 in about 900 frames — possibly more aggressive than the original. The
+    walls they bounce off once typed are not ported. *Check:* how they fly and how often they attack.
 
 ## Not ported yet (Stage 2)
 
-- Types 0x13 (scene objects), 0x15 (floating boards), 0x43 (an enemy,
-  blocks 5 / 14); 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
+- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
 - Civilian op 0x22 (timed voice lines).
