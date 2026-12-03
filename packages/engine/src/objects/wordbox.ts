@@ -178,6 +178,11 @@ export class WordBox {
 
   /** FUN_004b3080 / FUN_004b31f0 for player 1 with this frame's key. */
   private typing(w: World) {
+    // FUN_004b2a30: owner word flag 0x10000 — shown, but neither targeted nor typed (the Stage 2 boss's closed eye)
+    if (this.owner.wordFlags & 0x10000) {
+      this.targeted = w.targets[0] === this.slot;
+      return;
+    }
     const key = w.key, f = w.typingFlags ?? 0;
     if (f & 0xc) {
       // flags 4 / 8 (the challenge's end): FUN_004b3080 / FUN_004b4260 mode 1 — the word's own next letter, no key

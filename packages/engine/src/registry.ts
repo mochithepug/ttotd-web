@@ -25,6 +25,8 @@ import { Flipbook } from './objects/t12-flipbook.ts';
 import { Results } from './objects/results.ts';
 import { Rider } from './objects/t21-rider.ts';
 import { OpeningChaseCar } from './objects/t27-car.ts';
+import { createWater, createWave } from './objects/water.ts';
+import { Stage2Boss } from './objects/t14-boss2.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -44,6 +46,16 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x21:
       // FUN_004407a0: a zombie on a motorbike (Stage 2's opening)
       return rec.pos && w.skeletons[rec.skeleton] ? new Rider(rec, w) : undefined;
+    case 0x14:
+      // FUN_00467610: the Stage 2 boss
+      return rec.pos && w.pe && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Stage2Boss(rec, w) : undefined;
+    case 0x16:
+      // FUN_0042f7f0: the water's registry (base height = the record's y)
+      createWater(rec, w);
+      return undefined;
+    case 0x17:
+      // FUN_0042f830: a wave
+      return createWave(rec, w);
     case 0x27:
       // FUN_004210d0: a car on an object path (Stage 2's opening)
       return w.pe ? new OpeningChaseCar(rec) : undefined;

@@ -24,10 +24,20 @@ found / not ported. Each line: what, where to look in the game, what the port do
 6. **Enemy counts.** After the canal route three enemies are left counted (no fight waits on it). Which object leaks
    is not found yet.
 
+7. **The boss (type 0x14, block 35).**
+   - Its legs keep the animation's pose: the exe bends them to the ground under each foot (FUN_00468dc0's two-bone
+     solve) and moves the body ±0.3 a frame with it. *Check:* feet floating over / sinking into the canal floor.
+   - The wading ripples it makes (DAT_00a11a80…, used by the floating boards) are not made.
+   - Its word can be typed only while its second head model is "open" (word flag 0x10000) — by rank: ranks 0–3
+     open 600 frames then for good, higher ranks open 120–90 frames / closed 35–90. *Check:* whether the word is
+     sometimes untypeable in the original.
+   - Hit flash at joint 1 drawn with the impact flash at scale 2 (FUN_00411bc0 is the spark of the zombies' port).
+   - Arcade uses only phases 0 → 1 (the scroll at 45 %) → 2 → death 18. Phases 3–9 (states 1, 2, 11, 13–15, 19,
+     20 — its other appearances) are ported from the code but not seen in play.
+
 ## Not ported yet (Stage 2)
 
 - Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
 - Placed props of Stage 2 (type 0x41 kinds 1, 5, 8, 10–14, 16, 17, 19–21, 24–30, 32, 33, 35, 37, 42, 47–49, 58,
   60, 64, 70–72), types 0x13, 0x15–0x17, 0x2b, 0x42, 0x43, 0x51, 0x53, the boat (0x33 kind 1) and behaviour 29.
-- The boss (type 0x14, block 35).
 - The chapter select between stages (types 0x68–0x6b).
