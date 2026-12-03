@@ -183,6 +183,8 @@ export interface World {
   results?: import('../objects/results.ts').ResultsView;
   resultsUp?: boolean;
   /** The stored results per stage (the save's history; web: local storage). */
+  /** Each stage's top 10 (objects/name-entry.ts). */
+  highScores?: import('../objects/name-entry.ts').HighScoreStore;
   resultHistory?: { load(stage: number): import('../objects/results.ts').ResultHistory | undefined; save(stage: number, h: import('../objects/results.ts').ResultHistory): void };
   /** The players' play statistics (core/stats.ts; DAT_00a143c0 + p · 0x208). */
   stats?: import('./stats.ts').PlayerStats[];

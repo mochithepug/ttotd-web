@@ -17,6 +17,7 @@ export * from './objects/life-bar.ts';
 export * from './objects/civilian-gift.ts';
 export * from './objects/effects.ts';
 export * from './objects/results.ts';
+export * from './objects/name-entry.ts';
 export * from './objects/challenge.ts';
 export * from './objects/mission-card.ts';
 export * from './objects/blood-pool.ts';

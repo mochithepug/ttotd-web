@@ -50,8 +50,11 @@ import {
   type PolModel,
   scaleLocal,
   translateLocal,
+  Font,
+  asciiToSjis,
+  type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -320,6 +323,13 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   for (let id = 0xc9; id <= 0xcc; id++) await loadSprite(a, id);
   // the results screen (FUN_00492a60): the layout atlas 0x240, the gauge 0xdb5 / 0xdb6, the portraits 0 / 1
   for (const id of [0x240, 0xdb5, 0xdb6, 0, 1]) await loadSprite(a, id);
+  // the name entry (FUN_00498fb0): the dimmer 0xe36, the notepaper 0xbc6 …, the places 0xbb2 … 0xbbb; the font
+  for (const id of [0xe36, 0xbc6, 0xbc7, 0xbc8, 0xbbd, 0xbbc, 0xbca, 0xbcd, 0xbc9, 0xbcc]) await loadSprite(a, id);
+  for (let id = 0xbb2; id <= 0xbbb; id++) await loadSprite(a, id);
+  if (!nameFont) {
+    const bin = await a.file('word/font.bin').catch(() => undefined);
+    if (bin) nameFont = { font: new Font(a.pe, bin), pe: a.pe };
+  }
   // the continue screen (FUN_00487620 / FUN_00487660): "CONTINUE" 0x242 and the digits 0x5f…0x68
   for (let id = 0x242; id <= 0x242; id++) await loadSprite(a, id);
   for (let id = 0x5f; id <= 0x68; id++) await loadSprite(a, id);
@@ -370,6 +380,24 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     civilians: 0,
     stage,
     sound: (id) => sound.play(id),
+    // each stage's top 10 (objects/name-entry.ts) — kept in this browser
+    highScores: {
+      load: (st) => {
+        try {
+          const v = localStorage.getItem(`ttotd.highscores.${st}`);
+          return v ? (JSON.parse(v) as HighScore[]) : undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      save: (st, list) => {
+        try {
+          localStorage.setItem(`ttotd.highscores.${st}`, JSON.stringify(list));
+        } catch {
+          /* storage full / off */
+        }
+      },
+    },
     // the save's results history per stage (FUN_00492880) — kept in this browser
     resultHistory: {
       load: (st) => {
@@ -749,7 +777,82 @@ function drawResults(ctx: CanvasRenderingContext2D, r: ResultsView, s: number) {
     }
     ctx.globalAlpha = 1;
   }
+  if (r.entry) drawNameEntry(ctx, r.entry, s);
   put(r.player, 155, 115, 0.25);
+}
+
+/** The font for the name entry's letters (word/font.bin). */
+let nameFont: { font: Font; pe: PeImage } | undefined;
+const glyphCanvases = new Map<string, HTMLCanvasElement | undefined>();
+
+/**
+ * A letter as the exe builds it (FUN_004a1c40 → FUN_00453ab0: the character's 32×32 font texture on a unit quad) in a
+ * material colour (FUN_00489140): the glyph's grey shades times the colour, its outline black.
+ */
+function glyphCanvas(sjis: number, rgb: readonly [number, number, number]): HTMLCanvasElement | undefined {
+  const key = `${sjis}|${rgb.join(',')}`;
+  if (glyphCanvases.has(key)) return glyphCanvases.get(key);
+  let cv: HTMLCanvasElement | undefined;
+  const tex = nameFont?.font.texture(sjis);
+  if (tex) {
+    cv = document.createElement('canvas');
+    cv.width = cv.height = 32;
+    const img = new ImageData(32, 32);
+    for (let i = 0; i < 1024; i++) {
+      const p = tex[i]!, v = (((p >> 10) & 31) * 255) / 31;
+      img.data.set([v * rgb[0], v * rgb[1], v * rgb[2], p & 0x8000 ? 255 : 0], i * 4);
+    }
+    cv.getContext('2d')!.putImageData(img, 0, 0);
+  }
+  glyphCanvases.set(key, cv);
+  return cv;
+}
+
+/**
+ * The name entry (FUN_00498fb0 → FUN_00493df0 sprites; flags 5 top-left, 10 centred): the dimmer 0xe36 over the whole
+ * screen at alpha 0.5, the notepaper 0xbc6 centred at (320, 240), the underline 0xbc7 at (192, 237); typing (flags
+ * 0xd): "NAME ENTRY" 0xbc8 (192, 178), "CHAPTER RANKING" 0xbbd (192, 277), "AC MODE" 0xbbc (256, 254), the place
+ * 0xbb2 + n (357, 261); confirming: "Is this name OK?" 0xbca (192, 187), YES 0xbcd (289, 242), NO 0xbc9 (288, 268),
+ * the circle 0xbcc at (258, 243 / 270). The letters: glyph quads in view space at (0.116·i − 0.22, 0.044, −3) × 0.15
+ * (FUN_00499370) — with the fixed projection (640 at depth 1) 32-pixel cells centred at (273.07 + 24.75·i, 230.61) —
+ * in (0.392, 0.471, 0.627) at alpha 0.99; the cursor "＿" (0x8151) at its column below 5, in (0.204, 0.196, 0.353),
+ * blinking.
+ */
+function drawNameEntry(ctx: CanvasRenderingContext2D, e: NameEntryView, s: number) {
+  const at = (id: number, x: number, y: number, centred = false, alpha = 1, sx = 1, sy = 1) => {
+    const img = spriteImages.get(id);
+    if (!img) return;
+    const w = img.width * sx, h = img.height * sy;
+    ctx.globalAlpha = alpha;
+    blit(ctx, img, (centred ? x - w / 2 : x) * s, (centred ? y - h / 2 : y) * s, w * s, h * s);
+    ctx.globalAlpha = 1;
+  };
+  const dim = spriteImages.get(0xe36);
+  if (dim) at(0xe36, 0, 0, false, 0.5, 640 / dim.width, 480 / dim.height);
+  at(0xbc6, 320, 240, true);
+  at(0xbc7, 192, 237);
+  if (e.mode === 0) {
+    at(0xbc8, 192, 178);
+    at(0xbbd, 192, 277);
+    at(0xbbc, 256, 254);
+    at(0xbb2 + e.place, 357, 261);
+  } else {
+    at(0xbca, 192, 187);
+    at(0xbcd, 289, 242);
+    at(0xbc9, 288, 268);
+    at(0xbcc, 258, e.mode === 1 ? 243 : 270);
+  }
+  const cell = (i: number, cv: HTMLCanvasElement | undefined, alpha: number) => {
+    if (!cv) return;
+    const x = 320 + ((0.116 * i - 0.22) * 640) / 3, y = 240 - (0.044 * 640) / 3;
+    ctx.globalAlpha = alpha;
+    blit(ctx, cv, (x - 16) * s, (y - 16) * s, 32 * s, 32 * s);
+    ctx.globalAlpha = 1;
+  };
+  if (!nameFont) return;
+  const pe = nameFont.pe;
+  [...e.name].slice(0, 5).forEach((ch, i) => cell(i, glyphCanvas(asciiToSjis(pe, ch.charCodeAt(0)), [0.392, 0.471, 0.627]), 0.99));
+  if (e.mode === 0 && e.cursor < 5) cell(e.cursor, glyphCanvas(0x8151, [0.204, 0.196, 0.353]), e.cursorAlpha); // "＿" (@005b9de8)
 }
 
 /** The chapter title card's sprites, centred on their 640×480 points (FUN_004ac0e0 with anchor flags 10). */
@@ -900,6 +1003,16 @@ function setStatus(text: string) {
 
 window.addEventListener('keydown', (e) => {
   if ($('game').hidden) return;
+  // the high-score name entry (objects/name-entry.ts): keys as typed (case kept) and the editing keys; Esc steps back
+  if (game?.world.results?.entry) {
+    if (e.key === 'Enter') {
+      if (!e.repeat) game.enter = true;
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) game.stepper.keys.push(e.key);
+    else if (['Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) game.stepper.keys.push(e.key);
+    else return;
+    e.preventDefault();
+    return;
+  }
   // Esc cancels the word being typed (the exe's key ')'); with nothing to cancel it leaves PLAY.
   if (e.key === 'Escape' && game && game.world.targets[0] !== -1) game.stepper.keys.push(CANCEL_KEY);
   else if (e.key === 'Escape') quitGame();

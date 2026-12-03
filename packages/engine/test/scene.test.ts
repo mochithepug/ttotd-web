@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory } from '../src/index.ts';
+import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory, type HighScore } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -918,17 +918,31 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(v).toBeLessThanOrEqual(9999);
   });
 
-  it('the results screen after the boss (type 0x61 → FUN_00492a60): rows, the result and the place, then the end', () => {
+  it('the results screen after the boss (type 0x61 → FUN_00492a60): rows, the result and the place, the name entry, then the end', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
     const saved = new Map<number, ResultHistory>();
     s.world.resultHistory = { load: (st) => saved.get(st), save: (st, h) => void saved.set(st, structuredClone(h)) };
-    let results: Results | undefined, sawResult = false, sawPlace = false, ended = false;
+    const tables = new Map<number, HighScore[]>();
+    s.world.highScores = { load: (st) => tables.get(st), save: (st, l) => void tables.set(st, l) };
+    let results: Results | undefined, sawResult = false, sawPlace = false, ended = false, entryFrames = 0, typed = false;
+    const script = ['k', 'i', 'm', 'Enter', 'ArrowUp', 'Enter'];
     for (let f = 0; f < 60 * 200 && !ended; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
         s.type(b.word);
         break;
       }
-      s.step();
+      // the name entry: one key every 10 frames (raw, as the web app sends them during the entry)
+      let enter = false;
+      if (s.world.results?.entry) {
+        entryFrames++;
+        if (entryFrames % 10 === 0 && script.length) {
+          const k = script.shift()!;
+          if (k === 'Enter') enter = true;
+          else s.stepper.keys.push(k);
+          typed = true;
+        }
+      }
+      s.step(enter);
       results ??= s.objects.map((o) => o.obj).find((o): o is Results => o instanceof Results);
       const v = s.world.results;
       if (v) {
@@ -946,6 +960,30 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(ended).toBe(true);
     expect(s.world.enemies).toBe(0);
     expect(saved.get(0)!.count).toBe(51); // seeded with 50, plus this one
+    // an empty top 10: the entry came up, and the name went in first
+    expect(typed).toBe(true);
+    expect(script).toEqual([]);
+    expect(tables.get(0)?.[0]).toEqual({ score: results!.value, name: 'kim' });
+    expect(tables.get(0)).toHaveLength(10);
+  });
+
+  it('results: a score below the whole top 10 → no name entry', () => {
+    const s = loadScene(dir!, 1, 14, Infinity);
+    s.world.resultHistory = { load: () => undefined, save: () => {} };
+    const full: HighScore[] = Array.from({ length: 10 }, () => ({ score: 9999, name: 'TOP' }));
+    s.world.highScores = { load: () => full, save: () => { throw new Error('no entry expected'); } };
+    let results: Results | undefined, entry = false;
+    for (let f = 0; f < 60 * 200 && !results?.dead; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      results ??= s.objects.map((o) => o.obj).find((o): o is Results => o instanceof Results);
+      if (s.world.results?.entry) entry = true;
+    }
+    expect(results?.dead).toBe(true);
+    expect(entry).toBe(false);
   });
 
   it('block 11 → 14: no camera snap — the fight ends at its base, fight_over(3) holds the camera (FUN_0040cb40)', () => {

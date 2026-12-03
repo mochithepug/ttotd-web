@@ -1701,6 +1701,20 @@ its distance)`; 0x400 toggled to hide the box).
   history's mean / spread (FUN_00492450). Drawn with a layout (@005bbeb0: count +4, elements +8, 0x24 bytes each:
   i32 x, y, texture rect, +0x20 texture, +0x22 shown, +0x23 a digit table in use) toggled by FUN_00495e60 and fed by
   FUN_00495f00 / FUN_00495eb0; the task FUN_00493460 runs states 0–10.
+- High-score name entry (results states 4–5, ported 2026-12-03 — engine objects/name-entry.ts): per stage a top 10
+  @00a3d508 + stage · 0xa0 (16-byte entries {i32 score, name}; zeroed by FUN_004a1da0 — an empty table takes any
+  score > 0). FUN_00492640: typing mode and no pause menu (DAT_009e63a0, set by the in-game menu FUN_00477e40) →
+  FUN_004a1de0(5, stage, {u16 result}) = the first place below → set-up FUN_00498be0, state 5; else state 6.
+  FUN_00492780 → FUN_00498c30 each frame until it returns 1, then the name (5 bytes, FUN_00498f80) into the table
+  (FUN_004a1e50). Editing FUN_00402310 (game key codes: '(' / 'X' Enter, ')' Esc, '*' Backspace, 'L' Delete, 'J' /
+  'M' start / end, 'O' / 'P' cursor ±1, 'Q' / 'R' NO / YES): insert at the cursor, 6 → cut to 5 (FUN_004029c0),
+  0x836a9 letter / 0x936a9 deletion. Confirm DAT_0083931c: Enter → 2 (NO circled, silent); 'R' → 1, 'Q' → 2
+  (0x3e16a9); Enter on 1 → done (0x3016a9); Enter on 2 / Esc → typing (0x500a9). Drawn by FUN_00498fb0 (sprites via
+  FUN_00493df0: 0xe36 ×(80, 60) alpha 0.5 over the screen, the paper 0xbc6, 0xbc7, then 0xbc8 / 0xbbd / 0xbbc /
+  0xbb2 + place, or 0xbca / 0xbcd / 0xbc9 / 0xbcc) and per letter a glyph model (FUN_004a1c40 → FUN_00453ab0: the
+  font's 32×32 texture on the unit quad @005a7638) at view (0.116·i − 0.22, 0.044, −3) ×0.15 (FUN_00499370) —
+  with the fixed projection (fov 0x1d3b: 640 at depth 1) 32-px cells centred at (273.07 + 24.75·i, 230.61); the
+  cursor glyph "＿" (@005b9de8) at its column below 5, alpha |20 − frame % 40| · 0.04 + 0.19.
 
 ## Continue / game over screens (drawn 2026-12-03)
 

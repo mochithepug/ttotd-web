@@ -18,7 +18,7 @@
  *   3 FUN_004921a0: elements 0x7c…0x87 (1, 1, 1, 1, 2, 4, 3, 2, 1, 1, 1, 1 frames), 0x23 frames, the place (0xb8, table
  *     3) and its suffix (0xbb from @005c1118: st / nd / rd / th), 0x65 frames, a place within the top 10 → a life
  *     (FUN_00484aa0) and "+1" (0x99, 0x9a), 0xf0 frames; live enemies (DAT_00a39546) → 1.
- *   4–6: the name entry for the high-score table (FUN_004a1de0 …) — not ported (straight to 7 after 2 frames).
+ *   4–5: the stage's top 10 (FUN_00492640) and the name entry (FUN_00492780) — objects/name-entry.ts; 6: 2 frames.
  *   7 FUN_00492560: fade out; 8–10: the end — live enemies → 0.
  *   Every frame the panel FUN_00491560: the gauge (best rounded up to K thousands: thousand marks 5… at 440 − step ·
  *   (i − 4) − 10, step = 400 / K; the best mark 0x2f / 0x2d and the mean mark 0xb0 / 0xb2), sprite 0xdb5 at (61, 240)
@@ -26,6 +26,7 @@
  *   115) × 0.25.
  * Sounds not played.
  */
+import { highScorePlace, insertHighScore, NAME_LENGTH, NameEntry, type NameEntryView } from './name-entry.ts';
 import { readLayout, type ScreenLayout, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { accuracy, accuracyBonus, addLife, resultValue, statsOf } from '../core/stats.ts';
@@ -52,11 +53,15 @@ export interface ResultsView {
   /** The gauge: thousands K (its scale), the bar's top (56 … 456), shown once past state 0. */
   bar?: number;
   player: number;
+  /** The high-score name entry, while it is up (results state 5). */
+  entry?: NameEntryView;
 }
 
 export class Results implements GameObject {
   dead?: boolean;
   private state = 0;
+  /** States 5: the name entry (objects/name-entry.ts). */
+  private entry?: NameEntry;
   private sub = 0;
   private timer = 0;
   private counter = 0;
@@ -259,10 +264,25 @@ export class Results implements GameObject {
           }
         }, 0xf0, () => (w.enemies = 1));
         break;
-      case 4:
-        // the name entry (not ported): FUN_00492640 → state 6
-        this.state = 6;
+      case 4: {
+        // FUN_00492640 (typing mode): the stage's top 10 — a place → the name entry (state 5), else state 6
+        const list = w.highScores?.load(this.stage) ?? [];
+        const place = w.highScores ? highScorePlace(list, this.value & 0xffff) : -1;
+        if (place !== -1) {
+          this.entry = new NameEntry(place);
+          this.state = 5;
+        } else this.state = 6;
         this.sub = 0;
+        break;
+      }
+      case 5:
+        // FUN_00492780: the entry until its name is confirmed, then into the table (FUN_004a1e50)
+        if (this.entry?.step(w)) {
+          const list = w.highScores?.load(this.stage) ?? [];
+          w.highScores?.save(this.stage, insertHighScore(list, this.entry.place, { score: this.value & 0xffff, name: this.entry.name.slice(0, NAME_LENGTH) }));
+          this.entry = undefined;
+          this.state = 6;
+        }
         break;
       case 6:
         if (this.sub < 2) this.sub++;
@@ -287,7 +307,7 @@ export class Results implements GameObject {
           return;
         }
     }
-    w.results = this.view();
+    w.results = this.view(w);
   }
 
   /** FUN_004913f0: wait `n` frames, then the next state. */
@@ -371,9 +391,9 @@ export class Results implements GameObject {
     return f32(f32(this.running / full) * 400 + 56);
   }
 
-  private view(): ResultsView {
+  private view(w: World): ResultsView {
     const bar = this.gauge();
-    return { layout: this.layout, digits: this.digits, alpha: this.alpha, bar: this.state > 0 ? bar : undefined, player: 0 };
+    return { layout: this.layout, digits: this.digits, alpha: this.alpha, bar: this.state > 0 ? bar : undefined, player: 0, entry: this.entry?.view(w.frame) };
   }
 
   draw(): DrawItem[] {
