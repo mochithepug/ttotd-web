@@ -965,8 +965,10 @@ let arcade: ArcadeSelect | undefined;
 let arcadeSelect = false;
 
 /** Arcade from its chapter select (the mode select's Arcade); `cleared` per chapter as DAT_00a11a20 (dev). */
-export function startArcade(fs: GameFS, cleared: number[] = []) {
+export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number) {
   arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0) };
+  // dev: straight into a stage / block of the run (no select)
+  if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
   return startGame(fs, 1);
 }

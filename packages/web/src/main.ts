@@ -75,7 +75,11 @@ async function load(fs: GameFS) {
     }
     if (params.get('play') === 'tutorial') startTutorial(fs).catch(showError);
     // ?play=arcade&cleared=100000: Arcade's chapter select with those chapters cleared
-    if (params.get('play') === 'arcade') startArcade(fs, (params.get('cleared') ?? '').split('').map(Number)).catch(showError);
+    // (&stage=S[&block=B]: straight into that stage of the run, no select)
+    if (params.get('play') === 'arcade') {
+      const st = params.get('stage');
+      startArcade(fs, (params.get('cleared') ?? '').split('').map(Number), st ? Number(st) : undefined, Number(params.get('block') ?? 0) || 0).catch(showError);
+    }
     if (params.get('play') === 'demo') startDemo(fs, Number(params.get('demo') ?? 0) || 0).catch(showError);
   }
   if (params.get('tab')) showTab(params.get('tab')!);
