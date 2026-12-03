@@ -63,10 +63,14 @@ found / not ported. Each line: what, where to look in the game, what the port do
       FUN_0043c690). The port uses a plain ballistic jump to the record's target over its frame count (gravity
       0.0272). *Check:* the jump's arc and its landing spot.
     - The burst at the boat's burst time (block 9, effect 0x44) and the flames after it are drawn; their light is not.
+12. **Type 0x51, the flying creatures (blocks 16, 24, 28).** The records put them under the water level (block 28:
+    y −28, water −24.9). They rise above it as they bob, and when typed under it they splash straight into the water.
+    They may be leaping fish rather than bats. *Check:* what they are, and whether they bite you (a hit within 8 of
+    the player, the code's FUN_004846d0(p, 1, 9)). Their splashes and reflection light are not ported.
 
 ## Not ported yet (Stage 2)
 
 - Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
-- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b, 0x42, 0x43, 0x51 (an enemy: blocks 16, 24, 28),
+- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b, 0x42, 0x43,
   0x53 (a character, blocks 3, 5, 8, 11); 0x24 kinds 133 / 233, 0x12 kind 23.
 - Civilian op 0x22 (timed voice lines).
