@@ -56,7 +56,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -511,12 +511,19 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
 interface BootRun {
   fs: GameFS;
   logos: BootLogos;
+  /** Screen 0xb's first object (adv2evtbl script 1: type 0x60 → FUN_004236d0); the rest of the opening not ported. */
+  card?: OpeningCard;
+  /** g_rng_counter: +1 every frame. */
+  counter: number;
+  /** The card's tiles are loaded (while the logos show). */
+  tiles?: Promise<unknown>;
   acc: number;
   last: number;
 }
 let boot: BootRun | undefined;
 
-/** Screen 0xf: the two logos, then (the opening scenes 0xb / 0xa not ported yet) the title. */
+/** Screen 0xf: the two logos; screen 0xb: the opening's title card (the story scenes after it and screen 0xa not
+ *  ported yet); then the title. */
 export async function startBoot(fs: GameFS) {
   playMode = true;
   quitGame();
@@ -531,7 +538,8 @@ export async function startBoot(fs: GameFS) {
   for (const id of BOOT_LOGOS) await loadSprite(a, id);
   if (my !== token) return;
   renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
-  boot = { fs, logos: new BootLogos(), acc: 0, last: performance.now() };
+  boot = { fs, logos: new BootLogos(), counter: 0, acc: 0, last: performance.now() };
+  boot.tiles = Promise.all(OPENING_CARD_TILES.map((id) => loadSprite(a, id)));
   setStatus('');
   $('game-help').textContent = document.body.classList.contains('play') ? '' : 'Esc: back to the tools';
   raf = requestAnimationFrame(bootFrame);
@@ -545,8 +553,16 @@ function bootFrame(now: number) {
   b.last = now;
   for (let n = 0; b.acc >= 1 && n < 8; n++) {
     b.acc -= 1;
-    if (b.logos.step()) {
-      void startTitle(b.fs); // FUN_00472210 → 0xb (the opening, not ported) … → 3
+    b.counter++;
+    if (!b.card) {
+      // FUN_00472210 → screen 0xb (texture set 0x1fd loaded by the script's op 0x54; here: wait for the tiles)
+      if (b.logos.step()) {
+        if (!b.tiles) continue;
+        void b.tiles.then(() => { if (boot === b) b.card = new OpeningCard(); });
+        b.tiles = undefined;
+      }
+    } else if (b.card.step(b.counter)) {
+      void startTitle(b.fs); // flag 248 → the story scenes (not ported) … → screen 0xa (not ported) → 3
       return;
     }
   }
@@ -564,11 +580,20 @@ function bootFrame(now: number) {
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  const d = b.logos.draw();
+  const s = cv.width / 640;
+  const picture = b.card?.draw();
+  if (picture !== undefined) {
+    // FUN_00493d60: top-left, scale 1
+    for (const t of openingCardTiles(picture)) {
+      const img = spriteImages.get(t.id);
+      if (img) blit(ctx, img, t.x * s, t.y * s, img.width * s, img.height * s);
+    }
+    return;
+  }
+  const d = b.card ? undefined : b.logos.draw();
   const img = d && spriteImages.get(d.id);
   if (!d || !img) return;
   // FUN_00493cb0: (320, 240), flags 10 — centred
-  const s = cv.width / 640;
   ctx.globalAlpha = Math.max(0, Math.min(1, d.alpha));
   blit(ctx, img, (320 - img.width / 2) * s, (240 - img.height / 2) * s, img.width * s, img.height * s);
   ctx.globalAlpha = 1;
