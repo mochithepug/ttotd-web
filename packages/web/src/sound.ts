@@ -18,17 +18,43 @@ export class GameSound {
   private readonly loops = new Map<number, AudioBufferSourceNode>();
   private readonly read: (path: string) => Promise<Uint8Array | undefined>;
   muted = false;
+  /** The master volume, 0–1 (kept in local storage). */
+  private volume = GameSound.savedVolume();
 
   constructor(pe: PeImage, read: (path: string) => Promise<Uint8Array | undefined>) {
     this.tables = readSoundTables(pe);
     this.read = read;
   }
 
+  static savedVolume(): number {
+    try {
+      const v = Number(localStorage.getItem('ttotd.volume'));
+      return localStorage.getItem('ttotd.volume') === null || !Number.isFinite(v) ? 1 : Math.max(0, Math.min(1, v));
+    } catch {
+      return 1;
+    }
+  }
+
+  /** Set and keep the master volume (0 = off). */
+  setVolume(v: number) {
+    this.volume = Math.max(0, Math.min(1, v));
+    try {
+      localStorage.setItem('ttotd.volume', String(this.volume));
+    } catch {
+      /* storage off */
+    }
+    if (this.master) this.master.gain.value = this.volume * 0.8;
+  }
+
+  get level() {
+    return this.volume;
+  }
+
   private audio(): AudioContext {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.8;
+      this.master.gain.value = this.volume * 0.8;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();

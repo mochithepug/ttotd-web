@@ -278,6 +278,17 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   gameSound?.stopAll();
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
   const sound = gameSound;
+  // the volume button: 100 → 66 → 33 → off → 100 % (kept in local storage)
+  const vol = $<HTMLButtonElement>('game-volume');
+  const showVol = () => (vol.textContent = sound.level > 0 ? `♪ ${Math.round(sound.level * 100)}%` : '♪ off');
+  showVol();
+  vol.onclick = () => {
+    const steps = [1, 0.66, 0.33, 0];
+    const k = steps.findIndex((v) => Math.abs(v - sound.level) < 0.02);
+    sound.setVolume(steps[(k + 1) % steps.length]!);
+    showVol();
+    vol.blur(); // Enter skips scenes: keep the keys away from the button
+  };
   const player = new EventPlayer(ef, {
     sound: (id) => sound.play(id),
     rules: readBlockRules(a.pe, stage - 1),
