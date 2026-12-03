@@ -81,16 +81,25 @@ export class TitleScene {
   /** Light set 0's colour (DAT_00a11d00 …), dimmed while the logo comes in. */
   readonly lightColor: [number, number, number];
 
-  constructor(d: TitleDeps, light: SceneLight) {
+  /**
+   * `atLogo` (FUN_00497680's set-up with DAT_005f2c88 set — how the original opens, by the user's capture): the voice
+   * at once and the frame counter at 0x35c, past the intro (the "TYPE OR DIE!" zombie, the logo's fade and the light
+   * dimming of frames 801…860 never run).
+   */
+  constructor(d: TitleDeps, light: SceneLight, atLogo = false) {
     this.d = d;
+    if (atLogo) {
+      d.sound?.(0x20000131);
+      this.frame = SHOWN_FRAME;
+    }
     this.lightColor = [...light.color];
     const zombie = (motion: number, pos: [number, number, number], yaw: number): TitleZombie => {
       const rig = new CharacterRig(d.skeletons[7]!, 7, motion, d.motions, d.skins[7]);
       return { rig, place: { pos, angles: [0, yaw, 0] }, turn: 0 };
     };
-    // FUN_00497bb0
-    this.main = zombie(0x3ea, [-1070.25, 13.519, -521.56], 0);
-    this.main.rig.modelOverride.set(1, TITLE_TORSO);
+    // FUN_00497bb0 (gone at once past frame 0x35c)
+    this.main = atLogo ? undefined : zombie(0x3ea, [-1070.25, 13.519, -521.56], 0);
+    this.main?.rig.modelOverride.set(1, TITLE_TORSO);
     this.bigHeads = d.rand() % 10 === 1;
     // FUN_00497e00
     const n = d.pe.i32(0x0058cea4);

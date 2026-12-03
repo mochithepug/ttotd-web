@@ -552,7 +552,8 @@ export async function startTitle(fs: GameFS) {
   const sound = gameSound;
   const rng = new CrtRand(Date.now() & 0x7fffffff);
   const light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
-  const scene = new TitleScene({ pe: a.pe, skeletons: readCharacterTypes(a.pe), skins: readSkins(a.pe), motions: assets.motions, rand: () => rng.next(), sound: (id) => sound.play(id) }, light);
+  // the original opens on the logo (DAT_005f2c88 set at the title's set-up): no intro
+  const scene = new TitleScene({ pe: a.pe, skeletons: readCharacterTypes(a.pe), skins: readSkins(a.pe), motions: assets.motions, rand: () => rng.next(), sound: (id) => sound.play(id) }, light, true);
   title = {
     fs, scene, cam, light,
     light1: { ...DEFAULT_SCENE_LIGHT, color: [1, 1, 1], intensity: 0.7, pitch: 0, yaw: 0, fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] },
@@ -578,11 +579,7 @@ function titleFrame(now: number) {
       void startGame(t.fs, 1);
       return;
     }
-    if (r === 'demo') {
-      // FUN_00472210: the attract demo — not ported; the title starts again
-      void startTitle(t.fs);
-      return;
-    }
+    // 'demo' (frame 1380 → FUN_00472210, the attract demo): not ported — the title stays
     const c = t.scene.camera((time) => t.cam.sample(TITLE_CAMERA_PATH, time));
     const view = cameraView(cameraFromSample(c));
     t.view = { view: mul(view, D3D_VIEW_FLIP), eye: c.eye };

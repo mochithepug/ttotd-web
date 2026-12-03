@@ -48,6 +48,18 @@ describe.skipIf(!dir)('the title screen (objects/title.ts, FUN_00497680)', () =>
     expect(r).toBe('demo');
   });
 
+  it('opening on the logo (DAT_005f2c88): the voice at once, frame 0x35c, no torso, full light; Enter → the mode select', () => {
+    const sounds: number[] = [];
+    const rng = new CrtRand(1);
+    const t = new TitleScene({ pe: pe!, skeletons: readCharacterTypes(pe!), skins: readSkins(pe!), motions, rand: () => rng.next(), sound: (id) => sounds.push(id) }, { ...DEFAULT_SCENE_LIGHT, color: [1, 1, 1] }, true);
+    expect(sounds).toEqual([0x20000131]);
+    t.step(false);
+    expect(t.overlay()).toMatchObject({ logo: 1, credits: true });
+    expect(t.draw().some((d) => d.model === TITLE_TORSO)).toBe(false);
+    expect(t.lightColor).toEqual([1, 1, 1]);
+    expect(t.step(true)).toBe('menu');
+  });
+
   it('"PRESS ENTER KEY" blinks 32 on / 32 off from frame 4', () => {
     const t = make([]);
     const on: boolean[] = [];
