@@ -703,6 +703,16 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
  * strips from y 496 up to its top (FUN_00490a70: texture rows k … k + 32 of 512, centred on x 61, bottom at y), and the
  * portrait (sprite 0 for player 1) centred at (155, 115) × 0.25.
  */
+/**
+ * Draw an overlay image with its edges on whole canvas pixels: the 640×480 points scale by a fraction, so pieces laid
+ * side by side (the boss card's scroll, four 128-wide sprites) would each half-cover their shared pixel and leave a
+ * see-through seam.
+ */
+function blit(ctx: CanvasRenderingContext2D, img: CanvasImageSource, x: number, y: number, w: number, h: number) {
+  const x0 = Math.round(x), y0 = Math.round(y), x1 = Math.round(x + w), y1 = Math.round(y + h);
+  if (x1 > x0 && y1 > y0) ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+}
+
 function drawResults(ctx: CanvasRenderingContext2D, r: ResultsView, s: number) {
   const atlas = spriteImages.get(0x240);
   if (atlas) {
@@ -725,7 +735,7 @@ function drawResults(ctx: CanvasRenderingContext2D, r: ResultsView, s: number) {
     const img = spriteImages.get(id);
     if (!img || r.alpha <= 0) return;
     ctx.globalAlpha = Math.min(1, r.alpha);
-    ctx.drawImage(img, (x - (img.width * k) / 2) * s, (y - (img.height * k) / 2) * s, img.width * k * s, img.height * k * s);
+    blit(ctx, img, (x - (img.width * k) / 2) * s, (y - (img.height * k) / 2) * s, img.width * k * s, img.height * k * s);
     ctx.globalAlpha = 1;
   };
   put(0xdb5, 61, 240, 1);
@@ -759,7 +769,7 @@ function drawTitle(g: Game, rect: DOMRect) {
   if (pl?.state === 'continue') {
     const put = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
-      if (img) ctx.drawImage(img, x * s, y * s, img.width * s, img.height * s);
+      if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
     };
     put(0x242, 128, 200);
     put(0x5f + Math.max(0, Math.min(9, (pl.countdown ?? 0) >> 12)), 482, 188);
@@ -770,7 +780,7 @@ function drawTitle(g: Game, rect: DOMRect) {
   if (g.world.hud?.mode === 2 && me && !g.world.titleUp) {
     const topLeft = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
-      if (img) ctx.drawImage(img, x * s, y * s, img.width * s, img.height * s);
+      if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
     };
     topLeft(0x62b, 30, 412);
     for (let i = 0; i < me.lives; i++) topLeft(0x736 + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 60 + 32 * i, 412);
@@ -784,7 +794,7 @@ function drawTitle(g: Game, rect: DOMRect) {
     if (flags === 0) [ax, ay] = [1, 1];
     const hw = (img.width * s) / 2, hh = (img.height * s) / 2;
     ctx.globalAlpha = Math.min(1, alpha);
-    ctx.drawImage(img, x * s + (1 - ax) * hw, y * s + (1 - ay) * hh, img.width * s, img.height * s);
+    blit(ctx, img, x * s + (1 - ax) * hw, y * s + (1 - ay) * hh, img.width * s, img.height * s);
     ctx.globalAlpha = 1;
   };
   // the subtitle (FUN_004238c0 → FUN_00423ff0): a font sprite per character (@004decf0[c]; '~' 0x69f), ×0.7,
@@ -796,7 +806,7 @@ function drawTitle(g: Game, rect: DOMRect) {
       const c = ch.charCodeAt(0);
       const id = ch === '~' ? 0x69f : c < 0x80 ? fpe.i16(0x004decf0 + c * 2) : 0;
       const img = id ? spriteImages.get(id) : undefined;
-      if (img) ctx.drawImage(img, x * s, 392 * s, img.width * 0.7 * s, img.height * 0.7 * s);
+      if (img) blit(ctx, img, x * s, 392 * s, img.width * 0.7 * s, img.height * 0.7 * s);
       x += 11.2;
     }
   }
@@ -808,7 +818,7 @@ function drawTitle(g: Game, rect: DOMRect) {
       const img = spriteImages.get(id);
       if (!img || sx <= 0) return;
       const pw = img.width * sx, ph = img.height * sy;
-      ctx.drawImage(img, (centred ? x - pw / 2 : x) * s, (lb.y - ph / 2) * s, pw * s, ph * s);
+      blit(ctx, img, (centred ? x - pw / 2 : x) * s, (lb.y - ph / 2) * s, pw * s, ph * s);
     };
     piece(0xcc, lb.x, 0.72, 0.8, true);
     const left = lb.x - 86.4;
@@ -864,7 +874,7 @@ function drawTitle(g: Game, rect: DOMRect) {
       const img = spriteImages.get(id);
       if (!img || alpha <= 0) return;
       ctx.globalAlpha = Math.min(1, alpha);
-      ctx.drawImage(img, x * s - (img.width * s) / 2, y * s - (img.height * s) / 2, img.width * s, img.height * s);
+      blit(ctx, img, x * s - (img.width * s) / 2, y * s - (img.height * s) / 2, img.width * s, img.height * s);
     };
     for (const l of mc.letters) put(l.sprite, l.x, l.y, mc.letterAlpha);
     for (const l of mc.image) put(l.sprite, l.x, l.y, mc.imageAlpha);
@@ -878,7 +888,7 @@ function drawTitle(g: Game, rect: DOMRect) {
     if (!img || l.alpha <= 0) continue;
     const lw = img.width * l.sx * s, lh = img.height * l.sy * s;
     ctx.globalAlpha = Math.min(1, l.alpha);
-    ctx.drawImage(img, l.x * s - lw / 2, l.y * s - lh / 2, lw, lh);
+    blit(ctx, img, l.x * s - lw / 2, l.y * s - lh / 2, lw, lh);
   }
   ctx.globalAlpha = 1;
 }
