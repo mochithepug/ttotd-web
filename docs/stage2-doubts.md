@@ -86,8 +86,13 @@ found / not ported. Each line: what, where to look in the game, what the port do
     The port circles them round their place and sends one at a time diving at the player, hitting within 5. Unplayed,
     the dives cost all the lives in block 5 in about 900 frames — possibly more aggressive than the original. The
     walls they bounce off once typed are not ported. *Check:* how they fly and how often they attack.
+17. **Types 0x13 / 0x15 (block 16 and the routes through 20 / 39).** 0x13 is a placed model; block 16's raft
+    follows path 0x173 with its wake, and the splash at 0x276. 0x15 is the row of 30 floating boards on the water.
+    After flag 8, 24 of them sink 10 frames apart; 6 stay. The bob from the wading ripples (the boss's and zombies'
+    steps) is not ported, so the boards only follow the waves. (An earlier note in this list called 0x13 "scene
+    objects with sub-behaviours" — that came from misreading the task table, which holds {type, fn} pairs.)
 
 ## Not ported yet (Stage 2)
 
-- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
+- Type 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
 - Civilian op 0x22 (timed voice lines).

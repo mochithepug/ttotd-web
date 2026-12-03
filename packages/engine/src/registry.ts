@@ -34,6 +34,8 @@ import { createType51 } from './objects/t51-bat.ts';
 import { createType53 } from './objects/t53-animal.ts';
 import { createType42 } from './objects/t42-hopper.ts';
 import { createType43 } from './objects/t43-fly.ts';
+import { createType13 } from './objects/t13-model.ts';
+import { createType15 } from './objects/t15-boards.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -63,6 +65,10 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x17:
       // FUN_0042f830: a wave
       return createWave(rec, w);
+    case 0x15:
+      return createType15(rec, w);
+    case 0x13:
+      return createType13(rec);
     case 0x43:
       return createType43(rec, w);
     case 0x42:
