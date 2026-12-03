@@ -47,3 +47,4 @@ export { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 export { Actor } from './objects/t25-actor.ts';
 export { BurningCar, ModelSet } from './objects/t28-t29.ts';
 export { Flipbook } from './objects/t12-flipbook.ts';
+export * from './objects/boot-logos.ts';

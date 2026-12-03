@@ -56,7 +56,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -506,6 +506,81 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   raf = requestAnimationFrame(frame);
 }
 
+// --- the start-up logos (engine objects/boot-logos.ts) ------------------------------------------------------------
+
+interface BootRun {
+  fs: GameFS;
+  logos: BootLogos;
+  acc: number;
+  last: number;
+}
+let boot: BootRun | undefined;
+
+/** Screen 0xf: the two logos, then (the opening scenes 0xb / 0xa not ported yet) the title. */
+export async function startBoot(fs: GameFS) {
+  playMode = true;
+  quitGame();
+  const my = ++token;
+  $('game').hidden = false;
+  setStatus('Loading…');
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const a = assets.assets;
+  for (const id of BOOT_LOGOS) await loadSprite(a, id);
+  if (my !== token) return;
+  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  boot = { fs, logos: new BootLogos(), acc: 0, last: performance.now() };
+  setStatus('');
+  $('game-help').textContent = document.body.classList.contains('play') ? '' : 'Esc: back to the tools';
+  raf = requestAnimationFrame(bootFrame);
+}
+
+function bootFrame(now: number) {
+  raf = requestAnimationFrame(bootFrame);
+  const b = boot;
+  if (!b) return;
+  b.acc += Math.min(now - b.last, 250) * 0.06;
+  b.last = now;
+  for (let n = 0; b.acc >= 1 && n < 8; n++) {
+    b.acc -= 1;
+    if (b.logos.step()) {
+      void startTitle(b.fs); // FUN_00472210 → 0xb (the opening, not ported) … → 3
+      return;
+    }
+  }
+  const r = renderer!, canvas = r.canvas;
+  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  canvas.style.width = `${cw}px`;
+  canvas.style.height = `${ch}px`;
+  r.clear(0, 0, 0);
+  const ov = $('game-overlay');
+  const rect = canvas.getBoundingClientRect();
+  Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  const dpr = window.devicePixelRatio || 1;
+  const cv = $<HTMLCanvasElement>('game-title');
+  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d')!;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const d = b.logos.draw();
+  const img = d && spriteImages.get(d.id);
+  if (!d || !img) return;
+  // FUN_00493cb0: (320, 240), flags 10 — centred
+  const s = cv.width / 640;
+  ctx.globalAlpha = Math.max(0, Math.min(1, d.alpha));
+  blit(ctx, img, (320 - img.width / 2) * s, (240 - img.height / 2) * s, img.width * s, img.height * s);
+  ctx.globalAlpha = 1;
+}
+
+export function quitBoot() {
+  if (!boot) return;
+  boot = undefined;
+  cancelAnimationFrame(raf);
+  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+}
+
 // --- the title screen (engine objects/title.ts) -------------------------------------------------------------------
 
 interface TitleRun {
@@ -753,6 +828,7 @@ export function quitTitle() {
 }
 
 export function quitGame() {
+  quitBoot();
   quitTitle();
   quitMenu();
   gameSound?.stopAll();
@@ -1285,6 +1361,13 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowDown') menu.down = true;
     else if (e.key === 'Enter' && !e.repeat) menu.enter = true;
     else if (e.key === 'Escape') void startTitle(menu.fs);
+    else return;
+    e.preventDefault();
+    return;
+  }
+  // the start-up logos read no key; on the tool page Esc goes back to the tools
+  if (boot) {
+    if (e.key === 'Escape' && !document.body.classList.contains('play')) quitGame();
     else return;
     e.preventDefault();
     return;

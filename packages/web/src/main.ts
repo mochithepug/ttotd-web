@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startGame, startTitle } from './game';
+import { setPlayMode, startBoot, startGame } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -101,7 +101,7 @@ async function play(fs: GameFS) {
     return;
   }
   $('play-gate').hidden = true;
-  await startTitle(fs);
+  await startBoot(fs);
 }
 
 if (playMode) {
@@ -166,7 +166,7 @@ $('play-game').addEventListener('click', () => {
   if (gamefs) startGame(gamefs, stage, 0, block).catch(showError);
 });
 $('play-menu').addEventListener('click', () => {
-  if (gamefs) startTitle(gamefs).catch(showError);
+  if (gamefs) startBoot(gamefs).catch(showError);
 });
 
 for (const b of document.querySelectorAll<HTMLButtonElement>('#tabs .tab')) {
