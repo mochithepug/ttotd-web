@@ -16,6 +16,7 @@ import { OpeningCard } from './objects/opening-card.ts';
 import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
+import { createDoor2 } from './objects/t44-stage2.ts';
 import { Boat, Furniture, Mouse, PlacedEffect } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
 import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
@@ -116,7 +117,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return createType40(rec, w);
     case 0x44:
       // doors and gates (FUN_00464550 → @005b78b8[hp])
-      return rec.pos && rec.tail && w.pe && [0, 1, 3, 17].includes(rec.hp) ? new Door(rec, w.pe) : undefined;
+      if (!rec.pos || !rec.tail || !w.pe) return undefined;
+      if (rec.hp === 2) w.addObject?.(new Door(rec, w.pe, 1));
+      return [0, 1, 2, 3, 4, 17].includes(rec.hp) ? new Door(rec, w.pe) : createDoor2(rec, w);
     case 0x41:
       // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts),
       // Stage 2's kinds (t41-stage2.ts)

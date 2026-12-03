@@ -70,9 +70,16 @@ found / not ported. Each line: what, where to look in the game, what the port do
 13. **Type 0x53, the animals (skeleton 0x1a, blocks 3, 5, 8, 11)** loop their motion lists. Block 8's one (mode 2)
     would set route 2 when shot. Its set-up starts with FUN_00437090, which marks it unshootable (flag 0x8000), so the
     port can't shoot it either. *Check:* whether shooting the animal in block 8 changes the route in the original.
+14. **Door variants (type 0x44).**
+    - hp 6 (block 23's gate): the decompile hides its swing and spin factors. The port swings it by the hinged door
+      table @005b7ec8[kind] and slows the spin by ×0.85 a frame (the one constant found).
+    - hp 8 (block 11's window, block 18's wall): its pieces fall to the default floor. The exe's floor is a value the
+      decompile hides (per block).
+    - The hp-2 doors' second half is added to the game outside the spawn; its collision mesh is registered the same way.
+    - hp 15 makes nothing in Stage 2.
 
 ## Not ported yet (Stage 2)
 
-- Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
-- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b, 0x42, 0x43; 0x24 kinds 133 / 233, 0x12 kind 23.
+- Types 0x13 (scene objects), 0x15 (floating boards), 0x42 (a group of small enemies, blocks 21 / 26), 0x43 (an enemy,
+  blocks 5 / 14); 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
 - Civilian op 0x22 (timed voice lines).

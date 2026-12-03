@@ -10,6 +10,11 @@
  *     x = ±table x and yaw = ±table yaw by the direction's sign.
  *   hp 3 `FUN_00464840` / `FUN_00465b10` (block 4's gate): T(pos) · the prop skeleton type 0xb, motion 0x1fd, every
  *     node drawn as model 0x18a2 (Stage 1); the frame runs while the open flag (tail +0x20) is set; tail +0x21 removes.
+ *   hp 2 `FUN_004646d0` (Stage 2): two hinged halves (0x1848 / 0x1849, kind 2, directions ∓1) at T(pos) · rotY(yaw)
+ *     · (∓9.29, 11.5, 22.68), the second turned 0x8000; flags tail +0x20 / +0x21.
+ *   hp 4 `FUN_004648f0` (Stage 2): a hinged door as hp 1 with the tail kind +0, model +4, mesh +8, direction +0xc,
+ *     open flag +0x10, remove flag +0x11, scale +0x14…+0x1c.
+ *   hp 15 `FUN_004651b0`: in Stage 2 block 21 (its only one) nothing is made.
  *   hp 17 `FUN_004654a0` / `FUN_00466950`: a fixed model (tail +4), T(pos) · rotY(yaw) · scale(tail +0x14..+0x1c);
  *     removed by flag tail +0x11.
  * Collision meshes (tail +8 → +0x14c, flags 0x51; FUN_0040fc70): see `collision`; a shot on one sets flag 8 — the
@@ -34,6 +39,8 @@ export class Door implements GameObject {
   private readonly openFlag: number;
   private readonly removeFlag: number;
   private readonly scale: Vec3 = [1, 1, 1];
+  /** hp 1 / 2 / 4: the hinged task FUN_00465710. */
+  private readonly hinged: boolean;
   private readonly pe: PeImage;
   private items: DrawItem[] = [];
   /** +0x14c: the collision mesh (record tail +8, −1 none). */
@@ -50,7 +57,8 @@ export class Door implements GameObject {
   private swing = -1;
   private swingBase = 0;
 
-  constructor(rec: SpawnRecord, pe: PeImage) {
+  /** `half` (hp 2): which of the pair, 0 / 1. */
+  constructor(rec: SpawnRecord, pe: PeImage, half = 0) {
     const t = rec.tail!;
     const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
     const i16 = (o: number) => dv.getInt16(o, true), i32 = (o: number) => dv.getInt32(o, true), i8 = (o: number) => dv.getInt8(o);
@@ -61,10 +69,28 @@ export class Door implements GameObject {
     this.model = i32(4) & 0xffff;
     this.mesh = t.byteLength >= 12 ? i32(8) : -1;
     this.kind = i16(0);
-    this.dir = rec.hp === 1 ? i32(0x10) : 0;
+    this.dir = rec.hp === 1 ? i32(0x10) : rec.hp === 4 ? i32(0xc) : 0;
+    this.hinged = rec.hp === 1 || rec.hp === 2 || rec.hp === 4;
+    if (rec.hp === 2) {
+      // FUN_004646d0: two halves 0x1848 / 0x1849 at T(pos) · rotY(yaw) · (∓9.29, 11.5, 22.68), yaw + 0 / 0x8000,
+      // kind 2, direction ∓1
+      const k = half ? 1 : -1;
+      const base = rotateYLocal(translateLocal(identity(), ...this.pos), this.yaw);
+      const p = [Math.fround(k * Math.fround(9.29)), 11.5, Math.fround(22.68)];
+      this.pos = [0, 1, 2].map((c) => Math.fround(p[0]! * base[c]! + p[1]! * base[4 + c]! + p[2]! * base[8 + c]! + base[12 + c]!)) as Vec3;
+      this.yaw = (this.yaw + half * 0x8000) & 0xffff;
+      this.model = 0x1848 + half;
+      this.kind = 2;
+      this.dir = k;
+    }
     if (rec.hp === 0) {
       this.openFlag = 18;
       this.removeFlag = 19;
+    } else if (rec.hp === 4) {
+      // FUN_004648f0: open flag +0x10, remove +0x11, scale +0x14…+0x1c
+      this.openFlag = i8(0x10);
+      this.removeFlag = i8(0x11);
+      this.scale = [dv.getFloat32(0x14, true), dv.getFloat32(0x18, true), dv.getFloat32(0x1c, true)];
     } else if (rec.hp === 17) {
       this.openFlag = -1;
       this.removeFlag = i8(0x11);
@@ -86,7 +112,7 @@ export class Door implements GameObject {
       this.flags = (this.flags & ~0xe) >>> 0; // hit bits: no reaction
       return this.propDoor(w);
     }
-    if (this.variant === 1) {
+    if (this.hinged) {
       // FUN_00465710: opening while its flag is up and the frames last; otherwise a shot (flag 8) starts the swing
       if (!this.open(w) && this.swing < 0 && this.flags & 8) {
         this.swing = 0;
