@@ -193,6 +193,7 @@ export class OilDrum implements GameObject, WordOwner {
     if (outlived(w, this.life)) return this.remove();
     if (w.camPath === 0x3f && w.camTime === 0x96) return this.remove();
     if (this.flags & 8) {
+      w.sound?.(w.rand() & 1 ? 0x1616a9 : 0x1716a9); // FUN_0045d3b0: the burst by rand & 1 (before the pieces)
       for (let i = 0, side = 1; side > -3; i++, side -= 2) w.addObject?.(new DrumPiece(w, this.pe, this, i, side));
       boxBroken(w, this.pe, this.group, [this.pos[0], this.floor, this.pos[2]], { ...this.life });
       return this.remove();
@@ -279,6 +280,7 @@ class DrumPiece implements GameObject {
       if (this.collide(w) && this.vel[1] < 0) {
         this.state = 2;
         this.spinX = -this.spinX;
+        w.sound?.(w.rand() & 1 ? 0x1816a9 : 0x1916a9); // FUN_0045d990: it lands
       }
     } else {
       this.spinX -= div32(this.ang[0] + this.spinX);

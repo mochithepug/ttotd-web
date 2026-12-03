@@ -167,6 +167,13 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
     case 7:
       s.life = lifetime(w, 4); // removed when the count passes 4
       s.parts.push({ model: 0x17ea, m: rotateXLocal(rotateZLocal(translateLocal(identity(), ...pos), ang[2]), ang[0]) });
+      // FUN_00459880: a shot — 0xe16a9
+      s.react = (w2) => {
+        if (s.flags & 8) {
+          s.flags &= ~8;
+          w2.sound?.(0xe16a9);
+        }
+      };
       return s;
     case 9:
       s.life = lifetime(w, 5);
@@ -192,6 +199,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         const sign = (w2: World) => 1 - 2 * (w2.rand() & 1);
         c.react = (w2) => {
           if (c.flags & 8 && st.state === 0) {
+            w2.sound?.(0x1d16a9); // FUN_0045e8e0
             st.model = 0x127f;
             st.state = 1;
             st.vy = 0.75;
@@ -276,6 +284,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
             return;
           }
           if (c.flags & 8 && st.state === 0) {
+            w2.sound?.(0x1d16a9); // FUN_0045ee20
             st.state = 1;
             st.t = 0;
           }
@@ -319,16 +328,20 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
       s.life = lifetime(w, rec.hp);
       const st = { open: false, a1: 0, a2: 0, v1: 0, v2: 0, once: false };
       const leaf = (dx: number, dz: number, a: number) => rotateXLocal(rotateZLocal(rotateYLocal(translateLocal(identity(), f32(pos[0] + dx), pos[1], f32(pos[2] + dz)), ang[1]), a), ang[0]);
-      s.react = () => {
+      s.react = (w2) => {
         if (s.flags & 8 && !st.open) {
           st.open = true;
           st.v1 = 0x200;
+          w2.sound?.(0xe16a9); // FUN_0045f760: the shot
         }
         if (st.open) {
           if (st.a1 < 0x3800) {
             st.v1 += 0x30;
             st.a1 = (((st.a1 + st.v1) << 16) >> 16);
-            if (st.a1 > 0x37ff) st.a1 = 0x3800;
+            if (st.a1 > 0x37ff) {
+              st.a1 = 0x3800;
+              w2.sound?.(0x1416a9); // the first shutter bangs open
+            }
           }
           if (st.a2 < 0x3f00) {
             if (st.a1 > 0x800) {
@@ -339,7 +352,10 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
               st.v2 += 0x20;
               st.a2 = (((st.a2 + st.v2) << 16) >> 16);
             }
-            if (st.a2 > 0x3eff) st.a2 = 0x3f00;
+            if (st.a2 > 0x3eff) {
+              st.a2 = 0x3f00;
+              w2.sound?.(0x1416a9); // the second
+            }
           }
         }
         s.parts = [{ model: 0x961, m: leaf(0, 0, st.a1) }, { model: 0x961, m: leaf(8, -1, st.a2) }];
@@ -360,6 +376,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         c.parts.push({ model: 0x110e, m, shadow: { x: p[0]!, z: p[2]!, s: 8 } });
         c.react = (w2) => {
           if (c.breakFrame === 0 && c.flags & 8) {
+            w2.sound?.(0x1a16a9); // FUN_0045fe90
             c.breakFrame = 1;
             c.flags &= ~8;
           }
@@ -409,6 +426,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
       const sh = { s: 0, o: [0, 0, 0, 0] };
       s.react = (w2) => {
         if (s.flags & 8) {
+          w2.sound?.(0x1516a9); // FUN_004618b0
           s.flags &= ~8;
           sh.s = 1;
         }
@@ -447,6 +465,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
           c.react = (w2) => {
             if (c.flags & 8) {
               c.flags &= ~8;
+              w2.sound?.(0x1116a9); // FUN_004622d0
               v = (w2.rand() % 0x201) + 0x600;
             }
             const k = w2.shake ?? 0;
@@ -534,6 +553,8 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
           const sp = [0, 0, 0].map(() => (w2.rand() % 0x401) - 0x200) as Vec3;
           shards.push({ p: [pos[0], f32(y), pos[2]], a: ang, v: [vx, vy, vz], s: sp });
         }
+        // FUN_0045f100: the break sound by rand & 1 (0 → 0x2d16a9)
+        w2.sound?.(w2.rand() & 1 ? 0x2c16a9 : 0x2d16a9);
         broken = true;
         c.flags &= ~8;
         if (set === 0) model = 0x1288;
