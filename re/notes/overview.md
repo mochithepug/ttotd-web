@@ -1689,8 +1689,8 @@ its distance)`; 0x400 toggled to hide the box).
   50, 4 → 100; FUN_00463eb0, FUN_00454a90). A life at 5 lives → +150 (FUN_00484aa0). Zeal killed in phase two +500
   (FUN_004b6ae0). Rescues DAT_00a3b380[stage] + 1 (civilian segment flag 0x10000000). Not in Stage 1 / not ported:
   other stages' boss bonuses (+700 FUN_004042d0, +1500 FUN_00415140, +550 FUN_00467ad0, +1300 FUN_0046e000, +900
-  FUN_0048c290), −150 when the player hits a civilian (FUN_00483e50 — the civilian's hit not ported), −100 per hit in
-  mode 5 only.
+  FUN_0048c290), −150 for continuing (FUN_00483e50(p, 1) from the continue state FUN_00483690 — not a civilian hit:
+  civilians register no shot target, typed shots cannot hit them), −100 per hit in mode 5 only.
 - Accuracy FUN_00484dc0 = correct·100 / keys; bonus FUN_00484e00: < 81 → 0, 81–85 100, 86–90 200, 91–93 300, 94–95
   400, 96–97 600, 98–99 800, 100 → 1200.
 - The result FUN_004929f0: Σ FUN_00484e70(p, 0…5) (category 0 × "<Pdnx"[DAT_00a3c1e0] / 100 — setting 2 default:

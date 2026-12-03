@@ -17,6 +17,7 @@
  * Not ported: the hit screen effect (DAT_00a14430), the hit statistics, score, credits, mode 5, the no-damage flag
  * DAT_00a3c22d.
  */
+import { addPoints, statsOf } from './stats.ts';
 import type { PeImage } from '@ttotd/formats';
 import type { World } from './object.ts';
 
@@ -98,9 +99,11 @@ export function tickPlayers(w: World) {
       c -= 0x2d;
       s.countdown = c;
       if (w.enter) {
-        // FUN_00484350 → state 1 (FUN_00483690): rank −1, lives refilled (FUN_00483e50), then play
+        // FUN_00484350 → state 1 (FUN_00483690): rank −1, lives refilled (FUN_00483e50(p, 1) — and −150 points for
+        // continuing), then play
         if (w.words) w.words.rank = Math.max(0, w.words.rank - 1);
         s.lives = s.startLives ?? 3;
+        addPoints(statsOf(w, 0), -0x96);
         s.state = 'playing';
         s.countdown = 0;
         s.grace = 0;
