@@ -1725,6 +1725,14 @@ its distance)`; 0x400 toggled to hide the box).
   16 FUN_004a1430 (password / name), 17 FUN_004a1d60, 18 FUN_00477210. FUN_00410ee0 after every screen: on screens
   flagged @004de038 (3, 5, 9, 10, 11) "PRESS ENTER KEY" 0x974 top-left at (160, 334) (screen 9: y 398), blinking on
   bit 0x20 of DAT_005fa13c (frames since FUN_00410eb0).
+- Mode select (screen 4, engine objects/mode-select.ts, ported 2026-12-03): the voice 0x20000131 at set-up; a drum of
+  9 modes (@005e99e0; 10 with VS CPU @005e99ec once DAT_00a3e5c8 & 0x40) — model 0x13a2 + code (komono_title.bin:
+  0 Arcade, 1 Original, 2 Tutorial, 3 Drill, 4 Boss, 5 VS CPU, 6 Rankings, 7 Options, 8 Password Entry, 9 Network) at
+  T(0, −19.7, −84.4)·rotX(i·0x10000/n + 0xf97c + ring) in game view space, the selected one ×1.6 under light 1, the
+  others ×1 under 0.5; Up / Down turn it over 8 frames (0x3e16a9; scale ±0.075, light ±0.0625 a frame), Enter while
+  still (0x121a9): 0…5 → DAT_00a3e760 = the place, FUN_00411690 (the game set-up); 6 → screen 0x11, 7 → 0xc,
+  8 → 0x10, 9 → 0x12. Behind: 75 tiles 0x757… (a 640×480 picture) and the logo 0xb61… (FUN_00498430). Typing
+  mode = Arcade (DAT_00a3e760 = 0).
 - Title (engine objects/title.ts): stage number 10; the stage task on the title's own area table @005976d8 / model
   list @00596380 (FUN_004033c0 with screen 3); sky row 0 turning; camera path 0x12 of cp_demo.bin at time = frame
   (eye height 14.284 before 0x1e0); a zombie (skeleton 7, motion 0x3ea, joint 1 = torso 0x1cfa whose meshes 2…11 —

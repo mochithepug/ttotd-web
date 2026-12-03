@@ -19,6 +19,7 @@ export * from './objects/effects.ts';
 export * from './objects/results.ts';
 export * from './objects/name-entry.ts';
 export * from './objects/title.ts';
+export * from './objects/mode-select.ts';
 export * from './objects/challenge.ts';
 export * from './objects/mission-card.ts';
 export * from './objects/blood-pool.ts';

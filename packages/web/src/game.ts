@@ -56,7 +56,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -124,7 +124,8 @@ async function loadSprite(a: Assets, id: number) {
 }
 /**
  * Sprites drawn inside the 3D view (the item message window, which its item model is drawn over): a quad with the
- * sprite's texture, depth test always, no depth write, blended (ISP 0xE4000000, TSP 0x94902000), unlit.
+ * sprite's texture, depth test always, no depth write, blended (ISP 0xE4000000, TSP 0x94902000), unlit; clamped at its
+ * edges (TSP bits 16 / 15), so sprites laid edge to edge (the mode select's 75-tile picture) show no seams.
  */
 const spriteQuads = new Map<number, { gpu: GpuModel; tex: TextureSource; width: number; height: number } | null>();
 
@@ -142,7 +143,7 @@ async function loadSpriteQuad(a: Assets, id: number) {
   const v = new Float32Array([-0.5, 0.5, 0, 0, 0, 1, 0, 1, -0.5, -0.5, 0, 0, 0, 1, 0, 0, 0.5, 0.5, 0, 0, 0, 1, 1, 1, 0.5, -0.5, 0, 0, 0, 1, 1, 0]);
   const model: PolModel = {
     index: 0, offset: 0, flags: 0, center: [0, 0, 0], radius: 1,
-    meshes: [{ pcw: 0, isp: 0xe4000000, tsp: 0x94902000, tcw: 0, center: [0, 0, 0], radius: 1, texture: k, specularPower: 0, ambientScale: 1, alpha: 1, color: [1, 1, 1], specular: [0, 0, 0],
+    meshes: [{ pcw: 0, isp: 0xe4000000, tsp: 0x94902000 | 0x18000, tcw: 0, center: [0, 0, 0], radius: 1, texture: k, specularPower: 0, ambientScale: 1, alpha: 1, color: [1, 1, 1], specular: [0, 0, 0],
       prims: [{ flags: 0, list: false, cull: 0, smooth: true, vertices: v, sources: new Int32Array(4) }] }],
   };
   spriteQuads.set(id, { gpu: renderer.upload([model]), tex, width: t.width, height: t.height });
@@ -469,7 +470,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0,
   };
   // debug: the running game for inspection from the console / test scripts
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id) });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
   // dev: `results` opens the results screen at once with sample statistics (objects/results.ts)
   if (new URLSearchParams(location.search).has('dev') && new URLSearchParams(location.search).has('results')) {
     const st = statsOf(world, 0);
@@ -576,7 +577,7 @@ function titleFrame(now: number) {
     t.enter = false;
     const r = t.scene.step(enter);
     if (r === 'menu') {
-      void startGame(t.fs, 1);
+      void startModeSelect(t.fs); // FUN_00472240(4)
       return;
     }
     // 'demo' (frame 1380 → FUN_00472210, the attract demo): not ported — the title stays
@@ -641,6 +642,100 @@ function endGame() {
   if (playMode && fs) void startTitle(fs);
 }
 
+// --- the mode select (engine objects/mode-select.ts) -------------------------------------------------------------
+
+interface MenuRun {
+  fs: GameFS;
+  menu: ModeSelect;
+  up: boolean;
+  down: boolean;
+  enter: boolean;
+  acc: number;
+  last: number;
+}
+let menu: MenuRun | undefined;
+
+/** Screen 4 (FUN_00497f00): the ring of modes over the background picture. */
+export async function startModeSelect(fs: GameFS) {
+  playMode = true;
+  quitGame();
+  const my = ++token;
+  $('game').hidden = false;
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const a = assets.assets;
+  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  await Promise.all(Array.from({ length: 10 }, (_, k) => loadModel(a, MODE_MODEL + k)));
+  for (const s of [...MODE_BACKGROUND, ...MODE_LOGO]) await loadSpriteQuad(a, s.id);
+  if (my !== token) return;
+  gameSound?.stopAll();
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
+  const sound = gameSound;
+  sound.play(0x20000131); // FUN_00497f00's set-up: the voice
+  menu = { fs, menu: new ModeSelect(0), up: false, down: false, enter: false, acc: 0, last: performance.now() };
+  setStatus('');
+  $('game-help').textContent = '↑ ↓: choose · Enter: start · Esc: back to the title';
+  raf = requestAnimationFrame(menuFrame);
+}
+
+function menuFrame(now: number) {
+  raf = requestAnimationFrame(menuFrame);
+  const m = menu;
+  if (!m) return;
+  m.acc += Math.min(now - m.last, 250) * 0.06;
+  m.last = now;
+  for (let n = 0; m.acc >= 1 && n < 8; n++) {
+    m.acc -= 1;
+    const input = { up: m.up, down: m.down, enter: m.enter };
+    m.up = m.down = m.enter = false;
+    const mode = m.menu.step(input, (id) => gameSound?.play(id));
+    // Arcade (0, the mode the port plays: DAT_00a3e760 = 0) → Stage 1; the other modes are not ported yet
+    if (mode === 0) {
+      void startGame(m.fs, 1);
+      return;
+    }
+  }
+  drawModeSelect(m);
+}
+
+function drawModeSelect(m: MenuRun) {
+  const r = renderer!, canvas = r.canvas;
+  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  canvas.style.width = `${cw}px`;
+  canvas.style.height = `${ch}px`;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  r.clear(0, 0, 0);
+  // game view space: no camera (FUN_004c2690 loads the identity), the D3D flip only
+  const proj = cameraProjection(0x1d3b, w / h);
+  const P = 240 * cameraProjection(0x1d3b, 4 / 3)[5]!;
+  const base = { world: identity(), view: D3D_VIEW_FLIP, proj, lit: true, culling: true, eye: [0, 0, 0] as [number, number, number], fog: false as const };
+  // the 2D layer behind the ring (z 600 / 500): sprite quads, top-left anchored, no depth written
+  for (const s of [...MODE_BACKGROUND, ...MODE_LOGO]) {
+    const q = spriteQuads.get(s.id);
+    if (!q) continue;
+    const local = scaleLocal(translateLocal(identity(), (s.x + q.width / 2 - 320) / P, (240 - s.y - q.height / 2) / P, -1), q.width / P, q.height / P, 1);
+    r.draw(q.gpu, q.tex, { ...base, world: local, lit: false, culling: false });
+  }
+  // the ring: each item under its own light (FUN_004c2b30(v, v, v))
+  for (const it of m.menu.draw()) {
+    const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [it.light, it.light, it.light], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
+    drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
+  }
+  const ov = $('game-overlay');
+  const rect = canvas.getBoundingClientRect();
+  Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+}
+
+export function quitMenu() {
+  if (!menu) return;
+  menu = undefined;
+  cancelAnimationFrame(raf);
+}
+
 export function quitTitle() {
   if (!title) return;
   title = undefined;
@@ -650,6 +745,7 @@ export function quitTitle() {
 
 export function quitGame() {
   quitTitle();
+  quitMenu();
   gameSound?.stopAll();
   gameSound = undefined;
   token++;
@@ -1174,6 +1270,16 @@ function setStatus(text: string) {
 
 window.addEventListener('keydown', (e) => {
   if ($('game').hidden) return;
+  // the mode select: Up / Down, Enter; Esc back to the title (a port convenience)
+  if (menu) {
+    if (e.key === 'ArrowUp') menu.up = true;
+    else if (e.key === 'ArrowDown') menu.down = true;
+    else if (e.key === 'Enter' && !e.repeat) menu.enter = true;
+    else if (e.key === 'Escape') void startTitle(menu.fs);
+    else return;
+    e.preventDefault();
+    return;
+  }
   // the title screen: Enter (DAT_005f2c88)
   if (title) {
     if (e.key === 'Enter' && !e.repeat) title.enter = true;
