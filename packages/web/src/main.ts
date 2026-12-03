@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { startGame, startTitle } from './game';
+import { setPlayMode, startGame, startTitle } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,6 +64,7 @@ async function load(fs: GameFS) {
     initStage(fs, params).catch(showError);
     initEvents(fs, params).catch(showError);
     $('play-game').hidden = false;
+    $('play-menu').hidden = false;
     $('play-from').hidden = false;
     if (params.get('play') === 'game') {
       // ?play=game[&stage=S][&block=B][&at=N]
@@ -161,7 +162,11 @@ if (params.has('dev')) {
 // --- tabs ------------------------------------------------------------------------------------
 $('play-game').addEventListener('click', () => {
   const stage = Number($<HTMLInputElement>('play-stage').value) || 1, block = Number($<HTMLInputElement>('play-block').value) || 0;
+  setPlayMode(false);
   if (gamefs) startGame(gamefs, stage, 0, block).catch(showError);
+});
+$('play-menu').addEventListener('click', () => {
+  if (gamefs) startTitle(gamefs).catch(showError);
 });
 
 for (const b of document.querySelectorAll<HTMLButtonElement>('#tabs .tab')) {

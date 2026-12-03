@@ -127,9 +127,11 @@ function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
     open.onupgradeneeded = () => open.result.createObjectStore('handles');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
-      const req = fn(open.result.transaction('handles', mode).objectStore('handles'));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      const db = open.result;
+      const req = fn(db.transaction('handles', mode).objectStore('handles'));
+      // closed again at once, so indexedDB.deleteDatabase('ttotd') is never blocked by the page
+      req.onsuccess = () => (db.close(), resolve(req.result));
+      req.onerror = () => (db.close(), reject(req.error));
     };
   });
 }

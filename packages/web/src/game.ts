@@ -523,6 +523,10 @@ interface TitleRun {
 let title: TitleRun | undefined;
 /** Play mode (the page without ?dev / ?tools): the title comes back when a game ends. */
 let playMode = false;
+/** The tool page's ▶ PLAY: a game on its own (Esc quits), not part of the title → menu flow. */
+export function setPlayMode(on: boolean) {
+  playMode = on;
+}
 
 /** Play mode: the title screen, then (Enter) Stage 1 — the mode select is not ported yet. */
 export async function startTitle(fs: GameFS) {
@@ -561,7 +565,7 @@ export async function startTitle(fs: GameFS) {
     sky: new Sky(readSkyTable(a.pe)), enter: false, acc: 0, last: performance.now(),
   };
   setStatus('');
-  $('game-help').textContent = 'Enter: start';
+  $('game-help').textContent = document.body.classList.contains('play') ? 'Enter: start' : 'Enter: start · Esc: back to the tools';
   raf = requestAnimationFrame(titleFrame);
 }
 
@@ -700,6 +704,9 @@ function menuFrame(now: number) {
   drawModeSelect(m);
 }
 
+/** Port only: the light of a mode that does nothing yet, as a share of the original's. */
+const MODE_DIM = 0.35;
+
 function drawModeSelect(m: MenuRun) {
   const r = renderer!, canvas = r.canvas;
   const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
@@ -720,9 +727,11 @@ function drawModeSelect(m: MenuRun) {
     const local = scaleLocal(translateLocal(identity(), (s.x + q.width / 2 - 320) / P, (240 - s.y - q.height / 2) / P, -1), q.width / P, q.height / P, 1);
     r.draw(q.gpu, q.tex, { ...base, world: local, lit: false, culling: false });
   }
-  // the ring: each item under its own light (FUN_004c2b30(v, v, v))
+  // the ring: each item under its own light (FUN_004c2b30(v, v, v)); port only: the modes not ported yet (all but
+  // Arcade) dimmed further
   for (const it of m.menu.draw()) {
-    const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [it.light, it.light, it.light], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
+    const v = it.model === MODE_MODEL ? it.light : it.light * MODE_DIM;
+    const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
     drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
   }
   const ov = $('game-overlay');
@@ -1283,6 +1292,8 @@ window.addEventListener('keydown', (e) => {
   // the title screen: Enter (DAT_005f2c88)
   if (title) {
     if (e.key === 'Enter' && !e.repeat) title.enter = true;
+    // the tool page's Game Menu: Esc back to the tools (the play page has nowhere to go back to)
+    else if (e.key === 'Escape' && !document.body.classList.contains('play')) quitGame();
     else return;
     e.preventDefault();
     return;
