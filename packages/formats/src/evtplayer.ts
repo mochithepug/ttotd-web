@@ -195,8 +195,12 @@ export class EventPlayer {
   fightEnds = 0;
   log: EvtLogEntry[] = [];
 
+  /** The file the script being run is in: the stage's, or comevtbl for an entry 0 there. */
+  private file: EventFile;
+
   constructor(ef: EventFile, opts: EvtPlayerOptions) {
     this.ef = ef;
+    this.file = ef;
     this.opts = { holdFrames: 180, choice: 0, gameMode: 0, players: 1, followBlocks: true, ...opts };
   }
 
@@ -208,7 +212,14 @@ export class EventPlayer {
   start(block: number, fromEntry0 = false) {
     this.block = block;
     const b = this.ef.blocks()[block];
-    const e0 = fromEntry0 && b ? this.ef.offsetOf(b.entries[0] ?? 0) : undefined;
+    // entry 0 may be in comevtbl (Arcade's Stage 1 block 0: the chapter select, comevtbl +0x5c)
+    const c = this.opts.common;
+    let e0 = fromEntry0 && b ? this.ef.offsetOf(b.entries[0] ?? 0) : undefined;
+    this.file = this.ef;
+    if (fromEntry0 && b && e0 === undefined && c) {
+      e0 = c.offsetOf(b.entries[0] ?? 0);
+      if (e0 !== undefined) this.file = c;
+    }
     this.scriptIndex = e0 !== undefined ? -1 : 0;
     this.pc = e0 ?? b?.scripts[0];
     this.timer = 0;
@@ -409,6 +420,7 @@ export class EventPlayer {
 
   private nextScript(): boolean {
     const b = this.ef.blocks()[this.block];
+    this.file = this.ef;
     this.scriptIndex++;
     this.sceneCount++;
     this.pc = b?.scripts[this.scriptIndex];
@@ -440,9 +452,9 @@ export class EventPlayer {
     if (this.halted) return;
     for (let guard = 0; guard < 512 && this.pc !== undefined; guard++) {
       const o = this.pc;
-      const w = (k: number) => this.ef.word(o + k * 4);
+      const w = (k: number) => this.file.word(o + k * 4);
       const op = w(0);
-      const len = this.ef.commandLength(o);
+      const len = this.file.commandLength(o);
       const advance = () => (this.pc = o + len);
       switch (op) {
         case 0x4d:
@@ -464,7 +476,7 @@ export class EventPlayer {
           // FUN_00420a90: a timed challenge — time, delay, most at once, count, then (weight, record) … −1
           const records: SpawnRecord[] = [], slots: number[] = [];
           for (let k = 5; w(k) !== -1 && k < 40; k += 2) {
-            const r = readRecordAt(this.ef, this.opts.common, w(k + 1));
+            const r = readRecordAt(this.file, this.opts.common, w(k + 1));
             if (!r) continue;
             for (let n = 0; n < w(k); n++) slots.push(records.length);
             records.push(r);
@@ -771,7 +783,7 @@ export class EventPlayer {
           const cont = m < 100 ? m === mode : m - 100 !== mode;
           if (cont) advance();
           else {
-            const target = this.ef.offsetOf(w(2));
+            const target = this.file.offsetOf(w(2));
             this.add('flow', `game mode branch → 0x${(target ?? 0).toString(16)}`);
             this.pc = target;
           }
@@ -800,7 +812,7 @@ export class EventPlayer {
             advance();
             break;
           }
-          const records = readSpawnRecords(this.ef, this.opts.common, o);
+          const records = readSpawnRecords(this.file, this.opts.common, o);
           for (const r of records) {
             this.spawns.push(r);
             const typeName = r.type === 0x41 ? `placed[${r.kind}]` : r.type === 0x63 ? 'skip_task' : r.type === 0x60 ? 'title_card' : `type_0x${r.type.toString(16)}`;

@@ -27,6 +27,7 @@ import { Rider } from './objects/t21-rider.ts';
 import { OpeningChaseCar } from './objects/t27-car.ts';
 import { createWater, createWave } from './objects/water.ts';
 import { Stage2Boss } from './objects/t14-boss2.ts';
+import { SelectTask } from './objects/chapter-select.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -56,6 +57,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x17:
       // FUN_0042f830: a wave
       return createWave(rec, w);
+    case 0x6a:
+      return new SelectTask(w);
     case 0x27:
       // FUN_004210d0: a car on an object path (Stage 2's opening)
       return w.pe ? new OpeningChaseCar(rec) : undefined;

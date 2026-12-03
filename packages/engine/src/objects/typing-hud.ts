@@ -41,7 +41,7 @@ export interface HudItem extends DrawItem {
   light?: [number, number];
 }
 
-interface HudPos {
+export interface HudPos {
   x: number;
   y: number;
   z: number;
@@ -52,7 +52,7 @@ interface HudPos {
 }
 
 /** FUN_004ad410 (k = 0.2, s · 0.4) / FUN_004ad8a0 (k = 0.1, the light turned): one model of the HUD. */
-function hudModel(p: HudPos, model: number, toWorld: (m: Mat4) => Mat4, light?: [number, number]): HudItem {
+export function hudModel(p: HudPos, model: number, toWorld: (m: Mat4) => Mat4, light?: [number, number]): HudItem {
   const k = light ? f32(0.1) : f32(0.2);
   const s = f32(p.s * f32(0.4));
   const sx = light ? s * k : f32(p.sx * s * k), sy = light ? s * k : f32(p.sy * s * k);

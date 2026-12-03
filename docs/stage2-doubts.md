@@ -35,9 +35,16 @@ found / not ported. Each line: what, where to look in the game, what the port do
    - Arcade uses only phases 0 → 1 (the scroll at 45 %) → 2 → death 18. Phases 3–9 (states 1, 2, 11, 13–15, 19,
      20 — its other appearances) are ported from the code but not seen in play.
 
+8. **Arcade's chapter select** (types 0x68–0x6b over Stage 1's area 4, comevtbl +0x5c).
+   - Behind it the port draws black: the script's camera mode 0x20 (the fixed camera @005984c0) is not decoded, so
+     area 4 is not in view. *Check:* what the original shows behind the films.
+   - The lives HUD (1P and its crosses) stays on screen; the exe's HUD flags for this script are not traced.
+   - Training mode (left on the prompt) is not ported: choosing it goes back to the title.
+   - Lives and score start afresh with each chapter (the exe keeps them across chapters — not traced).
+   - After chapter 6, or once every chapter is cleared, the ending is not ported: the title.
+
 ## Not ported yet (Stage 2)
 
 - Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
 - Placed props of Stage 2 (type 0x41 kinds 1, 5, 8, 10–14, 16, 17, 19–21, 24–30, 32, 33, 35, 37, 42, 47–49, 58,
   60, 64, 70–72), types 0x13, 0x15–0x17, 0x2b, 0x42, 0x43, 0x51, 0x53, the boat (0x33 kind 1) and behaviour 29.
-- The chapter select between stages (types 0x68–0x6b).

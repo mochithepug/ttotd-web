@@ -473,7 +473,7 @@ export class Stage2Boss implements GameObject, WordOwner {
     }
   }
 
-  /** State 1 / 4 (FUN_004695d0): G's file @005b8690; it waits for flag 0x1f, then rises. */
+  /** State 1 / 4 (FUN_004695d0): G's file @005b8690; it waits for flag 0x5f, then rises. */
   private intro1(w: World) {
     switch (this.sub) {
       case 0:
@@ -492,7 +492,8 @@ export class Stage2Boss implements GameObject, WordOwner {
         }
         break;
       case 1:
-        if (w.flags[0x1f]) {
+        if (w.flags[0x5f]) {
+          // DAT_00a3971f
           this.t9c = 0x1e;
           this.sub = 2;
         }

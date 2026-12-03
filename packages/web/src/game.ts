@@ -56,7 +56,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, type ChapterSelect } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -249,6 +249,9 @@ function motionLibrary(a: Assets): MotionLib & { preload(): Promise<void> } {
  * block (debug) — the blocks on the way are not played, only their lasting state is set (EventPlayer.prime).
  */
 export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?: SceneSpec) {
+  // Arcade: the run's chapter state goes on; the select (Stage 1 block 0's entry 0) when asked for
+  const withSelect = arcadeSelect && !scene;
+  arcadeSelect = false;
   quitGame(scene?.keepMusic);
   const my = ++token;
   $('game').hidden = false;
@@ -377,6 +380,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   player.bands = readApproachBands(a.pe);
   const rng = new CrtRand();
   const world: World = {
+    arcade: scene ? undefined : arcade,
     camPath: -1,
     camTime: 0,
     frame: 0,
@@ -480,7 +484,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     note = `Stage ${stage} has no block ${block} reachable from the start — playing from the beginning.`;
     block = 0;
   }
-  player.start(block, !!scene?.demo);
+  if (withSelect) await Promise.all(SELECT_SPRITES.map((id) => loadSprite(a, id)));
+  if (my !== token) return;
+  player.start(block, !!scene?.demo || withSelect);
   const boxes = new WordBoxes(a.pe, deck);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into
   const coliFile = async (n: string) => (fs.has(`coli/${n}`) ? await a.file(`coli/${n}`) : undefined);
@@ -953,8 +959,21 @@ export function quitTutorial() {
   $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
+/** Arcade's run (DAT_00a11a20, kept across stages) — set by the mode select's Arcade. */
+let arcade: ArcadeSelect | undefined;
+/** The next startGame runs the chapter select first (block 0 from entry 0). */
+let arcadeSelect = false;
+
+/** Arcade from its chapter select (the mode select's Arcade); `cleared` per chapter as DAT_00a11a20 (dev). */
+export function startArcade(fs: GameFS, cleared: number[] = []) {
+  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0) };
+  arcadeSelect = true;
+  return startGame(fs, 1);
+}
+
 /** A game is over (game over, Esc): in play mode back to the title, else back to the tools page. */
 function endGame() {
+  arcade = undefined;
   const fs = assets?.fs;
   quitGame();
   if (playMode && fs) void startTitle(fs);
@@ -1012,7 +1031,7 @@ function menuFrame(now: number) {
     const mode = m.menu.step(input, (id) => gameSound?.play(id));
     // Arcade (0, the mode the port plays: DAT_00a3e760 = 0) → Stage 1; the other modes are not ported yet
     if (mode === 0) {
-      void startGame(m.fs, 1);
+      void startArcade(m.fs);
       return;
     }
   }
@@ -1156,6 +1175,30 @@ function stepFrame(g: Game, enter: boolean) {
     endGame();
     return;
   }
+  // Arcade: the select's choice — another chapter starts at its block 0 (Stage 1 goes on in the script); Training
+  // (not ported) and Esc go back
+  const ar = g.world.arcade;
+  if (ar?.result) {
+    const r = ar.result;
+    ar.result = undefined;
+    if (r.kind === 'story') void startGame(assets!.fs, r.stage + 1);
+    else endGame();
+    return;
+  }
+  // Arcade's stage cleared (FUN_00451a30): the chapters before it not cleared count as cleared before (2), this one
+  // just now (1); then FUN_00451ac0: back to the select (Stage 1 block 0, entry 0) while a chapter is left and this
+  // was not chapter 6 (the ending, not ported: the title)
+  if (arcade && ar === arcade && !g.scene && p.done) {
+    const i = g.stage - 1;
+    for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
+    arcade.cleared[i] = 1;
+    if (g.stage >= 6 || arcade.cleared.every((c) => c !== 0)) endGame();
+    else {
+      arcadeSelect = true;
+      void startGame(assets!.fs, 1);
+    }
+    return;
+  }
   // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
   // mode goes back to the title
   if (g.scene && p.done) {
@@ -1205,7 +1248,8 @@ function draw(g: Game) {
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
-    const { toWorld, boxLight } = drawTypingLayer(r, opts, g.view.game, (tw) => g.boxes.draw(g.world, tw));
+    const sel = g.world.arcade?.live;
+    const { toWorld, boxLight } = drawTypingLayer(r, opts, g.view.game, (tw) => [...g.boxes.draw(g.world, tw), ...(sel?.digitItems(g.world.projScale, tw) ?? [])]);
     // FUN_0040af60: the item message — its window, then the item's model over it (objects/items.ts ItemMessages)
     const msg = g.world.itemMessage, pe = assets!.assets.pe;
     if (msg) {
@@ -1497,6 +1541,8 @@ function drawTitle(g: Game, rect: DOMRect) {
   ctx.clearRect(0, 0, w, h);
   const s = w / 640;
   if (g.world.results) drawResults(ctx, g.world.results, s);
+  const sel = g.world.arcade?.live;
+  if (sel) drawSelect(ctx, sel, s);
   // the continue countdown in typing mode (FUN_00451cc0; FUN_00493d60, anchor 0: top-left, scale 1): "CONTINUE?"
   // 0x242 at (128, 200) and the digit 0x5f + (countdown >> 12) at (482, 188). (FUN_00487620 / FUN_00487660's smaller
   // per-player pair at (48 / 368, 170) is the other modes'.) Game over with one player draws nothing for 0x78 frames.
@@ -1698,6 +1744,12 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  // Arcade's chapter select: left / right / Enter / Esc as keys for the frame (SelectTask)
+  if (game?.world.arcade?.live && ['ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
+    if (!e.repeat) game.stepper.keys.push(e.key);
+    e.preventDefault();
+    return;
+  }
   // Esc cancels the word being typed (the exe's key ')'); with nothing to cancel it leaves PLAY.
   if (e.key === 'Escape' && game && game.world.targets[0] !== -1) game.stepper.keys.push(CANCEL_KEY);
   else if (e.key === 'Escape') endGame();
@@ -1707,3 +1759,16 @@ window.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
+
+/** Arcade's chapter select (objects/chapter-select.ts): its sprites, back to front (FUN_00493cb0 / FUN_00493d60). */
+function drawSelect(ctx: CanvasRenderingContext2D, sel: ChapterSelect, s: number) {
+  for (const o of sel.sprites()) {
+    const img = spriteImages.get(o.id);
+    if (!img || o.alpha <= 0) continue;
+    const w = img.width * o.scale, h = img.height * o.scale;
+    const x = o.anchor === 10 ? o.x - w / 2 : o.x, y = o.anchor === 10 ? o.y - h / 2 : o.y;
+    ctx.globalAlpha = Math.min(1, o.alpha);
+    blit(ctx, img, x * s, y * s, w * s, h * s);
+  }
+  ctx.globalAlpha = 1;
+}
