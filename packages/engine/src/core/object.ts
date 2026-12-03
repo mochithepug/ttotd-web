@@ -132,6 +132,8 @@ export interface World {
   water?: import('../objects/water.ts').Water;
   /** Arcade's chapter select state (DAT_00a11a20, the choice): kept by the game across stages. */
   arcade?: import('../objects/chapter-select.ts').ArcadeSelect;
+  /** DAT_00a14394: the boat (type 0x33 hp 1) the zombies of behaviour 29 ride; its +0x34 flags. */
+  boat?: { pos: [number, number, number]; angles: [number, number, number]; flags: number };
   /** DAT_00839d14: the gameplay demo's aims without a target (core/player.ts demoTypist). */
   demoAims?: number;
   /**

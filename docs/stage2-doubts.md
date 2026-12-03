@@ -56,7 +56,17 @@ found / not ported. Each line: what, where to look in the game, what the port do
     (FUN_00480860's [0x15]). Without it she never left and block 26 stalled. Op 0x22 (her voice lines) is still not
     ported.
 
+11. **The boat (type 0x33 hp 1, blocks 9 and 27) and its riders (behaviours 29 → 26 / 30).**
+    - The boat follows its object path, with the wakes; its collision mesh is not ported (the riders are only
+      offset from it).
+    - Behaviour 30 (off the boat, block 27): the exe's jump uses a phase table (FUN_0043ca10 / FUN_0043c860 /
+      FUN_0043c690). The port uses a plain ballistic jump to the record's target over its frame count (gravity
+      0.0272). *Check:* the jump's arc and its landing spot.
+    - The burst at the boat's burst time (block 9, effect 0x44) and the flames after it are drawn; their light is not.
+
 ## Not ported yet (Stage 2)
 
 - Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
-- Types 0x13, 0x15, 0x2b, 0x42, 0x43, 0x51, 0x53, the boat (0x33 kind 1) and behaviour 29.
+- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b, 0x42, 0x43, 0x51 (an enemy: blocks 16, 24, 28),
+  0x53 (a character, blocks 3, 5, 8, 11); 0x24 kinds 133 / 233, 0x12 kind 23.
+- Civilian op 0x22 (timed voice lines).

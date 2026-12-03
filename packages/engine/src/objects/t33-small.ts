@@ -13,7 +13,8 @@
  *   random one, running 0.4 a frame along its yaw; every 100 frames (count % 100 = 99) 40 % to stop for 0x3c frames,
  *   then turn by (rand & 0xfff) − (rand & 0xfff); gone after 600 frames. Tail short 0 ≥ 2: removed at once.
  */
-import { identity, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
+import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
+import { GroundEffect } from './effects.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { ShotTarget } from '../core/shot.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
@@ -147,5 +148,128 @@ export class Mouse implements GameObject {
 
   draw(): DrawItem[] {
     return this.items;
+  }
+}
+
+/**
+ * Type 0x33 hp 1 — a boat (`FUN_004218f0`; DAT_00a14394 = it, the zombies of behaviour 29 ride on it). Tail: i32
+ * model, i32 collision mesh (not ported), f32 radius, i32 object path, f32 end time, f32 burst time (−1 none), i32
+ * time of flag 0x10000000, i32 camera time it goes, u8 flag → 0x10000000, u8 flag → gone, f32 ×6 the burst's place.
+ * FUN_00421f70: from the camera time − 1, one a frame along the path to the end time (then it stays): position and
+ * angles from the path; scale 2.5 for 0x1ae9 / 0x1aea (0x1aea turned +0x4000), 0x1e53 5 along −x. Flag 0x10000000
+ * (the riders get off) at the flag time or with the tail's flag. At the burst time: the effect 0x44 (0x45 for 0x1e53)
+ * at the burst place; 20 frames on, the flames 0x1d71 … 0x1d98 there facing the player. While moving, the wakes
+ * 0x279 … 0x28e and 0x28f … 0x2a4 at T · R · T(0, 0, 25) · S(0.6, 0.5, 0.7). Drawn T · rotZ · rotY · rotX · S.
+ * Not ported: 0x1e53's oars and lamps (another stage's), its collision mesh.
+ */
+export class Boat implements GameObject {
+  dead?: boolean;
+  flags = 0x80000001;
+  pos: Vec3 = [0, 0, 0];
+  angles: Vec3 = [0, 0, 0];
+  private time = 0;
+  private state = 0;
+  private scale = 1;
+  private burstT = 0;
+  private flame = 0x1d71;
+  private wake = [0x279, 0x28f];
+  private items: DrawItem[] = [];
+  private readonly t: DataView;
+  private readonly model: number;
+
+  constructor(rec: SpawnRecord, w: World) {
+    const tail = rec.tail!;
+    this.t = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+    this.model = this.t.getInt32(0, true);
+    this.pos = [...(rec.pos ?? [0, 0, 0])] as Vec3;
+    w.boat = this;
+  }
+
+  update(w: World) {
+    const t = this.t;
+    const f = (o: number) => t.getFloat32(o, true);
+    w.boat = this;
+    if (w.flags[t.getUint8(0x20)] === 1 || t.getInt32(0x18, true) === this.time) this.flags |= 0x10000000;
+    if (t.getInt32(0x14, true) !== -0x40800000 && this.time === f(0x14) && !(this.flags & 0x40000000)) {
+      const p: Vec3 = [f(0x24), f(0x28), f(0x2c)];
+      if (this.model === 0x1e53) w.sound?.(0x523a9);
+      w.addObject?.(new GroundEffect(w, { pos: p, kind: this.model === 0x1e53 ? 0x45 : 0x44, facing: this.model === 0x1e53 ? 2 : 0, angles: [t.getInt32(0x30, true), t.getInt32(0x34, true)] }));
+      this.burstT = 0;
+      this.flags |= 0x40000000;
+    }
+    this.items = [];
+    if (this.flags & 0x40000000 && ++this.burstT >= 0x14) {
+      if (this.burstT === 0x14) w.sound?.(0x723a9);
+      const p: Vec3 = [f(0x24), f(0x28), f(0x2c)];
+      const e = w.player ?? w.eye;
+      const yaw = Math.round((Math.atan2(e[0] - p[0], e[2] - p[2]) / RAD)) & 0xffff;
+      if (++this.flame > 0x1d98) this.flame = 0x1d71;
+      this.items.push({ model: this.flame, world: rotateYLocal(translateLocal(identity(), ...p), yaw) });
+    }
+    if (w.flags[t.getUint8(0x21)] === 1 || w.camTime === t.getInt32(0x1c, true)) {
+      if (this.flags & 0x40000000) w.sound?.(0x823a9);
+      this.dead = true;
+      if (w.boat === this) w.boat = undefined;
+      return;
+    }
+    // FUN_00421f70
+    if (this.state === 0) {
+      this.time = w.camTime - 1;
+      if (this.model === 0x1e53) w.sound?.(0x423a9);
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      this.time = f32(this.time + 1);
+      if (f(0x10) <= this.time) this.state = 2;
+      else {
+        const s = w.path(t.getInt32(0xc, true), this.time);
+        if (s) {
+          this.pos = [...s.pos];
+          this.angles = [s.angles[0] & 0xffff, s.angles[1] & 0xffff, s.angles[2] & 0xffff];
+          this.scale = 1;
+          if (this.model === 0x1ae9) this.scale = 2.5;
+          else if (this.model === 0x1aea) [this.scale, this.angles[1]] = [2.5, s.angles[1] + 0x4000];
+          else if (this.model === 0x1e53) this.pos[0] = f32(this.pos[0] - 5);
+        }
+      }
+    }
+    const m = place(this.pos, this.angles);
+    const k = this.scale;
+    this.items.push({ model: this.model, world: k === 1 ? m : scaleLocal(m, k, k, k) });
+    if (this.state === 1 && this.model !== 0x1e53) {
+      const wm = scaleLocal(translateLocal(m, 0, 0, 25), f32(0.6), 0.5, f32(0.7));
+      for (const [i, lo, hi] of [[0, 0x279, 0x28e], [1, 0x28f, 0x2a4]] as const) {
+        this.items.push({ model: this.wake[i]!, world: wm });
+        if (++this.wake[i]! > hi) this.wake[i] = lo;
+      }
+    }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * Type 0x33 hp 3 (`FUN_004221d0`): the wet splash 0x62 facing the eye at the record's place, at once. Hp 5
+ * (`FUN_00422210`): the effect 0x44 there when the camera time reaches tail i32 +0.
+ */
+export class PlacedEffect implements GameObject {
+  dead?: boolean;
+  private readonly pos: Vec3;
+  private readonly at: number | undefined;
+  constructor(rec: SpawnRecord) {
+    this.pos = [...(rec.pos ?? [0, 0, 0])] as Vec3;
+    const t = rec.tail;
+    this.at = rec.hp === 5 && t && t.byteLength >= 4 ? new DataView(t.buffer, t.byteOffset).getInt32(0, true) : undefined;
+  }
+  update(w: World) {
+    if (this.at === undefined) w.addObject?.(new GroundEffect(w, { pos: this.pos, kind: 0x62, facing: 1 }));
+    else if (w.camTime === this.at) w.addObject?.(new GroundEffect(w, { pos: this.pos, kind: 0x44, facing: 0 }));
+    else return;
+    this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return [];
   }
 }

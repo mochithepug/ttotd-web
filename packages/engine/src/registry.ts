@@ -16,7 +16,7 @@ import { OpeningCard } from './objects/opening-card.ts';
 import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
-import { Furniture, Mouse } from './objects/t33-small.ts';
+import { Boat, Furniture, Mouse, PlacedEffect } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
 import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 import { Actor } from './objects/t25-actor.ts';
@@ -74,8 +74,11 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // FUN_00492a60: the stage results screen
       return w.pe ? new Results(w, w.pe, (w.stage ?? 1) - 1) : undefined;
     case 0x33:
-      // FUN_004216f0: hp 4 a chair, hp 2 a fixed model (the other variants are other stages')
-      return rec.pos && rec.tail && (rec.hp === 4 || rec.hp === 2) ? new Furniture(rec) : undefined;
+      // FUN_004216f0: hp 4 a chair, hp 2 a fixed model, hp 1 a boat, hp 3 / 5 an effect (the others other stages')
+      if (!rec.pos || !rec.tail) return undefined;
+      if (rec.hp === 1 && rec.tail.byteLength >= 0x3c) return new Boat(rec, w);
+      if (rec.hp === 3 || rec.hp === 5) return new PlacedEffect(rec);
+      return rec.hp === 4 || rec.hp === 2 ? new Furniture(rec) : undefined;
     case 0x52:
       return rec.pos ? new Mouse(rec, w) : undefined;
     case 0x20: {

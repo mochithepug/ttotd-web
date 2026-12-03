@@ -971,6 +971,8 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 21) this.playThenGo(w);
     else if (this.behaviour === 27) this.surface(w);
     else if (this.behaviour === 0x1f) this.dormant(w);
+    else if (this.behaviour === 29) this.rideBoat(w);
+    else if (this.behaviour === 30) this.jumpOff(w);
   }
 
   /** The record's next behaviour (byte +3). */
@@ -1127,6 +1129,82 @@ export class Zombie implements GameObject, WordOwner {
    * flag byte +4; then it joins (& ~0x10000, both counts + 1), after i32(+0xc) frames motion i32(+0x10), and once that
    * is not 0x3c3 or has ended it approaches (1).
    */
+  /** Boat offset (+0x13e8): the record position, taken as relative to the boat. */
+  private boatOffset: [number, number, number] = [0, 0, 0];
+
+  /**
+   * Behaviour 29 (FUN_00447b40): riding the boat (DAT_00a14394). First frame: its position is kept as the offset
+   * from the boat, flags2 | 0x100000. Each frame: the idle motion (FUN_00443860, from rand % 5, blend 10), position
+   * = offset + the boat's; once the boat has flag 0x10000000 the next behaviour (record byte +3).
+   */
+  private rideBoat(w: World) {
+    const b = w.boat;
+    if (this.state === 0) {
+      this.boatOffset = [...this.place.pos] as [number, number, number];
+      this.flags2 = (this.flags2 | 0x100000) >>> 0;
+      this.state = 1;
+    }
+    const m = w.motionSet(this.skeleton, this.kind)?.[0];
+    const start = w.rand() % 5;
+    if (m !== undefined && this.rig.motion !== m) this.rig.blendTo(m, start, 10);
+    if (!b) return;
+    for (let k = 0; k < 3; k++) this.place.pos[k] = Math.fround(this.boatOffset[k]! + b.pos[k]!);
+    if (b.flags & 0x10000000) {
+      this.flags2 = (this.flags2 & ~0x100000) >>> 0;
+      this.behaviour = this.recordNext;
+      this.state = 0;
+    }
+  }
+
+  /**
+   * Behaviour 30 (FUN_00447c50): off the boat. Wait (record +2 = 0x16: until camera time i32 +0x18; else i32 +0x18
+   * frames), the crouch (skeleton 0: 0x129 to frame 0x21; others 0x3ca to 0x2c), flags | 0x2000, then the jump to
+   * (f +4, +8, +0xc) in i32 +0x10 frames — the exe's phase-table jump (FUN_0043ca10 / FUN_0043c860 / FUN_0043c690)
+   * is stood in for by a ballistic one (gravity 0.0272) — the landing effect, then behaviour 1.
+   */
+  private jumpOff(w: World) {
+    const r = this.rig;
+    switch (this.state) {
+      case 0:
+        this.wait = this.i32(0x18);
+        this.state = 1;
+      // falls through
+      case 1:
+        if (this.tail?.[2] === 0x16) {
+          if (w.camTime !== this.wait) return;
+        } else if (--this.wait > 0) return;
+        r.blendTo(this.skeleton === 0 ? 0x129 : 0x3ca, 0, 5);
+        this.wait = this.skeleton === 0 ? 0x21 : 0x2c;
+        this.flags |= 0x2000;
+        this.state = 2;
+      // falls through
+      case 2:
+        if (r.frame < this.wait) return;
+        {
+          // FUN_0043ca10(pos, target, i32 +0x10 frames): there in that many frames (gravity taken as 0.0272)
+          const p = this.place.pos, t: [number, number, number] = [this.f(4), this.f(8), this.f(12)];
+          const n = Math.max(1, this.i32(0x10)), g = Math.fround(0.0272);
+          this.target = t;
+          this.acc = [0, -g, 0];
+          this.vel = [Math.fround((t[0] - p[0]) / n), Math.fround((n * n * g + 2 * (t[1] - p[1])) / (2 * n)), Math.fround((t[2] - p[2]) / n)];
+          this.airFrames = n;
+        }
+        this.flags2 = (this.flags2 & ~0x10000) >>> 0;
+        this.state = 3;
+      // falls through
+      case 3:
+        this.fall();
+        if (--this.airFrames >= 0) return;
+        this.vel = [0, 0, 0];
+        this.acc = [0, 0, 0];
+        if (this.kind !== 5) this.landingEffect(w);
+        this.flags &= ~0x2000;
+        this.flags2 = (this.flags2 & ~0x110000) >>> 0;
+        this.behaviour = 1;
+        this.state = 0;
+    }
+  }
+
   private dormant(w: World) {
     const r = this.rig;
     if (this.state === 0) {
