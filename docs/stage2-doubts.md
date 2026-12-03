@@ -36,13 +36,14 @@ found / not ported. Each line: what, where to look in the game, what the port do
      20 — its other appearances) are ported from the code but not seen in play.
 
 8. **Arcade's chapter select** (types 0x68–0x6b over Stage 1's area 4, comevtbl +0x5c).
-   - Behind it the port draws black: the script's camera mode 0x20 (the fixed camera @005984c0) is not decoded, so
-     area 4 is not in view. *Check:* what the original shows behind the films.
-   - The lives HUD (1P and its crosses) stays on screen; the exe's HUD flags for this script are not traced.
-   - Training mode (left on the prompt) is not ported: choosing it goes back to the title.
-   - Lives and score start afresh with each chapter (the exe keeps them across chapters — not traced).
-   - After chapter 6, or once every chapter is cleared, the ending is not ported: the title.
-
+   - Camera mode 0x20 (FUN_0040da30) is decoded: the fixed eye / angles @005984c0[n] — the select shows the library.
+     Its frame count (non-zero) is not modelled: the camera holds until the next camera command.
+   - The typing HUD and the lives are hidden on the select. The exe's player is not "in play" there; its player-state
+     machine (@005b9738) is not ported, so the port keys this on the select being up.
+   - Lives carry from chapter to chapter (a clear does not run the game set-up FUN_00411690). The stage's points
+     reset (FUN_00484be0 on a player state change; each chapter has its own results).
+   - Training mode (traevtbl.bin, cp_train / op_train, its timer ops 0x69 / 0x6a) is not ported: choosing it goes
+     back to the title. The ending after chapter 6 (endevtbl.bin, cp_end) is not ported either: the title.
 9. **Stage 2's placed props** (type 0x41, objects/t41-stage2.ts).
    - The lever in block 23 (kind 25) has a word: typing it sets route 1, so autotype now goes 23 → 26 → 27 → 28 → 37
      instead of 23 → 24. *Check:* that the lever's word shows in the original and that typing it changes the route.

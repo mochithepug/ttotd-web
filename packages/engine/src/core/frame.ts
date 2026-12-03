@@ -394,6 +394,21 @@ export class FrameStepper {
       this.stepShake(w);
       return;
     }
+    // camera mode 0x20 (FUN_0040da30): a fixed eye and angles from @005984c0[n]
+    if (p.fixedCamera !== undefined && w.pe) {
+      const e = 0x005984c0 + p.fixedCamera * 0x18, pe = w.pe;
+      const eye: [number, number, number] = [pe.f32(e), pe.f32(e + 4), pe.f32(e + 8)];
+      const m = rotateXLocal(rotateYLocal(translateLocal(identity(), ...eye), pe.i32(e + 16) & 0xffff), pe.i32(e + 12) & 0xffff);
+      const t = transformPoint(m, [0, 0, -1000]);
+      const c = cameraFromSample({ eye, target: [t[0]!, t[1]!, t[2]!], roll: pe.i32(e + 20) & 0xffff });
+      this.camera = c;
+      w.eye = c.eye;
+      w.view = cameraView(c);
+      w.player = [eye[0], Math.fround(eye[1] - 15), eye[2]];
+      w.camYaw = c.yaw;
+      w.camPitch = c.pitch;
+      return;
+    }
     let s = shot ? this.sample(shot.pathId, shot.t) : undefined;
     this.base = undefined;
     w.fightCamAimed = false; // FUN_0040ca00 clears it each frame

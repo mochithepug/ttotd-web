@@ -250,6 +250,8 @@ export class ChapterSelect {
 /** Arcade's chapter state, kept across stages (DAT_00a11a20) and the choice once made. */
 export interface ArcadeSelect {
   cleared: number[];
+  /** Player 1's lives (DAT_00a143c6): kept from chapter to chapter (a clear does not run the game set-up). */
+  lives?: number;
   result?: SelectResult;
   /** The select on screen, for the 2D layer. */
   live?: ChapterSelect;

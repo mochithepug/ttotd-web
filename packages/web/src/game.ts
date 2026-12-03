@@ -413,7 +413,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     attackTable: (sk, set) => readAttackTable(a.pe, sk, set),
     attackSlots: [0, 0],
     hitPlayer: (p, hit, damage) => void hurtPlayer(world, p, hit, damage), // FUN_004846d0: a life, rank −2 (core/player.ts)
-    players: [{ lives: startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
+    players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
     civilians: 0,
     stage,
     screen: scene?.screen,
@@ -1192,6 +1192,7 @@ function stepFrame(g: Game, enter: boolean) {
   // was not chapter 6 (the ending, not ported: the title)
   if (arcade && ar === arcade && !g.scene && p.done) {
     const i = g.stage - 1;
+    arcade.lives = g.world.players?.[0]?.lives ?? arcade.lives;
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
     if (g.stage >= 6 || arcade.cleared.every((c) => c !== 0)) endGame();
@@ -1561,7 +1562,7 @@ function drawTitle(g: Game, rect: DOMRect) {
   // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0); not in the demo
   // (FUN_00483770 skips it on screens 5 / 9)
   const me = g.world.players?.[0];
-  if (g.world.hud?.mode === 2 && me && !g.world.titleUp && g.scene?.screen !== 5) {
+  if (g.world.hud?.mode === 2 && me && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live) {
     const topLeft = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);

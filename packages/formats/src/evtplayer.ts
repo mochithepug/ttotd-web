@@ -108,6 +108,12 @@ export class EventPlayer {
   queue: CameraShot[] = [];
   shot?: ActiveShot;
   /**
+   * Camera mode 0x20 [frames, n] (FUN_0040da30): the eye and angles from entry n of @005984c0 (f32 x y z, i32 pitch
+   * yaw roll) every frame; until the next camera command (frames 0 — the chapter select's) or for `frames` (that
+   * countdown not modelled: also held).
+   */
+  fixedCamera?: number;
+  /**
    * Camera mode 0x60 [time, path, …] (FUN_0040df90, DAT_00a39518): one (time, path) per route; while set, a held
    * fight and the glide back after any fight take the camera from the route's pair (FUN_0040e4a0, which also sets the
    * camera path and time). Cleared by op 0x31 (fight over) and op 0x4D.
@@ -227,6 +233,7 @@ export class EventPlayer {
     this.done = this.pc === undefined;
     this.queue = [];
     this.shot = undefined;
+    this.fixedCamera = undefined;
     this.pendingCamera = 0;
     this.resume = undefined;
     this.remaining = 0x7fffffff;
@@ -980,6 +987,7 @@ export class EventPlayer {
         if (a === b) {
           this.timer = a;
           this.shot = { pathId: path, from: a, to: b, t: a };
+          this.fixedCamera = undefined;
           this.cameraHeld = false;
           this.pendingCamera--;
           this.add('camera', `camera jumps to path ${path} at ${a}`);
@@ -993,6 +1001,7 @@ export class EventPlayer {
         }
         const from = a < 0 ? this.timer : a;
         this.shot = { pathId: path, from, to: b, t: from };
+        this.fixedCamera = undefined;
         this.cameraHeld = false;
         this.counter = from;
         this.running = true;
@@ -1008,6 +1017,12 @@ export class EventPlayer {
       if (c.mode === 0x60) {
         this.fightBase = [0, 2, 4].map((k) => ({ time: c.params[k] ?? 0, path: c.params[k + 1] ?? 0 }));
         this.add('camera', `camera mode 0x60: a fight rests on (path, time) by route: ${this.fightBase.map((b) => `${b.path}@${b.time}`).join(', ')}`);
+        continue;
+      }
+      if (c.mode === 0x20) {
+        this.fixedCamera = c.params[1] ?? 0;
+        this.shot = undefined;
+        this.add('camera', `camera mode 0x20: the fixed camera @005984c0[${this.fixedCamera}]`);
         continue;
       }
       if (c.mode === 0x12) {
