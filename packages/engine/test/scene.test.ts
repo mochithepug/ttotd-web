@@ -948,6 +948,30 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(saved.get(0)!.count).toBe(51); // seeded with 50, plus this one
   });
 
+  it('block 11 → 14: no camera snap — the fight ends at its base, fight_over(3) holds the camera (FUN_0040cb40)', () => {
+    const s = loadScene(dir!, 1, 11, Infinity, true);
+    let prevYaw: number | undefined, prevEye: number[] | undefined, prevPath = -1, worst = 0, move = 0, reached = false;
+    for (let f = 0; f < 60 * 12 && !(reached && s.world.camTime > 200); f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 20 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const yaw = s.world.camYaw & 0xffff, e = [...s.world.eye];
+      if (s.player.block === 14) reached = true;
+      if (prevYaw !== undefined && prevEye && s.world.camPath === 63 && prevPath === 63) {
+        worst = Math.max(worst, Math.abs(((yaw - prevYaw + 0x18000) % 0x10000) - 0x8000));
+        move = Math.max(move, Math.hypot(e[0]! - prevEye[0]!, e[1]! - prevEye[1]!, e[2]! - prevEye[2]!));
+      }
+      prevYaw = yaw;
+      prevEye = e;
+      prevPath = s.world.camPath;
+    }
+    expect(reached).toBe(true);
+    expect(worst).toBeLessThan(0x200); // the path turns ~0x25 a frame; the snaps were ~0xf66
+    expect(move).toBeLessThan(3);
+  });
+
   it('the boss left alone: the body walks up and swings (4 a hit), the daemon swoops meanwhile', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
     let swoop = false;

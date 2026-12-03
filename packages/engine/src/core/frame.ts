@@ -379,6 +379,12 @@ export class FrameStepper {
 
   private updateCamera() {
     const p = this.player, shot = p.shot, w = this.world;
+    // FUN_0040cb40 (ops 0x31 / 0x32 with 3): the camera holds as it was until the next camera command — only the
+    // hit shake moves the look
+    if (p.cameraHeld && this.camera) {
+      this.stepShake(w);
+      return;
+    }
     let s = shot ? this.sample(shot.pathId, shot.t) : undefined;
     this.base = undefined;
     w.fightCamAimed = false; // FUN_0040ca00 clears it each frame
@@ -386,7 +392,9 @@ export class FrameStepper {
     const mode = shot.fight !== undefined && !p.fightDone ? (this.over ? 'return' : 'fight') : 'path';
     // FUN_0040cfe0 (held fights: DAT_00a39468 < 0) / FUN_0040ce90 (the glide back): mode 0x60's route pair
     const b = p.fightBaseNow;
-    if (b && (mode === 'return' || (mode === 'fight' && shot.fightKind !== 6 && shot.fightKind !== 7))) {
+    // (and once that fight is over while its shot is still on: the camera stays at the base it glided back to — the
+    // next camera command or FUN_0040cb40's hold takes over from there)
+    if (b && (mode === 'return' || (mode === 'path' && shot.fight !== undefined) || (mode === 'fight' && shot.fightKind !== 6 && shot.fightKind !== 7))) {
       const bs = this.sample(b.path, b.time);
       if (bs) {
         s = bs;

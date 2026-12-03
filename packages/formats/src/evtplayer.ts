@@ -90,6 +90,11 @@ export class EventPlayer {
   /** The fight camera is finished (DAT_00a3946d): set by `endFight()` (or the viewer hold), cleared by a new fight. */
   fightDone = true; // 1 outside fights (the path camera sets it every frame: FUN_0040da30); a fight clears it
   /**
+   * Ops 0x31 / 0x32 with 3 (FUN_0044f390 → DAT_00a39450 = 3; FUN_0040cb40 copies the camera's eye / target and shows
+   * that): the camera holds where the fight left it until the next camera command starts.
+   */
+  cameraHeld = false;
+  /**
    * Camera queue release (DAT_00a10c10 via op 0x33): while a fight holds the queue, 1 or 2 take one more command
    * (`FUN_0040ca70`: 1 also runs it in the same frame, 2 from the next).
    */
@@ -615,6 +620,7 @@ export class EventPlayer {
           // FUN_0044f390: camera back to path mode (camera mode 1) — the fight is over for the camera queue
           // (0x32 = FUN_0044f420: the same once a player is in play — the boss block)
           this.fightBase = undefined; // DAT_00a39518 = 0
+          if (w(1) === 3) this.cameraHeld = true; // FUN_0040cb40: hold the camera as it is
           this.bodyHidden++; // DAT_00a145c4 &= ~1; the players' body routine back to the eye (FUN_0040e2a0(1, n))
           if (this.shot?.fight !== undefined) {
             this.shot = { ...this.shot, fight: undefined, fightKind: undefined };
@@ -931,6 +937,7 @@ export class EventPlayer {
         if (a === b) {
           this.timer = a;
           this.shot = { pathId: path, from: a, to: b, t: a };
+          this.cameraHeld = false;
           this.pendingCamera--;
           this.add('camera', `camera jumps to path ${path} at ${a}`);
           continue;
@@ -943,6 +950,7 @@ export class EventPlayer {
         }
         const from = a < 0 ? this.timer : a;
         this.shot = { pathId: path, from, to: b, t: from };
+        this.cameraHeld = false;
         this.counter = from;
         this.running = true;
         this.ownsCount = true;
@@ -985,6 +993,7 @@ export class EventPlayer {
       this.resume = undefined;
       this.shot = { pathId: r.pathId, from: r.from, to: r.to, t: r.from, fight: this.opts.holdFrames, fightKind: n };
     } else this.shot = { ...base, fight: this.opts.holdFrames, fightKind: n };
+    this.cameraHeld = false;
     this.running = false;
     this.fightDone = false;
     this.release = 0;
