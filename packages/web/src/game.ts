@@ -7,6 +7,8 @@
 import { GameSound } from './sound.ts';
 import {
   CameraFile,
+  DEFAULT_SCENE_LIGHT,
+  type SceneLight,
   CollisionFiles,
   coliFileName,
   cameraFromSample,
@@ -54,11 +56,11 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
-import { Renderer, translucentDepth, type GpuModel, type TextureSource } from './gl/renderer';
+import { Renderer, translucentDepth, type DrawOptions, type GpuModel, type TextureSource } from './gl/renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -226,6 +228,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   quitGame();
   const my = ++token;
   $('game').hidden = false;
+  $('game-help').textContent = playMode ? 'Enter: skip scene · Esc: back to the title' : 'Enter: skip scene · Esc: quit';
   (document.activeElement as HTMLElement | null)?.blur();
   setStatus('Loading…');
   if (assets?.fs !== fs) {
@@ -502,7 +505,154 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   raf = requestAnimationFrame(frame);
 }
 
+// --- the title screen (engine objects/title.ts) -------------------------------------------------------------------
+
+interface TitleRun {
+  fs: GameFS;
+  scene: TitleScene;
+  sky: Sky;
+  cam: CameraFile;
+  light: SceneLight;
+  light1: SceneLight;
+  enter: boolean;
+  acc: number;
+  last: number;
+  view?: { view: Mat4; eye: [number, number, number] };
+}
+let title: TitleRun | undefined;
+/** Play mode (the page without ?dev / ?tools): the title comes back when a game ends. */
+let playMode = false;
+
+/** Play mode: the title screen, then (Enter) Stage 1 — the mode select is not ported yet. */
+export async function startTitle(fs: GameFS) {
+  playMode = true;
+  quitGame();
+  const my = ++token;
+  $('game').hidden = false;
+  setStatus('Loading…');
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const a = assets.assets;
+  await assets.motions.preload();
+  if (my !== token) return;
+  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  const slot = readCameraSlots(a.pe).find((x) => x.file === 'cp_demo.bin');
+  if (!slot || !fs.has('cam/cp_demo.bin')) {
+    setStatus('cam/cp_demo.bin missing');
+    return;
+  }
+  const cam = new CameraFile(await a.file('cam/cp_demo.bin'), slot.ids.length);
+  await Promise.all([...TITLE_SCENERY, TITLE_TORSO, 0x110d].map((id) => loadModel(a, id)));
+  for (const id of [...TITLE_LOGO, 0x970, 0xb15, 0x247, 0x974]) await loadSprite(a, id);
+  if (my !== token) return;
+  gameSound?.stopAll();
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
+  const sound = gameSound;
+  const rng = new CrtRand(Date.now() & 0x7fffffff);
+  const light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
+  const scene = new TitleScene({ pe: a.pe, skeletons: readCharacterTypes(a.pe), skins: readSkins(a.pe), motions: assets.motions, rand: () => rng.next(), sound: (id) => sound.play(id) }, light);
+  title = {
+    fs, scene, cam, light,
+    light1: { ...DEFAULT_SCENE_LIGHT, color: [1, 1, 1], intensity: 0.7, pitch: 0, yaw: 0, fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] },
+    sky: new Sky(readSkyTable(a.pe)), enter: false, acc: 0, last: performance.now(),
+  };
+  setStatus('');
+  $('game-help').textContent = 'Enter: start';
+  raf = requestAnimationFrame(titleFrame);
+}
+
+function titleFrame(now: number) {
+  raf = requestAnimationFrame(titleFrame);
+  const t = title;
+  if (!t) return;
+  t.acc += Math.min(now - t.last, 250) * 0.06;
+  t.last = now;
+  for (let n = 0; t.acc >= 1 && n < 8; n++) {
+    t.acc -= 1;
+    const enter = t.enter;
+    t.enter = false;
+    const r = t.scene.step(enter);
+    if (r === 'menu') {
+      void startGame(t.fs, 1);
+      return;
+    }
+    if (r === 'demo') {
+      // FUN_00472210: the attract demo — not ported; the title starts again
+      void startTitle(t.fs);
+      return;
+    }
+    const c = t.scene.camera((time) => t.cam.sample(TITLE_CAMERA_PATH, time));
+    const view = cameraView(cameraFromSample(c));
+    t.view = { view: mul(view, D3D_VIEW_FLIP), eye: c.eye };
+    t.sky.update(0, 1, c.eye); // FUN_0047efe0: row 0, turning
+  }
+  drawTitleScreen(t);
+}
+
+function drawTitleScreen(t: TitleRun) {
+  const r = renderer!, canvas = r.canvas;
+  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  canvas.style.width = `${cw}px`;
+  canvas.style.height = `${ch}px`;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  r.clear(0, 0, 0);
+  if (t.view) {
+    const sl = { ...t.light, color: t.scene.lightColor };
+    const fog = sl.fog ? { color: sl.fogColor } : (false as const);
+    const opts = { world: identity(), view: t.view.view, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, lighting: d3dLighting(sl), eye: t.view.eye, fog };
+    const scenery = TITLE_SCENERY.map((model) => ({ model, world: identity() }));
+    drawScene3D(r, opts, d3dLighting({ ...t.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor }), [t.sky.draw(), scenery, t.scene.draw()]);
+  }
+  // the 2D layer (FUN_004978a0) on the overlay canvas
+  const ov = $('game-overlay');
+  const rect = canvas.getBoundingClientRect();
+  Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  const cv = $<HTMLCanvasElement>('game-title');
+  const cw2 = Math.round(rect.width * dpr), ch2 = Math.round(rect.height * dpr);
+  if (cv.width !== cw2 || cv.height !== ch2) { cv.width = cw2; cv.height = ch2; }
+  const ctx = cv.getContext('2d')!;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const s = cv.width / 640;
+  const o = t.scene.overlay();
+  const put = (id: number, x: number, y: number, flags: number, alpha = 1) => {
+    const img = spriteImages.get(id);
+    if (!img || alpha <= 0) return;
+    // FUN_004c0320's anchor: flags & 3 / (flags >> 2) & 3 — 0 → top-left, 10 → centred, 0xe → centred x, bottom
+    let ax = flags & 3, ay = (flags >> 2) & 3;
+    if (flags === 0) [ax, ay] = [1, 1];
+    ctx.globalAlpha = Math.min(1, alpha);
+    blit(ctx, img, x * s + ((1 - ax) * img.width * s) / 2, y * s + ((1 - ay) * img.height * s) / 2, img.width * s, img.height * s);
+    ctx.globalAlpha = 1;
+  };
+  TITLE_LOGO.forEach((id, i) => put(id, 36 + 128 * i, 28, 0, o.logo));
+  if (o.credits) {
+    put(0x970, 372, 379, 10);
+    put(0xb15, 320, 454, 0xe);
+    put(0x247, 183, 426, 0);
+  }
+  if (o.prompt) put(0x974, 160, 334, 5);
+}
+
+/** A game is over (game over, Esc): in play mode back to the title, else back to the tools page. */
+function endGame() {
+  const fs = assets?.fs;
+  quitGame();
+  if (playMode && fs) void startTitle(fs);
+}
+
+export function quitTitle() {
+  if (!title) return;
+  title = undefined;
+  cancelAnimationFrame(raf);
+  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+}
+
 export function quitGame() {
+  quitTitle();
   gameSound?.stopAll();
   gameSound = undefined;
   token++;
@@ -563,7 +713,7 @@ function stepFrame(g: Game, enter: boolean) {
   // game over (player state 6): with one player nothing is drawn; FUN_00483c30 waits 0x78 frames, then the title
   // (here: back to the menu — the title / name entry flow is not ported)
   if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
-    quitGame();
+    endGame();
     return;
   }
   const c = g.stepper.camera;
@@ -602,42 +752,7 @@ function draw(g: Game) {
     const charLighting = d3dLighting({ ...p.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0).
     const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity() }));
-    const temp: GpuModel[] = [];
-    type Lighting = typeof opts.lighting;
-    const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
-    // render groups after the default 8 (FUN_004c0260: 0xd shadows, 0xe rain): drawn after the scene's translucent pass
-    const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
-    for (const items of [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]) {
-      for (const d of items as { model: number; world: Mat4; patch?: Parameters<typeof patchedModel>[1]; alpha?: number; group?: number; lightSet?: 1 }[]) {
-        const lighting = d.lightSet === 1 ? charLighting : opts.lighting;
-        const m = modelCache.get(d.model);
-        if (!m) {
-          if (m === undefined) void loadModel(assets!.assets, d.model);
-          continue;
-        }
-        let gpu = m.gpu;
-        if (d.patch?.length) temp.push((gpu = r.upload([patchedModel(m.model, d.patch)])));
-        if (d.group !== undefined && d.group > 8) {
-          const a = d.alpha !== undefined && d.alpha < 1 ? Math.max(0, d.alpha) : undefined;
-          later.push({ group: d.group, gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: a, lighting });
-          continue;
-        }
-        if (d.alpha !== undefined && d.alpha < 1) {
-          // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
-          deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha), lighting });
-          continue;
-        }
-        r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque' });
-        const depth = translucentDepth(gpu, mul(d.world, opts.view));
-        if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting });
-      }
-    }
-    // The exe's deferred pass: every translucent mesh after all opaque ones, models far to near. This is
-    // what lets the mirrored street under the wet road (st1_01b) show through the puddles.
-    deferred.sort((a, b) => b.depth - a.depth);
-    for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha });
-    later.sort((a, b) => a.group - b.group || b.depth - a.depth);
-    for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha });
+    drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const inv = invert(g.view.game);
@@ -685,9 +800,62 @@ function draw(g: Game) {
         r.draw(m.gpu, m.tex, { ...opts, world: toWorld(local), lighting: boxLight, fog: false, normalizeNormals: true });
       }
     }
-    for (const t of temp) t.dispose();
   }
   placeOverlay(g, canvas);
+}
+
+
+type SceneOpts = DrawOptions & { lighting: ReturnType<typeof d3dLighting> };
+
+/** Models with some meshes left out (DrawItem.hiddenMeshes), by "model|meshes". */
+const meshVariants = new Map<string, GpuModel>();
+
+/**
+ * The 3D scene's items (sky, scenery, objects): each opaque mesh at once, the translucent ones after all of them far to
+ * near (the exe's deferred pass — what lets the mirrored street under the wet road show through the puddles), then the
+ * render groups after the default 8 (FUN_004c0260: 0xd shadows, 0xe rain).
+ */
+function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['lighting'], lists: readonly (readonly DrawItem[])[]) {
+  const temp: GpuModel[] = [];
+  type Lighting = SceneOpts['lighting'];
+  const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
+  const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
+  for (const items of lists) {
+    for (const d of items) {
+      const lighting = d.lightSet === 1 ? charLighting : opts.lighting;
+      const m = modelCache.get(d.model);
+      if (!m) {
+        if (m === undefined) void loadModel(assets!.assets, d.model);
+        continue;
+      }
+      let gpu = m.gpu;
+      if (d.hiddenMeshes?.length) {
+        const key = `${d.model}|${d.hiddenMeshes.join(',')}`;
+        let v = meshVariants.get(key);
+        if (!v) meshVariants.set(key, (v = r.upload([{ ...m.model, meshes: m.model.meshes.filter((_, i) => !d.hiddenMeshes!.includes(i)) }])));
+        gpu = v;
+      }
+      if (d.patch?.length) temp.push((gpu = r.upload([patchedModel(m.model, d.patch)])));
+      if (d.group !== undefined && d.group > 8) {
+        const a = d.alpha !== undefined && d.alpha < 1 ? Math.max(0, d.alpha) : undefined;
+        later.push({ group: d.group, gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: a, lighting });
+        continue;
+      }
+      if (d.alpha !== undefined && d.alpha < 1) {
+        // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
+        deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha), lighting });
+        continue;
+      }
+      r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque' });
+      const depth = translucentDepth(gpu, mul(d.world, opts.view));
+      if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting });
+    }
+  }
+  deferred.sort((a, b) => b.depth - a.depth);
+  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha });
+  later.sort((a, b) => a.group - b.group || b.depth - a.depth);
+  for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha });
+  for (const t of temp) t.dispose();
 }
 
 function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
@@ -1003,6 +1171,13 @@ function setStatus(text: string) {
 
 window.addEventListener('keydown', (e) => {
   if ($('game').hidden) return;
+  // the title screen: Enter (DAT_005f2c88)
+  if (title) {
+    if (e.key === 'Enter' && !e.repeat) title.enter = true;
+    else return;
+    e.preventDefault();
+    return;
+  }
   // the high-score name entry (objects/name-entry.ts): keys as typed (case kept) and the editing keys; Esc steps back
   if (game?.world.results?.entry) {
     if (e.key === 'Enter') {
@@ -1015,7 +1190,7 @@ window.addEventListener('keydown', (e) => {
   }
   // Esc cancels the word being typed (the exe's key ')'); with nothing to cancel it leaves PLAY.
   if (e.key === 'Escape' && game && game.world.targets[0] !== -1) game.stepper.keys.push(CANCEL_KEY);
-  else if (e.key === 'Escape') quitGame();
+  else if (e.key === 'Escape') endGame();
   else if (e.key === 'Enter' && game && !e.repeat) game.enter = true;
   // Typing: printable keys, one per game frame (the exe reads one key per frame, DAT_00818015)
   else if (game && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) game.stepper.keys.push(e.key.toUpperCase());

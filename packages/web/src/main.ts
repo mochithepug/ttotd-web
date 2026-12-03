@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { startGame } from './game';
+import { startGame, startTitle } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -88,6 +88,66 @@ function showTab(name: string) {
   if (name === 'stage') redrawStage();
 }
 
+// Play mode — the page without ?dev / ?tools: only the game (the title screen, then play). The folder comes from the
+// dev server when it has one, else the remembered folder, else the player picks it.
+const playMode = !params.has('dev') && !params.has('tools');
+if (playMode) document.body.classList.add('play');
+
+async function play(fs: GameFS) {
+  if (!fs.has('Tod_e.exe')) {
+    $('play-gate').hidden = false;
+    $('play-busy').textContent = 'That folder has no Tod_e.exe — choose the game folder itself.';
+    return;
+  }
+  $('play-gate').hidden = true;
+  await startTitle(fs);
+}
+
+if (playMode) {
+  (async () => {
+    $('play-busy').textContent = 'Looking for the game folder…';
+    const dev = await fsFromDevServer().catch(() => undefined);
+    if (dev) return play(dev);
+    $('play-gate').hidden = false;
+    $('play-busy').textContent = canPickDirectory() ? '' : 'This browser asks for the folder on every visit (Chrome / Edge can remember it).';
+    if (!canPickDirectory()) return;
+    const h = await loadHandle().catch(() => undefined);
+    if (!h) return;
+    if (await hasReadPermission(h).catch(() => false)) return play(await fsFromDirectoryHandle(h));
+    const b = $<HTMLButtonElement>('play-reopen');
+    b.textContent = `Reopen “${h.name}”`;
+    b.hidden = false;
+    b.onclick = () => {
+      // No await before this call: see requestReadPermission.
+      requestReadPermission(h)
+        .then(async (state) => {
+          if (state !== 'granted') {
+            $('play-busy').textContent = 'Permission not granted. Click Reopen again and choose Allow, or open the folder.';
+            return;
+          }
+          await play(await fsFromDirectoryHandle(h));
+        })
+        .catch(showError);
+    };
+  })().catch(showError);
+  $('play-pick').addEventListener('click', async () => {
+    if (!canPickDirectory()) return $<HTMLInputElement>('play-dirinput').click();
+    try {
+      const h = await pickDirectory();
+      $('play-busy').textContent = `Scanning ${h.name}…`;
+      const fs = await fsFromDirectoryHandle(h);
+      await saveHandle(h);
+      await play(fs);
+    } catch (e) {
+      if ((e as DOMException).name !== 'AbortError') showError(e);
+    }
+  });
+  $<HTMLInputElement>('play-dirinput').addEventListener('change', (ev) => {
+    const files = (ev.target as HTMLInputElement).files;
+    if (files?.length) play(fsFromFileList(files)).catch(showError);
+  });
+}
+
 // Dev convenience: `npm run dev` with TTOTD_DIR set + `?dev` in the URL loads the folder directly.
 if (params.has('dev')) {
   fsFromDevServer()
@@ -130,6 +190,7 @@ $<HTMLInputElement>('dirinput').addEventListener('change', (ev) => {
 
 // Remember the folder between visits (Chromium only).
 (async () => {
+  if (playMode) return;
   if (!canPickDirectory()) {
     $('busy').textContent = 'This browser asks for the folder on every visit (Chrome/Edge can remember it).';
     return;
@@ -168,6 +229,11 @@ $<HTMLInputElement>('dirinput').addEventListener('change', (ev) => {
 
 function showError(e: unknown) {
   console.error(e);
+  if (playMode) {
+    $('play-gate').hidden = false;
+    $('play-busy').textContent = `Error: ${(e as Error).message ?? e}`;
+    return;
+  }
   $('busy').textContent = '';
   const r = $('report');
   r.hidden = false;

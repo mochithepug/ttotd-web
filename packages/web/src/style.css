@@ -3,6 +3,13 @@
 :root { color-scheme: dark; --bg:#121214; --panel:#1c1c20; --line:#2c2c33; --fg:#e6e6e6; --muted:#8a8a93;
   --ok:#4caf6a; --warn:#d9a441; --err:#e05252; --acc:#c23b3b; font: 14px/1.45 system-ui, sans-serif; }
 body { margin:0; background:var(--bg); color:var(--fg); }
+/* play mode: no tools page, only the folder gate and the game */
+body.play > header, body.play > nav, body.play > main { display: none !important; }
+body.play { background: #000; }
+#play-gate { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; }
+#play-gate[hidden] { display: none; }
+#play-gate h1 { font-size: 28px; margin: 0 0 8px; }
+#play-gate a { color: #888; }
 header, main { max-width: 1000px; margin: 0 auto; padding: 16px 20px; }
 h1 { margin: 8px 0 4px; font-size: 22px; } h1 small { color: var(--muted); font-weight: normal; font-size: 14px; }
 .hint, .muted { color: var(--muted); }

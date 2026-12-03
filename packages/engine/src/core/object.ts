@@ -34,6 +34,8 @@ export interface DrawItem {
   group?: number;
   /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */
   lightSet?: 1;
+  /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
+  hiddenMeshes?: number[];
 }
 
 /** FUN_0040af60's arguments: the item, its frame t (0…0x78), the y offset (0, or −160 for the challenge bonus). */

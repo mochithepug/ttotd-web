@@ -7,6 +7,18 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- play mode (the page without ?dev / ?tools): the game folder, then the title screen -->
+    <div id="play-gate" hidden>
+      <h1>The Typing of the Dead</h1>
+      <p>Choose your own game folder (the one containing <code>Tod_e.exe</code>). It is read in your browser — nothing is uploaded.</p>
+      <div class="actions">
+        <button id="play-pick">Open game folder…</button>
+        <button id="play-reopen" class="secondary" hidden></button>
+        <input id="play-dirinput" type="file" webkitdirectory multiple hidden />
+      </div>
+      <p id="play-busy" class="muted"></p>
+      <p class="muted"><a href="?tools">Asset tools</a></p>
+    </div>
     <header>
       <h1>TTOTD web <small>asset tools</small></h1>
       <p class="hint">Pick your own game folder (the one containing <code>Tod_e.exe</code>). Files are read locally in your browser — nothing is uploaded.</p>

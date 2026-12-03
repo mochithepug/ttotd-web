@@ -1716,6 +1716,23 @@ its distance)`; 0x400 toggled to hide the box).
   with the fixed projection (fov 0x1d3b: 640 at depth 1) 32-px cells centred at (273.07 + 24.75·i, 230.61); the
   cursor glyph "＿" (@005b9de8) at its column below 5, alpha |20 − frame % 40| · 0.04 + 0.19.
 
+## Front end: screens and the title (ported 2026-12-03)
+
+- Top-level screen DAT_00a3b858, run by FUN_004520f0 each frame (sub-state DAT_00a3baa8): 1/2 FUN_004afa10, 3 the
+  title FUN_00497680, 4 the mode select FUN_00497f00 (a ring of 9 or 10 items, FUN_00498030; background picture
+  FUN_00498430 = 75 tiles 0x757… of 128×32 at z 600 plus 0xb61… across the top), 5 FUN_00411820, 6 FUN_00451590,
+  7 FUN_004521d0, 8 FUN_0047d860, 9 FUN_004ab840, 10 FUN_00401000, 11 FUN_00401160, 12 FUN_0047b910, 15 FUN_004afa30,
+  16 FUN_004a1430 (password / name), 17 FUN_004a1d60, 18 FUN_00477210. FUN_00410ee0 after every screen: on screens
+  flagged @004de038 (3, 5, 9, 10, 11) "PRESS ENTER KEY" 0x974 top-left at (160, 334) (screen 9: y 398), blinking on
+  bit 0x20 of DAT_005fa13c (frames since FUN_00410eb0).
+- Title (engine objects/title.ts): stage number 10; the stage task on the title's own area table @005976d8 / model
+  list @00596380 (FUN_004033c0 with screen 3); sky row 0 turning; camera path 0x12 of cp_demo.bin at time = frame
+  (eye height 14.284 before 0x1e0); a zombie (skeleton 7, motion 0x3ea, joint 1 = torso 0x1cfa whose meshes 2…11 —
+  "TYPE OR DIE!" — show at frames @005e995c with 0x836a9) and seven turning zombies @0058ce50; frame 800 the voice
+  0x20000131 and the logo 0xb61… fading in over 60 frames while light set 0 dims; after 860 0x970 / 0xb15 / 0x247.
+  Enter: before 800 → 800, after → screen 4 (FUN_00472240(4)); frame 1380 (@00598550) → the attract demo
+  (FUN_00472210, not ported).
+
 ## Continue / game over screens (drawn 2026-12-03)
 
 - Typing mode's countdown (FUN_00451cc0, by the user's capture of the original): "CONTINUE?" sprite 0x242 at (128,
