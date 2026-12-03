@@ -43,8 +43,20 @@ found / not ported. Each line: what, where to look in the game, what the port do
    - Lives and score start afresh with each chapter (the exe keeps them across chapters — not traced).
    - After chapter 6, or once every chapter is cleared, the ending is not ported: the title.
 
+9. **Stage 2's placed props** (type 0x41, objects/t41-stage2.ts).
+   - The lever in block 23 (kind 25) has a word: typing it sets route 1, so autotype now goes 23 → 26 → 27 → 28 → 37
+     instead of 23 → 24. *Check:* that the lever's word shows in the original and that typing it changes the route.
+   - The bottle in block 5 (kind 14) and the chest in block 7 (kind 19) also carry words that set route 1.
+   - Kind 37's crates: the item inside is set up, but no item comes out when the crate breaks. The upper crate's
+     fall onto the lower is approximated: it tips over and settles flat.
+   - Kind 16's floats fly away from the camera; the exe uses the player's facing.
+   - Kind 48's lamp light and the vertex waves of kinds 1 and 26 are not ported.
+   - Kinds 70–72 (hidden items) remove themselves at their first frame in the exe, so the port makes nothing.
+10. **Civilian op 0x1e / 0x1f** (block 26's civilian): read as "go on at this segment once the current wait is over"
+    (FUN_00480860's [0x15]). Without it she never left and block 26 stalled. Op 0x22 (her voice lines) is still not
+    ported.
+
 ## Not ported yet (Stage 2)
 
 - Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
-- Placed props of Stage 2 (type 0x41 kinds 1, 5, 8, 10–14, 16, 17, 19–21, 24–30, 32, 33, 35, 37, 42, 47–49, 58,
-  60, 64, 70–72), types 0x13, 0x15–0x17, 0x2b, 0x42, 0x43, 0x51, 0x53, the boat (0x33 kind 1) and behaviour 29.
+- Types 0x13, 0x15, 0x2b, 0x42, 0x43, 0x51, 0x53, the boat (0x33 kind 1) and behaviour 29.

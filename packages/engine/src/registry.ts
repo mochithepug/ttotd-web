@@ -28,6 +28,7 @@ import { OpeningChaseCar } from './objects/t27-car.ts';
 import { createWater, createWave } from './objects/water.ts';
 import { Stage2Boss } from './objects/t14-boss2.ts';
 import { SelectTask } from './objects/chapter-select.ts';
+import { createStage2Prop } from './objects/t41-stage2.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -108,7 +109,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // doors and gates (FUN_00464550 → @005b78b8[hp])
       return rec.pos && rec.tail && w.pe && [0, 1, 3, 17].includes(rec.hp) ? new Door(rec, w.pe) : undefined;
     case 0x41:
-      // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts)
+      // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts),
+      // Stage 2's kinds (t41-stage2.ts)
       if (!rec.pos || !w.pe) return undefined;
       if (rec.kind === 4) return new Breakable(rec, w, w.pe);
       if (rec.kind === 34) return new OilDrum(rec, w, w.pe);
@@ -116,7 +118,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
         createBarrelStack(rec, w, w.pe);
         return undefined;
       }
-      return createScenery(rec, w, w.pe);
+      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe);
   }
   return undefined;
 }

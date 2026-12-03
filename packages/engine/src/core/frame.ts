@@ -334,7 +334,7 @@ export class FrameStepper {
     this.stepHud(w);
     for (const rec of p.carried.splice(0)) {
       // not the barrel stack (it spawns its barrels, with words, itself), the breakable box or the oil drum
-      if (rec.type === 0x41 && (rec.kind === 0 || rec.kind === 4 || rec.kind === 34)) continue;
+      if (rec.type === 0x41 && ([0, 4, 14, 19, 25, 34, 37].includes(rec.kind))) continue;
       const obj = createObject(rec, this.world);
       if (obj && (rec.type !== 0x41 || obj instanceof Scenery) && !('wordFlags' in obj)) this.objects.push({ obj, type: rec.type });
     }

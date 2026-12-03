@@ -55,6 +55,8 @@ export class Civilian implements GameObject {
   onHitAlt = 0;
   /** Where the next run starts ([0x12]). */
   private next = 0;
+  /** [0x15] (op 0x1e / 0x1f): the segment to go on with in place of the next, once. */
+  private jump = 0;
   /** Movement ([0x10]: 0 none, −1 the player, −2 mirrored, >0 a point), target ([0xc..0xe]), distance ([0xf]). */
   private moving = 0;
   private target: [number, number, number] = [0, 0, 0];
@@ -267,6 +269,10 @@ export class Civilian implements GameObject {
         this.cuePath = (a[0]! << 16) >> 16;
         this.cueTime = (a[1]! << 16) >> 16;
         break;
+      // 0x1e / 0x1f: [0x15] — where the script goes on once this segment's wait is over (FUN_00480860 takes it in
+      // place of the next segment, once)
+      case 0x1e:
+      case 0x1f: this.jump = a[0]! >>> 0; break;
       case 0x0e: this.onHit = a[0]! >>> 0; break;
       case 0x0f: this.onHitAlt = a[0]! >>> 0; break;
       case 0x1c: w.flags[a[0]!] = 1; break;
@@ -415,7 +421,8 @@ export class Civilian implements GameObject {
     // FUN_00480860 tests a segment's flags in a local: the state keeps the old ones until the run's 0x2C (so the
     // motion start FUN_00481970 sees the flags the run began with)
     const oldFlags = this.segFlags;
-    let seg = this.next;
+    let seg = this.jump || this.next;
+    this.jump = 0;
     for (let guard = 0; guard < 32; guard++) {
       if (pe.i32(seg) !== 0x2c) break;
       const flags = pe.i32(seg + 4) >>> 0;
