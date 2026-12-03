@@ -30,6 +30,7 @@ import { Stage2Boss } from './objects/t14-boss2.ts';
 import { SelectTask } from './objects/chapter-select.ts';
 import { createStage2Prop } from './objects/t41-stage2.ts';
 import { createType51 } from './objects/t51-bat.ts';
+import { createType53 } from './objects/t53-animal.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -59,6 +60,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x17:
       // FUN_0042f830: a wave
       return createWave(rec, w);
+    case 0x53:
+      return createType53(rec, w);
     case 0x51:
       return createType51(rec, w);
     case 0x6a:

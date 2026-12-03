@@ -67,10 +67,12 @@ found / not ported. Each line: what, where to look in the game, what the port do
     y −28, water −24.9). They rise above it as they bob, and when typed under it they splash straight into the water.
     They may be leaping fish rather than bats. *Check:* what they are, and whether they bite you (a hit within 8 of
     the player, the code's FUN_004846d0(p, 1, 9)). Their splashes and reflection light are not ported.
+13. **Type 0x53, the animals (skeleton 0x1a, blocks 3, 5, 8, 11)** loop their motion lists. Block 8's one (mode 2)
+    would set route 2 when shot. Its set-up starts with FUN_00437090, which marks it unshootable (flag 0x8000), so the
+    port can't shoot it either. *Check:* whether shooting the animal in block 8 changes the route in the original.
 
 ## Not ported yet (Stage 2)
 
 - Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
-- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b, 0x42, 0x43,
-  0x53 (a character, blocks 3, 5, 8, 11); 0x24 kinds 133 / 233, 0x12 kind 23.
+- Types 0x13 (scene objects), 0x15 (floating boards), 0x2b, 0x42, 0x43; 0x24 kinds 133 / 233, 0x12 kind 23.
 - Civilian op 0x22 (timed voice lines).
