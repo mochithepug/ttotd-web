@@ -625,6 +625,14 @@ export class BossDaemon extends Daemon implements WordOwner {
     return false;
   }
 
+  /**
+   * FUN_004b6d70 cases 1 / 2 (the boss): the wing state from the speed @0058faf4[rank + speed set · 16] (0.3 throughout:
+   * state 0) and the wings' motion run only while hp (+0x11c) ≥ 1 — from the killing word on they stay still.
+   */
+  protected override wingsRun(): boolean {
+    return this.hp >= 1;
+  }
+
   /** Behaviour 3 (FUN_004b5f60): falls; the camera circles it; then flag 3. */
   private death(w: World) {
     const b = this.body, p = this.place.pos;

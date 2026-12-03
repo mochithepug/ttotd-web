@@ -155,8 +155,13 @@ export class Daemon implements GameObject {
     }
     if (this.wingShown !== this.wingState) this.wings.play(WING_MOTIONS[this.wingState]!);
     this.wingShown = this.wingState;
-    if (this.awake) this.wings.counter++;
+    if (this.wingsRun()) this.wings.counter++;
     this.items = items;
+  }
+
+  /** FUN_004b6d70 case 0 (the cutscene daemon): the wings' motion runs once they flap (+0x1328). */
+  protected wingsRun(): boolean {
+    return this.awake;
   }
 
   /** FUN_004b6f80: per-node draw (talking mouth on node 2, eyes on model 0x2ec). */

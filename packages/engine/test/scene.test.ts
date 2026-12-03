@@ -986,10 +986,11 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(entry).toBe(false);
   });
 
-  it("Zeal's death: the camera circles him (FUN_004b5f60) even while fight_over(3) holds the camera", () => {
+  it("Zeal's death: the camera circles him (FUN_004b5f60) even while fight_over(3) holds the camera; his wings stay still", () => {
     const s = loadScene(dir!, 1, 14, Infinity, true);
     const eyes: number[][] = [];
     let held = false, prev: readonly number[] | undefined;
+    const wingFrames = new Set<number>();
     for (let f = 0; f < 60 * 150; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
         s.type(b.word);
@@ -999,6 +1000,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       const d = s.objects.map((o) => o.obj).find((o): o is BossDaemon => o instanceof BossDaemon);
       if (d?.dead) break;
       // the camera shows last frame's override (objects run after the camera)
+      if (d?.behaviour === 3) wingFrames.add(d.wings.counter); // FUN_004b6d70: hp < 1 → the wings stay still
       if (d?.behaviour === 3 && prev) {
         held ||= !!s.player.cameraHeld;
         eyes.push([...s.world.eye]);
@@ -1007,6 +1009,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       prev = s.world.cameraOverride ? [...s.world.cameraOverride.eye] : undefined;
     }
     expect(held).toBe(true);
+    expect(wingFrames.size).toBe(1);
     expect(eyes.length).toBeGreaterThan(250);
     const first = eyes[10]!, last = eyes[eyes.length - 1]!;
     expect(Math.hypot(first[0]! - last[0]!, first[2]! - last[2]!)).toBeGreaterThan(3); // it moved round him (8 units a frame: ~13° over the 300 frames)
