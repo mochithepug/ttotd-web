@@ -99,6 +99,8 @@ export class EventPlayer {
    * (`FUN_0040ca70`: 1 also runs it in the same frame, 2 from the next).
    */
   private release = 0;
+  /** DAT_00a39473 (camera mode 0x15): the fight eye glides 1/16 a frame (FUN_0040cfe0) — not used by the camera yet. */
+  fightEyeGlide = false;
   /** Path stored by a flag-2 shot, for a moving fight (6 / 7) to follow. */
   resume?: { pathId: number; from: number; to: number };
   halted = false;
@@ -421,8 +423,9 @@ export class EventPlayer {
     if (rule?.kind === 0) next = rule.targets[0]!;
     else if (rule?.kind === 1) next = rule.targets[this.opts.choice] ?? rule.targets[0]!;
     else if (rule?.kind === 2) next = this.block + 1;
-    this.add('flow', `block ${this.block} done → ${next >= 0 && next < this.ef.blocks().length ? `block ${next}` : 'end of stage'}`);
-    if (this.opts.followBlocks && next >= 0 && next < this.ef.blocks().length) {
+    const exists = next >= 0 && this.ef.blocks()[next] !== undefined; // a −1 entry (a hole) ends the stage
+    this.add('flow', `block ${this.block} done → ${exists ? `block ${next}` : 'end of stage'}`);
+    if (this.opts.followBlocks && exists) {
       const keepFrame = this.frame;
       this.setRoute(0);
       this.start(next);
@@ -932,6 +935,14 @@ export class EventPlayer {
             this.add('camera', `camera mode 0x60: a fight rests on (path, time) by route: ${this.fightBase.map((b) => `${b.path}@${b.time}`).join(', ')}`);
             continue;
           }
+          if (c.mode === 0x15) {
+            // FUN_0040e020(0): DAT_00a39473 = 1 (the fight eye's glide), DAT_00a10c10 = 1 — the queue goes on: the
+            // next command (block 23: fight 4) replaces the running fight at once
+            this.fightEyeGlide = true;
+            this.pendingCamera--;
+            this.add('camera', 'camera mode 0x15 [0]: the fight eye glides; the queue goes on');
+            continue;
+          }
           this.queue.unshift(c); // anything else waits for the fight's end
           return;
         }
@@ -999,7 +1010,8 @@ export class EventPlayer {
         this.add('camera', `camera mode 0x10: player 1's body ${this.bodyShown.on ? 'shown' : 'hidden'}`);
         continue;
       }
-      const what = { 0x11: 'screen effect', 0x14: 'view player', 0x60: 'look-at set-up' }[c.mode] ?? 'not decoded yet';
+      if (c.mode === 0x15) this.fightEyeGlide = true; // FUN_0040e020(0): DAT_00a39473 = 1; DAT_00a10c10 = 1 (go on)
+      const what = { 0x11: 'screen effect', 0x14: 'view player', 0x15: 'fight eye glide', 0x60: 'look-at set-up' }[c.mode] ?? 'not decoded yet';
       this.add('camera', `camera mode 0x${c.mode.toString(16)} [${c.params.join(', ')}] (${what})`);
     }
   }

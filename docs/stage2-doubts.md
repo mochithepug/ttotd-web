@@ -1,0 +1,33 @@
+# Stage 2 — doubts to check in the combined playtest
+
+Things ported from the exe where the reading is uncertain, or where an approximation stands in for something not
+found / not ported. Each line: what, where to look in the game, what the port does, what would prove it wrong.
+
+## Open
+
+1. **The motorbike rider (type 0x21, block 0).**
+   - Its path index (+0x1354) and the bike's model row (+0x13f4) are never set for play — task memory. Taken as 0:
+     the rider on path 362, the bike's first models (45 / 47 / 52 / 49). *Check:* the bike's look before the crash.
+   - Riding in, the exe moves the rider by its yaw · (0, −t, −t) until camera time 50 (a constant read as 0): it is
+     out of sight under the street until then. *Check:* when the rider first appears on the bike.
+   - On camera paths other than 0x48–0x4a the bike's path id comes from the task's own address (garbage); the port
+     leaves the bike where it was.
+2. **The opening's cars (type 0x27).** The flame counter (+0x1324) is never set — taken as 0.
+3. **Zombie behaviour 19** (blocks 24): it checks the camera time or the second view's (DAT_00a14d78), taken as 0
+   with one player — a record time of 0 releases it at once. The attack cool-down (+0x1340) and +0x136c are not
+   ported.
+4. **Camera mode 0x15** (block 23): its eye glide flag (DAT_00a39473 — the fight eye moves 1/16 a frame) is recorded but
+   the fight camera does not use it yet: the held fight that follows starts with the eye where it is.
+5. **Event file holes.** Blocks after a −1 entry exist (Stage 2: 37, 39; Stage 1: 16). Route 28 → 37 is a separate
+   ending; block 37's rule (next block) is a hole, so the stage ends after it. *Check:* what the original shows
+   after block 28's fight (the canal route) — another boss, or the results.
+6. **Enemy counts.** After the canal route three enemies are left counted (no fight waits on it). Which object leaks
+   is not found yet.
+
+## Not ported yet (Stage 2)
+
+- Door / gate variants hp 5, 6, 7, 8 (the collapsing wall, blocks 11 / 18), 14, 15.
+- Placed props of Stage 2 (type 0x41 kinds 1, 5, 8, 10–14, 16, 17, 19–21, 24–30, 32, 33, 35, 37, 42, 47–49, 58,
+  60, 64, 70–72), types 0x13, 0x15–0x17, 0x2b, 0x42, 0x43, 0x51, 0x53, the boat (0x33 kind 1) and behaviour 29.
+- The boss (type 0x14, block 35).
+- The chapter select between stages (types 0x68–0x6b).

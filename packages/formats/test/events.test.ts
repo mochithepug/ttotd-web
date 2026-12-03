@@ -25,7 +25,11 @@ describe.skipIf(!dir)('event scripts (real evt/ + exe)', () => {
   });
 
   it('stage n uses block-rule table n − 1 (one rule per block)', () => {
-    STAGE_EVENT_FILES.forEach((f, i) => expect(readBlockRules(pe, i).length, f).toBe(load(f).blocks().length));
+    STAGE_EVENT_FILES.forEach((f, i) => {
+      const blocks = load(f).blocks();
+      const rules = readBlockRules(pe, i, 64, blocks.length);
+      expect(Array.from(rules, (r) => r !== undefined), f).toEqual(Array.from(blocks, (b) => b !== undefined));
+    });
     expect(readBlockRules(pe, 0)[1]).toEqual({ kind: 1, targets: [10, 9, -1] }); // Stage 1 block 1 branches
   });
 

@@ -267,13 +267,20 @@ export class EventFile {
     return o >= 0 && o < this.data.length ? o : undefined;
   }
 
+  /**
+   * The blocks by index. The header runs up to the first block list; −1 entries are holes (FUN_0044ec10 ends the stage
+   * on one) — Stage 2 has blocks 37 and 39 after the hole at 36 (route 28 → 37, its own ending). Sparse: holes are
+   * empty slots.
+   */
   blocks(): EvtBlock[] {
     const out: EvtBlock[] = [];
-    for (let i = 0; ; i++) {
+    let end = this.data.length;
+    for (let i = 0; i * 4 < end; i++) {
       const p = this.word(i * 4) >>> 0;
-      if (p === 0xffffffff) break;
+      if (p === 0xffffffff) continue;
       const offset = this.offsetOf(p);
       if (offset === undefined) break;
+      end = Math.min(end, offset);
       const entries: number[] = [];
       for (let k = 0; ; k++) {
         const e = this.word(offset + k * 4) >>> 0;
@@ -281,7 +288,7 @@ export class EventFile {
         entries.push(e);
       }
       const scripts = entries.slice(1).map((e) => this.offsetOf(e)).filter((o): o is number => o !== undefined);
-      out.push({ index: i, offset, setup: entries[0] ?? 0, scripts, entries });
+      out[i] = { index: i, offset, setup: entries[0] ?? 0, scripts, entries };
     }
     return out;
   }
@@ -333,14 +340,20 @@ export class EventFile {
   }
 }
 
-/** Block transition rules for mode `mode` (`g_evt_block_rules` @005e98b8), up to the {−1,…} terminator. */
-export function readBlockRules(pe: PeImage, mode: number, max = 64): BlockRule[] {
+/**
+ * Block transition rules for mode `mode` (`g_evt_block_rules` @005e98b8): up to the {−1,…} terminator, or with `count`
+ * (the event file's `blocks().length`) that many entries, the {−1,…} ones left as holes (Stage 2's 37 and 39).
+ */
+export function readBlockRules(pe: PeImage, mode: number, max = 64, count?: number): BlockRule[] {
   const p = pe.u32(BLOCK_RULES + mode * 4);
   const out: BlockRule[] = [];
-  for (let k = 0; k < max; k++) {
+  for (let k = 0; k < (count ?? max); k++) {
     const kind = pe.i16(p + k * 8);
-    if (kind === -1) break;
-    out.push({ kind, targets: [1, 2, 3].map((j) => pe.i16(p + k * 8 + j * 2)) });
+    if (kind === -1) {
+      if (count === undefined) break;
+      continue;
+    }
+    out[k] = { kind, targets: [1, 2, 3].map((j) => pe.i16(p + k * 8 + j * 2)) };
   }
   return out;
 }

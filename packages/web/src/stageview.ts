@@ -217,12 +217,12 @@ async function startEvents(block: number, play = true) {
   const pe = ctx.assets.pe;
   const sel = $<HTMLSelectElement>('stg-evt-block');
   if (sel.dataset.stage !== String(n)) {
-    sel.replaceChildren(...ef.blocks().map((b) => new Option(`block ${b.index}`, String(b.index))));
+    sel.replaceChildren(...ef.blocks().filter(Boolean).map((b) => new Option(`block ${b.index}`, String(b.index))));
     sel.dataset.stage = String(n);
   }
   sel.value = String(block);
   const player = new EventPlayer(ef, {
-    rules: readBlockRules(pe, n - 1),
+    rules: readBlockRules(pe, n - 1, 64, ef.blocks().length),
     dialogue: (id) => readDialogue(pe, id, 0) ?? readDialogue(pe, id, 2),
     common,
     holdFrames: Number($<HTMLSelectElement>('stg-evt-hold').value),

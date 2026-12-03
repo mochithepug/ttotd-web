@@ -327,7 +327,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   };
   const player = new EventPlayer(ef, {
     sound: (id) => sound.play(id),
-    rules: readBlockRules(a.pe, stage - 1),
+    rules: readBlockRules(a.pe, stage - 1, 64, ef.blocks().length),
     dialogue: (id) => readDialogue(a.pe, id, 0) ?? readDialogue(a.pe, id, 2),
     common,
     holdFrames: Infinity, // the fight camera finishes by endFight() (FUN_0040cda0's rule)

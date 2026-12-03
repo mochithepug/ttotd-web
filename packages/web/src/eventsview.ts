@@ -48,10 +48,10 @@ async function openStage(stage: number, block = 0) {
   const name = STAGE_EVENT_FILES[stage]!;
   ctx.file = new EventFile(await ctx.assets.file(`evt/${name}`));
   ctx.blocks = ctx.file.blocks();
-  ctx.rules = readBlockRules(ctx.assets.pe, stage);
+  ctx.rules = readBlockRules(ctx.assets.pe, stage, 64, ctx.blocks.length);
   $('evt-blocks-head').textContent = `${ctx.blocks.length} blocks · next-block rules from the exe`;
   $('evt-block-list').replaceChildren(
-    ...ctx.blocks.map((b) => {
+    ...ctx.blocks.filter(Boolean).map((b) => {
       const d = document.createElement('div');
       d.className = 'set-item';
       d.dataset.index = String(b.index);

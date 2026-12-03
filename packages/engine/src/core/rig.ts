@@ -92,7 +92,7 @@ export class CharacterRig {
   nearEnd = false;
   /** Root motion on (+0x64 & 2): the root's x/z movement moves the object. */
   rootMotion = true;
-  /** Order of the object rotation (+0x68): 5 = rotZ, rotY, rotX; 1 = rotX, rotZ, rotY. */
+  /** Order of the object rotation (+0x68, FUN_00474bb0): 5 = rotZ, rotY, rotX; 1 = rotX, rotZ, rotY; 2 = rotY, rotX, rotZ. */
   order = 5;
   readonly scale: number;
   private rootCur: Vec3 = [0, 0, 0];
@@ -480,6 +480,7 @@ export class CharacterRig {
     const objRot = (m: Mat4) => {
       const [ax, ay, az] = obj.angles;
       if (this.order === 1) return rotateYLocal(rotateZLocal(rotateXLocal(m, ax), az), ay);
+      if (this.order === 2) return rotateZLocal(rotateXLocal(rotateYLocal(m, ay), ax), az);
       return rotateXLocal(rotateYLocal(rotateZLocal(m, az), ay), ax);
     };
     if (this.rootMotion) {

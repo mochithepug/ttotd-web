@@ -121,8 +121,22 @@ export class Civilian implements GameObject {
     this.runFlags = old;
     let a = addr;
     for (let guard = 0; guard < 64; guard++) {
+      if (pe.i32(a) === 0x10) {
+        const fn = pe.u32(a + 4);
+        if (fn) a = this.callback(fn, a);
+        else {
+          this.hook = undefined; // FUN_00403090
+          a += 8;
+        }
+        if (pe.i32(a) > 0x2b) {
+          this.next = a;
+          this.segFlags = (this.segFlags | (old & 0x8000000)) >>> 0;
+          return;
+        }
+        continue;
+      }
       const c = readCivilianCommand(pe, a);
-      if (!c) break; // end marker (≥ 0x2D) or an unknown callback: stay here
+      if (!c) break; // end marker (≥ 0x2D): stay here
       this.exec(w, c.op, c.args);
       a += (c.args.length + 1) * 4;
       const nextOp = pe.i32(a);
@@ -373,6 +387,7 @@ export class Civilian implements GameObject {
       (!(f & 4) || this.attackersAt < this.attackersLeft) &&
       (!(f & 0x100) || this.loops !== 0) &&
       (!(f & 0x200) || this.rig.frame !== this.frameTarget) &&
+      (!(f & 0x400) || this.cbDone === 0) &&
       !(f & 0x800) &&
       (!(f & 0x2000) || !w.flags[this.flagIndex]) &&
       // 0x1000: in a fight, until the fight camera rests on its default view (no enemy registered) or is back
@@ -432,6 +447,57 @@ export class Civilian implements GameObject {
     return a;
   }
 
+  /**
+   * Op 0x10 with a function (FUN_00481060 calls it; it returns where the script goes on, and +0x18 is cleared): the
+   * functions of Stage 2's scripts set the per-frame hook ([0x17], +0x5c — FUN_00403090, none, by default; op 0x10
+   * without a function puts that back):
+   *   FUN_00483010 (kind 12) → FUN_00483040: she falls — velocity +0x50 = 0, gravity +0x5c = −0.0272 (0xbcdf0123), each
+   *     frame v += g, y += v; on reaching the floor under her (FUN_00437100 from y + 100) y = the floor, +0x18 = 1 and
+   *     the hook ends;
+   *   FUN_004830b0 (kinds 14, 24) → FUN_004830d0: she turns (FUN_00481ff0, at most 0x80) towards the middle of her
+   *     attackers left; ends when she is dead.
+   * Segment flag 0x400 waits until +0x18 ≠ 0.
+   */
+  private hook?: 'fall' | 'face';
+  private cbDone = 0;
+  private fallV = 0;
+
+  /** Op 0x10 at `a`: the callback's set-up; returns where the script goes on. */
+  private callback(fn: number, a: number): number {
+    this.cbDone = 0;
+    if (fn === 0x00483010) {
+      this.hook = 'fall';
+      this.fallV = 0;
+    } else if (fn === 0x004830b0) this.hook = 'face';
+    else this.log.push(`callback 0x${fn.toString(16)} not ported`);
+    return a + 8;
+  }
+
+  /** The per-frame hook ([0x17]). */
+  private runHook(w: World) {
+    const p = this.place.pos;
+    if (this.hook === 'fall') {
+      const floor = w.floorAt ? w.floorAt(p[0], Math.fround(p[1] + 100), p[2]) : (w.defaultFloor ?? 0);
+      this.fallV = Math.fround(this.fallV + Math.fround(-0.027222222));
+      p[1] = Math.fround(this.fallV + p[1]);
+      if (p[1] <= floor) {
+        p[1] = Math.fround(floor);
+        this.cbDone = 1;
+        this.hook = undefined;
+      }
+    } else if (this.hook === 'face') {
+      if (this.flags & 0x4000000) {
+        this.hook = undefined;
+        return;
+      }
+      const live = this.attackers.slice(0, this.attackersLeft) as { place?: { pos: number[] } }[];
+      if (!live.length) return;
+      const c = [0, 1, 2].map((k) => live.reduce((s, z) => s + (z.place?.pos[k] ?? 0), 0) / live.length);
+      const l = this.local([p[0] - c[0]!, p[1] - c[1]!, p[2] - c[2]!]);
+      this.place.angles[1] += Math.max(-0x80, Math.min(0x80, toAngle(Math.atan2(l[0], l[2]))));
+    }
+  }
+
   /** Killed (dead flag 0x4000000, set by her attacker on its kill frame): her "if hit" script has started. */
   private dying = false;
 
@@ -466,6 +532,7 @@ export class Civilian implements GameObject {
         this.attackersLeft--;
       }
     }
+    this.runHook(w); // FUN_0047ffc0: the hook ([0x17]) after the attacker list
     // movement (FUN_00481eb0): turn towards the target, at most 0x100 a frame
     if (this.moving !== 0) {
       const t = this.currentTarget(w), p = this.place.pos;

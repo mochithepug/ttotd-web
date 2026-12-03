@@ -965,6 +965,194 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 36) this.stepsSettingFlags(w);
     else if (this.behaviour === 37) this.holdAndThrow(w);
     else if (this.behaviour === 38) this.walkOff(w);
+    else if (this.behaviour === 17) this.waitFrames(w);
+    else if (this.behaviour === 19) this.appearAt(w);
+    else if (this.behaviour === 20) this.waitFlag(w);
+    else if (this.behaviour === 21) this.playThenGo(w);
+    else if (this.behaviour === 27) this.surface(w);
+    else if (this.behaviour === 0x1f) this.dormant(w);
+  }
+
+  /** The record's next behaviour (byte +3). */
+  private get recordNext() {
+    return ((this.tail?.[3] ?? 0) << 24) >> 24;
+  }
+  /** FUN_00475890 unless hit (flag 0x40000000) or already playing. */
+  private holdMotion(m: number) {
+    if (!(this.flags & 0x40000000) && this.rig.motion !== m) this.rig.play(m);
+  }
+  private i16(o: number) {
+    const v = view(this.tail);
+    return v && o + 2 <= v.byteLength ? v.getInt16(o, true) : 0;
+  }
+
+  /** Behaviour 17 (FUN_00446630): its motion (+4) for i32(+8) frames, then the next behaviour (15: walk i32(+0xc)). */
+  private waitFrames(_w: World) {
+    if (this.state === 0) {
+      this.sinkTimer = this.i32(8);
+      this.state = 1;
+    } else if (this.state !== 1) return;
+    this.holdMotion(this.i32(4));
+    if (--this.sinkTimer < 1) {
+      const next = this.recordNext;
+      this.behaviour = next;
+      if (next === 0x0f) {
+        this.walkDistance = f32(this.i32(0xc) >>> 0);
+        this.state = 1;
+      } else this.state = 0;
+    }
+  }
+
+  /**
+   * Behaviour 19 (FUN_004467c0): hidden (byte +0xc = 0: not drawn, flags | 0x90100) in its motion (+4) until camera
+   * time i16(+8) (or the second view's, DAT_00a14d78 — taken as 0 with one player); then shown, and with byte +0xd and
+   * the attack slot granted (FUN_00444e90) it attacks (3) after i16(+0xe) frames; else the next behaviour.
+   */
+  private appearAt(w: World) {
+    if (this.state === 0) {
+      if (this.tail?.[0xc] === 0) {
+        this.hidden = true;
+        this.flags = (this.flags | 0x90100) >>> 0;
+      }
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      this.holdMotion(this.i32(4));
+      const t = this.i16(8);
+      if (w.camTime !== t && t !== 0) return;
+      this.state = 2;
+    }
+    if (this.state === 2) {
+      this.hidden = false;
+      if (this.tail?.[0xc] === 0) this.flags = (this.flags & ~0x90100) >>> 0;
+      if (!this.tail?.[0xd] || !this.requestAttack(w)) {
+        this.behaviour = this.recordNext;
+        this.state = 0;
+        return;
+      }
+      this.sinkTimer = this.i16(0xe);
+      this.state = 3;
+    }
+    if (this.state === 3 && --this.sinkTimer < 1) {
+      this.behaviour = 3; // (+0x136c | 1 and the cool-down +0x1340 = i16(+0x10): not ported)
+      this.state = 0;
+    }
+  }
+
+  /** Behaviour 20 (FUN_00446920): its motion (+4) until event flag i32(+8) is set, then the next behaviour. */
+  private waitFlag(w: World) {
+    if (this.state === 0) {
+      this.holdMotion(this.i32(4));
+      if (w.flags[this.i32(8)] !== 1) return;
+      this.state = 1;
+    } else if (this.state !== 1) return;
+    this.behaviour = this.recordNext;
+    this.state = 0;
+  }
+
+  /**
+   * Behaviour 21 (FUN_00446990): motion i32(+4); after i32(+8) frames flags & ~0x4000; in motion 0x3c6 from frame 0x26
+   * it can be hit (& ~0x100); at the motion's end & ~0x2000 and the next behaviour (0x15 → 1; 4 sets the band's
+   * allowance, FUN_00445750's distances).
+   */
+  private playThenGo(w: World) {
+    const r = this.rig;
+    if (this.state === 0) {
+      r.play(this.i32(4));
+      this.sinkTimer = this.i32(8);
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      if (--this.sinkTimer > 0) return;
+      this.state = 2;
+      this.flags = (this.flags & ~0x4000) >>> 0;
+    }
+    if (this.state !== 2) return;
+    if (r.motion === 0x3c6 && r.frame === 0x26) this.flags = (this.flags & ~0x100) >>> 0;
+    if (r.frame >= w.motions.frames(r.motion) - 1) {
+      this.state = 0;
+      this.flags = (this.flags & ~0x2000) >>> 0;
+      const next = this.recordNext;
+      this.behaviour = next === 0x15 ? 1 : next;
+      if (this.behaviour === 4) this.band(w);
+    }
+  }
+
+  /**
+   * Behaviour 27 (FUN_004476c0): under the water — motion 0xbb (byte +3 = 1: not drawn either, flags | 0x90000) for
+   * i32(+4) frames (flags | 0x2100); then shown, motion i32(+8) (0xb4: splashes 0x62 / 0x61 at frames 0x16 / 0x23,
+   * FUN_00412010), and at its end approach (1).
+   */
+  private surface(w: World) {
+    const r = this.rig;
+    if (this.state === 0) {
+      if (!(this.flags & 0x200000)) this.flags2 |= 0x100002;
+      else {
+        this.flags = (this.flags & ~0x200000) >>> 0;
+        this.flags2 |= 0x10;
+      }
+      this.flags = (this.flags | 0x2100) >>> 0;
+      this.flags2 &= ~0x20000000;
+      if (this.tail?.[3] === 1) {
+        this.hidden = true;
+        this.flags = (this.flags | 0x90000) >>> 0;
+      }
+      r.play(0xbb);
+      this.sinkTimer = this.i32(4);
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      if (--this.sinkTimer > 0) return;
+      this.hidden = false;
+      this.flags = (this.flags & ~0x90100) >>> 0;
+      r.play(this.i32(8));
+      this.state = 2;
+    }
+    if (this.state === 2) {
+      if (this.i32(8) === 0xb4 && (r.frame === 0x16 || r.frame === 0x23)) {
+        const p = this.place.pos;
+        w.addObject?.(new GroundEffect(w, { pos: [p[0], p[1], p[2]], kind: r.frame === 0x16 ? 0x62 : 0x61, facing: 1 }));
+      }
+      if (r.frame < w.motions.frames(r.motion) - 1) return;
+      this.state = 3;
+    }
+    this.behaviour = 1;
+    this.state = 0;
+    this.flags = (this.flags & ~0x2000) >>> 0;
+    this.flags2 = ((this.flags2 & ~0x100000) | 0x20000000) >>> 0;
+  }
+
+  /**
+   * Behaviour 31 (FUN_00447ec0): asleep (flags | 0x100) in motion i32(+8) from a random frame, uncounted, until event
+   * flag byte +4; then it joins (& ~0x10000, both counts + 1), after i32(+0xc) frames motion i32(+0x10), and once that
+   * is not 0x3c3 or has ended it approaches (1).
+   */
+  private dormant(w: World) {
+    const r = this.rig;
+    if (this.state === 0) {
+      this.flags = (this.flags | 0x100) >>> 0;
+      const m = this.i32(8);
+      r.blendTo(m, w.rand() % w.motions.frames(m), 5);
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      if (w.flags[this.tail?.[4] ?? 0] !== 1) return;
+      this.flags = (this.flags & ~0x10000) >>> 0;
+      w.enemies++;
+      w.attackers++;
+      this.sinkTimer = this.i32(0xc);
+      this.state = 2;
+    }
+    if (this.state === 2) {
+      if (--this.sinkTimer >= 1) return;
+      r.blendTo(this.i32(0x10), w.rand() % 10, 5);
+      this.state = 3;
+    }
+    if (this.state === 3 && (r.motion !== 0x3c3 || r.frame >= w.motions.frames(0x3c3) - 1)) {
+      this.behaviour = 1;
+      this.state = 0;
+      this.flags = (this.flags & ~0x100) >>> 0;
+    }
   }
 
   /** Behaviour and state to go back to after behaviour 45 (+0x1358 / +0x135c). */
@@ -1186,6 +1374,21 @@ export class Zombie implements GameObject, WordOwner {
     const j = this.rig.joints[hand]?.matrix;
     const p = j ? transformPoint(j, [0, 0, 0]) : this.place.pos;
     w.addObject?.(new ThrownItem(w, { pos: [p[0]!, p[1]!, p[2]!], model, player: this.victim, strong: this.kind === 7 }));
+  }
+
+  /** +0x38 bits 2 / 4: the counts DAT_00a3ba4a / DAT_00a39546 already dropped for it. */
+  private dropped = 0;
+  /** FUN_00445660: DAT_00a3ba4a − 1, once. */
+  private dropAttacker(w: World) {
+    if (this.dropped & 2) return;
+    this.dropped |= 2;
+    w.attackers--;
+  }
+  /** FUN_00445680: DAT_00a39546 − 1, once. */
+  private dropEnemy(w: World) {
+    if (this.dropped & 4) return;
+    this.dropped |= 4;
+    w.enemies--;
   }
 
   /** FUN_004444e0: leave the fight at once (counts, attack slot) and end. */
