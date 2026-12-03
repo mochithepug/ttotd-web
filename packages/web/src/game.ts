@@ -554,7 +554,9 @@ function draw(g: Game) {
   // The exe clears every frame to black (ID3DXContext SetClearColor(0, 0, 0, 1) once at start-up, Clear(3)
   // after BeginScene, FUN_004bf3c0) — not the fog colour: the title card shows on black.
   r.clear(0, 0, 0);
-  if (g.view) {
+  // the results screen (FUN_00492a60 → FUN_004884b0 unloads the stage's models; DAT_00a14048 | 0x10 hides the HUD):
+  // nothing of the scene, the word boxes or the typing HUD — black behind it
+  if (g.view && !g.world.resultsUp) {
     const opts = { world: identity(), view: g.view.view, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog };
     // light set 1 (the characters', FUN_004af880): its own colour / intensity / direction; fog stays set 0's. The boss
     // card's dimming (FUN_004251d0) touches set 0 only.
