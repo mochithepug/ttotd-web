@@ -32,6 +32,7 @@ import { SelectTask } from './objects/chapter-select.ts';
 import { createStage2Prop } from './objects/t41-stage2.ts';
 import { createType51 } from './objects/t51-bat.ts';
 import { createType53 } from './objects/t53-animal.ts';
+import { createType42 } from './objects/t42-hopper.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -61,6 +62,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x17:
       // FUN_0042f830: a wave
       return createWave(rec, w);
+    case 0x42:
+      return createType42(rec, w);
     case 0x53:
       return createType53(rec, w);
     case 0x51:

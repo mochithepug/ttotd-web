@@ -77,9 +77,13 @@ found / not ported. Each line: what, where to look in the game, what the port do
       decompile hides (per block).
     - The hp-2 doors' second half is added to the game outside the spawn; its collision mesh is registered the same way.
     - hp 15 makes nothing in Stage 2.
+15. **Type 0x42, the hopping blobs (blocks 21, 26).** A pack drops from the ceiling, lands, crawls and wobbles. One
+    at a time leaps at the player. Typed, they burst into a splat. One typed while still falling splits into two
+    halves in the exe (motions 0xc1 / 0xc2 via FUN_00476da0). The port gives it the same splat as the others. Block
+    21's kind 1 makes as many as there are free word slots. *Check:* how many drop there.
 
 ## Not ported yet (Stage 2)
 
-- Types 0x13 (scene objects), 0x15 (floating boards), 0x42 (a group of small enemies, blocks 21 / 26), 0x43 (an enemy,
+- Types 0x13 (scene objects), 0x15 (floating boards), 0x43 (an enemy,
   blocks 5 / 14); 0x2b (a flickering point light — no point lights yet); 0x24 kinds 133 / 233, 0x12 kind 23.
 - Civilian op 0x22 (timed voice lines).
