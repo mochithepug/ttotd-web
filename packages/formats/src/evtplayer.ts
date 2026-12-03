@@ -820,24 +820,37 @@ export class EventPlayer {
   private fades = new Map<string, { target: number; step: number }>();
   /** Set 1's fades (records @00a3b2e0). */
   private fades1 = new Map<string, { target: number; step: number }>();
-  private startFade(sub: number, a: number, step: number, which: 0 | 1 = 0) {
+  /**
+   * FUN_00450be0 (ops 0x23 / 0x27): fade entry `sub` to `a` over `frames` frames — each value's step is
+   * |target − current| / frames, taken at the start (0 frames: a step of 0). Entries 0 / 1 fog start / end, 2–4 the
+   * fog colour's red / green / blue (0–255), 5 all three to one value, 6–8 the light colour, 9 all of it, 10 the
+   * intensity; 0–1 and 6–10 take a float from the event data (FUN_0044e770).
+   */
+  private startFade(sub: number, a: number, frames: number, which: 0 | 1 = 0) {
     const fades = which ? this.fades1 : this.fades, light = which ? this.light1 : this.light;
-    const keys: Record<number, string[]> = { 0: ['fogStart'], 1: ['fogEnd'], 2: ['fogR'], 3: ['fogG'], 4: ['fogB'], 6: ['r'], 7: ['g'], 8: ['b'], 9: ['r', 'g', 'b'], 10: ['intensity'] };
+    const keys: Record<number, string[]> = { 0: ['fogStart'], 1: ['fogEnd'], 2: ['fogR'], 3: ['fogG'], 4: ['fogB'], 5: ['fogR', 'fogG', 'fogB'], 6: ['r'], 7: ['g'], 8: ['b'], 9: ['r', 'g', 'b'], 10: ['intensity'] };
     const ks = keys[sub];
     if (!ks) {
-      this.add('light', `fade sub ${sub} ${a} ${step} (not decoded)`);
+      this.add('light', `fade sub ${sub} ${a} ${frames} (not decoded)`);
       return;
     }
-    const target = sub >= 2 && sub <= 4 ? a / 255 : this.f32At(a);
+    const target = sub >= 2 && sub <= 5 ? a / 255 : this.f32At(a);
     if (target === undefined) return;
-    for (const k of ks) fades.set(k, { target, step: sub >= 2 && sub <= 4 ? step / 255 : step });
+    for (const k of ks) {
+      const cur = this.lightValue(light, k);
+      fades.set(k, { target, step: frames ? Math.abs(target - cur) / frames : 0 });
+    }
     if (sub <= 1) light.fog = true;
-    this.add('light', `${which ? 'character ' : ''}fade ${ks.join('/')} → ${target.toFixed(2)} by ${step}/frame`);
+    this.add('light', `${which ? 'character ' : ''}fade ${ks.join('/')} → ${target.toFixed(2)} over ${frames} frames`);
+  }
+
+  private lightValue(L: SceneLight, k: string): number {
+    return ({ fogStart: L.fogStart, fogEnd: L.fogEnd, fogR: L.fogColor[0], fogG: L.fogColor[1], fogB: L.fogColor[2], r: L.color[0], g: L.color[1], b: L.color[2], intensity: L.intensity } as Record<string, number>)[k]!;
   }
 
   private stepFades(which: 0 | 1 = 0) {
     const L = which ? this.light1 : this.light, fades = which ? this.fades1 : this.fades;
-    const get = (k: string) => ({ fogStart: L.fogStart, fogEnd: L.fogEnd, fogR: L.fogColor[0], fogG: L.fogColor[1], fogB: L.fogColor[2], r: L.color[0], g: L.color[1], b: L.color[2], intensity: L.intensity })[k]!;
+    const get = (k: string) => this.lightValue(L, k);
     const set = (k: string, v: number) => {
       if (k === 'fogStart') L.fogStart = v;
       else if (k === 'fogEnd') L.fogEnd = v;

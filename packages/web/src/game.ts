@@ -713,6 +713,12 @@ function stepFrame(g: Game, enter: boolean) {
     endGame();
     return;
   }
+  // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
+  // mode goes back to the title
+  if (playMode && p.done) {
+    endGame();
+    return;
+  }
   const c = g.stepper.camera;
   if (c) {
     g.view = { view: mul(g.world.view, D3D_VIEW_FLIP), eye: c.eye, game: g.world.view };

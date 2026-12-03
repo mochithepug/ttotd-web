@@ -943,7 +943,15 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
         }
       }
       s.step(enter);
-      results ??= s.objects.map((o) => o.obj).find((o): o is Results => o instanceof Results);
+      if (!results) {
+        results = s.objects.map((o) => o.obj).find((o): o is Results => o instanceof Results);
+        // the stage's end (block 14): light and fog faded out together (FUN_00450be0 entry 5 — the fog colour to 0
+        // over 30 frames); a red fog left on would show the stage as a red silhouette
+        if (results) {
+          expect(s.player.light.color).toEqual([0, 0, 0]);
+          expect(s.player.light.fogColor).toEqual([0, 0, 0]);
+        }
+      }
       const v = s.world.results;
       if (v) {
         const shown = (e: number) => v.layout.elements[e]!.shown;
