@@ -986,6 +986,32 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(entry).toBe(false);
   });
 
+  it("Zeal's death: the camera circles him (FUN_004b5f60) even while fight_over(3) holds the camera", () => {
+    const s = loadScene(dir!, 1, 14, Infinity, true);
+    const eyes: number[][] = [];
+    let held = false, prev: readonly number[] | undefined;
+    for (let f = 0; f < 60 * 150; f++) {
+      for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
+        s.type(b.word);
+        break;
+      }
+      s.step();
+      const d = s.objects.map((o) => o.obj).find((o): o is BossDaemon => o instanceof BossDaemon);
+      if (d?.dead) break;
+      // the camera shows last frame's override (objects run after the camera)
+      if (d?.behaviour === 3 && prev) {
+        held ||= !!s.player.cameraHeld;
+        eyes.push([...s.world.eye]);
+        expect(s.world.eye.map((v) => Math.round(v * 100))).toEqual(prev.map((v) => Math.round(v * 100)));
+      }
+      prev = s.world.cameraOverride ? [...s.world.cameraOverride.eye] : undefined;
+    }
+    expect(held).toBe(true);
+    expect(eyes.length).toBeGreaterThan(250);
+    const first = eyes[10]!, last = eyes[eyes.length - 1]!;
+    expect(Math.hypot(first[0]! - last[0]!, first[2]! - last[2]!)).toBeGreaterThan(3); // it moved round him (8 units a frame: ~13° over the 300 frames)
+  });
+
   it('block 11 → 14: no camera snap — the fight ends at its base, fight_over(3) holds the camera (FUN_0040cb40)', () => {
     const s = loadScene(dir!, 1, 11, Infinity, true);
     let prevYaw: number | undefined, prevEye: number[] | undefined, prevPath = -1, worst = 0, move = 0, reached = false;

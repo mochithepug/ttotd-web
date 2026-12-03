@@ -379,9 +379,17 @@ export class FrameStepper {
 
   private updateCamera() {
     const p = this.player, shot = p.shot, w = this.world;
-    // FUN_0040cb40 (ops 0x31 / 0x32 with 3): the camera holds as it was until the next camera command — only the
-    // hit shake moves the look
+    // FUN_0040cb40 (ops 0x31 / 0x32 with 3): the camera shows its current eye / target (DAT_00a149e0 …) until the next
+    // camera command — held as it was, unless an object writes them each frame (the boss daemon's death circle,
+    // FUN_004b5f60), which then shows; the hit shake still moves the look
     if (p.cameraHeld && this.camera) {
+      const o = w.cameraOverride;
+      if (o) {
+        const c = cameraFromSample({ eye: [...o.eye], target: [...o.target], roll: 0 });
+        this.camera = c;
+        w.eye = c.eye;
+        w.view = cameraView(c);
+      }
       this.stepShake(w);
       return;
     }
