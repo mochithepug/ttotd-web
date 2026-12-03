@@ -12,6 +12,7 @@ import { Daemon } from './objects/t22-daemon.ts';
 import { OpeningCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
+import { OpeningCard } from './objects/opening-card.ts';
 import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
@@ -43,7 +44,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x30:
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:
-      return new TitleCard();
+      // FUN_00422c00: on screen 0xb (the opening) FUN_004236d0's card
+      return w.screen === 0xb ? new OpeningCard() : new TitleCard();
     case 0x61:
       // FUN_00492a60: the stage results screen
       return w.pe ? new Results(w, w.pe, (w.stage ?? 1) - 1) : undefined;

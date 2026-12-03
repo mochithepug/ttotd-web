@@ -9,7 +9,7 @@ describe('opening title card (FUN_004236d0)', () => {
     for (;;) {
       n++;
       const over = c.step(++counter);
-      pics.push(c.draw()!);
+      pics.push(c.picture()!);
       if (over) break;
     }
     expect(n).toBe(200);

@@ -5,19 +5,51 @@
  */
 import { parseWav, readSoundTables, resolveSound, type PeImage, type SoundTables } from '@ttotd/formats';
 
+/** One audio context for every screen: a new one made without a recent key press or click starts muted. */
+let shared: AudioContext | undefined;
+let sharedMaster: GainNode | undefined;
+/** The music playing, kept across screens (the opening's track runs on into the title and the menu). */
+const track: { src?: AudioBufferSourceNode; path?: string } = {};
+
+/** Call from a key press / click: lets the shared context play (the browser's autoplay rule). */
+export function unlockAudio() {
+  if (shared?.state === 'suspended') void shared.resume();
+}
+
+/**
+ * Whether the page may play sound now: makes the shared context and lets it try to start; false when the browser
+ * keeps it held until a key press or click (its autoplay rule).
+ */
+export async function audioAllowed(): Promise<boolean> {
+  shared ??= new AudioContext();
+  if (shared.state === 'running') return true;
+  await Promise.race([shared.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 300))]);
+  return (shared.state as AudioContextState) === 'running';
+}
+
+/** The browser is holding the sound back until the page gets a key press or click. */
+export function audioBlocked() {
+  return shared?.state === 'suspended';
+}
+
 export class GameSound {
   private ctx?: AudioContext;
   private master?: GainNode;
   private readonly tables: SoundTables;
   private readonly buffers = new Map<string, Promise<{ buf: AudioBuffer; loop?: [number, number] } | undefined>>();
-  private music?: AudioBufferSourceNode;
-  private musicPath?: string;
   private voice?: AudioBufferSourceNode;
   private readonly effects = new Set<AudioBufferSourceNode>();
   /** Looping effects by id (the rain, a burning car…), stopped by their _OFF ids. */
   private readonly loops = new Map<number, AudioBufferSourceNode>();
   private readonly read: (path: string) => Promise<Uint8Array | undefined>;
   muted = false;
+  /**
+   * FUN_00495660's music table: the typing-mode table (@005c8f68) only on screen 6 in typing mode; every other
+   * screen (the opening, the title, the menu) uses the arcade one (@005c8ec4).
+   */
+  arcadeMusic = false;
+  /** Music requests ignored (the track playing is kept). */
+  holdMusic = false;
   /** The master volume, 0–1 (kept in local storage). */
   private volume = GameSound.savedVolume();
 
@@ -52,10 +84,14 @@ export class GameSound {
 
   private audio(): AudioContext {
     if (!this.ctx) {
-      this.ctx = new AudioContext();
-      this.master = this.ctx.createGain();
+      this.ctx = shared ??= new AudioContext();
+      // one volume node too: a track carried into the next screen follows the volume button
+      if (!sharedMaster) {
+        sharedMaster = this.ctx.createGain();
+        sharedMaster.connect(this.ctx.destination);
+      }
+      this.master = sharedMaster;
       this.master.gain.value = this.volume * 0.8;
-      this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -90,7 +126,7 @@ export class GameSound {
   /** FUN_00495660(id). */
   play(id: number) {
     if (this.muted) return;
-    const r = resolveSound(this.tables, id);
+    const r = resolveSound(this.tables, id, this.arcadeMusic);
     if (!r) return;
     if (r.kind === 'stop') {
       if (r.what === 'music') this.stopMusic();
@@ -103,19 +139,20 @@ export class GameSound {
       return;
     }
     if (r.kind === 'effect' && r.loop && this.loops.has(id)) return; // already looping
-    if (r.kind === 'music' && this.musicPath === r.path && this.music) return;
-    if (r.kind === 'music') this.musicPath = r.path;
+    if (r.kind === 'music' && this.holdMusic) return;
+    if (r.kind === 'music' && track.path === r.path && track.src) return;
+    if (r.kind === 'music') track.path = r.path;
     void this.load(r.path).then((b) => {
       if (!b || this.muted) return;
-      if (r.kind === 'music' && this.musicPath !== r.path) return; // replaced meanwhile
+      if (r.kind === 'music' && track.path !== r.path) return; // replaced meanwhile
       const ctx = this.audio(), src = ctx.createBufferSource();
       src.buffer = b.buf;
       src.connect(this.master!);
       if (r.kind === 'music') {
-        this.music?.stop();
+        track.src?.stop();
         src.loop = true;
         if (b.loop) [src.loopStart, src.loopEnd] = b.loop;
-        this.music = src;
+        track.src = src;
       } else if (r.kind === 'voice') {
         this.voice?.stop();
         this.voice = src;
@@ -134,9 +171,9 @@ export class GameSound {
   }
 
   stopMusic() {
-    this.music?.stop();
-    this.music = undefined;
-    this.musicPath = undefined;
+    track.src?.stop();
+    track.src = undefined;
+    track.path = undefined;
   }
 
   stopVoice() {
@@ -144,9 +181,9 @@ export class GameSound {
     this.voice = undefined;
   }
 
-  /** Everything off (leaving the game). */
-  stopAll() {
-    this.stopMusic();
+  /** Everything off (leaving the game); `keepMusic`: the track plays on into the next screen. */
+  stopAll(keepMusic = false) {
+    if (!keepMusic) this.stopMusic();
     this.stopVoice();
     for (const e of this.effects) e.stop();
     this.effects.clear();

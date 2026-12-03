@@ -181,6 +181,8 @@ export interface World {
   sound?(id: number): void;
   /** The stage (1-based; the results screen's history and defaults). */
   stage?: number;
+  /** The top-level screen (DAT_00a3b858) when not a stage's play (0xb / 0xa: the opening scenes). */
+  screen?: number;
   /** The results screen (objects/results.ts) for the screen layer; resultsUp while it runs. */
   results?: import('../objects/results.ts').ResultsView;
   resultsUp?: boolean;

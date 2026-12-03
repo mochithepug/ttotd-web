@@ -4,7 +4,7 @@
  * the registry picks the class for a spawn record's type, unported types are skipped), then drawing.
  * Fights last until their enemies are dead (typing kills them; damage to the player is not ported yet).
  */
-import { GameSound } from './sound.ts';
+import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
 import {
   CameraFile,
   DEFAULT_SCENE_LIGHT,
@@ -70,8 +70,27 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
  */
 const CINE_SLIDE = 20;
 
+/** A scripted scene that is not a stage's play: the opening (screens 0xb / 0xa). */
+export interface SceneSpec {
+  fs: GameFS;
+  /** DAT_00a3b858. */
+  screen: number;
+  /** The event table (load_stage_evtbl with DAT_00a10c08 = stage − 1). */
+  evt: string;
+  /** The camera file its paths are in. */
+  cam: string;
+  /** When the script has run out (FUN_0044e980: DAT_00a39678 → FUN_00472210, the next screen). */
+  next: () => void;
+  /**
+   * The track from the screen before plays on and the script's own music requests are ignored (part 2: the user's
+   * capture of the original has HOD1_ADV through it, not the ADV_AR its script asks for).
+   */
+  keepMusic?: boolean;
+}
+
 interface Game {
   stage: number;
+  scene?: SceneSpec;
   /** Stage scenery by area (FUN_004031b0's tables); the event script picks the area (op 0x29). */
   areas: StageAreas;
   sky: Sky;
@@ -225,11 +244,11 @@ function motionLibrary(a: Assets): MotionLib & { preload(): Promise<void> } {
  * `at`: fast-forward this many 60 Hz frames before showing (for exact screenshots). `block`: start at this event
  * block (debug) — the blocks on the way are not played, only their lasting state is set (EventPlayer.prime).
  */
-export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
-  quitGame();
+export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?: SceneSpec) {
+  quitGame(scene?.keepMusic);
   const my = ++token;
   $('game').hidden = false;
-  $('game-help').textContent = playMode ? 'Enter: skip scene · Esc: back to the title' : 'Enter: skip scene · Esc: quit';
+  $('game-help').textContent = scene ? 'Enter: to the title' : playMode ? 'Enter: skip scene · Esc: back to the title' : 'Enter: skip scene · Esc: quit';
   (document.activeElement as HTMLElement | null)?.blur();
   setStatus('Loading…');
   if (assets?.fs !== fs) {
@@ -245,8 +264,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   await Promise.all([...new Set(areas.areas.flat().map((m) => m.model))].map((id) => loadModel(a, id)));
   if (my !== token) return;
 
-  const slot = readCameraSlots(a.pe).find((x) => x.file === `cp_st${stage}.bin`);
-  const evtName = STAGE_EVENT_FILES[stage - 1];
+  const slot = readCameraSlots(a.pe).find((x) => x.file === (scene?.cam ?? `cp_st${stage}.bin`));
+  const evtName = scene?.evt ?? STAGE_EVENT_FILES[stage - 1];
   if (!slot || !evtName || !fs.has(`cam/${slot.file}`) || !fs.has(`evt/${evtName}`)) {
     setStatus(`Stage ${stage}: camera or event file missing`);
     return;
@@ -279,12 +298,18 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     if (id > 0) await loadSprite(a, id);
   }
   await loadSprite(a, 0x652);
+  // the opening's card (screen 0xb, objects/opening-card.ts)
+  if (scene?.screen === 0xb) await Promise.all(OPENING_CARD_TILES.map((id) => loadSprite(a, id)));
+  // "PRESS ENTER KEY" (FUN_00410ee0 on the screens flagged @004de038: 0xa, 0xb among them)
+  if (scene) await loadSprite(a, 0x974);
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   // the game's sounds (FUN_00495660 → web sound.ts): the WAVs of the player's own game folder
-  gameSound?.stopAll();
+  gameSound?.stopAll(scene?.keepMusic);
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
   const sound = gameSound;
+  sound.arcadeMusic = !!scene; // FUN_00495660: the typing table only on screen 6
+  sound.holdMusic = !!scene?.keepMusic;
   // the volume button: 100 → 66 → 33 → off → 100 % (kept in local storage)
   const vol = $<HTMLButtonElement>('game-volume');
   const showVol = () => (vol.textContent = sound.level > 0 ? `♪ ${Math.round(sound.level * 100)}%` : '♪ off');
@@ -383,6 +408,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     players: [{ lives: startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
     civilians: 0,
     stage,
+    screen: scene?.screen,
     sound: (id) => sound.play(id),
     // each stage's top 10 (objects/name-entry.ts) — kept in this browser
     highScores: {
@@ -453,7 +479,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
   const boxes = new WordBoxes(a.pe, deck);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into
   const coliFile = async (n: string) => (fs.has(`coli/${n}`) ? await a.file(`coli/${n}`) : undefined);
-  const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), await coliFile(coliFileName(a.pe, stage)));
+  const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), scene ? undefined : await coliFile(coliFileName(a.pe, stage)));
   if (my !== token) return;
   const stepper = new FrameStepper(player, world, boxes, (id, t) => {
     // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
@@ -463,14 +489,14 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
     return j < 0 ? undefined : objPaths!.file.sample(j, t);
   }, a.pe, coli);
   game = {
-    stage, areas, sky: new Sky(readSkyTable(a.pe)), camFile, camIds: slot.ids, player, world, stepper, boxes,
+    stage, scene, areas, sky: new Sky(readSkyTable(a.pe)), camFile, camIds: slot.ids, player, world, stepper, boxes,
     get objects() {
       return stepper.objects.map((o) => o.obj);
     },
     acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0,
   };
   // debug: the running game for inspection from the console / test scripts
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSound: () => gameSound, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
   // dev: `results` opens the results screen at once with sample statistics (objects/results.ts)
   if (new URLSearchParams(location.search).has('dev') && new URLSearchParams(location.search).has('results')) {
     const st = statsOf(world, 0);
@@ -511,19 +537,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0) {
 interface BootRun {
   fs: GameFS;
   logos: BootLogos;
-  /** Screen 0xb's first object (adv2evtbl script 1: type 0x60 → FUN_004236d0); the rest of the opening not ported. */
-  card?: OpeningCard;
-  /** g_rng_counter: +1 every frame. */
-  counter: number;
-  /** The card's tiles are loaded (while the logos show). */
-  tiles?: Promise<unknown>;
   acc: number;
   last: number;
 }
 let boot: BootRun | undefined;
 
-/** Screen 0xf: the two logos; screen 0xb: the opening's title card (the story scenes after it and screen 0xa not
- *  ported yet); then the title. */
+/** Screen 0xf: the two logos; then the opening (screen 0xb); then the title. */
 export async function startBoot(fs: GameFS) {
   playMode = true;
   quitGame();
@@ -538,8 +557,7 @@ export async function startBoot(fs: GameFS) {
   for (const id of BOOT_LOGOS) await loadSprite(a, id);
   if (my !== token) return;
   renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
-  boot = { fs, logos: new BootLogos(), counter: 0, acc: 0, last: performance.now() };
-  boot.tiles = Promise.all(OPENING_CARD_TILES.map((id) => loadSprite(a, id)));
+  boot = { fs, logos: new BootLogos(), acc: 0, last: performance.now() };
   setStatus('');
   $('game-help').textContent = document.body.classList.contains('play') ? '' : 'Esc: back to the tools';
   raf = requestAnimationFrame(bootFrame);
@@ -553,16 +571,8 @@ function bootFrame(now: number) {
   b.last = now;
   for (let n = 0; b.acc >= 1 && n < 8; n++) {
     b.acc -= 1;
-    b.counter++;
-    if (!b.card) {
-      // FUN_00472210 → screen 0xb (texture set 0x1fd loaded by the script's op 0x54; here: wait for the tiles)
-      if (b.logos.step()) {
-        if (!b.tiles) continue;
-        void b.tiles.then(() => { if (boot === b) b.card = new OpeningCard(); });
-        b.tiles = undefined;
-      }
-    } else if (b.card.step(b.counter)) {
-      void startTitle(b.fs); // flag 248 → the story scenes (not ported) … → screen 0xa (not ported) → 3
+    if (b.logos.step()) {
+      void startOpening(b.fs); // FUN_00472210 → screen 0xb
       return;
     }
   }
@@ -581,22 +591,51 @@ function bootFrame(now: number) {
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, cv.width, cv.height);
   const s = cv.width / 640;
-  const picture = b.card?.draw();
-  if (picture !== undefined) {
-    // FUN_00493d60: top-left, scale 1
-    for (const t of openingCardTiles(picture)) {
-      const img = spriteImages.get(t.id);
-      if (img) blit(ctx, img, t.x * s, t.y * s, img.width * s, img.height * s);
-    }
-    return;
-  }
-  const d = b.card ? undefined : b.logos.draw();
+  const d = b.logos.draw();
   const img = d && spriteImages.get(d.id);
   if (!d || !img) return;
   // FUN_00493cb0: (320, 240), flags 10 — centred
   ctx.globalAlpha = Math.max(0, Math.min(1, d.alpha));
   blit(ctx, img, (320 - img.width / 2) * s, (240 - img.height / 2) * s, img.width * s, img.height * s);
   ctx.globalAlpha = 1;
+}
+
+/**
+ * The opening (next-screen table @005b8af0: 0xf → 0xb → 0xa → 3). Screen 0xb (FUN_00401160): DAT_00a10c08 = 0xd,
+ * adv2evtbl.bin — the card, then the story (camera paths 0x22… of cp_demo2.bin). Screen 0xa (FUN_00401000):
+ * DAT_00a10c08 = 0xc, advevtbl.bin (paths 0x00… of cp_demo.bin). Each ends when its script runs out (FUN_0044e980 →
+ * DAT_00a39678 → FUN_00472210).
+ */
+/**
+ * Port only: when the browser holds sound back until the page is clicked or a key pressed (its autoplay rule), a
+ * full-screen gate waits for that first, so the opening is not played silent.
+ */
+async function soundGate(): Promise<void> {
+  if (await audioAllowed()) return;
+  const gate = document.createElement('div');
+  gate.id = 'sound-gate';
+  gate.innerHTML = '<div class="sound-gate-text">CLICK OR PRESS ANY KEY TO START</div><div class="sound-gate-note">The browser plays sound only after a click or key press.</div>';
+  document.body.append(gate);
+  await new Promise<void>((done) => {
+    const go = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.removeEventListener('keydown', go, true);
+      window.removeEventListener('pointerdown', go, true);
+      unlockAudio();
+      gate.remove();
+      done();
+    };
+    window.addEventListener('keydown', go, true);
+    window.addEventListener('pointerdown', go, true);
+  });
+}
+
+export async function startOpening(fs: GameFS) {
+  await soundGate();
+  playMode = true;
+  const part2 = () => void startGame(fs, 13, 0, 0, { fs, screen: 0xa, evt: 'advevtbl.bin', cam: 'cp_demo.bin', next: () => void startTitle(fs), keepMusic: true });
+  return startGame(fs, 14, 0, 0, { fs, screen: 0xb, evt: 'adv2evtbl.bin', cam: 'cp_demo2.bin', next: part2 });
 }
 
 export function quitBoot() {
@@ -655,6 +694,8 @@ export async function startTitle(fs: GameFS) {
   gameSound?.stopAll();
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
   const sound = gameSound;
+  // FUN_004959f0 at the set-up: the sounds and the music stop — the title and the menu have no music, only the voice
+  sound.arcadeMusic = true;
   const rng = new CrtRand(Date.now() & 0x7fffffff);
   const light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   // the original opens on the logo (DAT_005f2c88 set at the title's set-up): no intro
@@ -777,6 +818,7 @@ export async function startModeSelect(fs: GameFS) {
   gameSound?.stopAll();
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
   const sound = gameSound;
+  sound.arcadeMusic = true; // FUN_004959f0 at the set-up: no music
   sound.play(0x20000131); // FUN_00497f00's set-up: the voice
   menu = { fs, menu: new ModeSelect(0), up: false, down: false, enter: false, acc: 0, last: performance.now() };
   setStatus('');
@@ -852,11 +894,12 @@ export function quitTitle() {
   $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
-export function quitGame() {
+/** `keepMusic`: the track plays on into the next screen (the opening → the title → the menu). */
+export function quitGame(keepMusic = false) {
   quitBoot();
   quitTitle();
   quitMenu();
-  gameSound?.stopAll();
+  gameSound?.stopAll(keepMusic);
   gameSound = undefined;
   token++;
   cancelAnimationFrame(raf);
@@ -902,6 +945,12 @@ function frame(now: number) {
     g.acc -= 1;
     const enter = g.enter;
     g.enter = false;
+    // FUN_0040eae0, screens 0xa / 0xb: Enter after frame 2 → sound 0x121a9, FUN_0044e6b0, DAT_005f2c88 = 1, the title
+    if (g.scene && enter && g.world.frame > 2) {
+      const fs = g.scene.fs;
+      void startTitle(fs).then(() => gameSound?.play(0x121a9));
+      return;
+    }
     stepFrame(g, enter);
   }
   draw(g);
@@ -921,6 +970,10 @@ function stepFrame(g: Game, enter: boolean) {
   }
   // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
   // mode goes back to the title
+  if (g.scene && p.done) {
+    g.scene.next();
+    return;
+  }
   if (playMode && p.done) {
     endGame();
     return;
@@ -1093,10 +1146,14 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   chEl.hidden = true; // drawn from the exe's sprites (drawTitle)
   // continue / game over are drawn from the exe's sprites (drawTitle) — no extra text, as in the original
   $('game-continue').hidden = true;
+  // the browser's autoplay rule: say so on the volume button until a key press or click lets the sound play
+  const vol = $('game-volume'), level = gameSound?.level ?? 1;
+  const label = audioBlocked() ? '♪ click for sound' : level > 0 ? `♪ ${Math.round(level * 100)}%` : '♪ off';
+  if (vol.textContent !== label) vol.textContent = label;
   // the debug line (lives · rank · word level) only in the dev mode
   const dev = new URLSearchParams(location.search).has('dev');
-  $('game-debug').textContent = dev && me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
-  if (p.done) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
+  $('game-debug').textContent = dev && !g.scene && me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
+  if (p.done && !g.scene) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
   else setStatus(g.note ?? '');
 }
 
@@ -1360,6 +1417,21 @@ function drawTitle(g: Game, rect: DOMRect) {
     for (const l of mc.image) put(l.sprite, l.x, l.y, mc.imageAlpha);
     ctx.globalAlpha = 1;
   }
+  // the opening's card: a full-screen picture of 75 tiles, top-left (FUN_00493d60)
+  const oc = g.objects.find((o): o is OpeningCard => o instanceof OpeningCard);
+  const pic = oc?.picture();
+  if (pic !== undefined) {
+    for (const t of openingCardTiles(pic)) {
+      const img = spriteImages.get(t.id);
+      if (img) blit(ctx, img, t.x * s, t.y * s, img.width * s, img.height * s);
+    }
+  }
+  // FUN_00410ee0: "PRESS ENTER KEY" 0x974 top-left at (160, 334) after frame 3, 32 frames on / 32 off (its own
+  // counter from the screen's set-up, FUN_00410eb0)
+  if (g.scene && g.world.frame > 3 && (g.world.frame & 0x20) === 0) {
+    const img = spriteImages.get(0x974);
+    if (img) blit(ctx, img, 160 * s, 334 * s, img.width * s, img.height * s);
+  }
   const card = g.objects.find((o): o is TitleCard => o instanceof TitleCard);
   const images = titleImages.get(g.stage);
   if (!card || !images) return;
@@ -1378,7 +1450,10 @@ function setStatus(text: string) {
   if (el.textContent !== text) el.textContent = text;
 }
 
+// the browser lets sound play only after a key press or click on the page
+window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', (e) => {
+  unlockAudio();
   if ($('game').hidden) return;
   // the mode select: Up / Down, Enter; Esc back to the title (a port convenience)
   if (menu) {

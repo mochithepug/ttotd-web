@@ -9,6 +9,9 @@
  * Then count − 1; below 1: flag 248 (DAT_00a397b8), texture set 0x1fd released, DAT_00a14048 & ~0x20, gone.
  */
 
+import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { TITLE_CARD_FLAG } from './t60-titlecard.ts';
+
 export const OPENING_CARD_PICTURES = [0x4b4, 0x4ff, 0x54a, 0x595, 0x5e0];
 const LATE_PICTURES = [0x5e0, 0x4ff, 0x595, 0x5e0, 0x4ff];
 const LENGTH = 200;
@@ -21,21 +24,36 @@ export function openingCardTiles(picture: number): { id: number; x: number; y: n
   return Array.from({ length: 75 }, (_, k) => ({ id: picture + k, x: (k % 5) * 128, y: Math.trunc(k / 5) * 32 }));
 }
 
-export class OpeningCard {
+export class OpeningCard implements GameObject {
   /** obj +0x11c. */
   count = LENGTH;
-  private picture?: number;
+  dead?: boolean;
+  private shown?: number;
+
+  /** As a game object: DAT_00a14048 bit 0x20 while up (the scenery is not drawn), flag 248 when over. */
+  update(w: Pick<World, 'frame' | 'titleUp' | 'flags'>) {
+    const over = this.step(w.frame);
+    w.titleUp = !over;
+    if (over) {
+      w.flags[TITLE_CARD_FLAG] = 1;
+      this.dead = true;
+    }
+  }
 
   /** One frame with the game's frame counter. True once over (the frame flag 248 is set). */
   step(counter: number): boolean {
     if (this.count < 1) return true;
     const table = this.count < 0x49 && this.count > 0x3b ? LATE_PICTURES : OPENING_CARD_PICTURES;
-    this.picture = table[((counter % 10) & ~1) / 2]!;
+    this.shown = table[((counter % 10) & ~1) / 2]!;
     return --this.count < 1;
   }
 
   /** The picture drawn this frame. */
-  draw(): number | undefined {
-    return this.picture;
+  picture(): number | undefined {
+    return this.shown;
+  }
+
+  draw(): DrawItem[] {
+    return [];
   }
 }
