@@ -134,8 +134,9 @@ export class WordBox {
       }
     }
     // FUN_004b2a30 in mode 6 (DAT_00a3baa8 = 0 in play): only while words are allowed (DAT_00a3b7c0 — the letterbox
-    // task sets it as the bars slide away and clears it once they are back in, core/frame.ts stepHud)
-    if (w.hud && !w.hud.wordsOn) return;
+    // task sets it as the bars slide away and clears it once they are back in, core/frame.ts stepHud); on the other
+    // screens (the demo, 5) always
+    if (w.hud && !w.hud.wordsOn && w.screen === undefined) return;
     const f = o.wordFlags;
     // FUN_004b2a30: the usual conditions, or word flag 0x200 (always — thrown items)
     const may =
@@ -180,7 +181,8 @@ export class WordBox {
     const key = w.key, f = w.typingFlags ?? 0;
     if (f & 0xc) {
       // flags 4 / 8 (the challenge's end): FUN_004b3080 / FUN_004b4260 mode 1 — the word's own next letter, no key
-      if (w.targets[0] === -1 && f & 4 && !(this.owner.wordFlags & 0x800000)) {
+      // (the demo, screen 5: instead only not player 2's target — never set here)
+      if (w.targets[0] === -1 && f & 4 && (w.screen === 5 || !(this.owner.wordFlags & 0x800000))) {
         w.targets[0] = this.slot;
         w.typingFlags = (f & ~4) | 8;
       }

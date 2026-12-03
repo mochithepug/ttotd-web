@@ -198,10 +198,17 @@ export class EventPlayer {
     this.opts = { holdFrames: 180, choice: 0, gameMode: 0, players: 1, followBlocks: true, ...opts };
   }
 
-  start(block: number) {
+  /**
+   * Start `block` at its first script — or, `fromEntry0`, at entry 0 of its list, the set-up the exe starts with when
+   * DAT_00a11850 = 0 (FUN_0044e780: the demo and the how-to-play, screens 5 / 9): the area, the HUD, … then on to
+   * entry 1 (op 0x4f).
+   */
+  start(block: number, fromEntry0 = false) {
     this.block = block;
-    this.scriptIndex = 0;
-    this.pc = this.ef.blocks()[block]?.scripts[0];
+    const b = this.ef.blocks()[block];
+    const e0 = fromEntry0 && b ? this.ef.offsetOf(b.entries[0] ?? 0) : undefined;
+    this.scriptIndex = e0 !== undefined ? -1 : 0;
+    this.pc = e0 ?? b?.scripts[0];
     this.timer = 0;
     this.halted = false;
     this.done = this.pc === undefined;

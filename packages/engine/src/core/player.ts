@@ -59,11 +59,34 @@ export function restartAttackTimer(w: World) {
   w.attackTimer = pe ? pe.i32(pe.u32(0x005ea674 + 2 * 4) + rank * 4) : 390;
 }
 
+/**
+ * The gameplay demo's typist (screen 5: FUN_00483770 → FUN_00453e10, player 1, before the enemies and their boxes):
+ * one life always; the attack timer restarted (FUN_004b1410(2)); the demo flags cleared (FUN_004b2770), then
+ * FUN_004b27e0 — flags 4 | 8, a box takes the target and types its own next letter (objects/wordbox.ts) — with no
+ * target at 1 in 60 (crt_rand % 0x3c), with one at 1 in 15. FUN_004b27e0 counts its calls without a target
+ * (DAT_00839d14); at 61 the count and flags 4 / 8 are cleared.
+ */
+export function demoTypist(w: World) {
+  const s = w.players?.[0];
+  if (s) s.lives = 1;
+  restartAttackTimer(w);
+  w.typingFlags = 0;
+  const odds = w.targets[0] === -1 ? 0x3c : 0xf;
+  if (w.rand() % odds !== 0) return;
+  if (w.targets[0] === -1) w.demoAims = (w.demoAims ?? 0) + 1;
+  w.typingFlags = 4 | 8;
+  if ((w.demoAims ?? 0) > 0x3c) {
+    w.demoAims = 0;
+    w.typingFlags = 0;
+  }
+}
+
 /** FUN_004846d0: an attack reaches player `p`. Returns whether it counted. */
 export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
   const s = w.players?.[p];
-  // FUN_00484850 (mode 6): hits count in player states 1, 4 (the continue countdown) and 5 (playing)
-  if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over') return false;
+  // FUN_00484850 (mode 6): hits count in player states 1, 4 (the continue countdown) and 5 (playing); never in the
+  // gameplay demo (screen 5)
+  if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over' || w.screen === 5) return false;
   s.lives--;
   w.clearChallenge?.(); // DAT_0087b95c = 0: a running challenge fails
   s.hits++;

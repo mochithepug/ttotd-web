@@ -128,6 +128,8 @@ export interface World {
    * a key, 0x40 … and that finishes the word (FUN_004b27e0); cleared by FUN_004b27c0 / FUN_004b2700(p, 1).
    */
   typingFlags?: number;
+  /** DAT_00839d14: the gameplay demo's aims without a target (core/player.ts demoTypist). */
+  demoAims?: number;
   /**
    * The letterbox (FUN_0047f4a0): `bars` 1 = the cinematic bars in, 0 = gone (gameplay: the lives are shown, mode 2);
    * `setHudMode` writes DAT_00a3e7b4 (civilian op 0x1B).

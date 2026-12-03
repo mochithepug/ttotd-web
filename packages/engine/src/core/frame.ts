@@ -8,7 +8,7 @@
 import { identity, invert, rotateXLocal, rotateYLocal, translateLocal, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
-import { anyonePlaying, tickPlayers } from './player.ts';
+import { anyonePlaying, demoTypist, tickPlayers } from './player.ts';
 import { Challenge } from '../objects/challenge.ts';
 import { Scenery } from '../objects/t41-scenery.ts';
 import { MissionCard } from '../objects/mission-card.ts';
@@ -324,6 +324,7 @@ export class FrameStepper {
       itemTimerTick(w);
     }
     w.key = this.keys.shift();
+    if (w.screen === 5) demoTypist(w);
     w.camPath = this.base ? this.base.path : (p.shot?.pathId ?? -1);
     w.camTime = this.base ? this.base.time : p.timer;
     w.enter = enter;

@@ -70,15 +70,17 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
  */
 const CINE_SLIDE = 20;
 
-/** A scripted scene that is not a stage's play: the opening (screens 0xb / 0xa). */
+/** A scripted scene that is not a stage's play: the opening (screens 0xb / 0xa), the gameplay demo (screen 5). */
 export interface SceneSpec {
   fs: GameFS;
   /** DAT_00a3b858. */
   screen: number;
-  /** The event table (load_stage_evtbl with DAT_00a10c08 = stage − 1). */
-  evt: string;
-  /** The camera file its paths are in. */
-  cam: string;
+  /** The event table (load_stage_evtbl with DAT_00a10c08 = stage − 1); default the stage's. */
+  evt?: string;
+  /** The camera file its paths are in; default the stage's. */
+  cam?: string;
+  /** Screen 5: frames it lasts (DAT_005fa14c — over below 4) and the music asked for at its frame 2. */
+  demo?: { frames: number; music: number };
   /** When the script has run out (FUN_0044e980: DAT_00a39678 → FUN_00472210, the next screen). */
   next: () => void;
   /**
@@ -117,6 +119,8 @@ interface Game {
   view?: { view: Mat4; eye: [number, number, number]; game: Mat4 };
   /** Word boxes of the enemies. */
   boxes: WordBoxes;
+  /** Screen 5: DAT_005fa14c. */
+  demoLeft?: number;
 }
 
 let game: Game | undefined;
@@ -471,15 +475,16 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   const deck = new WordDeck(a.pe, (name) => wordFiles.get(name), rng, stage - 1);
   world.words = deck;
   let note = '';
-  if (block > 0 && !player.prime(block).length) {
+  // the demo (FUN_00411820 → FUN_0044e9c0) starts its block as it is: nothing of the blocks before
+  if (block > 0 && !scene?.demo && !player.prime(block).length) {
     note = `Stage ${stage} has no block ${block} reachable from the start — playing from the beginning.`;
     block = 0;
   }
-  player.start(block);
+  player.start(block, !!scene?.demo);
   const boxes = new WordBoxes(a.pe, deck);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into
   const coliFile = async (n: string) => (fs.has(`coli/${n}`) ? await a.file(`coli/${n}`) : undefined);
-  const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), scene ? undefined : await coliFile(coliFileName(a.pe, stage)));
+  const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), scene && !scene.demo ? undefined : await coliFile(coliFileName(a.pe, stage)));
   if (my !== token) return;
   const stepper = new FrameStepper(player, world, boxes, (id, t) => {
     // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
@@ -493,7 +498,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     get objects() {
       return stepper.objects.map((o) => o.obj);
     },
-    acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0,
+    acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0, demoLeft: scene?.demo?.frames,
   };
   // debug: the running game for inspection from the console / test scripts
   if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSound: () => gameSound, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
@@ -877,8 +882,7 @@ function tutorialFrame(now: number) {
       return;
     }
     if (r === 'next') {
-      // FUN_00472210 → screen 5, the gameplay demo (not ported yet) → 0xf → the opening
-      void startOpening(t.fs);
+      void startDemo(t.fs); // FUN_00472210 → screen 5
       return;
     }
   }
@@ -912,6 +916,34 @@ function tutorialFrame(now: number) {
   for (const o of t.scene.overlay()) put(o.id, o.x, o.y);
   // FUN_00410ee0 on screen 9: "PRESS ENTER KEY" at (160, 398)
   if (t.scene.frame > 3 && (t.scene.frame & 0x20) === 0) put(0x974, 160, 398);
+}
+
+// --- the gameplay demo (screen 5, FUN_00411820) -----------------------------------------------------------------
+
+/** DAT_00a11a54: the demo shown next — one a round of the attract loop, the table @00598c78 in turn. */
+let demoIndex = 0;
+
+/**
+ * Screen 5: entry DAT_00a11a54 of @00598c78 (12 bytes: u16 stage index, u16 start block DAT_00a11874, i16 frames
+ * DAT_005fa14c, i16 —, u32 music; stage index −1 ends the table → entry 0), played as arcade play (DAT_00a3e760 = 0)
+ * by the demo's typist. Then DAT_00a11a54 + 1 and the next screen: 0xf, the logos (skipped here) → the opening.
+ * Not ported: the odd entries' DAT_005ea730 = 'K' (the romaji matcher, FUN_00402080) — typed by the English rules.
+ */
+export async function startDemo(fs: GameFS, index?: number) {
+  if (index !== undefined) demoIndex = index;
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const pe = assets.assets.pe;
+  if (pe.u16(0x00598c78 + demoIndex * 12) === 0xffff) demoIndex = 0;
+  const e = 0x00598c78 + demoIndex * 12;
+  const stage = pe.u16(e) + 1, block = pe.u16(e + 2), frames = pe.i16(e + 4), music = pe.u32(e + 8);
+  const next = () => {
+    demoIndex++;
+    void startOpening(fs);
+  };
+  return startGame(fs, stage, 0, block, { fs, screen: 5, next, demo: { frames, music } });
 }
 
 export function quitTutorial() {
@@ -1104,6 +1136,20 @@ function stepFrame(g: Game, enter: boolean) {
   // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
   g.bars = g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE));
   g.stepper.step(enter);
+  const demo = g.scene?.demo;
+  if (demo && g.demoLeft !== undefined) {
+    // FUN_00411820 at its frame 2: FUN_00495b90 — the music stopped, then the demo's own (the arcade table)
+    if (g.world.frame === 2) {
+      gameSound?.play(0x80000000);
+      gameSound?.play(demo.music);
+    }
+    // FUN_004119a0: DAT_005fa14c − 1 a frame; below 4 the demo is over (FUN_00472210)
+    if (--g.demoLeft < 4) {
+      g.demoLeft = undefined;
+      g.scene!.next();
+      return;
+    }
+  }
   // game over (player state 6): with one player nothing is drawn; FUN_00483c30 waits 0x78 frames, then the title
   // (here: back to the menu — the title / name entry flow is not ported)
   if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
@@ -1464,9 +1510,10 @@ function drawTitle(g: Game, rect: DOMRect) {
     put(0x5f + Math.max(0, Math.min(9, (pl.countdown ?? 0) >> 12)), 482, 188);
   }
   // the lives (FUN_00487d40, player 1) while the letterbox is gone (mode 2): "1P" at (30, 412), then a torch per life
-  // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0)
+  // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0); not in the demo
+  // (FUN_00483770 skips it on screens 5 / 9)
   const me = g.world.players?.[0];
-  if (g.world.hud?.mode === 2 && me && !g.world.titleUp) {
+  if (g.world.hud?.mode === 2 && me && !g.world.titleUp && g.scene?.screen !== 5) {
     const topLeft = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
