@@ -14,6 +14,8 @@ five lessons).
 - The script's panels (op 0x72), voice waits (op 0x74), the drill's restart point (op 0x70 / `FUN_0044fd20`).
 - Key prompts (`FUN_0049f980` kinds 0–5): the letter, the finger picture, the timer bar, the lit keys (yellow / blue
   Shift), the keyboard's flashing rows and groups.
+- Lesson 3's screens (`FUN_0049c470`): KEY REGISTRATION (up to 8 keys, Backspace, Enter) and LETTER FREQUENCY
+  (3 / 5 / 10 / 20 / 30 times, START TRAINING, EXIT). Esc there leaves the lesson (the exe's '<' with 0x44).
 - Drills: Lesson 1's key runs (`@005e9a08`), Lesson 2's random keys (no zombies), Lesson 3's chosen keys; the home-row
   hands; the results (speed analysis, the worst 5 keys, FAILED → the drill again / SUCCESS).
 
@@ -21,8 +23,6 @@ five lessons).
 
 - Lesson 2's zombies with letters (flag 2 in block 3, `FUN_00499770` case 3 → spawn_record).
 - Flag 8's figures (`FUN_0049a990`: Lesson 1's zombie and the man at (−24, 1, 43); Lesson 4's zombie).
-- Lesson 3's key entry screen (`FUN_0049c470`: type up to 8 keys, repeats) — the drill runs, but there is no way to
-  choose its keys yet.
 - Lesson 4 (block 5: `FUN_0049d7f0`'s three-way menu) and FREE (block 7: settings `FUN_0049b8a0`, the zombie words
   `FUN_0049a140` with the moving camera).
 - The keyboard's light direction (`FUN_0046d810(&DAT_00a11ac0, 0x8e00, 0xcc00)`); the Japanese keyboard tables.

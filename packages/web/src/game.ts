@@ -1882,7 +1882,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'ShiftRight') les.shiftR = true;
     else if (e.key === 'Enter') {
       if (!e.repeat) game!.enter = true;
-    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key) || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'Backspace'].includes(e.key) || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
       if (!e.repeat) game!.stepper.keys.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
     } else return;
     e.preventDefault();

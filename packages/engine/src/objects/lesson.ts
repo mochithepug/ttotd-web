@@ -624,7 +624,116 @@ export class Lesson implements GameObject {
     st.kb = new Keyboard(st);
     w.addObject?.(st.kb);
     st.cam = { eye: [0, 3, -40], target: [0, 3, 0] };
-    this.stepFn = param === 3 ? (w2) => this.startPart(w2) : (w2) => this.parts(w2);
+    this.stepFn = param === 3 ? (w2) => this.startPart(w2) : param === 5 ? (w2) => this.keyEntry(w2) : (w2) => this.parts(w2);
+  }
+
+  /** Lesson 3's screen (FUN_0049c470): +0x135c 0 typing the keys, 1 the frequency / START / EXIT; +0x1358 the frequency. */
+  private entryMode = 0;
+  private freq = 1;
+
+  private keyEntry(w: World) {
+    const st = this.st;
+    if (!ready(st)) return;
+    if (++this.t === 1) {
+      w.sound?.(0x10000027);
+      if (st.progress[2] === 0) {
+        // the first visit opens the next card (DAT_00a3e5dc)
+        st.progress[2] = 1;
+        st.dirty = true;
+        w.sound?.(0x2000014e);
+      } else w.sound?.(0x2000014f);
+      [this.cursor, this.entryMode, this.freq] = [0, 0, 0];
+      st.custom.keys = '';
+    }
+    this.instructor(w);
+    this.hud(w);
+    if (w.key === 'Escape') return this.leave(w);
+    frameBox(w, 225, 112, 528, 0);
+    const b = pad(w), t = this.t;
+    if (this.entryMode === 1) {
+      if (b & 0x10 && this.cursor > 0) {
+        w.sound?.(0xa9);
+        this.cursor--;
+      }
+      if (b & 0x20 && this.cursor < 2) {
+        w.sound?.(0xa9);
+        this.cursor++;
+      }
+      if (this.cursor === 0) {
+        if (b & 0x40 && this.freq > 0) {
+          w.sound?.(0xa9);
+          this.freq--;
+        } else if (b & 0x80 && this.freq < 4) {
+          w.sound?.(0xa9);
+          this.freq++;
+        }
+        st.custom.repeats = w.pe!.u8(0x0058d550 + this.freq * 2);
+      } else if (this.cursor === 1 && b & 8 && t > 0x3c) {
+        w.sound?.(0x80000000);
+        w.sound?.(0x80000002);
+        w.sound?.(0x121a9);
+        this.cursor = 0;
+        st.marks[0xff] = 0;
+        this.go(w, 2);
+        return;
+      } else if (this.cursor === 2 && b & 8) {
+        w.sound?.(0x100a0);
+        w.sound?.(0x80000002);
+        w.sound?.(0x500a9);
+        this.cursor = 1;
+        this.entryMode = 0;
+        return;
+      }
+      open(w, 0xdce, 375, 97, t);
+      if (this.cursor === 0) {
+        open(w, (w.frame % 0x1e < 0xf ? 1 : 0) + 0xcc2, 516, 155, t);
+        open(w, (w.frame % 0x1e < 0xf ? 1 : 0) + 0xcc4, 234, 155, t);
+      }
+      open(w, w.pe!.i16(0x0058d53c + ((this.cursor !== 0 ? 5 : 0) + this.freq) * 2), 375, 155, t);
+      open(w, 0xddc - (this.cursor !== 1 ? 1 : 0), 375, 185, t);
+      open(w, (this.cursor !== 2 ? 1 : 0) + 0xcd1, 375, 215, t);
+      return;
+    }
+    // typing the keys: letters upper-cased, no repeats (0x20000150), at most 8 (0x20000152), not \ | ` or space
+    // (0x20000151); Backspace takes the last off
+    const keys = st.custom.keys;
+    if (w.key === 'Backspace' && keys.length) {
+      this.t = 0xb4;
+      w.sound?.(0x21a9);
+      st.custom.keys = keys.slice(0, -1);
+    } else if (w.key && w.key.length === 1) {
+      const c = w.key.toUpperCase();
+      if (c === '\\' || c === '|' || c === '`' || c === ' ') w.sound?.(0x20000151);
+      else if (keys.length >= 8) w.sound?.(0x20000152);
+      else if (keys.includes(c)) {
+        w.sound?.(0x20000150);
+        w.sound?.(0x200a9);
+      } else {
+        this.t = 0xb4;
+        w.sound?.(0x300a9);
+        st.custom.keys = keys + c;
+      }
+    }
+    if (!st.custom.keys) colourSpecial(w, st, 2, 0);
+    else {
+      open(w, 0xdd9, 120, 112, t);
+      colourSpecial(w, st, 2, 4);
+      if (b & 8) {
+        w.sound?.(0x121a9);
+        colourSpecial(w, st, 2, 0);
+        this.t = 2;
+        [this.freq, this.cursor, this.entryMode] = [1, 1, 1];
+        st.custom.repeats = w.pe!.u8(0x0058d552);
+      }
+    }
+    open(w, 0xdcd, 375, 97, t);
+    for (let i = 0; i < 8; i++) {
+      const x = (i % 4) * 97.5 + 228.75, y = 0x93 + Math.trunc(i / 4) * 0x4b;
+      const c = st.custom.keys[i];
+      if (c) open(w, glyph(w.pe!, c), x, y - 5, t);
+      if (i === st.custom.keys.length) pulse(w, 0xd0b, x, y, t);
+      else open(w, 0xd0b, x, y, t);
+    }
   }
 
   /** FUN_0049b760: DAT_00a396c0[0…7], 0xf1, 0xf2, 0xf4 and the drill's place cleared. */
@@ -1249,6 +1358,15 @@ export class Lesson implements GameObject {
       // YES: the part again
       w.sound?.(0x20000044 + (w.rand() & 3));
       st.marks[0xff] = 0;
+      if (st.id === 4) {
+        // Lesson 3: back to its key screen
+        [this.t, this.cursor] = [0, 0];
+        w.flags[0xf1] = 0;
+        this.entry = 1;
+        st.jump = 1;
+        this.stepFn = (w2) => this.keyEntry(w2);
+        return;
+      }
       this.go(w, this.entry);
       return;
     }
