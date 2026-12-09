@@ -25,14 +25,15 @@
  * 2D sprites (FUN_00493df0 / FUN_00493d60: id, x, y on 640 × 480, z, scale x / y, alpha, flags — 10 centred, 5 / 0
  * top-left, 9 left and middle, 0x17 right-aligned and flipped) — all of them behind the 3D (z 1…300).
  *
- * Not ported yet: Lesson 2's zombie letters (flag 2 in block 3), Lesson 4 (block 5) and FREE (block 7, its
- * settings `FUN_0049b8a0` and zombie words `FUN_0049a140`), the hands panel (op 0x72 sprite 0), held-key timing
+ * Not ported yet: Lesson 4 (block 5) and FREE (block 7, its settings `FUN_0049b8a0` and zombie words
+ * `FUN_0049a140`), the hands panel (op 0x72 sprite 0), held-key timing
  * (the port has no key-up state: a prompt ends 11 frames after its key), the Japanese keyboard tables.
  */
-import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type LessonPanel, type PeImage } from '@ttotd/formats';
+import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type LessonPanel, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import type { Sprite2D } from './training.ts';
+import type { Zombie } from './t30-zombie.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -107,6 +108,8 @@ export interface LessonState {
   custom: { keys: string; repeats: number };
   /** +0x136c: the hint under the title (0 none, 1 "SELECT / OK", 2 "PRESS Enter", 3 "SKIP Enter"). */
   hint: number;
+  /** Flag 9 seen by the lesson (DAT_00a396c9 for Lessons 1 / 4): the figures go. */
+  figuresOff?: boolean;
 }
 
 export function newLessonState(progress?: number[]): LessonState {
@@ -1077,7 +1080,15 @@ export class Lesson implements GameObject {
         this.drill(w);
         break;
       case 8:
-        w.flags[8] = 0; // FUN_0049a990: Lesson 1's and 4's figures — not ported yet
+        // FUN_0049a990: Lesson 1's zombie and man, Lesson 4's zombie (Lesson 2 reads flag 8 in its drill)
+        if (st.id === 0 || st.id === 2) {
+          st.figuresOff = false;
+          if (st.id === 0) {
+            w.addObject?.(new Figure(st, w, 7, 0x401, [10, 2, 43], 0x4000));
+            w.addObject?.(new Figure(st, w, 57, 0x20c, [-24, 1, 43], 0xe000));
+          } else w.addObject?.(new Figure(st, w, 7, 0x401, [0, -9, 20], 0));
+          w.flags[8] = 0;
+        }
         break;
       case 9:
         this.results(w);
@@ -1138,12 +1149,7 @@ export class Lesson implements GameObject {
       if (st.pause > 0) st.pause--;
     } else [st.lastCount, st.pause] = [w.enemies, 10];
     const keys = L2_KEYS[e - 2] ?? '', len = L2_LEN[e] ?? keys.length, sub = L2_SUB[e] ?? 0;
-    if (w.flags[2] === 1) {
-      // the zombies with letters — not ported yet
-      this.drillDone(w);
-      w.flags[2] = 0;
-      return;
-    }
+    if (w.flags[2] === 1) return this.zombieDrill(w, keys, e);
     if (e !== 3 && w.flags[8] !== 1 && w.flags[4] !== 1) {
       const total = st.slowest[0]?.c ? 10 : w.flags[3] === 1 ? sub : e === 1 && len === 0x23 ? 0x1b : len;
       counter(w, st.total, total * 2);
@@ -1192,6 +1198,90 @@ export class Lesson implements GameObject {
     this.prompt(w, 0, keys[i]!);
   }
 
+  /** Lesson 2's zombies: each with its key, the frames it has lived (box +0x2a8) and whether its kill is counted. */
+  private zombies: { z: Zombie; c: string; t: number; done: boolean }[] = [];
+  /** DAT_008393c0: the fingers of the last keys (five looked at, six written: DAT_008393f0 wraps after 5). */
+  private fingers = new Int16Array(6).fill(-1);
+  private fingerAt = 0;
+  /** DAT_008393f4: the closing screen's frames. */
+  private curtain = 0;
+
+  /** FUN_0049a0e0: a finger not among the last five → kept, true. */
+  private freeFinger(f: number): boolean {
+    for (let i = 0; i < 5; i++) if (this.fingers[i] === f) return false;
+    this.fingers[this.fingerAt++] = f;
+    if (this.fingerAt > 5) this.fingerAt = 0;
+    return true;
+  }
+
+  /**
+   * case 3 with flag 2: Lesson 2's zombies — the backdrop 0x1d6f at (0, 0, 40); while fewer than 3 are up (the count
+   * steady 10 frames) a zombie drops at (25 − finger · 6.5, 26, 64) onto z 64 (behaviour 26 → it stands, 2) with one
+   * key as its word (FUN_004b1cd0), skeleton / kind / word flags by the key's row (@0058da04 → @0058d31c / @0058d32c /
+   * @0058d33c), its finger not one of the last keys'; after @0058d312[entry] of them (flag 3) and the last one gone, the
+   * screen closes (0x96f sliding down over 180 frames) and the drill is over. A kill's time goes in the stats.
+   */
+  private zombieDrill(w: World, keys: string, e: number) {
+    const st = this.st, pe = w.pe!;
+    st.marks[0xff] = 2;
+    this.extra.push({ model: 0x1d6f, world: translateLocal(identity(), 0, 0, 40) });
+    if (w.flags[3] === 1 && w.enemies === 1) {
+      const y = f32(f32(5.74) - f32(f32((this.curtain - 0x78) * f32(1 / 60)) * f32(1.901)));
+      const m = rotateXLocal(translateLocal(identity(), 0, y, f32(-34.976)), 0x8000);
+      this.extra.push({ model: 0x96f, world: scaleLocal(m, f32(26.9), f32(26.9), f32(26.9)) });
+      if (++this.curtain > 0xb3) {
+        w.flags[2] = 0;
+        w.flags[3] = 0;
+        w.flags[6] = 1;
+        w.flags[7] = 0;
+        this.zombies = [];
+      }
+      return;
+    }
+    if (w.enemies < 4 && w.flags[3] !== 1 && st.pause === 0) {
+      const n = Math.min(keys.length, e === 4 ? pe.u8(0x0058d2f8) : L2_LEN[e]!);
+      if (st.marks[0]!++ >= pe.u8(0x0058d312 + e)) {
+        this.curtain = 0;
+        w.flags[3] = 1;
+        return;
+      }
+      let c = keys[0]!;
+      for (let k = 0; k < 200; k++) {
+        c = keys[w.rand() % n]!;
+        if (this.freeFinger(pe.u8(0x0058d9a4 + code(c)))) break;
+      }
+      const row = pe.u8(0x0058da04 + code(c));
+      const x = f32(25 - pe.u8(0x0058d9a4 + code(c)) * f32(6.5));
+      const tail = new Uint8Array(0x40), dv = new DataView(tail.buffer);
+      tail[0] = pe.u8(0x0058d31c + row * 4);
+      tail[1] = pe.u8(0x0058d32c + row * 4);
+      tail[2] = 0x1a;
+      dv.setFloat32(8, x, true);
+      dv.setFloat32(16, 64, true);
+      dv.setUint32(20, 0x3d1652bd, true);
+      const rec: SpawnRecord = { type: 0x30, param: 0x08030000, pos: [x, 26, 64], angles: [0, 0, 0], hp: 10, kind: tail[1]!, skeleton: tail[0]!, source: 'stage', tail };
+      const z = w.spawn?.(rec) as Zombie | undefined;
+      if (z) {
+        z.wordFlags = (z.wordFlags | pe.u32(0x0058d33c + row * 4) | 0x200) >>> 0;
+        z.fixedWord = c;
+        this.zombies.push({ z, c, t: 0, done: false });
+      }
+    }
+    // the targets (DAT_00a3b280): their time; walking (1) → standing (2); a kill counted
+    for (const zz of this.zombies) {
+      const z = zz.z;
+      if (z.dead) continue;
+      zz.t++;
+      if (z.behaviour === 1) [z.behaviour, z.state] = [2, 0];
+      if (z.hp <= 0 && !zz.done) {
+        zz.done = true;
+        keyTime(w, st, zz.t, zz.c);
+        z.wordFlags &= ~0x200;
+      }
+    }
+    this.zombies = this.zombies.filter((zz) => !zz.z.dead);
+  }
+
   /** case 9 (FUN_0049a8d0): Lesson 3 — the chosen keys, each `repeats` times, in random order. */
   private drill5(w: World) {
     const st = this.st, keys = st.custom.keys;
@@ -1210,6 +1300,8 @@ export class Lesson implements GameObject {
   private results(w: World) {
     const st = this.st;
     if (st.id !== 1 && st.id !== 3 && st.id !== 4) {
+      // (Lessons 1 / 4: the figures read it — FUN_0049aa80)
+      st.figuresOff = true;
       w.flags[9] = 0;
       return;
     }
@@ -1446,6 +1538,82 @@ export class Hands implements GameObject {
       this.dead = true;
       this.items = [];
     }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_0049a9e0 / FUN_0049aa80: a lesson figure (counted in DAT_00a39546) — skeleton, motion, place, yaw; drawn
+ * rotX · rotZ · rotY, moved by its motion. Gone on flag 9 or without the keyboard.
+ *   Lesson 1, the zombie (7): walks (0x401) until x < −14, then 0x3fc; held at x −14, each time its motion ends another
+ *     (@0058cf28: 0x3fc / 0x3fe), the hit 0x316a9, the screen shaking 0x18 frames, a voice 0x20000141 / 142.
+ *     The man (57, 0x20c) just stands.
+ *   Lesson 4, the zombie (7): walks until z < −21, then 0x3fc; held at z −21, 16 frames before its end the hits
+ *     0x316a9 + 0x1ea9, the shake, the voice 0x200000b7, flag 7 cleared and itself gone (flag 9).
+ */
+export class Figure implements GameObject {
+  dead?: boolean;
+  private readonly rig: CharacterRig;
+  private readonly place: Placement;
+  private readonly sk: number;
+  private items: DrawItem[] = [];
+  private readonly st: LessonState;
+
+  constructor(st: LessonState, w: World, sk: number, motion: number, pos: Vec3, yaw: number) {
+    this.st = st;
+    this.sk = sk;
+    this.rig = new CharacterRig(w.skeletons[sk]!, sk, motion, w.motions, w.skins[sk]);
+    this.rig.order = 1;
+    this.place = { pos: [...pos], angles: [0, yaw, 0] };
+    w.enemies++;
+  }
+
+  update(w: World) {
+    const st = this.st, rig = this.rig, p = this.place.pos;
+    if (st.figuresOff || !ready(st) || !w.skeletons[this.sk]) {
+      w.enemies--;
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    if (this.sk === 7) {
+      const frames = w.motions.frames(rig.motion);
+      if (st.id === 0) {
+        if (rig.motion !== 0x401) {
+          p[0] = -14;
+          if (rig.frame === frames - 1) {
+            rig.play(w.rand() & 1 ? 0x3fe : 0x3fc);
+            w.sound?.(0x316a9);
+            w.shakeStart = 0x18;
+            w.sound?.(w.rand() & 1 ? 0x20000141 : 0x20000142);
+          }
+        } else if (p[0] < -14) {
+          rig.play(0x3fc);
+          w.sound?.(0x17a9);
+        }
+      } else if (st.id === 2) {
+        if (rig.motion !== 0x401) {
+          p[2] = -21;
+          if (rig.frame === frames - 0x10) {
+            w.sound?.(0x316a9);
+            w.shakeStart = 0x18;
+            w.sound?.(0x1ea9);
+            st.figuresOff = true;
+            w.flags[7] = 0;
+            w.sound?.(0x200000b7);
+          }
+        } else if (p[2] < -21) {
+          rig.play(0x3fc);
+          w.sound?.(0x17a9);
+        }
+      }
+    }
+    rig.counter++;
+    rig.pose(this.place);
+    this.items = [...rig.draw()];
   }
 
   draw(): DrawItem[] {

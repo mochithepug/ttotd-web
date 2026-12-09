@@ -16,13 +16,16 @@ five lessons).
   Shift), the keyboard's flashing rows and groups.
 - Lesson 3's screens (`FUN_0049c470`): KEY REGISTRATION (up to 8 keys, Backspace, Enter) and LETTER FREQUENCY
   (3 / 5 / 10 / 20 / 30 times, START TRAINING, EXIT). Esc there leaves the lesson (the exe's '<' with 0x44).
-- Drills: Lesson 1's key runs (`@005e9a08`), Lesson 2's random keys (no zombies), Lesson 3's chosen keys; the home-row
+- Drills: Lesson 1's key runs (`@005e9a08`), Lesson 2's random keys, Lesson 3's chosen keys; the home-row
   hands; the results (speed analysis, the worst 5 keys, FAILED → the drill again / SUCCESS).
+- Lesson 2's zombies (flag 2, `FUN_00499770` case 3): real type-0x30 zombies (behaviour 26, dropping onto z 64) with one
+  key each as their word (`FUN_004b1cd0` → `WordOwner.fixedWord`), up to 3 at once, @0058d312[entry] in all, then the
+  screen closing (0x96f) — kills timed into the stats.
+- Flag 8's figures (`FUN_0049a990` / `FUN_0049aa80`): Lesson 1's zombie walking up to the man and hitting him, Lesson 4's
+  zombie walking up to the screen.
 
 ## Not ported yet
 
-- Lesson 2's zombies with letters (flag 2 in block 3, `FUN_00499770` case 3 → spawn_record).
-- Flag 8's figures (`FUN_0049a990`: Lesson 1's zombie and the man at (−24, 1, 43); Lesson 4's zombie).
 - Lesson 4 (block 5: `FUN_0049d7f0`'s three-way menu) and FREE (block 7: settings `FUN_0049b8a0`, the zombie words
   `FUN_0049a140` with the moving camera).
 - The keyboard's light direction (`FUN_0046d810(&DAT_00a11ac0, 0x8e00, 0xcc00)`); the Japanese keyboard tables.
@@ -37,3 +40,9 @@ five lessons).
    the character (kind 0) — no run seems to need it.
 4. The keyboard's status lights (0xd9c / 0xd9d / 0xd9e): places and alphas read from `FUN_0049f540`, flags 0xaaa
    taken as centred.
+5. Lesson 2's zombies never attack: the exe's attack request (`FUN_00444e90`) finds no player in the game
+   (DAT_00a3b844 = 0) in Tutorial mode — read from the code, the port checks `w.lesson`.
+6. The finger list of Lesson 2's zombies (`FUN_0049a0e0`): its free (`FUN_0049a120`) is given box +0x2a4 (taken as the
+   key, which never equals a finger), so only the five-place window keeps two zombies off one finger.
+7. The zombies' word box +0x4c |= 0x400 and the anchor shift for a target with +0x1f8 = 7 (`FUN_00499770`) are not
+   ported; a zombie's word value is taken as 12 (@0058ef58's single keys).

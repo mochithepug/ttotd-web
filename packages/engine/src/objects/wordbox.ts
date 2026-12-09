@@ -51,6 +51,8 @@ export interface WordOwner {
   hitPartView?(w: World, player: number): Vec3 | undefined;
   /** Set by the owner (FUN_004b3cb0): drop the target on it, its word and its letter; the box clears it. */
   dropWord?: boolean;
+  /** FUN_004b1cd0: a word given by the owner (Tutorial mode's one-key zombies) instead of one from the deck. */
+  fixedWord?: string;
 }
 
 /** Frame models @005ea738: corners / edges / centre, top to bottom. */
@@ -145,6 +147,16 @@ export class WordBox {
       ((f & 0x408000) !== 0 && sceneryOnScreen(o, w));
     if (!may || !o.anchor) return;
     const a = o.anchor;
+    if (this.word === undefined && o.fixedWord !== undefined) {
+      // FUN_004b1cd0 → FUN_004b1d60: the owner's word, at once (value 12: @0058ef58's single keys)
+      this.word = o.fixedWord;
+      o.fixedWord = undefined;
+      this.value = 12;
+      this.width = Math.trunc(f32(lineMetrics(this.pe, this.word).width + f32(2.3)));
+      this.pos = [a[0], a[1], a[2]];
+      this.danger = 1;
+      return;
+    }
     if (this.word === undefined) {
       if (w.wordPickedFrame === w.frame) return; // one new word per frame (DAT_00839d24)
       const picked = this.deck.pick(this.slot, f, o.hp, w.frame);

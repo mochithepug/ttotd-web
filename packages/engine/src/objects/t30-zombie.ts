@@ -108,6 +108,8 @@ export class Zombie implements GameObject, WordOwner {
   worldAnchor?: Vec3;
   /** Word flags (+0x194 = @005a2848[0x30] | 0x30000000). */
   wordFlags = 0x30000001;
+  /** FUN_004b1cd0: a word set by its creator (Tutorial mode). */
+  fixedWord?: string;
   dead?: boolean;
   /** Player being attacked (+0x121), −1 none. */
   victim = -1;
@@ -1645,6 +1647,7 @@ export class Zombie implements GameObject, WordOwner {
   private requestAttack(w: World): boolean {
     this.victim = -1;
     if ((w.attackTimer ?? 0) !== 0) return false; // FUN_004b14c0: the attack timer has not run out
+    if (w.lesson) return false; // Tutorial mode: no player has joined (DAT_00a3b844 = 0) — no victim
     if (w.attackLock) return false;
     if (w.attackSlots[0]) return false;
     this.victim = 0; // FUN_00437180: the player is in the fight
