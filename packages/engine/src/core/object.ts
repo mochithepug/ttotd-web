@@ -134,6 +134,12 @@ export interface World {
   arcade?: import('../objects/chapter-select.ts').ArcadeSelect;
   /** 2D sprites (640 × 480) an object puts up this frame (Training mode's messages and clock). */
   sprites2d?: import('../objects/training.ts').Sprite2D[];
+  /** Tutorial mode's state (objects/lesson.ts), while it runs. */
+  lesson?: import('../objects/lesson.ts').LessonState;
+  /** A voice is still to come or playing (sound channel 1, DAT_00a3bab4). */
+  voiceBusy?: () => boolean;
+  /** DAT_00a11a38: the scene may be skipped now (op 0x2c). */
+  skippable?: boolean;
   /** DAT_00a3baa4: a hit on the player counted this frame (Training mode takes 5 seconds for it). */
   trainingHit?: boolean;
   /** DAT_00a3b1a8: Training mode is over. */

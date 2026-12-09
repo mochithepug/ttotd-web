@@ -22,6 +22,7 @@ import { collectTargets, resolveShot } from './shot.ts';
 import { collectPushList } from './push.ts';
 import { createObject } from '../registry.ts';
 import { TrainingTask } from '../objects/training.ts';
+import { Panel } from '../objects/lesson.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
 export interface FrameObject {
@@ -292,6 +293,16 @@ export class FrameStepper {
   /** One frame. `enter`: Enter was pressed (skips a skippable scene, ends the title card early). */
   step(enter = false) {
     const p = this.player, w = this.world;
+    // Tutorial mode: the lesson task points the script at an entry of its block, or back to op 0x70's place
+    const ls = w.lesson;
+    if (ls?.jump !== undefined) {
+      p.jumpEntry(ls.jump);
+      ls.jump = undefined;
+    }
+    if (ls?.restore) {
+      p.restoreCheckpoint();
+      ls.restore = false;
+    }
     w.sceneSkipped = enter && p.skip(); // skip_task: DAT_00a1112c for one frame
     p.holdWaits = !anyonePlaying(w);
     p.step();
@@ -340,6 +351,9 @@ export class FrameStepper {
       if (obj && (rec.type !== 0x41 || obj instanceof Scenery) && !('wordFlags' in obj)) this.objects.push({ obj, type: rec.type });
     }
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
+    // op 0x72: the tutorial's panels
+    for (; this.paneled < p.panels.length; this.paneled++) if (ls) this.objects.push({ obj: new Panel(p.panels[this.paneled]!, ls, w), type: -1 });
+    w.skippable = p.skippable;
     // op 0x69 [0, 1]: Training mode's task (FUN_004a4330)
     if (p.training.seq !== this.trainingSeq) {
       this.trainingSeq = p.training.seq;
@@ -383,12 +397,23 @@ export class FrameStepper {
   }
 
   private trainingSeq = 0;
+  private paneled = 0;
 
   /** Camera mode 0x60's (path, time) in use this frame (FUN_0040e4a0). */
   private base?: { time: number; path: number };
 
   private updateCamera() {
     const p = this.player, shot = p.shot, w = this.world;
+    // Tutorial mode's lessons: camera mode (1, 3) on the eye / target FUN_0049b790 set (DAT_00a149e0 …)
+    const lc = w.lesson?.cam;
+    if (lc) {
+      const c = cameraFromSample({ eye: [...lc.eye], target: [...lc.target], roll: 0 });
+      this.camera = c;
+      w.eye = c.eye;
+      w.view = cameraView(c);
+      w.player = [...lc.eye];
+      return;
+    }
     // FUN_0040cb40 (ops 0x31 / 0x32 with 3): the camera shows its current eye / target (DAT_00a149e0 …) until the next
     // camera command — held as it was, unless an object writes them each frame (the boss daemon's death circle,
     // FUN_004b5f60), which then shows; the hit shake still moves the look

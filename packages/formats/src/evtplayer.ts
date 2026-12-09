@@ -68,6 +68,19 @@ export interface EvtPlayerOptions {
   players?: number;
   /** Continue into the next block when one ends. */
   followBlocks?: boolean;
+  /** Op 0x74 (FUN_0044fdc0): whether sound channel n (DAT_00a3bab0[n]: 1 the voice) is still playing. */
+  channelBusy?: (n: number) => boolean;
+}
+
+/** An op 0x72 panel (FUN_0049eb60): {i32 sprite (0 = the hands' model), f32 x, y, z, i32 frames, i32 kept}. */
+export interface LessonPanel {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  frames: number;
+  /** Kept until flag 6 (DAT_00a396c6) — else shown for `frames` + 20 frames, counted in DAT_00a39546. */
+  kept: boolean;
 }
 
 /** Prop types a debug start carries over from the block before (doors 0x44, placed props 0x41, the opening car 0x26, chairs 0x33). */
@@ -75,7 +88,7 @@ const PRIMED_PROP_TYPES = new Set([0x26, 0x33, 0x41, 0x44]);
 
 export class EventPlayer {
   readonly ef: EventFile;
-  readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound'>;
+  readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound' | 'channelBusy'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound' | 'channelBusy'>;
   block = 0;
   scriptIndex = 0;
   /** File offset of the next command, or undefined when the block's scripts are done. */
@@ -163,6 +176,10 @@ export class EventPlayer {
   light1: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [1, 1, 1], intensity: 0.7, pitch: 0, yaw: 0, fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   /** Spawned objects accumulated during playback. */
   spawns: SpawnRecord[] = [];
+  /** Op 0x72's panels (the tutorial's, lesevtbl), in order; the game takes them as they come. */
+  panels: LessonPanel[] = [];
+  /** Op 0x70 (FUN_0044fcd0): the place a lesson's drill starts again from (FUN_0044fd20), DAT_00816f94 …. */
+  checkpoint?: { pc: number; block: number; scriptIndex: number; sceneCount: number };
   /** A debug start's props from the block before (`prime`); the owner adds those that take no word. */
   carried: SpawnRecord[] = [];
   /**
@@ -404,6 +421,37 @@ export class EventPlayer {
    */
   holdWaits = false;
 
+  /**
+   * The tutorial's jump (FUN_0049b820 …): DAT_00a11850 = `entry`, the script pointer = that entry of the block's list
+   * (entry 0 the set-up, so `scripts[entry − 1]`).
+   */
+  jumpEntry(entry: number) {
+    const b = this.ef.blocks()[this.block];
+    this.file = this.ef;
+    this.scriptIndex = entry - 1;
+    this.sceneCount = entry;
+    this.pc = entry === 0 ? this.ef.offsetOf(b?.entries[0] ?? 0) : b?.scripts[entry - 1];
+    this.yieldFlag = false;
+    this.halted = false;
+    this.done = this.pc === undefined;
+    this.add('flow', `jump to entry ${entry}`);
+  }
+
+  /** FUN_0044fd20: back to op 0x70's place (the drill again). */
+  restoreCheckpoint() {
+    const c = this.checkpoint;
+    if (!c) return;
+    this.block = c.block;
+    this.file = this.ef;
+    this.scriptIndex = c.scriptIndex;
+    this.sceneCount = c.sceneCount;
+    this.pc = c.pc;
+    this.yieldFlag = false;
+    this.halted = false;
+    this.done = false;
+    this.add('flow', 'back to the checkpoint');
+  }
+
   step() {
     if (this.done) return;
     if (!this.holdWaits) this.interpret();
@@ -483,6 +531,45 @@ export class EventPlayer {
           // FUN_0044f8e0: flag byte DAT_00a396c0[n] = 1
           if (w(1) >= 0 && w(1) < this.flags.length) this.flags[w(1)] = 1;
           this.add('flow', `flag ${w(1)} = 1`);
+          advance();
+          break;
+        case 0x72: {
+          // FUN_0049eb60: the tutorial's panels — none while a scene is skipped (DAT_00a11a14)
+          if (!this.skipping)
+            for (let k = 1; w(k) !== -1 && k < 32; k++) {
+              const o2 = this.file.offsetOf(w(k) >>> 0);
+              if (o2 === undefined) continue;
+              const f = this.file, fl = (q: number) => new DataView(f.data.buffer, f.data.byteOffset).getFloat32(q, true);
+              this.panels.push({ id: f.word(o2), x: fl(o2 + 4), y: fl(o2 + 8), z: fl(o2 + 12), frames: f.word(o2 + 16), kept: f.word(o2 + 20) !== 0 });
+            }
+          this.add('spawn', `panels ${this.panels.length}`);
+          advance();
+          break;
+        }
+        case 0x74: {
+          // FUN_0044fdc0: yield once, then wait while sound channel n plays (FUN_004b88e0 not 0 / 5); not while skipping
+          if (this.skipping) {
+            this.yieldFlag = false;
+            advance();
+            break;
+          }
+          if (!this.yieldFlag) {
+            this.yieldFlag = true;
+            return;
+          }
+          if (this.opts.channelBusy?.(w(1))) return;
+          this.yieldFlag = false;
+          advance();
+          break;
+        }
+        case 0x70:
+          // FUN_0044fcd0: the place after it, kept for FUN_0044fd20
+          advance();
+          this.checkpoint = { pc: this.pc!, block: this.block, scriptIndex: this.scriptIndex, sceneCount: this.sceneCount };
+          break;
+        case 0x2e:
+          // FUN_0044f970: while a scene is skipped, stop the voice (FUN_00495660(0x80000002))
+          if (this.skipping) this.opts.sound?.(0x80000002);
           advance();
           break;
         case 0x60: {

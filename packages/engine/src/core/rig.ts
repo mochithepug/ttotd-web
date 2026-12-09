@@ -67,6 +67,8 @@ export interface Placement {
   pos: Vec3;
   /** Object Sega angles x, y, z (obj +0x64, +0x68, +0x6c). */
   angles: Vec3;
+  /** A whole placement matrix in place of T(pos) · the angles (the tutorial's instructor on the menu, FUN_0049c0c0). */
+  matrix?: Mat4;
 }
 
 export interface PosedJoint {
@@ -492,8 +494,8 @@ export class CharacterRig {
       this.lastRoot = [...root];
     }
     this.prevIndex = this.index;
-    let base = translateLocal(identity(), ...obj.pos);
-    base = scaleLocal(objRot(base), this.scale, this.scale, this.scale);
+    let base = obj.matrix ?? translateLocal(identity(), ...obj.pos);
+    base = scaleLocal(obj.matrix ? base : objRot(base), this.scale, this.scale, this.scale);
     base = this.rootMotion ? translateLocal(base, 0, root[1], 0) : translateLocal(base, ...root);
     const rootM = rotateXLocal(rotateYLocal(rotateZLocal(base, rootAng[2]), rootAng[1]), rootAng[0]);
     // FUN_00475420 / FUN_00475660: the joints

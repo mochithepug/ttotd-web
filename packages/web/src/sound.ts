@@ -142,8 +142,12 @@ export class GameSound {
     if (r.kind === 'music' && this.holdMusic) return;
     if (r.kind === 'music' && track.path === r.path && track.src) return;
     if (r.kind === 'music') track.path = r.path;
+    const seq = this.voiceSeq;
+    if (r.kind === 'voice') this.voicePending++;
     void this.load(r.path).then((b) => {
+      if (r.kind === 'voice') this.voicePending--;
       if (!b || this.muted) return;
+      if (r.kind === 'voice' && seq !== this.voiceSeq) return; // stopped meanwhile
       if (r.kind === 'music' && track.path !== r.path) return; // replaced meanwhile
       const ctx = this.audio(), src = ctx.createBufferSource();
       src.buffer = b.buf;
@@ -156,6 +160,7 @@ export class GameSound {
       } else if (r.kind === 'voice') {
         this.voice?.stop();
         this.voice = src;
+        this.voiceUntil = performance.now() + b.buf.duration * 1000;
         src.onended = () => this.voice === src && (this.voice = undefined);
       } else if (r.loop) {
         src.loop = true;
@@ -179,6 +184,20 @@ export class GameSound {
   stopVoice() {
     this.voice?.stop();
     this.voice = undefined;
+    this.voiceSeq++;
+    this.voiceUntil = 0;
+  }
+
+  private voicePending = 0;
+  private voiceSeq = 0;
+  private voiceUntil = 0;
+
+  /**
+   * A voice still to come or playing (FUN_004b88e0 on DAT_00a3bab4 not 0 / 5) — by its length, so a page whose audio
+   * the browser holds back still moves on.
+   */
+  voiceBusy(): boolean {
+    return this.voicePending > 0 || performance.now() < this.voiceUntil;
   }
 
   /** Everything off (leaving the game); `keepMusic`: the track plays on into the next screen. */

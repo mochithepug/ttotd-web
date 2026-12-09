@@ -36,6 +36,7 @@ import { createType42 } from './objects/t42-hopper.ts';
 import { createType43 } from './objects/t43-fly.ts';
 import { createType13 } from './objects/t13-model.ts';
 import { createType15 } from './objects/t15-boards.ts';
+import { Lesson } from './objects/lesson.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -79,6 +80,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return createType51(rec, w);
     case 0x6a:
       return new SelectTask(w);
+    case 0x6f:
+      // FUN_0049b4d0: Tutorial mode's menu (param 0) or a lesson (1…5)
+      return w.lesson ? new Lesson(rec.param & 0xffff, w, w.lesson) : undefined;
     case 0x27:
       // FUN_004210d0: a car on an object path (Stage 2's opening)
       return w.pe ? new OpeningChaseCar(rec) : undefined;

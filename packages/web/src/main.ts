@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startArcade, startGame, startDemo, startOpening, startTutorial } from './game';
+import { setPlayMode, startArcade, startGame, startDemo, startOpening, startTutorial, startTutorialMode } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -74,6 +74,8 @@ async function load(fs: GameFS) {
       startGame(fs, stage, Number(params.get('at') ?? 0), block).catch(showError);
     }
     if (params.get('play') === 'tutorial') startTutorial(fs).catch(showError);
+    // Tutorial mode (the mode select's Tutorial): its menu, or a lesson's block
+    if (params.get('play') === 'lessons') startTutorialMode(fs, Number(params.get('block') ?? 0) || 0).catch(showError);
     // ?play=arcade&cleared=100000: Arcade's chapter select with those chapters cleared
     // (&stage=S[&block=B]: straight into that stage of the run, no select)
     if (params.get('play') === 'arcade') {

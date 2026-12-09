@@ -218,7 +218,7 @@ export class TypingHud {
     this.oneUps = this.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
     const state = w.players?.[0]?.state ?? 'playing';
     // (not during Arcade's chapter select: the exe's player is not in play there — its player states not ported)
-    this.on = w.screen === 9 || (w.hud?.mode === 2 && (state === 'playing' || state === 'continue') && !w.arcade?.live);
+    this.on = w.screen === 9 || (w.hud?.mode === 2 && (state === 'playing' || state === 'continue') && !w.arcade?.live && !w.lesson);
     if (!this.on) return;
     // FUN_004ad520
     const n = this.perfect;

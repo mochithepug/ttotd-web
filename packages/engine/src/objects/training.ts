@@ -25,8 +25,16 @@ export interface Sprite2D {
   x: number;
   y: number;
   alpha: number;
-  /** 10: centred; 0: top-left. */
-  anchor: 0 | 10;
+  /**
+   * The flags' place bits: x (bits 0–1) 0 / 1 left, 2 centre, 3 right; y (bits 2–3) 0 / 1 top, 2 middle, 3 bottom —
+   * 10 centred, 0 / 5 top-left, 9 left and middle.
+   */
+  anchor: number;
+  /** Depth (FUN_00493df0's z): with one the sprite is drawn behind the 3D scene, far ones first. */
+  z?: number;
+  /** Scale x / y (a negative x mirrors it). */
+  sx?: number;
+  sy?: number;
 }
 
 export interface TrainingState {

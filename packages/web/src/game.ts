@@ -56,7 +56,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, type ChapterSelect } from '@ttotd/engine';
+import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, type ChapterSelect, newLessonState, type LessonState, type Sprite2D } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -272,9 +272,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   if (my !== token) return;
 
   // stage 7 = stage index 6, Arcade's Training mode (the select's left card): traevtbl.bin, cp_train / op_train
-  const camName = stage === TRAINING_STAGE ? 'train' : `st${stage}`;
+  const camName = stage === TRAINING_STAGE ? 'train' : stage === LESSON_STAGE ? 'tuto' : `st${stage}`;
   const slot = readCameraSlots(a.pe).find((x) => x.file === (scene?.cam ?? `cp_${camName}.bin`));
-  const evtName = scene?.evt ?? (stage === TRAINING_STAGE ? 'traevtbl.bin' : STAGE_EVENT_FILES[stage - 1]);
+  const evtName = scene?.evt ?? (stage === TRAINING_STAGE ? 'traevtbl.bin' : stage === LESSON_STAGE ? 'lesevtbl.bin' : STAGE_EVENT_FILES[stage - 1]);
   if (!slot || !evtName || !fs.has(`cam/${slot.file}`) || !fs.has(`evt/${evtName}`)) {
     setStatus(`Stage ${stage}: camera or event file missing`);
     return;
@@ -345,6 +345,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     common,
     holdFrames: Infinity, // the fight camera finishes by endFight() (FUN_0040cda0's rule)
     enemyCounts: () => ({ enemies: game?.world.enemies ?? 0, attackers: game?.world.attackers ?? 0, civilians: game?.world.civilians ?? 0 }),
+    channelBusy: (n) => n === 1 && (gameSound?.voiceBusy() ?? false),
   });
   await loadSkipSign(a);
   await loadTitle(a, stage);
@@ -391,6 +392,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   const rng = new CrtRand();
   const world: World = {
     arcade: scene ? undefined : arcade,
+    lesson: stage === LESSON_STAGE ? lessonState() : undefined,
+    voiceBusy: () => gameSound?.voiceBusy() ?? false,
     camPath: -1,
     camTime: 0,
     frame: 0,
@@ -490,7 +493,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   world.words = deck;
   let note = '';
   // the demo (FUN_00411820 → FUN_0044e9c0) starts its block as it is: nothing of the blocks before
-  if (block > 0 && !scene?.demo && !player.prime(block).length) {
+  if (block > 0 && !scene?.demo && stage !== LESSON_STAGE && !player.prime(block).length) {
     note = `Stage ${stage} has no block ${block} reachable from the start — playing from the beginning.`;
     block = 0;
   }
@@ -499,7 +502,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   if (stage === TRAINING_STAGE)
     await Promise.all([...Array.from({ length: 18 }, (_, k) => a.pe.i16(0x0058df84 + k * 2)), ...Array.from({ length: 10 }, (_, k) => 0xb9e + k), 0xb7d].filter((id) => id > 0).map((id) => loadSprite(a, id)));
   if (my !== token) return;
-  player.start(block, !!scene?.demo || withSelect);
+  player.start(block, !!scene?.demo || withSelect || stage === LESSON_STAGE);
   const boxes = new WordBoxes(a.pe, deck);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into
   const coliFile = async (n: string) => (fs.has(`coli/${n}`) ? await a.file(`coli/${n}`) : undefined);
@@ -978,6 +981,27 @@ export function quitTutorial() {
 
 /** Arcade's Training mode: stage index 6 (DAT_00a10c08 = 6). */
 const TRAINING_STAGE = 7;
+/** Tutorial mode: stage index 8 (lesevtbl.bin, cp_tuto). */
+const LESSON_STAGE = 9;
+let lessons: LessonState | undefined;
+/** The tutorial's progress (DAT_00a3e5da…de, the save file's) kept in local storage. */
+function lessonState(): LessonState {
+  if (!lessons) {
+    let saved: number[] | undefined;
+    try {
+      const v = JSON.parse(localStorage.getItem('ttotd.tutorial') ?? 'null');
+      if (Array.isArray(v) && v.length === 5) saved = v.map(Number);
+    } catch { /* none */ }
+    lessons = newLessonState(saved);
+    lessons.save = () => localStorage.setItem('ttotd.tutorial', JSON.stringify(lessons!.progress));
+  }
+  return lessons;
+}
+
+/** Mode Select → Tutorial (DAT_00a3e760 = 2): the lesson menu, block 0. */
+export function startTutorialMode(fs: GameFS, block = 0) {
+  return startGame(fs, LESSON_STAGE, 0, block);
+}
 
 /** Arcade's run (DAT_00a11a20, kept across stages) — set by the mode select's Arcade. */
 let arcade: ArcadeSelect | undefined;
@@ -1051,9 +1075,14 @@ function menuFrame(now: number) {
     const input = { up: m.up, down: m.down, enter: m.enter };
     m.up = m.down = m.enter = false;
     const mode = m.menu.step(input, (id) => gameSound?.play(id));
-    // Arcade (0, the mode the port plays: DAT_00a3e760 = 0) → Stage 1; the other modes are not ported yet
+    // Arcade (0, the mode the port plays: DAT_00a3e760 = 0) → Stage 1; Tutorial (2) → its menu; the others are not
+    // ported yet
     if (mode === 0) {
       void startArcade(m.fs);
+      return;
+    }
+    if (mode === 2) {
+      void startTutorialMode(m.fs);
       return;
     }
   }
@@ -1175,7 +1204,8 @@ function frame(now: number) {
 function stepFrame(g: Game, enter: boolean) {
   const p = g.player;
   // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
-  g.bars = g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE));
+  // (Tutorial mode has none: its screens never spawn FUN_0047f470)
+  g.bars = g.world.lesson ? 0 : (g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE)));
   g.stepper.step(enter);
   const demo = g.scene?.demo;
   if (demo && g.demoLeft !== undefined) {
@@ -1221,6 +1251,18 @@ function stepFrame(g: Game, enter: boolean) {
       arcadeSelect = true;
       void startGame(assets!.fs, 1);
     }
+    return;
+  }
+  // Tutorial mode (objects/lesson.ts): a lesson chosen on its menu, or left — the screen starts again at that block
+  // (FUN_00437090 + thunk_FUN_004b8970); Esc on the menu goes back to the mode select (FUN_004a64a0)
+  const ls = g.world.lesson;
+  if (ls && (ls.startBlock !== undefined || ls.exit)) {
+    const block = ls.startBlock ?? 0, exit = ls.exit;
+    ls.startBlock = ls.exit = undefined;
+    ls.kb = undefined;
+    ls.cam = undefined;
+    if (exit === 'modes') void startModeSelect(assets!.fs);
+    else void startGame(assets!.fs, LESSON_STAGE, 0, block);
     return;
   }
   // Training mode over (DAT_00a3b1a8 → DAT_00a3baa8 = 5): back to the title
@@ -1275,6 +1317,7 @@ function draw(g: Game) {
     const charLighting = d3dLighting({ ...p.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0).
     const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity() }));
+    drawSprites3D(r, opts, g);
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
@@ -1312,6 +1355,36 @@ function draw(g: Game) {
 
 
 type SceneOpts = DrawOptions & { lighting: ReturnType<typeof d3dLighting> };
+
+/** A sprite's place on 640 × 480 by its flags (Sprite2D.anchor) and scale. */
+function spriteRect(o: Sprite2D, iw: number, ih: number) {
+  const w = iw * Math.abs(o.sx ?? 1), h = ih * (o.sy ?? 1);
+  const ax = o.anchor & 3, ay = (o.anchor >> 2) & 3;
+  const x = ax === 2 ? o.x - w / 2 : ax === 3 ? o.x - w : o.x;
+  const y = ay === 2 ? o.y - h / 2 : ay === 3 ? o.y - h : o.y;
+  return { x, y, w, h };
+}
+
+/**
+ * Objects' 2D sprites with a depth (the tutorial's: FUN_00493df0 z 1…300) — before the 3D scene, far ones first, so
+ * the scene's models stand in front of them: game view space quads at z = −1 (alpha blended, no depth written).
+ */
+function drawSprites3D(r: Renderer, opts: SceneOpts, g: Game) {
+  const list = (g.world.sprites2d ?? []).filter((o) => o.z !== undefined && o.alpha > 0 && (o.sy ?? 1) !== 0);
+  if (!list.length || !g.view) return;
+  const P = g.world.projScale, inv = invert(g.view.game);
+  list.sort((a, b) => b.z! - a.z!);
+  for (const o of list) {
+    const q = spriteQuads.get(o.id);
+    if (!q) {
+      if (q === undefined) void loadSpriteQuad(assets!.assets, o.id);
+      continue;
+    }
+    const { x, y, w, h } = spriteRect(o, q.width, q.height);
+    const local = scaleLocal(translateLocal(identity(), (x + w / 2 - 320) / P, (240 - y - h / 2) / P, -1), (w / P) * Math.sign(o.sx ?? 1), h / P, 1);
+    r.draw(q.gpu, q.tex, { ...opts, world: mul(local, inv), lit: false, fog: false, culling: false, ...(o.alpha < 1 ? { alphaScale: o.alpha } : {}) });
+  }
+}
 
 /**
  * Word boxes and the typing HUD (FUN_004aec20 / FUN_004aeae0), in front of the scene: game view space at one tenth,
@@ -1352,7 +1425,7 @@ const meshVariants = new Map<string, GpuModel>();
 function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['lighting'], lists: readonly (readonly DrawItem[])[]) {
   const temp: GpuModel[] = [];
   type Lighting = SceneOpts['lighting'];
-  const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
+  const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; color?: [number, number, number] }[] = [];
   const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
   for (const items of lists) {
     for (const d of items) {
@@ -1380,13 +1453,14 @@ function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['ligh
         deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha), lighting });
         continue;
       }
-      r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque' });
+      // DrawItem.color: the meshes' material colour (FUN_00489140 — the tutorial keyboard's lit keys)
+      r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque', colorOverride: d.color });
       const depth = translucentDepth(gpu, mul(d.world, opts.view));
-      if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting });
+      if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting, color: d.color });
     }
   }
   deferred.sort((a, b) => b.depth - a.depth);
-  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha });
+  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color });
   later.sort((a, b) => a.group - b.group || b.depth - a.depth);
   for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha });
   for (const t of temp) t.dispose();
@@ -1401,7 +1475,7 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   const skip = $<HTMLCanvasElement>('game-skip');
   Object.assign(skip.style, { left: `${384 * sx}px`, top: `${18 * sy}px`, width: `${256 * sx}px`, height: `${32 * sy}px` });
   // skip_task @00423da0: visible while frame % 60 < 45
-  skip.style.visibility = p.skippable && skipSign && p.frame % 60 < 45 ? 'visible' : 'hidden';
+  skip.style.visibility = p.skippable && skipSign && p.frame % 60 < 45 && !g.world.lesson ? 'visible' : 'hidden'; // none in Tutorial mode (FUN_00423da0)
   // Letterbox bars (FUN_0047f4a0): model 0x96f, 0.1 high, at view (0, ±0.35, −1) — from the edge to 0.30·P of the
   // centre (48 of 480 rows); sliding 0.0025 a frame over 0x28 frames (0.1·P in all)
   const P = g.world.projScale; // 240 · cot(fov / 2): view units at depth 1 → 640×480 rows
@@ -1575,15 +1649,16 @@ function drawTitle(g: Game, rect: DOMRect) {
   if (sel) drawSelect(ctx, sel, s);
   // objects' 2D sprites (Training mode's messages and clock), centred or top-left, with their alpha
   for (const o of g.world.sprites2d ?? []) {
+    if (o.z !== undefined) continue; // drawn in the 3D pass (drawSprites3D)
     const img = spriteImages.get(o.id);
     if (!img) {
       if (img === undefined && assets) void loadSprite(assets.assets, o.id);
       continue;
     }
     if (o.alpha <= 0) continue;
-    const x = o.anchor === 10 ? o.x - img.width / 2 : o.x, y = o.anchor === 10 ? o.y - img.height / 2 : o.y;
+    const { x, y, w, h } = spriteRect(o, img.width, img.height);
     ctx.globalAlpha = Math.min(1, o.alpha);
-    blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
+    blit(ctx, img, x * s, y * s, w * s, h * s);
     ctx.globalAlpha = 1;
   }
   // the continue countdown in typing mode (FUN_00451cc0; FUN_00493d60, anchor 0: top-left, scale 1): "CONTINUE?"
@@ -1602,7 +1677,7 @@ function drawTitle(g: Game, rect: DOMRect) {
   // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0); not in the demo
   // (FUN_00483770 skips it on screens 5 / 9)
   const me = g.world.players?.[0];
-  if (g.world.hud?.mode === 2 && me && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live) {
+  if (g.world.hud?.mode === 2 && me && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live && !g.world.lesson) {
     const topLeft = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
@@ -1740,6 +1815,13 @@ function setStatus(text: string) {
 
 // the browser lets sound play only after a key press or click on the page
 window.addEventListener('pointerdown', unlockAudio);
+// Tutorial mode: Shift let go
+window.addEventListener('keyup', (e) => {
+  const les = game?.world.lesson;
+  if (!les) return;
+  if (e.code === 'ShiftLeft') les.shiftL = false;
+  else if (e.code === 'ShiftRight') les.shiftR = false;
+});
 window.addEventListener('keydown', (e) => {
   unlockAudio();
   if ($('game').hidden) return;
@@ -1790,6 +1872,19 @@ window.addEventListener('keydown', (e) => {
   // Arcade's chapter select: left / right / Enter / Esc as keys for the frame (SelectTask)
   if (game?.world.arcade?.live && ['ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
     if (!e.repeat) game.stepper.keys.push(e.key);
+    e.preventDefault();
+    return;
+  }
+  // Tutorial mode: arrows, Esc and keys go to the lesson as the frame's key; Shift is tracked held
+  const les = game?.world.lesson;
+  if (les) {
+    if (e.code === 'ShiftLeft') les.shiftL = true;
+    else if (e.code === 'ShiftRight') les.shiftR = true;
+    else if (e.key === 'Enter') {
+      if (!e.repeat) game!.enter = true;
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key) || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      if (!e.repeat) game!.stepper.keys.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    } else return;
     e.preventDefault();
     return;
   }
