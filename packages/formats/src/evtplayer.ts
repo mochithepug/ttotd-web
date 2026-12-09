@@ -114,6 +114,12 @@ export class EventPlayer {
    */
   fixedCamera?: number;
   /**
+   * Training mode (op 0x69, FUN_00420bd0): [0, 1] starts its task (FUN_004a4330: `seq` counts the starts), [0, 0] stops
+   * it, [0, 2] starts the clock (DAT_00a3966c), [0, 3] shows / hides it (DAT_00a39580 ^= 1); [n] puts up message n
+   * (DAT_00a39680 — the task sets it back to 0 when the message has gone). Op 0x6a [n] waits until the message is n.
+   */
+  training = { seq: 0, stopped: false, clock: false, shown: false, msg: 0 };
+  /**
    * Camera mode 0x60 [time, path, …] (FUN_0040df90, DAT_00a39518): one (time, path) per route; while set, a held
    * fight and the glide back after any fight take the camera from the route's pair (FUN_0040e4a0, which also sets the
    * camera path and time). Cleared by op 0x31 (fight over) and op 0x4D.
@@ -577,6 +583,35 @@ export class EventPlayer {
             return;
           }
           if (!this.flags[n]) return;
+          this.yieldFlag = false;
+          advance();
+          break;
+        }
+        case 0x69: {
+          const a = w(1);
+          const t = this.training;
+          if (a === 0) {
+            const sub = w(2);
+            if (sub === 1) Object.assign(t, { seq: t.seq + 1, stopped: false, clock: false, shown: false, msg: 0 });
+            else if (sub === 0) t.stopped = true;
+            else if (sub === 2) t.clock = true;
+            else if (sub === 3) t.shown = !t.shown;
+            this.add('flow', `training: ${['stop', 'start', 'clock on', 'clock shown / hidden'][sub] ?? `op 0x69 0 ${sub}`}`);
+          } else {
+            t.msg = a;
+            this.add('flow', `training: message ${a}`);
+          }
+          advance();
+          break;
+        }
+        case 0x6a: {
+          // FUN_0044fb80: yield once, then wait until the training message is n
+          if (!this.yieldFlag) {
+            this.yieldFlag = true;
+            this.add('flow', `wait until the training message is ${w(1)}`);
+            return;
+          }
+          if (this.training.msg !== w(1)) return;
           this.yieldFlag = false;
           advance();
           break;

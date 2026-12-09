@@ -88,6 +88,7 @@ export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
   // gameplay demo (screen 5)
   if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over' || w.screen === 5) return false;
   s.lives--;
+  w.trainingHit = true; // DAT_00a3baa4 (Training mode's −5 seconds)
   w.clearChallenge?.(); // DAT_0087b95c = 0: a running challenge fails
   s.hits++;
   w.words?.adjustRank(-2);

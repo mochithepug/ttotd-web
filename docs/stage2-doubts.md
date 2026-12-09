@@ -42,8 +42,11 @@ found / not ported. Each line: what, where to look in the game, what the port do
      machine (@005b9738) is not ported, so the port keys this on the select being up.
    - Lives carry from chapter to chapter (a clear does not run the game set-up FUN_00411690). The stage's points
      reset (FUN_00484be0 on a player state change; each chapter has its own results).
-   - Training mode (traevtbl.bin, cp_train / op_train, its timer ops 0x69 / 0x6a) is not ported: choosing it goes
-     back to the title. The ending after chapter 6 (endevtbl.bin, cp_end) is not ported either: the title.
+   - Training mode is ported (objects/training.ts; the port's "stage 7" = stage index 6, traevtbl.bin, with Stage 2's
+     camera file and cp_test's path 285 — the exe keeps several camera files loaded). Not ported there: the light
+     dimmed at the end (FUN_004a4130). After its results (a clear) or the time-up, the title. *Check:* what the
+     original shows after "Training Mode is now over!".
+   - The ending after chapter 6 (endevtbl.bin, cp_end) is not ported: the title.
 9. **Stage 2's placed props** (type 0x41, objects/t41-stage2.ts).
    - The lever in block 23 (kind 25) has a word: typing it sets route 1, so autotype now goes 23 → 26 → 27 → 28 → 37
      instead of 23 → 24. *Check:* that the lever's word shows in the original and that typing it changes the route.

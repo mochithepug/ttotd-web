@@ -21,6 +21,7 @@ import { PlayerBody } from '../objects/player-body.ts';
 import { collectTargets, resolveShot } from './shot.ts';
 import { collectPushList } from './push.ts';
 import { createObject } from '../registry.ts';
+import { TrainingTask } from '../objects/training.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
 export interface FrameObject {
@@ -339,6 +340,11 @@ export class FrameStepper {
       if (obj && (rec.type !== 0x41 || obj instanceof Scenery) && !('wordFlags' in obj)) this.objects.push({ obj, type: rec.type });
     }
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
+    // op 0x69 [0, 1]: Training mode's task (FUN_004a4330)
+    if (p.training.seq !== this.trainingSeq) {
+      this.trainingSeq = p.training.seq;
+      this.objects.push({ obj: new TrainingTask(p.training, w), type: -1 });
+    }
     for (; this.carded < p.missionCards.length; this.carded++) {
       const c = p.missionCards[this.carded]!;
       this.objects.push({ obj: new MissionCard(c.kind, c.frames, w.pe), type: -1 });
@@ -349,6 +355,7 @@ export class FrameStepper {
     w.attackCounts = p.attackCounts;
     w.active = 0;
     w.aims = [];
+    w.sprites2d = undefined;
     for (const o of this.objects) if (!o.obj.dead) o.obj.update(w);
     // FUN_0040ed70: last frame's shots against what registered this frame
     const shots = w.shots ?? [];
@@ -374,6 +381,8 @@ export class FrameStepper {
     w.frame++;
     w.animFrame = (w.animFrame ?? 0) + 1;
   }
+
+  private trainingSeq = 0;
 
   /** Camera mode 0x60's (path, time) in use this frame (FUN_0040e4a0). */
   private base?: { time: number; path: number };

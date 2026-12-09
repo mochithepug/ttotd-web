@@ -51,3 +51,4 @@ export { Flipbook } from './objects/t12-flipbook.ts';
 export * from './objects/boot-logos.ts';
 export * from './objects/opening-card.ts';
 export * from './objects/tutorial.ts';
+export * from './objects/training.ts';

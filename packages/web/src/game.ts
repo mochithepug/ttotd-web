@@ -271,14 +271,24 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   await Promise.all([...new Set(areas.areas.flat().map((m) => m.model))].map((id) => loadModel(a, id)));
   if (my !== token) return;
 
-  const slot = readCameraSlots(a.pe).find((x) => x.file === (scene?.cam ?? `cp_st${stage}.bin`));
-  const evtName = scene?.evt ?? STAGE_EVENT_FILES[stage - 1];
+  // stage 7 = stage index 6, Arcade's Training mode (the select's left card): traevtbl.bin, cp_train / op_train
+  const camName = stage === TRAINING_STAGE ? 'train' : `st${stage}`;
+  const slot = readCameraSlots(a.pe).find((x) => x.file === (scene?.cam ?? `cp_${camName}.bin`));
+  const evtName = scene?.evt ?? (stage === TRAINING_STAGE ? 'traevtbl.bin' : STAGE_EVENT_FILES[stage - 1]);
   if (!slot || !evtName || !fs.has(`cam/${slot.file}`) || !fs.has(`evt/${evtName}`)) {
     setStatus(`Stage ${stage}: camera or event file missing`);
     return;
   }
   const camFile = new CameraFile(await a.file(`cam/${slot.file}`), slot.ids.length);
-  const opSlot = readCameraSlots(a.pe).find((x) => x.file === `op_st${stage}.bin`);
+  // the exe keeps several camera files loaded (FUN_0040e560, by path id): Training's script also uses Stage 2's
+  // paths 88 / 89 / 130 and cp_test's 285
+  const extraCams: { file: CameraFile; ids: number[] }[] = [];
+  if (!scene && stage === TRAINING_STAGE)
+    for (const name of ['cp_st2.bin', 'cp_test.bin']) {
+      const sl = readCameraSlots(a.pe).find((x) => x.file === name);
+      if (sl && fs.has(`cam/${name}`)) extraCams.push({ file: new CameraFile(await a.file(`cam/${name}`), sl.ids.length), ids: sl.ids });
+    }
+  const opSlot = readCameraSlots(a.pe).find((x) => x.file === `op_${camName}.bin`);
   const objPaths = opSlot && fs.has(`cam/${opSlot.file}`) ? { file: new CameraFile(await a.file(`cam/${opSlot.file}`), opSlot.ids.length), ids: opSlot.ids } : undefined;
   await Promise.all(OPENING_CAR_MODELS.map((id) => loadModel(a, id)));
   // the hit effects' frames, so the first shot shows them (they last only 9 / 25 frames): the shot marker
@@ -485,6 +495,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     block = 0;
   }
   if (withSelect) await Promise.all(SELECT_SPRITES.map((id) => loadSprite(a, id)));
+  // Training mode's messages (@0058df84[1…17]), digits (0xb9e…) and "-5SEC"
+  if (stage === TRAINING_STAGE)
+    await Promise.all([...Array.from({ length: 18 }, (_, k) => a.pe.i16(0x0058df84 + k * 2)), ...Array.from({ length: 10 }, (_, k) => 0xb9e + k), 0xb7d].filter((id) => id > 0).map((id) => loadSprite(a, id)));
   if (my !== token) return;
   player.start(block, !!scene?.demo || withSelect);
   const boxes = new WordBoxes(a.pe, deck);
@@ -496,6 +509,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
     const k = slot.ids.indexOf(id);
     if (k >= 0) return camFile.sample(k, t);
+    for (const x of extraCams) {
+      const i = x.ids.indexOf(id);
+      if (i >= 0) return x.file.sample(i, t);
+    }
     const j = objPaths ? objPaths.ids.indexOf(id) : -1;
     return j < 0 ? undefined : objPaths!.file.sample(j, t);
   }, a.pe, coli);
@@ -959,6 +976,9 @@ export function quitTutorial() {
   $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
+/** Arcade's Training mode: stage index 6 (DAT_00a10c08 = 6). */
+const TRAINING_STAGE = 7;
+
 /** Arcade's run (DAT_00a11a20, kept across stages) — set by the mode select's Arcade. */
 let arcade: ArcadeSelect | undefined;
 /** The next startGame runs the chapter select first (block 0 from entry 0). */
@@ -1184,13 +1204,14 @@ function stepFrame(g: Game, enter: boolean) {
     const r = ar.result;
     ar.result = undefined;
     if (r.kind === 'story') void startGame(assets!.fs, r.stage + 1);
+    else if (r.kind === 'training') void startGame(assets!.fs, TRAINING_STAGE);
     else endGame();
     return;
   }
   // Arcade's stage cleared (FUN_00451a30): the chapters before it not cleared count as cleared before (2), this one
   // just now (1); then FUN_00451ac0: back to the select (Stage 1 block 0, entry 0) while a chapter is left and this
   // was not chapter 6 (the ending, not ported: the title)
-  if (arcade && ar === arcade && !g.scene && p.done) {
+  if (arcade && ar === arcade && !g.scene && p.done && g.stage !== TRAINING_STAGE) {
     const i = g.stage - 1;
     arcade.lives = g.world.players?.[0]?.lives ?? arcade.lives;
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
@@ -1200,6 +1221,12 @@ function stepFrame(g: Game, enter: boolean) {
       arcadeSelect = true;
       void startGame(assets!.fs, 1);
     }
+    return;
+  }
+  // Training mode over (DAT_00a3b1a8 → DAT_00a3baa8 = 5): back to the title
+  if (g.world.trainingOver) {
+    g.world.trainingOver = false;
+    endGame();
     return;
   }
   // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
@@ -1546,6 +1573,19 @@ function drawTitle(g: Game, rect: DOMRect) {
   if (g.world.results) drawResults(ctx, g.world.results, s);
   const sel = g.world.arcade?.live;
   if (sel) drawSelect(ctx, sel, s);
+  // objects' 2D sprites (Training mode's messages and clock), centred or top-left, with their alpha
+  for (const o of g.world.sprites2d ?? []) {
+    const img = spriteImages.get(o.id);
+    if (!img) {
+      if (img === undefined && assets) void loadSprite(assets.assets, o.id);
+      continue;
+    }
+    if (o.alpha <= 0) continue;
+    const x = o.anchor === 10 ? o.x - img.width / 2 : o.x, y = o.anchor === 10 ? o.y - img.height / 2 : o.y;
+    ctx.globalAlpha = Math.min(1, o.alpha);
+    blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
+    ctx.globalAlpha = 1;
+  }
   // the continue countdown in typing mode (FUN_00451cc0; FUN_00493d60, anchor 0: top-left, scale 1): "CONTINUE?"
   // 0x242 at (128, 200) and the digit 0x5f + (countdown >> 12) at (482, 188). (FUN_00487620 / FUN_00487660's smaller
   // per-player pair at (48 / 368, 170) is the other modes'.) Game over with one player draws nothing for 0x78 frames.
