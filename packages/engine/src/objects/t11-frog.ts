@@ -15,7 +15,7 @@
  * free, else croak (7); otherwise after 0 / 4 / 7 a hop (1), after a hop a croak (1 in 6), a turn (2 in 6) or another
  * hop — a wander hop within 53 becomes a turn to the player (5), within 76 an approach hop (2).
  * The floor is the default floor (`FUN_00428320` = DAT_00a3b80c); gravity −0.0272 while above it.
- * Not ported: sounds, the score (+80), effects.
+ * Not ported: sounds, the score (+80), effects. The typed frog counts a hit (DAT_00a143e6, Drill mode's score).
  */
 import { BloodPool } from './blood-pool.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, type SpawnRecord } from '@ttotd/formats';
@@ -24,6 +24,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { pushTest, type Pushable } from '../core/push.ts';
 import type { WordOwner } from './wordbox.ts';
+import { statsOf } from '../core/stats.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -88,10 +89,14 @@ export class Frog implements GameObject, WordOwner, Pushable {
     w.attackers++;
   }
 
-  /** The word is complete (FUN_00427c50: flag 8 → hp 0, dead flag, behaviour 8, box off). */
-  wordDone(w?: World) {
+  /** The word is complete (FUN_00427c50: flag 8 → hp 0, dead flag, behaviour 8, box off; a hit counted). */
+  wordDone(w?: World, player = 0) {
     if (this.flags & 0x4000000) return;
     w?.sound?.(0x716a9); // FUN_00427c50: the splat
+    if (w) {
+      const st = statsOf(w, player);
+      st.shots = Math.min(0x7fff, st.shots + 1); // DAT_00a143e6 + 1 (Drill mode's Special Key 2 score)
+    }
     this.hp = 0;
     this.flags = (this.flags | 0x4000000 | 0x8000) >>> 0;
     this.behaviour = 8;

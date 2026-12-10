@@ -126,6 +126,9 @@ export class TypingHud {
   /** FUN_004adb50's state: threshold (DAT_00839580), count seen (…588), shown sum (…590), sum (…598). */
   private threshold = 400;
   private gaugeSeen = 0;
+  /** FUN_004aeae0's Drill-mode choice: PERFECT (FUN_004ad520) and the gauge (FUN_004adb50) shown and kept. */
+  private perfectOn = true;
+  private gaugeOn = true;
   private shown = 0;
   private sum = 0;
   /** "1UP" effects (FUN_004ad980): their frame. */
@@ -225,8 +228,18 @@ export class TypingHud {
     this.oneUps = this.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
     const state = w.players?.[0]?.state ?? 'playing';
     // (not during Arcade's chapter select: the exe's player is not in play there — its player states not ported)
-    this.on = w.screen === 9 || (w.hud?.mode === 2 && (state === 'playing' || state === 'continue') && !w.arcade?.live && !w.lesson);
-    if (!this.on) return;
+    // FUN_004aeae0: only with the letterbox gone (mode 2) and DAT_00a14048 & 0x18 clear (barsHidden: a drill's briefing,
+    // its end); in Drill mode PERFECT only in blocks 0xf / 0xd, the gauge only in 0xf
+    this.on = w.screen === 9 || (w.hud?.mode === 2 && !w.barsHidden && (state === 'playing' || state === 'continue') && !w.arcade?.live && !w.lesson);
+    const drill = w.drill ? w.block ?? -1 : -1;
+    this.perfectOn = drill < 0 || drill === 0xf || drill === 0xd;
+    this.gaugeOn = drill < 0 || drill === 0xf;
+    // FUN_004adaa0 (Drill mode's blocks 0xf / 0x11): the threshold set
+    if (w.gaugeThreshold !== undefined) {
+      this.threshold = w.gaugeThreshold;
+      w.gaugeThreshold = undefined;
+    }
+    if (!this.on || !this.perfectOn) return;
     // FUN_004ad520
     const n = this.perfect;
     if (this.seen !== n) {
@@ -240,11 +253,7 @@ export class TypingHud {
       this.seen = n;
     }
     if (this.timer !== 0 && --this.timer === 0) this.broken = false;
-    // FUN_004adaa0 (Drill mode's blocks 0xf / 0x11): the threshold set
-    if (w.gaugeThreshold !== undefined) {
-      this.threshold = w.gaugeThreshold;
-      w.gaugeThreshold = undefined;
-    }
+    if (!this.gaugeOn) return;
     // FUN_004adb50
     if (n !== this.gaugeSeen) {
       this.gaugeSeen = n;
@@ -283,7 +292,7 @@ export class TypingHud {
       const m = scaleLocal(rotateZLocal(translateLocal(identity(), f32(f32(-18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
       out.push({ model: 0x11b3 + f, world: toWorld(m), overlay: true });
     }
-    if (!this.on) return out;
+    if (!this.on || !this.perfectOn) return out;
     // FUN_004ad520: PERFECT and two digits (n ≤ 99); Drill mode's block 0xd three (n ≤ 999: the hundreds on the tens'
     // models, the tens on the ones', the ones 1.15 (@0058e3e8) further right)
     const three = !!w.drill && w.block === 0xd;
@@ -303,6 +312,7 @@ export class TypingHud {
       }
     } else if (this.timer & 8) out.push(hudModel(p, 0x1ca5, toWorld));
     // FUN_004adb50: the gauge
+    if (!this.gaugeOn) return out;
     const g = screenAt(310, -154, w.projScale);
     // render groups 8 / 9 / 10 (FUN_004c0260) put the three at one depth in that order: the shown sum (green) over
     // the sum (its yellow tip while the green catches up) over the bar. Here each later one a hair nearer the eye,

@@ -781,6 +781,20 @@ export class EventPlayer {
           advance();
           break;
         }
+        case 0x6b: {
+          // FUN_0044fbc0: wait until at most n attackers (DAT_00a3ba4a), a player in play (Drill mode's frogs)
+          const n = w(1);
+          if (!this.yieldFlag) {
+            this.yieldFlag = true;
+            this.add('flow', `wait until at most ${n} attackers`);
+            return;
+          }
+          const c = this.opts.enemyCounts?.() ?? { enemies: 0, attackers: 0 };
+          if (c.attackers > n) return;
+          this.yieldFlag = false;
+          advance();
+          break;
+        }
         case 0x68:
           // FUN_0044fb50 → FUN_004b3d50(a, b): the word level's clamp (max a / 10, min b / 10)
           this.wordClamp = [Math.trunc(w(1) / 10), Math.trunc(w(2) / 10)];

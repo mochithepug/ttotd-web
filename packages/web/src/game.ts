@@ -1797,9 +1797,11 @@ function drawTitle(g: Game, rect: DOMRect) {
   }
   // the lives (FUN_00487d40, player 1) while the letterbox is gone (mode 2): "1P" at (30, 412), then a torch per life
   // at x = 60 + 32·i — sprite 0x736 + ((frame + 4i) / 3) % 7 — top-left anchored (anchor flags 0); not in the demo
-  // (FUN_00483770 skips it on screens 5 / 9)
+  // (FUN_00483770 skips it on screens 5 / 9); not while DAT_00a14048 & 0x18 (barsHidden: a drill's briefing and end),
+  // nor in Drill blocks 5 / 0xb / 0xf / 0x11 / 0x13 / 0x19
   const me = g.world.players?.[0];
-  if (g.world.hud?.mode === 2 && me && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live && !g.world.lesson) {
+  const noLives = !!g.world.drill && [5, 0xb, 0xf, 0x11, 0x13, 0x19].includes(g.world.block ?? -1);
+  if (g.world.hud?.mode === 2 && me && !g.world.barsHidden && !noLives && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live && !g.world.lesson) {
     const topLeft = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);

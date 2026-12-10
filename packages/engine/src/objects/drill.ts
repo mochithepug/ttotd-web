@@ -42,7 +42,8 @@
  * Index 6 "Reflex 1" (block 5, case 5) — rolling barrels with one-key words (objects/t41-rolling-barrels.ts) until
  * five get by; the barrels typed. Index 7 "Reflex 2" (block 0x11, case 0x11) — rounds of zombies and citizens (the
  * spawner objects/t1b-peek-spawner.ts); a citizen typed or a zombie left ends it; the words done. Index 8 "Reflex 3"
- * (block 0x13, case 0x13) — keep the coin (objects/t13-coin.ts) up; the time until it falls.
+ * (block 0x13, case 0x13) — keep the coin (objects/t13-coin.ts) up; the time until it falls. Index 10 "Special Key 2"
+ * (block 7, case 7) — frogs with one-key words (objects/t11-frog.ts) until a hit; the frogs typed.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -65,7 +66,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -512,6 +513,27 @@ export class DrillTask implements GameObject {
       this.hud(w, shots, 0xea2);
       this.wordsLeftHud(w, 5 - (w.drillCount ?? 0), 0xe7d);
       over = (w.drillCount ?? 0) >= 5;
+    } else if (this.block === 7) {
+      // case 7 (Special Key 2): the rank by the frogs typed (DAT_00a143e6: below 10 → 6, 19 → 8, 31 → 10, 43 → 12,
+      // 51 → 6, 61 → 14, 71 → 15; past 80, 15 with no attack wait for 20 of every 30, else 8); the HUD (FUN_004a98a0
+      // 0xb) the frogs; a hit ends it
+      const h = shots;
+      let rank: number;
+      if (h < 10) rank = 6;
+      else if (h < 0x13) rank = 8;
+      else if (h < 0x1f) rank = 10;
+      else if (h < 0x2b) rank = 12;
+      else if (h < 0x33) rank = 6;
+      else if (h < 0x3d) rank = 14;
+      else if (h < 0x47) rank = 15;
+      else if (h < 0x51 || (h - 0x50) % 0x1e > 0x14) rank = 8;
+      else {
+        rank = 15;
+        w.attackTimer = 0;
+      }
+      if (w.words) w.words.rank = rank;
+      this.hud(w, shots, 0xea3);
+      over = (me?.hits ?? 0) > this.hits0;
     } else if (this.block === 0x13) {
       // case 0x13 (Reflex 3): the coin (objects/t13-coin.ts) puts its frames in the air on the clock; its fall
       // (DAT_00a11130 = 1) ends it
@@ -804,7 +826,7 @@ export class DrillTask implements GameObject {
       const v = this.score, row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4) * 0x3c);
       this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
-    } else if (!st.retry && this.block === 5) {
+    } else if (!st.retry && (this.block === 5 || this.block === 7)) {
       // the hits against the thresholds
       const v = Math.min(999, statsOf(w).shots), row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));

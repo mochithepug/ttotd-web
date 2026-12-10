@@ -99,6 +99,13 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   where the cursor hit it and a spin, kept between two bounds 22.5° either side; its motion runs on a clock that speeds
   up with the throws; it registers as the fight camera's aim (camera 0x21 [4] follows it); at the floor the drill fails.
   Its air time is on the clock (`FUN_004a9880`). Grade: the drill's time against 120 / 60 / 45 / 30 s.
+- Drill 10 "Special Key 2" (block 7, `FUN_004a7090` case 7): frogs (type 0x11, one-key words incl. digits and signs)
+  spawned on a loop, event op 0x6b (`FUN_0044fbc0`: wait until at most n attackers) between them; a typed frog counts a
+  hit (`FUN_00427c50`: DAT_00a143e6 + 1); the rank by those (6 … 15; past 80, 15 and no attack wait for 20 of each 30);
+  the HUD the frogs (`FUN_004a98a0` 0xb); a hit ends it. Grade: the frogs against 70 / 50 / 30 / 18.
+- The typing HUD (`FUN_004aeae0`): only with DAT_00a14048 & 0x18 clear (not over a drill's briefing or end); in Drill
+  mode PERFECT only in blocks 0xf / 0xd and the gauge only in 0xf. The lives (`FUN_00487d40`): the same gate, and not
+  in Drill blocks 5 / 0xb / 0xf / 0x11 / 0x13 / 0x19.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record

@@ -554,3 +554,6 @@
 004b3d90	fn	box_set_danger	box +0x48 = v
 00432660	fn	drill_coin	type 0x13 sub 9: Coin Keeper physics, throws on words, fail at the floor
 004a9880	fn	drill_clock_hud	FUN_004a98a0(0, frames)
+0044fbc0	fn	evt_op_wait_attackers	op 0x6B n: wait until DAT_00a3ba4a <= n (a player in play)
+004aeae0	fn	typing_hud_draw	letterbox mode 2 and DAT_00a14048 & 0x18 clear; Drill: PERFECT only 0xf / 0xd, gauge only 0xf
+00427c50	fn	frog_typed	flag 8: hp 0, dead, behaviour 8, DAT_00a143e6 + 1, 0x716a9
