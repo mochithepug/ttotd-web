@@ -103,6 +103,11 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   spawned on a loop, event op 0x6b (`FUN_0044fbc0`: wait until at most n attackers) between them; a typed frog counts a
   hit (`FUN_00427c50`: DAT_00a143e6 + 1); the rank by those (6 … 15; past 80, 15 and no attack wait for 20 of each 30);
   the HUD the frogs (`FUN_004a98a0` 0xb); a hit ends it. Grade: the frogs against 70 / 50 / 30 / 18.
+- Drill 11 "Special Key 3" (block 0x17, `FUN_004a7090` case 0x17): swamp zombies (skeleton 0xf) and lines of axe
+  throwers (0x13 kind 7, the one-key words as block 1's) in waves (coli 2); a new word budget by the words done when
+  each wave's "wait_frames 20" starts with every word done (200 … 700); the rank by the words done (0 … 15); the HUD
+  the words done (7); a hit ends it. Grade: the words done (ranked words — typed axes count none) against 36 / 24 /
+  16 / 8.
 - The typing HUD (`FUN_004aeae0`): only with DAT_00a14048 & 0x18 clear (not over a drill's briefing or end); in Drill
   mode PERFECT only in blocks 0xf / 0xd and the gauge only in 0xf. The lives (`FUN_00487d40`): the same gate, and not
   in Drill blocks 5 / 0xb / 0xf / 0x11 / 0x13 / 0x19.

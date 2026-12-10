@@ -43,7 +43,8 @@
  * five get by; the barrels typed. Index 7 "Reflex 2" (block 0x11, case 0x11) — rounds of zombies and citizens (the
  * spawner objects/t1b-peek-spawner.ts); a citizen typed or a zombie left ends it; the words done. Index 8 "Reflex 3"
  * (block 0x13, case 0x13) — keep the coin (objects/t13-coin.ts) up; the time until it falls. Index 10 "Special Key 2"
- * (block 7, case 7) — frogs with one-key words (objects/t11-frog.ts) until a hit; the frogs typed.
+ * (block 7, case 7) — frogs with one-key words (objects/t11-frog.ts) until a hit; the frogs typed. Index 11
+ * "Special Key 3" (block 0x17, case 0x17) — swamp zombies and axe throwers until a hit; the words done.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -66,7 +67,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -513,6 +514,8 @@ export class DrillTask implements GameObject {
       this.hud(w, shots, 0xea2);
       this.wordsLeftHud(w, 5 - (w.drillCount ?? 0), 0xe7d);
       over = (w.drillCount ?? 0) >= 5;
+    } else if (this.block === 0x17) {
+      over = this.specialKey3(w, me?.hits ?? 0);
     } else if (this.block === 7) {
       // case 7 (Special Key 2): the rank by the frogs typed (DAT_00a143e6: below 10 → 6, 19 → 8, 31 → 10, 43 → 12,
       // 51 → 6, 61 → 14, 71 → 15; past 80, 15 with no attack wait for 20 of every 30, else 8); the HUD (FUN_004a98a0
@@ -699,6 +702,27 @@ export class DrillTask implements GameObject {
   }
 
   /**
+   * FUN_004a7090 case 0x17 (Special Key 3): with every word that appeared done and the script just into its
+   * "wait_frames 0x14" (DAT_00a3b2c4 = 20), a new word budget by the words done (+0x136: below 17 → 200, 25 → 300,
+   * 41 → 400, 51 → 500, else 600, past 60 700) when it differs from the last (DAT_00839cbc); the rank by them (0 / 4 /
+   * 8 / 10 / 12, past 60 15); a hit landed with no target held counts one more (DAT_00a1441c) and the hits are cleared
+   * each frame; the HUD the words done (FUN_004a98a0 7); a hit taken ends it.
+   */
+  private specialKey3(w: World, hits: number): boolean {
+    const st = statsOf(w), n = Math.min(999, st.counts[0] ?? 0);
+    const c = w.script?.current();
+    if (st.wordsPicked === st.wordsDone && c?.[0] === 0x42 && c[1] === 0x14 && w.script?.waitLeft() === 0x14) {
+      const b = n < 0x11 ? 200 : n < 0x19 ? 300 : n < 0x29 ? 400 : n < 0x33 ? 500 : n > 0x3c ? 700 : 600;
+      if (b !== w.words?.lastSetup?.[1]) w.words?.setup(0, b, true);
+    }
+    if (w.words) w.words.rank = n < 9 ? 0 : n < 0x11 ? 4 : n < 0x29 ? 8 : n < 0x33 ? 10 : n > 0x3c ? 15 : 12;
+    if (st.shots > 0 && w.targets[0] === -1) w.drillCount = (w.drillCount ?? 0) + 1;
+    st.shots = 0;
+    this.hud(w, n, 0xea7);
+    return hits > this.hits0;
+  }
+
+  /**
    * FUN_004aabe0: a hit (DAT_00a3baa4, set by FUN_004846d0) shows 0xba9 0xba8 0xbaa at (277 / 295 / 320, 150) for 90
    * frames, then every third frame they fade by 0.05 and a second goes on the clock (FUN_0040c620(1000)), five times.
    */
@@ -843,7 +867,7 @@ export class DrillTask implements GameObject {
       const v = this.score, row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4) * 0x3c);
       this.grade = v <= th[0]! ? 0 : v <= th[1]! ? 1 : v <= th[2]! ? 2 : v <= th[3]! ? 3 : 4;
-    } else if (!st.retry && (this.block === 0xb || this.block === 0xd || this.block === 0x11)) {
+    } else if (!st.retry && (this.block === 0xb || this.block === 0xd || this.block === 0x11 || this.block === 0x17)) {
       // the words done (+0x136) against the thresholds
       const v = Math.min(999, statsOf(w).counts[0] ?? 0), row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
