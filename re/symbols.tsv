@@ -537,3 +537,10 @@
 004ae960	fn	box_fixed_place	word flag 0x4000: box view pos (0, -40/P * 100 (drill 0x15: 256), -40); queues the box
 004aaab0	fn	drill_take_miss	a wrong key on the target (DAT_00a1450e): cleared, the owner +0x1344 = 16, returned
 004aab10	fn	drill_miss_marks	+0x1344 counted down; MISS 0xbd1 blinking over the owner view anchor
+004415e0	fn	rider_drill_wait	Drill: no box until 20 frames after camera time 0, then +0x1330 from @004f1176[path] -> 004416a0
+004416a0	fn	rider_drill_ride	Drill: object path @004f1104[path] at +0x1330, word dropped at @004f11a6, gone at the path end
+004419a0	fn	car_drill_wait	the rider car waiting as 004415e0
+00441a20	fn	car_drill_ride	the rider car on the path; 0x719a9 at @004f11b6[path]
+004adaa0	fn	gauge_threshold_50	DAT_00839580[p] = 50
+004ab2e0	fn	drill_peekaboo_spawner	type 0x1b (Peek-a-boo): spawn timing by DAT_00839558
+004aaeb0	fn	drill_spawner_1a	type 0x1a

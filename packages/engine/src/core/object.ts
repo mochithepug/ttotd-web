@@ -330,6 +330,12 @@ export interface World {
   targetOwner?(): object | undefined;
   /** DAT_00a1450e (player 1): a wrong key on the target since it was last read (FUN_004b32f0 sets it). */
   missFlag?: boolean;
+  /** DAT_00a1441c (player 1, +0x5c): zeroed at a drill's start; Accuracy 2 counts its riders in it. */
+  drillCount?: number;
+  /** DAT_00839558: the riders killed (Drill mode, FUN_004416a0). */
+  drillKills?: number;
+  /** FUN_004adaa0: the bonus gauge's next threshold set to this (DAT_00839580), taken by the typing HUD. */
+  gaugeThreshold?: number;
   /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */

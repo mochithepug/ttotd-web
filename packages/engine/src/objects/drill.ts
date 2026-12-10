@@ -36,7 +36,9 @@
  * swings when the attack timer runs out; the first hit taken ends it; the grade by the words of rank A and B.
  * Index 2 "Typing Speed 3" (block 0x15, case 0x15) — ten zombies one at a time after a countdown, the box at the
  * screen's foot; the score the typing frames per key; a hit ends it ungraded. Index 3 "Accuracy 1" (block 0xb, case
- * 0xb) — 120 seconds of words; a wrong key costs that zombie its word.
+ * 0xb) — 120 seconds of words; a wrong key costs that zombie its word. Index 4 "Accuracy 2" (block 0xf, case 0xf) —
+ * zombies on motorbikes (objects/t21-rider.ts' Drill branch) until the bonus gauge (threshold 50) gives a life; the
+ * time.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -59,7 +61,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 9, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 9, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -427,6 +429,12 @@ export class DrillTask implements GameObject {
     this.failed = false;
     this.marks.clear();
     w.missFlag = false; // FUN_00483e50 / FUN_004aa910
+    w.drillCount = 0; // FUN_004a6d20: DAT_00a1441c = 0
+    if (this.block === 0xf || this.block === 0x11) {
+      // FUN_004a6d20: DAT_00839558 = 0; the gauge's threshold 50 (FUN_004adaa0)
+      w.drillKills = 0;
+      w.gaugeThreshold = 0x32;
+    }
     if (this.block === 0x15) {
       // FUN_004a6d20 case 0x15: the typing time and keys (+0x158 / +0x15c) zeroed; outside a practice run no word
       // holds a digit or a sign (FUN_004b1a50(2, @005e9e48))
@@ -462,6 +470,8 @@ export class DrillTask implements GameObject {
 
   private play(w: World) {
     const me = w.players?.[0];
+    // (the lives are set back to 1 after the drill's own check: block 0xf ends at 2)
+    const lives = me?.lives ?? 1;
     if (me) me.lives = 1;
     // FUN_0040c5c0: (now − start) ms · 0.06 + 0.5, in 1/60 s
     let time = Math.min(0x34bbf, Math.trunc(f32(f32((this.now(w) - this.clock) * f32(0.06)) + 0.5)));
@@ -483,6 +493,14 @@ export class DrillTask implements GameObject {
       over = (me?.hits ?? 0) > this.hits0;
     } else if (this.block === 0x15) {
       over = this.typingSpeed3(w, me?.hits ?? 0);
+    } else if (this.block === 0xf) {
+      // case 0xf (Accuracy 2): the clock; the MISS marks (FUN_004aaab0 / FUN_004aab10, 48 higher); a full gauge's
+      // life (2 lives) ends it; its time one less with no enemy left
+      this.clockHud(w, time);
+      this.takeMiss(w);
+      this.missMarks(w);
+      if (w.enemies === 0) time--;
+      over = lives >= 2;
     } else if (this.block === 0xb) {
       // case 0xb (Accuracy 1): the words done (+0x136) and the time left of 120 s on the HUD; a wrong key on a zombie
       // takes its word for good (word flag 0x400, FUN_004b3cb0) and makes it run (+0x34 | 0x8000000), sound 0x5417a9;
@@ -737,6 +755,11 @@ export class DrillTask implements GameObject {
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
       this.score = v;
       this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
+    } else if (!st.retry && this.block === 0xf) {
+      // a time (1/60 s): at most the thresholds' seconds × 60 for A–D, else E
+      const v = this.score, row = 0x0058e0b4 + this.drill * 40;
+      const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4) * 0x3c);
+      this.grade = v <= th[0]! ? 0 : v <= th[1]! ? 1 : v <= th[2]! ? 2 : v <= th[3]! ? 3 : 4;
     } else if (!st.retry && this.block === 0xb) {
       // the words done (+0x136) against the thresholds
       const v = Math.min(999, statsOf(w).counts[0] ?? 0), row = 0x0058e0b4 + this.drill * 40;

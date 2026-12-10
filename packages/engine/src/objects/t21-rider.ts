@@ -23,6 +23,15 @@
  * the handlebar turned to 0x4000 − yaw of path 0x175 at 100 + n for n < 40. Drawn (`FUN_004413c0`) T · rotZ · rotY ·
  * rotX: the body, T(9.058, 6.368, 8.943) · rotY(handlebar) the handlebar; the wheels under T · rotY · rotX · rotZ(roll
  * clamped to ±0x800 of level) at (0, 3.18, 13.65) / (0, 3.18, −9.48), turned rotX. Gone with flag 0.
+ * Drill mode (DAT_00a3e760 = 3, block 0xf "Accuracy 2"): the set-up counts the riders (DAT_00a1441c + 1), takes path
+ * (count & 7) + 3 and a word budget (FUN_004b1510(−1, …): below 6 riders 400, below 16 300, to 30 200, then 150; one
+ * in 16 +100 as skeleton 0 below 51 riders, else −100 as 0xf) and starts the bike on that path. `FUN_004415e0`: no box
+ * (word flag 0x400) until 20 frames after the camera's time 0 (+0x1330 from @004f1196[path] − 20); then the box always
+ * shown (0x200) and the time from @004f1176[path]; `FUN_004416a0`: on object path @004f1104[path] at that time (one a
+ * frame), the word dropped at @004f11a6[path]; at the path's end it leaves uncounted (FUN_00437090); a word kills it
+ * (DAT_00839558 + 1) as in play. While the drill is over (DAT_00a397b2) it is only drawn. The bike (`FUN_004419a0` →
+ * `FUN_00441a20`) waits the same way, then rides its own time on the path (0x719a9 at @004f11b6[path]) until its end.
+ * Past 30 riders each one's start takes 100 frames off the script's current wait (DAT_00a3b2c4).
  * Not ported: blood and score (FUN_00411df0 / FUN_00484b00 — typing mode counts no points), the kill statistics.
  */
 import { identity, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, pathLength, type SpawnRecord } from '@ttotd/formats';
@@ -81,9 +90,28 @@ export class Rider implements GameObject, WordOwner {
   private flashes: { part: number; frame: number; scale?: number }[] = [];
   private items: DrawItem[] = [];
   private visible = false;
+  /** Drill mode: waiting for its start (FUN_004415e0) or riding (FUN_004416a0); +0x1330 its path time. */
+  private drill?: 'wait' | 'ride';
+  private t = 0;
+  private budget?: number;
 
   constructor(rec: SpawnRecord, w: World) {
-    this.skeleton = rec.skeleton;
+    let skeleton = rec.skeleton;
+    if (w.drill && w.pe) {
+      // FUN_004407a0 in Drill mode
+      const n = (w.drillCount ?? 0) + 1;
+      this.pathIndex = ((n - 1) & 7) + 3;
+      w.drillCount = n;
+      let budget = n < 6 ? 400 : n < 0x10 ? 300 : n > 0x1e ? 0x96 : 0xc8;
+      if ((w.rand() & 0xf) === 0) {
+        budget += n < 0x33 ? 100 : -100;
+        skeleton = n < 0x33 ? 0 : 0xf;
+      }
+      this.drill = 'wait';
+      this.wordFlags = (this.wordFlags | 0x400) >>> 0;
+      this.budget = budget;
+    }
+    this.skeleton = skeleton;
     this.place = { pos: [...(rec.pos ?? [0, 0, 0])], angles: [...(rec.angles ?? [0, 0, 0])] };
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x41f, w.motions, w.skins[this.skeleton]);
     this.rig.rootMotion = false;
@@ -91,6 +119,7 @@ export class Rider implements GameObject, WordOwner {
     this.flags = (rec.param | 1) >>> 0;
     w.enemies++;
     w.attackers++;
+    if (this.budget !== undefined) w.words?.setup(0, this.budget, true);
   }
 
   /** Word flags 4 (FUN_004b32f0): a finished word is a hit from player `p`. */
@@ -125,7 +154,14 @@ export class Rider implements GameObject, WordOwner {
   update(w: World) {
     if (!this.bikeStarted) {
       this.bikeStarted = true;
-      w.addObject?.(new RiderBike());
+      w.addObject?.(new RiderBike(this.drill ? this.pathIndex : undefined));
+    }
+    if (this.drill && this.stage === 0) {
+      this.drillRide(w);
+      this.items = [];
+      if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems());
+      this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+      return;
     }
     if (w.flags[0] === 1 && this.stage !== 0) {
       if (this.stage === 1) this.leave(w);
@@ -160,6 +196,77 @@ export class Rider implements GameObject, WordOwner {
     this.items = [];
     if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems());
     this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+  }
+
+  /** Drill mode: FUN_004415e0 (waiting) and FUN_004416a0 (riding). */
+  private drillRide(w: World) {
+    const pe = w.pe!, k = this.pathIndex;
+    if (this.drill === 'wait') {
+      const start = pe.i16(0x004f1196 + k * 2);
+      if (this.t !== 0 && !w.flags[0xf2]) this.t++;
+      if (w.camTime === 0) this.t = start - 0x14;
+      if (this.t !== start) {
+        this.wordFlags = ((this.wordFlags & ~0x200) | 0x400) >>> 0;
+        return;
+      }
+      // past 30 riders the script's current wait (DAT_00a3b2c4) 100 frames shorter: the next one sooner
+      if ((w.drillCount ?? 0) > 0x1e) {
+        const left = w.script?.waitLeft();
+        if (left !== undefined) w.script!.setWaitLeft(left - 100);
+      }
+      this.wordFlags = ((this.wordFlags & ~0x400) | 0x200) >>> 0;
+      this.t = pe.i16(0x004f1176 + k * 2);
+      this.drill = 'ride';
+    }
+    if (w.flags[0xf2]) {
+      this.pose(w);
+      return;
+    }
+    if (this.flags & 8) {
+      this.hp = 0;
+      zombieVoice(w, this.skeleton, 0);
+      this.flashes.push({ part: 1, frame: 0, scale: 1 });
+      this.flags = (this.flags & ~(8 | 6)) >>> 0;
+    }
+    if (this.hp < 1) {
+      // the death, as in play (FUN_00440e80 next); DAT_00839558 + 1
+      w.drillKills = (w.drillKills ?? 0) + 1;
+      zombieVoice(w, this.skeleton, 1);
+      this.place.angles = toOrder2(this.place.angles as Vec3);
+      this.rig.order = 2;
+      this.fall = 0;
+      this.rig.blendTo(0x405, 0xf, 5);
+      this.leave(w);
+      this.flags = (this.flags | 0x8000) >>> 0;
+      this.falling(w);
+      this.pose(w);
+      this.rig.counter++;
+      this.stage = 3;
+      return;
+    }
+    if (this.t === pe.i16(0x004f11a6 + k * 2)) {
+      this.wordFlags = ((this.wordFlags & ~0x200) | 0x400) >>> 0;
+      this.dropWord = true; // FUN_004b3cb0
+    }
+    const id = this.pathId(pe), s = w.path(id, this.t);
+    if (s) {
+      this.vel = [f32(s.pos[0] - this.place.pos[0]), f32(s.pos[1] - this.place.pos[1]), f32(s.pos[2] - this.place.pos[2])];
+      this.place.pos = [...s.pos];
+      this.place.angles = [...s.angles];
+    }
+    this.pose(w);
+    this.rig.counter++;
+    const j = this.rig.joints[1]?.matrix;
+    if (j && this.visible) {
+      this.worldAnchor = [j[12]!, j[13]!, j[14]!];
+      this.anchor = transformPoint(w.view, this.worldAnchor) as Vec3;
+    }
+    if (pathLength(pe, id) <= this.t) {
+      // FUN_00437090: off the table and the counts, gone
+      this.leave(w);
+      this.dead = true;
+    }
+    this.t++;
   }
 
   /** FUN_00440990. */
@@ -254,9 +361,17 @@ export class Rider implements GameObject, WordOwner {
   }
 }
 
-/** The rider's bike (FUN_004411f0). */
+/** The rider's bike (FUN_004411f0); in Drill mode on the rider's path (`FUN_004419a0` / `FUN_00441a20`). */
 export class RiderBike implements GameObject {
   dead?: boolean;
+  /** Drill mode: the path index (+0x1354), the time (+0x1330), waiting for its start. */
+  private drillPath?: number;
+  private t = 0;
+  private waiting = true;
+
+  constructor(drillPath?: number) {
+    this.drillPath = drillPath;
+  }
   private pos: Vec3 = [0, 0, 0];
   private angles: Vec3 = [0, 0, 0];
   private placed = false;
@@ -270,7 +385,9 @@ export class RiderBike implements GameObject {
 
   update(w: World) {
     const pe = w.pe;
-    if (this.parked) {
+    if (this.drillPath !== undefined && pe) {
+      if (!this.drillUpdate(w)) return;
+    } else if (this.parked) {
       // FUN_00441340
       if (w.flags[0] === 1) {
         this.dead = true;
@@ -318,6 +435,34 @@ export class RiderBike implements GameObject {
       if (this.wheelsTurn) m = rotateXLocal(m, this.wheel);
       this.items.push({ model: model(k), world: m });
     }
+  }
+
+  /** FUN_004419a0 / FUN_00441a20; false while nothing is drawn. */
+  private drillUpdate(w: World): boolean {
+    const pe = w.pe!, k = this.drillPath!;
+    if (this.waiting) {
+      const start = pe.i16(0x004f1196 + k * 2);
+      if (this.t !== 0 && !w.flags[0xf2]) this.t++;
+      if (w.camTime === 0) this.t = start - 0x14;
+      if (this.t !== start) {
+        this.items = [];
+        return false;
+      }
+      this.t = pe.i16(0x004f1176 + k * 2);
+      this.waiting = false;
+    }
+    if (w.flags[0xf2]) return true; // drawn where it is
+    this.wheel = (this.wheel + 0x1000) | 0;
+    const id = pe.i16(0x004f1104 + k * 2), s = w.path(id, this.t);
+    if (s) {
+      this.pos = [...s.pos];
+      this.angles = [...s.angles];
+      this.placed = true;
+    }
+    if (pathLength(pe, id) <= this.t) this.dead = true;
+    if (this.t === pe.i16(0x004f11b6 + k * 2)) w.sound?.(0x719a9);
+    this.t++;
+    return true;
   }
 
   draw(): DrawItem[] {

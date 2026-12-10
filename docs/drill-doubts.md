@@ -69,6 +69,14 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   zombie's word for good (word flag 0x400, `FUN_004b3cb0`), makes it run (+0x34 | 0x8000000) with 0x5417a9, and
   "MISS" 0xbd1 blinks over it for 16 frames (`FUN_004aab10`); the time's end ends it (a hit doesn't). Grade: the
   words done against 40 / 25 / 15 / 10.
+- Drill 4 "Accuracy 2" (block 0xf, `FUN_004a7090` case 0xf): the script loops a rider (type 0x21) each pass; in Drill
+  mode (`FUN_004407a0` → `FUN_004415e0` / `FUN_004416a0`, objects/t21-rider.ts) it counts itself (DAT_00a1441c), takes
+  path (count & 7) + 3 (object paths 0x1bc…0x1c3 in op_train), its word budget by the count (one in 16 a skeleton 0 /
+  0xf rider ±100), waits until 20 frames after the camera's time 0, rides the path on its own clock with its box always
+  shown, drops its word at @004f11a6[path] and leaves at the path's end; past 30 riders each start cuts the script's
+  wait by 100. The car (`FUN_004419a0` / `FUN_00441a20`, row 0 of @004f113c) the same, 0x719a9 at @004f11b6[path].
+  The gauge's threshold 50 (`FUN_004adaa0`); the clock; MISS marks 48 higher; the life a full gauge gives (2 lives)
+  ends it. Grade: the time against 45 / 90 / 120 / 180 s.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
@@ -142,3 +150,5 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
     its swing after the drill ends (`FUN_0048b230` with DAT_00a397b2: the pose only), as in the exe.
 18. The drill's collision: the stage loads coliT (load_coli(DAT_00a10c08 + 1)); a drill's set-up loads coli 1 over it for
     blocks 0xb / 0xd and coli 2 for 3 / 0x17 (`FUN_004a6d20`) — here chosen when the block's stage starts.
+19. Accuracy 2's rider is drawn under the character light (set 1, `FUN_004af880`) as in the exe, and its box sits on
+    joint 1 — over the zombie on the car's bonnet, which it hides from straight ahead.

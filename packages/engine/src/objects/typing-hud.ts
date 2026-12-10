@@ -240,6 +240,11 @@ export class TypingHud {
       this.seen = n;
     }
     if (this.timer !== 0 && --this.timer === 0) this.broken = false;
+    // FUN_004adaa0 (Drill mode's blocks 0xf / 0x11): the threshold set
+    if (w.gaugeThreshold !== undefined) {
+      this.threshold = w.gaugeThreshold;
+      w.gaugeThreshold = undefined;
+    }
     // FUN_004adb50
     if (n !== this.gaugeSeen) {
       this.gaugeSeen = n;
