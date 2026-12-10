@@ -94,6 +94,11 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   op 0x66 opens the window); a citizen typed (her dead flag → `FUN_0047ffc0` DAT_00a11130 = 2) takes her word off the
   count and ends it; a zombie left when the next entry's camera reaches the round's hp (its time) ends it (1), as a hit
   does (`FUN_00483770`). The HUD: the words done (7). Grade: the words done against 45 / 30 / 20 / 10.
+- Drill 8 "Reflex 3" (block 0x13, `FUN_004a7090` case 0x13): the coin — type 0x13 sub-behaviour 9 (`FUN_00432660`,
+  objects/t13-coin.ts): at GO its box (always shown, 64 px below); each word throws it up 1.2 with a sideways speed from
+  where the cursor hit it and a spin, kept between two bounds 22.5° either side; its motion runs on a clock that speeds
+  up with the throws; it registers as the fight camera's aim (camera 0x21 [4] follows it); at the floor the drill fails.
+  Its air time is on the clock (`FUN_004a9880`). Grade: the drill's time against 120 / 60 / 45 / 30 s.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
@@ -173,3 +178,5 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
     pause (DAT_0087b884) only feeds `FUN_0040b380` (empty) and a box danger the boxes recompute themselves — both have
     no effect here, as read. Citizens outside Drill mode keep their flags as the record's param (the exe's
     `FUN_0041ff60` sets param | 1 for every spawn — not changed for the stages yet).
+21. Reflex 3's coin spin: a throw on an already spinning coin composes the two turns in the exe (`FUN_0040c3d0` /
+    `FUN_004c2150`); here their rates are added as vectors. The look only — the throw itself is as read.

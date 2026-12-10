@@ -336,6 +336,8 @@ export interface World {
   drillKills?: number;
   /** FUN_004adaa0: the bonus gauge's next threshold set to this (DAT_00839580), taken by the typing HUD. */
   gaugeThreshold?: number;
+  /** Reflex 3's coin: its frames in the air (FUN_004a9880 puts them on the drill's clock). */
+  coinAir?: number;
   /** DAT_00a11130: a drill failed — 1 (a hit, a zombie left, the coin down), 2 (Peek-a-boo: a citizen typed). */
   drillFail?: number;
   /** The spawn record at an event-data address (FUN_00420050's argument). */

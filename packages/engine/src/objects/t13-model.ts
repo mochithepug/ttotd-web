@@ -7,10 +7,12 @@
  * first i32 — Stage 2 uses 0 (`FUN_0042da60`, block 16's raft 0x1aea): along object path 0x173 from the camera time
  * to 0x275, its wakes 0x279 … 0x28e at T · R · T(0, 0, 27.5) · S(1, 0.15, 1), then on to 710 without them; at 0x276
  * the splash 0x1011 … 0x106e (×0.6) at (−1181.8, −18.9, −1508.4) turned 0x18e3, sound 0x4116a9.
+ * Sub-behaviour 9 (Drill mode's coin, `FUN_00432660`): objects/t13-coin.ts.
  * Not ported: sub-behaviours other than these (other stages').
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { DrillCoin } from './t13-coin.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -100,5 +102,7 @@ export class PlacedModel implements GameObject {
 }
 
 export function createType13(rec: SpawnRecord): GameObject | undefined {
-  return rec.pos && rec.tail && rec.tail.byteLength >= 0x14 ? new PlacedModel(rec) : undefined;
+  if (!rec.pos || !rec.tail || rec.tail.byteLength < 0x14) return undefined;
+  const sub = new DataView(rec.tail.buffer, rec.tail.byteOffset, rec.tail.byteLength).getInt32(16, true);
+  return sub === 9 ? new DrillCoin(rec) : new PlacedModel(rec);
 }

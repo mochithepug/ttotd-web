@@ -552,3 +552,5 @@
 00420240	fn	spawn_record_light	a spawn record by pointer into a 0x1318 object; word box with @005a2848[type] | 0x20000000
 0041ff60	fn	obj_flags_from_param	+0x34 = param | 1
 004b3d90	fn	box_set_danger	box +0x48 = v
+00432660	fn	drill_coin	type 0x13 sub 9: Coin Keeper physics, throws on words, fail at the floor
+004a9880	fn	drill_clock_hud	FUN_004a98a0(0, frames)

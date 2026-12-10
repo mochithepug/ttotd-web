@@ -41,7 +41,8 @@
  * time. Index 5 "Accuracy 3" (block 0xd, case 0xd) — agile zombies until one wrong key or hit; the words done.
  * Index 6 "Reflex 1" (block 5, case 5) — rolling barrels with one-key words (objects/t41-rolling-barrels.ts) until
  * five get by; the barrels typed. Index 7 "Reflex 2" (block 0x11, case 0x11) — rounds of zombies and citizens (the
- * spawner objects/t1b-peek-spawner.ts); a citizen typed or a zombie left ends it; the words done.
+ * spawner objects/t1b-peek-spawner.ts); a citizen typed or a zombie left ends it; the words done. Index 8 "Reflex 3"
+ * (block 0x13, case 0x13) — keep the coin (objects/t13-coin.ts) up; the time until it falls.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -64,7 +65,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -511,6 +512,11 @@ export class DrillTask implements GameObject {
       this.hud(w, shots, 0xea2);
       this.wordsLeftHud(w, 5 - (w.drillCount ?? 0), 0xe7d);
       over = (w.drillCount ?? 0) >= 5;
+    } else if (this.block === 0x13) {
+      // case 0x13 (Reflex 3): the coin (objects/t13-coin.ts) puts its frames in the air on the clock; its fall
+      // (DAT_00a11130 = 1) ends it
+      this.clockHud(w, w.coinAir ?? 0);
+      over = w.drillFail === 1;
     } else if (this.block === 0x11) {
       // case 0x11 (Reflex 2): every owner's word shown while on screen (FUN_004aaa40: +0x8800, box +0x4c | 0x400); a
       // citizen typed (DAT_00a11130 = 2) takes her word off the count and ends it, a zombie left at a round's end or a
@@ -792,6 +798,11 @@ export class DrillTask implements GameObject {
       const v = Math.min(999, statsOf(w).shots), row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
       this.score = v;
+      this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
+    } else if (!st.retry && this.block === 0x13) {
+      // a time (1/60 s): at least the thresholds' seconds × 60
+      const v = this.score, row = 0x0058e0b4 + this.drill * 40;
+      const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4) * 0x3c);
       this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
     } else if (!st.retry && this.block === 5) {
       // the hits against the thresholds
