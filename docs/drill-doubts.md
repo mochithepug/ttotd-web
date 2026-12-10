@@ -81,6 +81,12 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   (2 / 4 / 6 / 10 / 12 / 15 at 13 / 31 / 61 / 91 / 121), past 210 the attack timer cleared; one wrong key (the word
   taken, MISS) or one hit ends it; the typing HUD's PERFECT in three digits (`FUN_004ad520`: ≤ 999, the ones 1.15
   right). Grade: the words done against 45 / 30 / 15 / 10.
+- Drill 6 "Reflex 1" (block 5, `FUN_004a7090` case 5): placed prop kind 67 (`FUN_00454d30` case 0x43 / `FUN_00462520`,
+  objects/t41-rolling-barrels.ts) — a set of barrels rolling on object path @005b7588[v] (faster with the hits past 21
+  hits + passes), 3–5 child barrels (`FUN_00462830`) with one-key words, shown inside a view-x window and taken outside
+  it; one past the edge adds to DAT_00a1441c; typed, it bursts (0x1a16a9, the 15 pieces) and counts a hit
+  (`FUN_004581a0`). The HUD: the hits (`FUN_004a98a0` 8) and "5 − passed" (0xe); five past end it. Grade: the hits
+  against 100 / 60 / 40 / 20.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
@@ -122,8 +128,8 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
    select).
 4. Esc in a drill (the exe's '<' with 0x44): here Esc with no word begun (with one it cancels the word); it goes back
    to the select at once (the exe also sets flags 0xf0…0xf6 and moves the script to the ending).
-5. Hits landed by other enemy types (FUN_0041b570 … each type's own) are not counted yet — drill 9 has only zombies and
-   axes.
+5. Hits landed by other enemy types (FUN_0041b570 … each type's own) are counted only where a drill needs them (the
+   zombies, the axes, Typing Speed 2's body, Reflex 1's barrels).
 6. Sprites at z 0.1 (READY? / GO!! / the HUD / DRILL IS OVER!) are drawn just past the near plane (0.51).
 7. The lives are held at 1 through the player tick (World.minLives); the exe's drill task sets DAT_00a143c6 = 1 each
    frame — a hit can't open the continue screen either way.

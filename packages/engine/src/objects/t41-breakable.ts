@@ -548,7 +548,7 @@ export class StackedBarrel implements GameObject, WordOwner {
 }
 
 /** FUN_00458290 / FUN_004584d0: a burst barrel's 15 pieces (@005b57cc offsets, @005b5828 angles, models @005b578c). */
-class BarrelDebris implements GameObject {
+export class BarrelDebris implements GameObject {
   dead?: boolean;
   private t = 0;
   private readonly pieces: { p: Vec3; a: Vec3; v: Vec3; s: Vec3; model: number }[] = [];

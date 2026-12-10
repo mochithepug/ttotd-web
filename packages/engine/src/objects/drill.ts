@@ -39,6 +39,8 @@
  * 0xb) — 120 seconds of words; a wrong key costs that zombie its word. Index 4 "Accuracy 2" (block 0xf, case 0xf) —
  * zombies on motorbikes (objects/t21-rider.ts' Drill branch) until the bonus gauge (threshold 50) gives a life; the
  * time. Index 5 "Accuracy 3" (block 0xd, case 0xd) — agile zombies until one wrong key or hit; the words done.
+ * Index 6 "Reflex 1" (block 5, case 5) — rolling barrels with one-key words (objects/t41-rolling-barrels.ts) until
+ * five get by; the barrels typed.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -61,7 +63,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 9, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 9, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -501,6 +503,12 @@ export class DrillTask implements GameObject {
       this.missMarks(w);
       if (w.enemies === 0) time--;
       over = lives >= 2;
+    } else if (this.block === 5) {
+      // case 5 (Reflex 1): the hits (DAT_00a143e6: each barrel typed) and "5 − passed" (DAT_00a1441c, each barrel past
+      // the edge); five past end it
+      this.hud(w, shots, 0xea2);
+      this.wordsLeftHud(w, 5 - (w.drillCount ?? 0), 0xe7d);
+      over = (w.drillCount ?? 0) >= 5;
     } else if (this.block === 0xd) {
       // case 0xd (Accuracy 3): the rank by the words done (+0x136: below 13 → 2, 31 → 4, 61 → 6, 91 → 10, else 12,
       // past 120 15); past 210 no attack waits (FUN_004b1410(0)); a wrong key (FUN_004aaab0: the word taken, 0x5417a9)
@@ -733,11 +741,14 @@ export class DrillTask implements GameObject {
     }
   }
 
-  /** FUN_004a98a0(0xd, n): 0xe7f and 0xe82 at (365 / 382, 75), 0xe80 at (232, 76), three digits 0xe72… at (285, 75). */
-  private wordsLeftHud(w: World, n: number) {
+  /**
+   * FUN_004a98a0(0xd / 0xe / 0x10 / 0x11, n): 0xe7f and the label (0xe82 / 0xe7d / 0xe7c / 0xe7e) at (365 / 382, 75),
+   * 0xe80 at (232, 76), three digits 0xe72… at (285, 75).
+   */
+  private wordsLeftHud(w: World, n: number, label = 0xe82) {
     const z = f32(0.1);
     put(w, 0xe7f, 365, 75, z, 1, 1, 1, 5);
-    put(w, 0xe82, 382, 75, z, 1, 1, 1, 5);
+    put(w, label, 382, 75, z, 1, 1, 1, 5);
     put(w, 0xe80, 232, 76, z, 1, 1, 1, 5);
     digits(w, n, 3, 0x18, 0xe72, 285, 75, z, 5);
   }
@@ -760,6 +771,12 @@ export class DrillTask implements GameObject {
     if (++this.t !== 5) return;
     const st = this.st;
     if (!st.retry && this.block === 1) {
+      const v = Math.min(999, statsOf(w).shots), row = 0x0058e0b4 + this.drill * 40;
+      const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
+      this.score = v;
+      this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
+    } else if (!st.retry && this.block === 5) {
+      // the hits against the thresholds
       const v = Math.min(999, statsOf(w).shots), row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
       this.score = v;

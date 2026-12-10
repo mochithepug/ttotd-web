@@ -14,6 +14,7 @@ import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
 import { OpeningCard } from './objects/opening-card.ts';
 import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
+import { RollingBarrels } from './objects/t41-rolling-barrels.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
@@ -149,6 +150,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (!rec.pos || !w.pe) return undefined;
       if (rec.kind === 4) return new Breakable(rec, w, w.pe);
       if (rec.kind === 34) return new OilDrum(rec, w, w.pe);
+      if (rec.kind === 67) return new RollingBarrels(rec, w, w.pe); // Drill mode's Reflex 1
       if (rec.kind === 0) {
         createBarrelStack(rec, w, w.pe);
         return undefined;

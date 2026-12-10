@@ -544,3 +544,6 @@
 004adaa0	fn	gauge_threshold_50	DAT_00839580[p] = 50
 004ab2e0	fn	drill_peekaboo_spawner	type 0x1b (Peek-a-boo): spawn timing by DAT_00839558
 004aaeb0	fn	drill_spawner_1a	type 0x1a
+00462520	fn	barrels_roll	placed kind 67: the barrel set on path @005b7588[v], speed by the hits, wobble
+00462830	fn	barrel_rolling_child	kind 67 child: word window by view x, passes at the edge (DAT_00a1441c + 1), typed -> burst + hit
+004581a0	fn	prop_hit_count	DAT_00a143e6[p] + 1 (Drill mode always)
