@@ -284,15 +284,23 @@ export class TypingHud {
       out.push({ model: 0x11b3 + f, world: toWorld(m), overlay: true });
     }
     if (!this.on) return out;
-    // FUN_004ad520: PERFECT and two digits (n ≤ 99 outside mode 3 / 0xd)
-    const n = Math.min(99, this.perfect);
+    // FUN_004ad520: PERFECT and two digits (n ≤ 99); Drill mode's block 0xd three (n ≤ 999: the hundreds on the tens'
+    // models, the tens on the ones', the ones 1.15 (@0058e3e8) further right)
+    const three = !!w.drill && w.block === 0xd;
+    const n = Math.min(three ? 999 : 99, this.perfect);
     const p = screenAt(224, -132, w.projScale);
     if (!this.broken) {
       const t = this.timer;
       const shine = (d: number): [number, number] | undefined => (t === 0 ? undefined : [((t + d) * 0x400 - 0x2000) | 0, 0]);
       out.push(hudModel(p, 0x1cab, toWorld, shine(0)));
-      out.push(hudModel(p, (n % 10) + 0x1cb6, toWorld, shine(8)));
-      out.push(hudModel(p, Math.trunc(n / 10) + 0x1cac, toWorld, shine(4)));
+      if (three) {
+        out.push(hudModel(p, (Math.trunc(n / 100) % 10) + 0x1cac, toWorld, shine(4)));
+        out.push(hudModel(p, (Math.trunc(n / 10) % 10) + 0x1cb6, toWorld, shine(8)));
+        out.push(hudModel({ ...p, x: f32(p.x + f32(1.15)) }, (n % 10) + 0x1cb6, toWorld, shine(12)));
+      } else {
+        out.push(hudModel(p, (n % 10) + 0x1cb6, toWorld, shine(8)));
+        out.push(hudModel(p, Math.trunc(n / 10) + 0x1cac, toWorld, shine(4)));
+      }
     } else if (this.timer & 8) out.push(hudModel(p, 0x1ca5, toWorld));
     // FUN_004adb50: the gauge
     const g = screenAt(310, -154, w.projScale);

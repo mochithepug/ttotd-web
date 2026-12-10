@@ -38,7 +38,7 @@
  * screen's foot; the score the typing frames per key; a hit ends it ungraded. Index 3 "Accuracy 1" (block 0xb, case
  * 0xb) — 120 seconds of words; a wrong key costs that zombie its word. Index 4 "Accuracy 2" (block 0xf, case 0xf) —
  * zombies on motorbikes (objects/t21-rider.ts' Drill branch) until the bonus gauge (threshold 50) gives a life; the
- * time.
+ * time. Index 5 "Accuracy 3" (block 0xd, case 0xd) — agile zombies until one wrong key or hit; the words done.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -61,7 +61,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 9, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 9, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -501,6 +501,21 @@ export class DrillTask implements GameObject {
       this.missMarks(w);
       if (w.enemies === 0) time--;
       over = lives >= 2;
+    } else if (this.block === 0xd) {
+      // case 0xd (Accuracy 3): the rank by the words done (+0x136: below 13 → 2, 31 → 4, 61 → 6, 91 → 10, else 12,
+      // past 120 15); past 210 no attack waits (FUN_004b1410(0)); a wrong key (FUN_004aaab0: the word taken, 0x5417a9)
+      // or a hit ends it. No HUD of its own: the typing HUD's PERFECT shows three digits
+      const n = Math.min(999, statsOf(w).counts[0] ?? 0);
+      if (w.words) w.words.rank = n < 0xd ? 2 : n < 0x1f ? 4 : n < 0x3d ? 6 : n < 0x5b ? 10 : n > 0x78 ? 15 : 12;
+      if (n > 0xd2) w.attackTimer = 0;
+      const o = this.takeMiss(w) as { wordFlags?: number; dropWord?: boolean } | undefined;
+      if (o && o.wordFlags !== undefined) {
+        o.wordFlags = (o.wordFlags | 0x400) >>> 0;
+        o.dropWord = true;
+        w.sound?.(0x5417a9);
+      }
+      this.missMarks(w);
+      over = o !== undefined || (me?.hits ?? 0) > this.hits0;
     } else if (this.block === 0xb) {
       // case 0xb (Accuracy 1): the words done (+0x136) and the time left of 120 s on the HUD; a wrong key on a zombie
       // takes its word for good (word flag 0x400, FUN_004b3cb0) and makes it run (+0x34 | 0x8000000), sound 0x5417a9;
@@ -760,7 +775,7 @@ export class DrillTask implements GameObject {
       const v = this.score, row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4) * 0x3c);
       this.grade = v <= th[0]! ? 0 : v <= th[1]! ? 1 : v <= th[2]! ? 2 : v <= th[3]! ? 3 : 4;
-    } else if (!st.retry && this.block === 0xb) {
+    } else if (!st.retry && (this.block === 0xb || this.block === 0xd)) {
       // the words done (+0x136) against the thresholds
       const v = Math.min(999, statsOf(w).counts[0] ?? 0), row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
