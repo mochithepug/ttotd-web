@@ -10,10 +10,9 @@
  * the key (FUN_004b3080) and becomes the target, then each key goes to the target (FUN_004b31f0 → FUN_004b32f0):
  * correct → a letter hit on the owner, the last letter → the word is done (owner hp 0) and the target is free;
  * wrong → a miss. Targeted boxes get the spinning red brackets (FUN_004b07f0 → FUN_004b0530).
- * Not ported yet: player 2, misses' effects (sound, flash, stats), flags 0x200 / 0x100 draws, the 0x800–0x2000
- * y offsets, the box's finishing animation (FUN_004b3b30).
+ * Not ported yet: player 2, misses' effects (sound, flash, stats), flags 0x200 / 0x100 draws, the box's finishing animation (FUN_004b3b30).
  */
-import { statsOf, wordFinishedPoints } from '../core/stats.ts';
+import { addKeyTime, statsOf, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
@@ -70,6 +69,11 @@ export class WordBox {
   readonly owner: WordOwner;
   /** Box slot (owner +0x3c) — one first letter per slot. */
   readonly slot: number;
+  /**
+   * The owner got an entry of DAT_00a3b280 at its set-up (FUN_00420980: only while one of the 14 is free); without
+   * one (+0x3c = −1) the box takes no word in typing mode (FUN_004b2a30).
+   */
+  entry = true;
   word?: string;
   /** Characters typed (+0x99). */
   typed = 0;
@@ -135,6 +139,7 @@ export class WordBox {
         this.deck.release(this.slot);
       }
     }
+    if (!this.entry && w.screen === undefined) return;
     // FUN_004b2a30 in mode 6 (DAT_00a3baa8 = 0 in play): only while words are allowed (DAT_00a3b7c0 — the letterbox
     // task sets it as the bars slide away and clears it once they are back in, core/frame.ts stepHud); on the other
     // screens (the demo, 5) always
@@ -146,7 +151,7 @@ export class WordBox {
       (f & 0x200) !== 0 ||
       ((f & 0x408000) !== 0 && sceneryOnScreen(o, w));
     if (!may || !o.anchor) return;
-    const a = o.anchor;
+    let a = o.anchor;
     if (this.word === undefined && o.fixedWord !== undefined) {
       // FUN_004b1cd0 → FUN_004b1d60: the owner's word, at once (value 12: @0058ef58's single keys)
       this.word = o.fixedWord;
@@ -159,7 +164,7 @@ export class WordBox {
     }
     if (this.word === undefined) {
       if (w.wordPickedFrame === w.frame) return; // one new word per frame (DAT_00839d24)
-      const picked = this.deck.pick(this.slot, f, o.hp, w.frame);
+      const picked = this.deck.pick(this.slot, f, o.hp, w.frame, !!w.drill && [1, 7, 0x17].includes(w.block ?? -1));
       if (!picked) return;
       this.word = picked.entry.text;
       this.value = picked.entry.value & 0xffff;
@@ -167,11 +172,23 @@ export class WordBox {
       this.pos = [a[0], a[1], a[2]];
       this.danger = 1;
       w.wordPickedFrame = w.frame;
+      // FUN_004b1ef0: no box shown yet this frame (DAT_008395fc) → the reaction clock starts (FUN_00484fb0)
+      if (!w.boxesShown) statsOf(w, 0).reactStart = w.frame || 1;
+      statsOf(w, 0).wordsPicked++; // DAT_00839c98
       restartAttackTimer(w); // FUN_004b1ef0 → FUN_004b1410(2)
       return;
     }
     if (!(f & 0x4000000)) this.danger = dangerOf(o, w);
     else if (o.danger !== undefined) this.danger = o.danger;
+    // word flags 0x800 / 0x1000 / 0x2000: the anchor's y (+0x110) moves by z · 64 (@0058f0cc), −z · 96 (@0058e428),
+    // −z · 48 (@0058d628) over P — the box a fixed 64 px below its owner (thrown items) or 96 / 48 px above it
+    if (f & 0x3800) {
+      let y = a[1];
+      if (f & 0x800) y = f32(f32(f32(a[2] * 64) / w.projScale) + y);
+      if (f & 0x1000) y = f32(y - f32(f32(a[2] * 96) / w.projScale));
+      if (f & 0x2000) y = f32(y - f32(f32(a[2] * 48) / w.projScale));
+      a = [a[0], y, a[2]];
+    }
     if (f & 0x508000) this.pos = [a[0], a[1], a[2]];
     const az = f32(a[2] + 5);
     const scale = this.pos[2] === 0 ? 1 : f32(f32(az - this.pos[2]) / az + 1);
@@ -186,6 +203,7 @@ export class WordBox {
     this.size = 1;
     this.pos[2] = az;
     this.shown = this.owner.hp !== 0;
+    if (this.shown) w.boxesShown = (w.boxesShown ?? 0) + 1; // FUN_004ae960: DAT_008395fc + 1
   }
 
   /** FUN_004b3080 / FUN_004b31f0 for player 1 with this frame's key. */
@@ -212,15 +230,30 @@ export class WordBox {
     } else if (f & 0x20) {
       // FUN_004b3080 / FUN_004b32f0: no new target, keys ignored
     } else {
+      const st = statsOf(w, 0);
+      if (w.targets[0] === -1) {
+        // FUN_004b3080 → FUN_004013b0 every frame no target is held: the word's next key waited on (FUN_00402220 + 1),
+        // a key it doesn't take + 20
+        const c = (this.word ?? '')[this.typed];
+        addKeyTime(st, c, 1);
+        if (key !== undefined && !this.nextKeyMatches(key)) addKeyTime(st, c, 0x14);
+      }
       if (w.targets[0] === -1 && key !== undefined && this.nextKeyMatches(key)) {
         // FUN_004b3080: the target taken — its timer and wrong-key flag start again
         w.targets[0] = this.slot;
         this.timer = 0;
         this.missed = false;
+        // FUN_00484fe0: the frames from the word's appearance to this first key
+        if (st.reactStart) {
+          st.reactSum += w.frame - st.reactStart;
+          st.reactCount++;
+          st.reactStart = 0;
+        }
       }
       if (w.targets[0] === this.slot) {
         // FUN_004b31f0 → FUN_004b32f0, every frame it is the target: the timer, then this frame's key
         if (this.timer < 0x708) this.timer++;
+        addKeyTime(st, (this.word ?? '')[this.typed], 1); // FUN_004013b0: the next key waited on
         if (key !== undefined) {
           this.type(w, key);
           w.key = undefined; // one box takes the key (DAT_00839d10)
@@ -243,6 +276,7 @@ export class WordBox {
     const st = statsOf(w, 0);
     st.keys++; // FUN_00484d80: every key the target takes
     if (!this.nextKeyMatches(key)) {
+      addKeyTime(st, t[this.typed], 0x14); // FUN_004013b0: a miss on the key waited for
       // FUN_004b32f0, a wrong key (outside mode 5): the PERFECT count is broken, the word is marked (not for word
       // flag 0x200000 owners, which FUN_004b3e50 handles — not ported)
       this.misses++;
@@ -273,6 +307,7 @@ export class WordBox {
       restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
       this.deck.release(this.slot); // FUN_004b23e0
       this.finish = 0x5b; // FUN_0040aef0(box, 3)
+      statsOf(w, 0).wordsDone++; // DAT_00839c9c
       // FUN_004b3b30: the PERFECT count; FUN_0040aa90's first frame: the rank and its popup at the box
       const challenge = ((w.typingFlags ?? 0) & 0x20) !== 0;
       this.hud?.wordFinished(this.missed, challenge);
@@ -419,8 +454,11 @@ export function separateBoxes(boxes: WordBox[], projScale: number) {
   });
 }
 
-/** Key code the exe gives Esc (scan code 1 → ')' in the key table @008479f0): cancels the target. */
-export const CANCEL_KEY = ')';
+/**
+ * Esc as a frame key: the exe's key table @008479f0 gives it code ')' (scan code 1) and the box task cancels the target
+ * on that code. A named token here, so a typed ')' (Drill mode's special keys) stays a letter.
+ */
+export const CANCEL_KEY = 'Cancel';
 
 /** FUN_004b3c30: a scenery owner's view position projects inside the 640×480 screen and op 0x66 allows boxes. */
 function sceneryOnScreen(o: WordOwner, w: World): boolean {
@@ -473,6 +511,7 @@ export class WordBoxes {
     let slot = 0;
     while (used.has(slot) && slot < 13) slot++;
     const box = new WordBox(obj, slot, this.pe, this.deck);
+    box.entry = this.register(obj as object);
     box.hud = this.hud;
     this.boxes.push(box);
     obj.boxSlot = slot; // owner +0x3c
@@ -494,11 +533,25 @@ export class WordBoxes {
   }
 
   /**
-   * FUN_0041ac10's count of free DAT_00a3b280 entries (14). The exe fills that table from character set-ups (rigs);
-   * here: 14 less the live boxes — the same for Stage 1's owners, which all have rigs.
+   * DAT_00a3b280: 14 entries. A character's rig set-up (FUN_004742a0) and a thrown item (FUN_00449980) take the first
+   * free one (FUN_00420980) — none when all are taken; the object's end frees it. Here: the owners with a box.
    */
+  private readonly table: ({ dead?: boolean } | undefined)[] = Array(14).fill(undefined);
+  private register(o: { dead?: boolean }): boolean {
+    const i = this.table.findIndex((e) => !e || e.dead);
+    if (i < 0) return false;
+    this.table[i] = o;
+    return true;
+  }
+
+  /** DAT_00a3b280's live owners, in entry order. */
+  tableOwners(): object[] {
+    return this.table.filter((e): e is { dead?: boolean } => !!e && !e.dead);
+  }
+
+  /** FUN_0041ac10: the free DAT_00a3b280 entries. */
   freeSlots(): number {
-    return Math.max(0, 14 - this.boxes.filter((b) => !b.owner.dead).length);
+    return this.table.filter((e) => !e || e.dead).length;
   }
 
   /** Event op 0x61 since the last frame → FUN_004b1510. */
@@ -511,6 +564,7 @@ export class WordBoxes {
   }
 
   update(w: World) {
+    w.boxesShown = 0; // DAT_008395fc: the boxes in this frame's draw list
     this.hud.update(w);
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
     // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).

@@ -136,6 +136,38 @@ export interface World {
   sprites2d?: import('../objects/training.ts').Sprite2D[];
   /** Tutorial mode's state (objects/lesson.ts), while it runs. */
   lesson?: import('../objects/lesson.ts').LessonState;
+  /** Drill mode's state (objects/drill.ts), while it runs. */
+  drill?: import('../objects/drill.ts').DrillState;
+  /** DAT_00a14048 & 0x30: the steady letterbox (mode 4) is not drawn (Drill mode's screens set 0x10). */
+  barsHidden?: boolean;
+  /** A name entry's question shown over the screen (FUN_00498fb0 in mode 0x20 — Drill mode's records). */
+  nameEntry?: import('../objects/name-entry.ts').NameEntryView;
+  /** DAT_008395fc: word boxes shown so far this frame. */
+  boxesShown?: number;
+  /** Real time in ms (GetTickCount — FUN_0040c5c0's clock); the frames' time where not given. */
+  nowMs?: () => number;
+  /**
+   * DAT_00a14048 | 0x20 with the stage's models unloaded (FUN_004884b0 — Drill mode's results): the scene is not
+   * drawn; the objects' view-space items (`viewItems`) and the depth sprites are.
+   */
+  sceneOff?: boolean;
+  /** Models placed in view space (the results book, FUN_00498530) and their light colour (FUN_004c2b30). */
+  viewItems?: { items: DrawItem[]; light: number };
+  /** DAT_00a397b4: a drill is over (its end or Esc) — the axes' sounds stop. */
+  drillOver?: boolean;
+  /** Player lives are kept at least this (Drill mode: DAT_00a143c6 = 1 while playing). */
+  minLives?: number;
+  /** The event script as a task sees it: the command it stands at, and moving its pointer on (DAT_00a39668). */
+  script?: {
+    current(): number[] | undefined;
+    skip(bytes: number): void;
+    resetCamera(): void;
+    /** Op 0x42's countdown (DAT_00a3b2c4) while it waits, and setting it. */
+    waitLeft(): number | undefined;
+    setWaitLeft(n: number): void;
+  };
+  /** Every live object (the task list), for tasks that walk it (FUN_004ab5e0). */
+  eachObject?: (fn: (o: GameObject) => void) => void;
   /** A voice is still to come or playing (sound channel 1, DAT_00a3bab4). */
   voiceBusy?: () => boolean;
   /** DAT_00a11a38: the scene may be skipped now (op 0x2c). */
@@ -292,6 +324,8 @@ export interface World {
   polModel?(id: number): import('@ttotd/formats').PolModel | undefined;
   /** Word box slots free (DAT_00a3b280's empty entries, FUN_0041ac10; 14 in all). */
   freeBoxSlots?(): number;
+  /** DAT_00a3b280's owners (FUN_004ab710 walks them). */
+  boxOwners?(): object[];
   /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */

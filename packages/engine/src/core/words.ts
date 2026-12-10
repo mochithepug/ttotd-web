@@ -15,7 +15,7 @@
  * Not ported: category 0's special picks (FUN_004b1f80 for hp-1 enemies),
  * DAT_00839d08 filters, the starting rank from the save's clear count (DAT_00a118b0[stage] → @004f43cc).
  */
-import { readBuiltinWords, readWordLevelTables, wordFileName, wordLevel, type PeImage, type WordEntry } from '@ttotd/formats';
+import { charsetToAscii, readBuiltinWords, readWordLevelTables, wordFileName, wordLevel, type PeImage, type WordEntry } from '@ttotd/formats';
 import type { CrtRand } from './rand.ts';
 
 export interface PickedWord {
@@ -47,6 +47,11 @@ export class WordDeck {
    * numbers or symbols off) — a pick first tries twice the list for one without them (FUN_004b24c0).
    */
   exclude = '';
+  /**
+   * FUN_004b1a50(1, keys) (DAT_00839d08 = 1, the keys at DAT_00839c3c): words with one of these keys are tried first
+   * (FUN_004b24c0) — Drill mode's practice of the worst keys.
+   */
+  include = '';
   /** The last set-up's group and budget (DAT_00839cb8 / DAT_00839cbc) — FUN_004b1990 repeats it. */
   lastSetup?: [number, number];
   private readonly tables;
@@ -106,8 +111,8 @@ export class WordDeck {
   private special(table: number, i: number): WordEntry {
     const a = table + i * 12, p = this.pe.u32(a + 8);
     const code = this.pe.u8(p);
-    // the English charset: codes 0xa2–0xab are '0'–'9', 0xac–0xc5 'A'–'Z' (formats/words.ts asciiToSjis)
-    const text = code >= 0xa2 && code <= 0xab ? String.fromCharCode(48 + code - 0xa2) : code >= 0xac && code <= 0xc5 ? String.fromCharCode(65 + code - 0xac) : '?';
+    // the English charset: digits, letters and punctuation (formats/words.ts charsetToAscii)
+    const text = charsetToAscii(code) ?? '?';
     return { value: this.pe.i16(a), text, codes: new Uint8Array([code]) };
   }
 
@@ -188,14 +193,26 @@ export class WordDeck {
     if (slot >= 0 && slot < this.slots.length) this.slots[slot] = '';
   }
 
-  /** FUN_004b1f80 for a box in `slot` whose owner has word flags `flags` and hp `hp`. */
-  pick(slot: number, ownerFlags: number, hp: number, frame = 0): PickedWord | undefined {
+  /**
+   * FUN_004b1f80 for a box in `slot` whose owner has word flags `flags` and hp `hp`. `drillKeys`: Drill mode's blocks
+   * 1, 7 and 0x17 (DAT_00a10c08 = 7) — their one-key words.
+   */
+  pick(slot: number, ownerFlags: number, hp: number, frame = 0, drillKeys = false): PickedWord | undefined {
     const { category, flags } = this.categoryFor(ownerFlags, hp);
     const list = this.list(category);
     if (!list.length) return undefined;
+    // Drill mode's one-key words: rand % 75 — up to 25 a letter as usual; 26–43 a digit 1–9 (@0058eee8), 44–53 one of
+    // 0 ( ) * : (@0058ef58), 54–74 one of * : $ ? ! % # (@0058ef7c) — if no other box starts with it
+    if (category === 0 && drillKeys) {
+      const r = this.rng.next() % 0x4b;
+      if (r > 0x19) {
+        const e = r < 0x2c ? this.special(0x0058eee8, (r - 0x1a) >> 1) : r < 0x36 ? this.special(0x0058ef58, (r - 0x2c) >> 1) : this.special(0x0058ef7c, Math.trunc((r - 0x36) / 3));
+        if (this.claim(e, slot)) return { entry: e, category };
+      }
+    }
     // FUN_004b1f80, one-key owners (category 0): half the time first a special key — below rank 7 "F" / "J" (@0058eed0
     // by frame parity), above rank 13 a quarter of that a digit 1–9 (@0058eee8[rand % 9])
-    if (category === 0 && (this.rng.next() & 1) === 0) {
+    else if (category === 0 && (this.rng.next() & 1) === 0) {
       let e: WordEntry | undefined;
       if (this.rank < 7) e = this.special(0x0058eed0, frame & 1);
       else if (this.rank > 13 && (this.rng.next() & 3) === 0) e = this.special(0x0058eee8, this.rng.next() % 9);
@@ -209,6 +226,14 @@ export class WordDeck {
     else if (flags & 0x800000) lo = 9;
     hi = Math.min(hi, list.length);
     lo = Math.min(lo, hi - 1);
+    if (this.include) {
+      // FUN_004b1f80 with DAT_00839d08 = 1: up to 2 · hi tries for a word holding one of the keys
+      const inc = this.include.toUpperCase();
+      for (let n = 0; n < hi * 2; n++) {
+        const e = list[this.randomIndex(lo, hi)];
+        if (e && [...e.text.toUpperCase()].some((c) => inc.includes(c)) && this.claim(e, slot)) return { entry: e, category };
+      }
+    }
     if (this.exclude) {
       const ex = this.exclude;
       for (let n = 0; n < list.length * 2; n++) {

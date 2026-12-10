@@ -24,10 +24,47 @@ export interface PlayerStats {
   keys: number;
   /** +0x144: of them correct. */
   correct: number;
+  /** +0x26 (DAT_00a143e6): hits landed on enemies — FUN_00436890 counts every part hit (Drill mode's scores). */
+  shots: number;
+  /**
+   * DAT_005f17dc: per key code (the word's character, upper-cased here) the frames it was waited on plus 20 per miss
+   * (FUN_00402220 from the English matcher FUN_004013b0; spaces not counted; at most 0xffff). FUN_00402260 reads the
+   * five largest (Drill mode's worst keys).
+   */
+  keyTime: Map<string, number>;
+  /** +0x168 / +0x16c / +0x170: a word's appearance frame (0 none), the frames to its first key summed, the count. */
+  reactStart: number;
+  reactSum: number;
+  reactCount: number;
+  /** DAT_005f1be4 / DAT_005f1bdc (→ +0x158 / +0x15c, FUN_0040a8b0): finished words' typing frames and keys − 1. */
+  typeFrames: number;
+  typeKeys: number;
+  /** DAT_00839c98 / DAT_00839c9c: words that appeared (FUN_004b1ef0) and words finished (FUN_004b32f0). */
+  wordsPicked: number;
+  wordsDone: number;
 }
 
 export function newStats(): PlayerStats {
-  return { points: [0, 0, 0, 0, 0, 0], counts: [0, 0, 0, 0, 0, 0], total: 0, keys: 0, correct: 0 };
+  return {
+    points: [0, 0, 0, 0, 0, 0], counts: [0, 0, 0, 0, 0, 0], total: 0, keys: 0, correct: 0, shots: 0,
+    keyTime: new Map(), reactStart: 0, reactSum: 0, reactCount: 0, typeFrames: 0, typeKeys: 0, wordsPicked: 0, wordsDone: 0,
+  };
+}
+
+/** FUN_00402220: `n` more for key `c` (not a space). */
+export function addKeyTime(s: PlayerStats, c: string | undefined, n: number) {
+  if (c === undefined || c === ' ') return;
+  const k = c.toUpperCase();
+  s.keyTime.set(k, Math.min(0xffff, (s.keyTime.get(k) ?? 0) + n));
+}
+
+/** FUN_00402260: the five keys waited on most (largest first; equal ones by key code), each {key, count}. */
+export function worstKeys(s: PlayerStats): { key: string; count: number }[] {
+  return [...s.keyTime.entries()]
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].charCodeAt(0) - b[0].charCodeAt(0))
+    .slice(0, 5)
+    .map(([key, count]) => ({ key, count }));
 }
 
 /** FUN_00484c40. */

@@ -7,18 +7,32 @@
  * - Flight: frames = distance / speed (@005ea6e8[rank] × 1.5 for kind-7 throwers); on arrival it hits the player
  *   (FUN_004846d0(p, 1, 4)), sticks in front of the camera for 30 frames, blinks for 60, frees the attack slot and
  *   ends.
- * - Typed (word complete): the attack slot is freed and it flies off to a random point near where it was, 1.5 a frame,
- *   until it gets there or 180 frames pass. (The debris effect FUN_00412010 and the sounds are not ported.)
+ * - Typed (word complete): the attack slot is freed (not in Drill mode's axe drills) and it flies off to a random point
+ *   near where it was, 1.5 a frame, until it gets there or 180 frames pass. (The debris effect FUN_00412010 is not
+ *   ported.)
+ * - Sounds: the looping whoosh KNIFE1_44 from the throw, its _OFF on the hit or when typed, the metal ping
+ *   BULLET_MET3_22 when typed.
  * While flying it registers for the fight (FUN_004205d0) with aim point y + 1.5, so the camera follows it.
  */
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type PeImage } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
+import { statsOf } from '../core/stats.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
 const isAxe = (model: number) => model >= 0x271 && model <= 0x278;
+
+/** Drill mode's axe drills (DAT_00a10c08 = 7, block 1 or 0x17). */
+const drillThrows = (w: World) => !!w.drill && (w.block === 1 || w.block === 0x17);
+
+/** FUN_00448f60: DAT_00a3b280's axes not typed (+0x1314 ≠ 3). */
+function axesFlying(w: World): number {
+  let n = 0;
+  for (const o of w.boxOwners?.() ?? []) if (o instanceof ThrownItem && o.behaviour !== 3 && isAxe(o.model)) n++;
+  return n;
+}
 
 /** Flight speed by rank (@005ea6e8). */
 function itemSpeed(pe: PeImage | undefined, rank: number): number {
@@ -73,9 +87,10 @@ export class ThrownItem implements GameObject, WordOwner {
     w.attackSlots[this.player] = 0;
   }
 
-  /** The word is complete: break off (behaviour 3). */
-  wordDone() {
+  /** The word is complete: break off (behaviour 3); the player's hits DAT_00a143e6 + 1 (FUN_00449d20). */
+  wordDone(w: World, player: number) {
     if (this.behaviour === 3 || this.flags & 0x4000000) return;
+    statsOf(w, player).shots++;
     this.behaviour = 3;
     this.state = 0;
     this.wordFlags = ((this.wordFlags & ~0x200) | 0x400) >>> 0;
@@ -100,6 +115,8 @@ export class ThrownItem implements GameObject, WordOwner {
       const d: Vec3 = [this.target[0] - this.pos[0], this.target[1] - this.pos[1], this.target[2] - this.pos[2]];
       this.frames = f32(Math.hypot(d[0], d[1], d[2]) / this.speed);
       this.vel = [f32(d[0] / this.frames), f32(d[1] / this.frames), f32(d[2] / this.frames)];
+      // the spinning whoosh (looping KNIFE1_44) — in the axe drills not while another axe already has it going
+      if (!(drillThrows(w) && !w.drillOver && axesFlying(w) >= 2)) w.sound?.(0x4f17a9);
       this.state = 1;
     }
     if (this.state === 1) {
@@ -108,6 +125,7 @@ export class ThrownItem implements GameObject, WordOwner {
       this.frames = f32(this.frames - 1);
       if (this.frames > 0) return;
       w.hitPlayer(this.player, 1, 4); // FUN_004846d0(p, 1, 4)
+      w.sound?.(0x5017a9); // the whoosh off (KNIFE1_44_OFF)
       this.state = 2;
     }
     if (this.state === 2) {
@@ -140,8 +158,15 @@ export class ThrownItem implements GameObject, WordOwner {
   private breakOff(w: World) {
     if (this.state === 0) {
       this.flags = (this.flags | 0x4008000) >>> 0;
-      this.freeSlot(w);
+      // (the axe drills leave the slot to the thrower's timer, FUN_00448310)
+      if (!drillThrows(w)) this.freeSlot(w);
       this.state = 1;
+    }
+    if (this.state === 1) {
+      // FUN_004493f0: the whoosh off once no axe is left flying (in the axe drills), and the metal ping
+      // (COMMON\BULLET_MET3_22) unless the drill is over (DAT_00a397b4)
+      if (!(drillThrows(w) && !w.drillOver && axesFlying(w) !== 0)) w.sound?.(0x5017a9);
+      if (!(w.drill && w.drillOver)) w.sound?.(0x1116a9);
     }
     if (this.state === 1) {
       const v = transformPoint(w.view, this.pos);

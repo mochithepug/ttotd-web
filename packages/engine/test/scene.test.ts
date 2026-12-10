@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory, type HighScore } from '../src/index.ts';
+import { CANCEL_KEY, AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory, type HighScore } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -255,7 +255,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     for (const m of deaths) expect([0x412, 0x413, 0x414, 0x415, 0x416, 0x417, 0x418, 0x419]).toContain(m);
   });
 
-  it('Esc (key ")") cancels the target: the word starts again and another zombie can be picked', () => {
+  it('Esc (the exe key ")", CANCEL_KEY here) cancels the target: the word starts again and another zombie can be picked', () => {
     const s = loadScene(dir!, 1, 0, 60 * 40);
     let step = 0;
     let words: string[] = [];
@@ -268,7 +268,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
         s.type(words[0]![0]!);
         step = 1;
       } else if (step === 1 && box(words[0]!).typed === 1) {
-        s.type(')');
+        s.key(CANCEL_KEY);
         step = 2;
       } else if (step === 2 && s.world.targets[0] === -1) {
         expect(box(words[0]!).typed).toBe(0);

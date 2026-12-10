@@ -62,9 +62,12 @@ export class NameEntry {
   private cursor = 0;
   private mode = 0;
   readonly place: number;
+  /** Sounds: a letter in (0x836a9; Drill mode's FUN_004a8900 0x736a9) and Enter to the question (Drill mode 0x536a9). */
+  private readonly sounds: { insert: number; ask?: number };
 
-  constructor(place: number) {
+  constructor(place: number, sounds: { insert: number; ask?: number } = { insert: 0x836a9 }) {
     this.place = place;
+    this.sounds = sounds;
   }
 
   /** One frame (FUN_00498c30) with this frame's key (`w.key`: a character, or a key name) and Enter. True: done. */
@@ -72,6 +75,7 @@ export class NameEntry {
     const k = w.enter ? 'Enter' : w.key;
     if (this.mode === 0) {
       if (k === 'Enter') {
+        if (this.sounds.ask) w.sound?.(this.sounds.ask);
         this.mode = 2;
         return false;
       }
@@ -116,7 +120,7 @@ export class NameEntry {
           this.name = this.name.slice(0, NAME_LENGTH);
           this.cursor = Math.min(this.cursor, NAME_LENGTH);
         }
-        w.sound?.(edited === 'insert' ? 0x836a9 : 0x936a9);
+        w.sound?.(edited === 'insert' ? this.sounds.insert : 0x936a9);
       }
       return false;
     }

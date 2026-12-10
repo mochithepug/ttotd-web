@@ -108,6 +108,7 @@ export function tickPlayers(w: World) {
   w.words?.tick(w.players?.[0]?.lives ?? 0);
   w.attackTimer = Math.max(0, (w.attackTimer ?? 0) - 1); // FUN_004b1410(1)
   for (const s of w.players ?? []) {
+    if (w.minLives && s.lives < w.minLives) s.lives = w.minLives;
     s.grace = Math.max(0, s.grace - 1);
     const state = s.state ?? 'playing';
     if (state === 'playing' && s.lives <= 0) {

@@ -32,9 +32,17 @@ export interface Sprite2D {
   anchor: number;
   /** Depth (FUN_00493df0's z): with one the sprite is drawn behind the 3D scene, far ones first. */
   z?: number;
+  /** The light colour it is drawn under (sprite flag 0x2000: FUN_004c2b30's colour), else white. */
+  tint?: [number, number, number];
   /** Scale x / y (a negative x mirrors it). */
   sx?: number;
   sy?: number;
+  /** A rectangle of the texture (u0, v0, u1, v1; v from the top here) drawn instead of all of it (FUN_00495c50). */
+  uv?: [number, number, number, number];
+  /** With `uv`: the drawn size as a share of the texture (layout element +0x18 / +0x1c). */
+  size?: [number, number];
+  /** Rotation in Sega units about the anchor (FUN_00493d60, FUN_004c0320's corners). */
+  rot?: number;
 }
 
 export interface TrainingState {

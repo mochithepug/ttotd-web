@@ -25,7 +25,7 @@ def read(pe, secs, va, n):
 
 pe = open(sys.argv[1], 'rb').read()
 secs = sections(pe)
-fmt = {'u8': '<B', 'u16': '<H', 'u32': '<I', 'i32': '<i', 'f32': '<f', 'f64': '<d'}
+fmt = {'u8': '<B', 'i8': '<b', 'u16': '<H', 'i16': '<h', 'u32': '<I', 'i32': '<i', 'f32': '<f', 'f64': '<d'}
 for arg in sys.argv[2:]:
     a, t = arg.split(':')
     va = int(a, 16)

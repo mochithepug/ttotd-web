@@ -372,7 +372,7 @@
 004b72b0	fn	boss_choose_path	n = @0058fa84[rand%10 + ((body dist <= 60) + (@0058fad4[aggr] <= rand%100)*2)*10] + (rand&1)*33
 004b7190	fn	boss_rel_target	object path 0x126+n at t: (x, y-3, min(z,25)) relative to the body
 004b7200	fn	boss_cam_target	object path at t, 10 ahead of the camera, turned with it
-00489e30	fn	boss_body_setup	type 0x23: skeleton 0x44, motion 0x3b8, no word
+00489e30	fn	boss_body_setup	type 0x23: skeleton 0x44, motion 0x3b8; kind 0 Stage 1 boss body (no word), 2 Typing Speed 2
 00489f50	fn	boss_body_intro	waits for camera 63/515, steps in (945), stands (953), place at t 830
 0048a200	fn	boss_body_fight	walk (root motion, held back (5-rank)*0.005+0.1), swing within 50 (rows @00518ac0, 4 damage), back off to 70
 0048ad20	fn	boss_body_collapse	motion 949 to its end; enemies -1
@@ -483,3 +483,51 @@
 00475950	fn	rig_channel_start	A = current pose, B = target
 00475240	fn	rig_channel1_step	channel 1 frame / end
 00476160	fn	rig_assign_channel	joint subtree → channel
+004a64c0	fn	drill_task_setup	Drill mode task type 0x6d: hp 0 the select, 1 a drill (record +0x24: ending entry)
+004a67d0	fn	drill_is_open	drill i open: i % 3 = 0, or stored grade of i - 1 above 1; 12 needs 2/5/8/11
+004a6830	fn	drill_select_frame	the drill select: strip, Left/Right, Enter, Esc
+004a6d20	fn	drill_briefing_frame	the briefing until Enter; per-block set-up; flag 0xf0
+004a6f70	fn	drill_ready_go	READY? 0xbd3 / GO!! 0xbd0, flag 0xf1, the clock
+004a7090	fn	drill_play_frame	the drill by block (DAT_00a11874): score, rank, HUD, end
+004a7c60	fn	drill_grade	score and grade by @0058e0b4 thresholds, flag 0xf4
+004a83c0	fn	drill_over	DRILL IS OVER! 0xbd2; enemies lose words and leave; waits flag 0xf5
+004a8c00	fn	drill_practice_question	practice your worst keys? YES / NO
+004a98a0	fn	drill_hud	the drill HUD by kind (labels, digits 0xe97/0xe72, the clock)
+004a9540	fn	drill_briefing_draw	the briefing page: @005e9e00 list, grade table
+004ab5e0	fn	drill1_script_peeks	block 1: passes waits at camera 0x117/0x1a3, shifts the line at 0x123/0x1af
+004aa9c0	fn	drill_save_grade	DAT_00a3b700[drill] = 4 - grade if better
+00441f90	fn	zombie_flags_setup	record param bits → +0x38 / +0x194 (0x20: no word)
+004444e0	fn	zombie_b10_remove	behaviour 10: leave at once (counts, attack slot, removed)
+0058e018	data	drill_blocks	i16[14] the drills' blocks by place
+0058e0b4	data	drill_grades	per drill 10 x i32: five thresholds, five comparison kinds
+004aabe0	fn	drill_time_penalty	Typing Speed 1: a hit shows +5 SEC 90 frames, then 5 x 1000 ms on the clock
+00442ba0	fn	zombie_draw_joint_plain	Drill mode node hook: the joint model only (no head turn, no extras)
+004ab710	fn	drill_axes_left	throwers' axes in hand + axes in flight (holds wait_frames 0xff)
+0040d500	fn	cam_fight7	camera mode 0x21 [7]: no fight state, per frame FUN_0040d550 (the path camera, not aimed)
+0040c5c0	fn	clock_now	(GetTickCount - start) * 0.06 + 0.5 + offset: 1/60 s
+0040c620	fn	clock_add_ms	the clock start moved back by n ms
+004a8750	fn	drill_record	the score into the drill top 5 (DAT_00a3dfa8 + drill*0x70), grade history, plays
+004a8900	fn	drill_results	the results book: page turns, name entry, then the practice question
+004a9de0	fn	drill_results_page	the book pages: scores, stats, worst keys / records, graph
+00498610	fn	book_draw	book (pages, count) at pos: covers, page turns; returns the contents alpha
+00498570	fn	book_leaf	A at 32768(1-t) below 0.36 (0.64), else B at -32768t
+00402220	fn	key_time_add	per-key frames waited + 20 a miss (DAT_005f17dc)
+00402260	fn	worst_keys	the five keys with the most (DAT_005f175c)
+004a8d90	fn	drill_practice_setup	worst keys to DAT_00839544, stats reset, the drill again
+004b1a50	fn	words_key_filter	1: prefer words with the keys, 2: avoid them (DAT_00839d08 / DAT_00839c3c)
+004a3a20	fn	drill_grade_graph	the past grades: points 0x4b0 and lines 0x4ad
+00495f00	fn	layout_number	n digits of v into a layout from a digit table
+004a3210	fn	layout_text	text into layout elements from @005d53a0
+0044fd20	fn	evt_op71_checkpoint_back	back to op 0x70 place (DAT_00816f94), or on when none
+0044fcd0	fn	evt_op70_checkpoint	keep the place after it (and block / stage)
+004a33e0	fn	drill_score_kind6	q = v*0.001: trunc(q/60) 2 digits, trunc((q - x)*16.667 + 0.5) 3 digits
+0048b0d0	fn	drill_body_intro	type 0x23 kind 2 behaviour 0: at (35, 23, -1839), waits for flag 0xf1, words budget 100, box 0x30004402
+0048b230	fn	drill_body_fight	type 0x23 kind 2 behaviour 1: swing when the attack timer runs out; a word → hits + 1, flinch, budget by hits
+0048b6f0	fn	drill_body_hits	Drill mode: hit part effects FUN_00412890 (0x5a / 0x5c); a finished word (no 0x1000) → state 6
+0048b890	fn	boss_body_draw	FUN_00474ff0 pose and draw
+0048b8c0	fn	yaw_towards	yaw from (x, z) to (x2, z2) via FUN_0040bd10
+004b1410	fn	attack_timer	DAT_005ea728: 0 clear, 1 count down, 2 restart from @005ea674[setting][rank] (drill: @005ea67c), 3 at least 120
+004b14c0	fn	attack_timer_done	DAT_005ea728 == 0
+00412890	fn	view_spark	flipbook 0x5a (0x5b / 0x5c / 0x5d) facing the eye, size by depth (z > -30: z · -1/30)
+00412740	fn	flipbook_task	draws +0x60 … +0x64 one model a frame
+004b3d50	fn	word_level_clamp	DAT_005ea734 = a / 10, DAT_00839ca8 = b / 10 (event op 0x68)

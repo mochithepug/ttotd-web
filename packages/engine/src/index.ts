@@ -53,3 +53,4 @@ export * from './objects/opening-card.ts';
 export * from './objects/tutorial.ts';
 export * from './objects/training.ts';
 export * from './objects/lesson.ts';
+export * from './objects/drill.ts';

@@ -92,6 +92,14 @@ const PUNCT_CODES: Record<string, number> = {
   ',': 0xf0, '-': 0xf1, '"': 0xf2, '&': 0xf3, '/': 0xf4, '(': 0xf5, ')': 0xf6, ':': 0xf7, '*': 0xf8,
 };
 
+/** The 1-byte charset code a word string stores (0xa2… digits, 0xac… letters, the punctuation) → ASCII, or undefined. */
+export function charsetToAscii(code: number): string | undefined {
+  if (code >= 0xa2 && code <= 0xab) return String.fromCharCode(48 + code - 0xa2);
+  if (code >= 0xac && code <= 0xc5) return String.fromCharCode(65 + code - 0xac);
+  if (code >= 0xc6 && code <= 0xdf) return String.fromCharCode(97 + code - 0xc6);
+  return Object.entries(PUNCT_CODES).find(([, c]) => c === code)?.[0];
+}
+
 export interface PlacedLetter {
   ascii: number;
   modelId: number;

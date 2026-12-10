@@ -34,6 +34,7 @@ import { partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
 import type { WordOwner } from './wordbox.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { statsOf } from '../core/stats.ts';
 
 type Vec3 = [number, number, number];
 
@@ -60,10 +61,12 @@ const f32 = Math.fround;
 const LOST_BITS = [255, 255, 0, 1, 1, 1, 2, 2, 2, 255, 255, 255, 255, 255, 255, 255];
 
 /** Thrower hands (FUN_00448310 / FUN_00449980): item model ranges on joints 5 / 8 (exclusive), the empty-hand models,
- * and what to subtract from the hand model to get the thrown item's model. (Skeleton 0x14's items: not ported.) */
+ * and what to subtract from the hand model to get the thrown item's model. Skeleton 0x14: the difference + 0x275, and
+ * a difference of 0 a random axe 0x276 + rand % 3. */
 const HANDS: Record<number, { j5: [number, number]; j8: [number, number]; empty5: number; empty8: number; item5: number; item8: number }> = {
   1: { j5: [0x1ef3, 0x1ef7], j8: [0x1eed, 0x1ef1], empty5: 0x1ef9, empty8: 0x1ef3, item5: 0x20, item8: 0x1d },
   0x13: { j5: [0x221e, 0x2224], j8: [0x2216, 0x221c], empty5: 0x221c, empty8: 0x2214, item5: 0x1fae, item8: 0x1fa6 },
+  0x14: { j5: [0x2250, 0x2255], j8: [0x2249, 0x224e], empty5: 0x224e, empty8: 0x2248, item5: 0x2251, item8: 0x224a },
 };
 
 /** FUN_00441b00: motion → [footstep sound, the frames it plays at]. */
@@ -85,6 +88,19 @@ const FOOTSTEPS: Record<number, [number, number[]]> = {
   0x3dc: [0x2616a9, [2, 0x1a]],
   0x401: [0x2616a9, [6, 0x25]],
 };
+
+/** Drill mode's block (DAT_00a3e760 = 3 / DAT_00a10c08 = 7: DAT_00a11874), else 0. */
+const drillBlock = (w: World) => (w.drill ? (w.block ?? 0) : 0);
+
+/** FUN_004ab7e0: Drill block 1's throw rhythm by player 1's hits landed (DAT_00a143e6). */
+function throwRhythm(w: World): number {
+  const s = statsOf(w).shots;
+  if (s < 0x21) return 0x3c;
+  if (s < 0x41) return 0x37;
+  if (s < 0x61) return 0x32;
+  if (s < 0x81) return 0x2d;
+  return s > 0xdc ? 0x1e : 0x28;
+}
 
 export class Zombie implements GameObject, WordOwner {
   readonly rig: CharacterRig;
@@ -181,6 +197,11 @@ export class Zombie implements GameObject, WordOwner {
     // FUN_00441d80: +0x1370 = (short) record word 8 (+0x131a) | 0x60000000
     this.flags2 = ((rec.flagsWord ?? 0) | 0x60000000) >>> 0;
     this.flags = (rec.param | 1) >>> 0;
+    // FUN_00441f90: record param 0x20 — no word box (+0x194 | 0x400), the bit cleared
+    if (this.flags & 0x20) {
+      this.flags = (this.flags & ~0x20) >>> 0;
+      this.wordFlags = (this.wordFlags | 0x400) >>> 0;
+    }
     this.place = { pos: [...(rec.pos ?? [0, 0, 0])], angles: [...(rec.angles ?? [0, 0, 0])] };
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x3f5, w.motions, w.skins[this.skeleton]);
     this.rig.order = 1; // obj +0x200 = 1: rotX, rotZ, rotY
@@ -225,7 +246,10 @@ export class Zombie implements GameObject, WordOwner {
     if (this.flags & 0x100) return;
     // FUN_00436750 → FUN_00436890 per player hit: the part's damage (models, lost limbs) and the result type
     shots.forEach((part, p) => {
-      if (part > 0) this.hitResult[p] = this.partDamage(w, part);
+      if (part > 0) {
+        this.hitResult[p] = this.partDamage(w, part);
+        statsOf(w, p).shots = Math.min(0x7fff, statsOf(w, p).shots + 1); // FUN_00436890: DAT_00a143e6 + 1
+      }
     });
     for (let p = 0; p < shots.length; p++) {
       const part = shots[p]!;
@@ -839,7 +863,7 @@ export class Zombie implements GameObject, WordOwner {
     this.footsteps(w);
     this.rig.pose(this.place);
     // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
-    const big = w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
+    const big = !w.drill && w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
     this.items = this.hidden ? [] : [...this.drawNodes(w, big), ...this.rig.shadow(this.place.pos, this.flags)];
     this.afterPose(w);
   }
@@ -879,6 +903,12 @@ export class Zombie implements GameObject, WordOwner {
       const pj = joints[j];
       let base = this.rig.model(j);
       if (!pj || base <= 0) continue;
+      // Drill mode (DAT_00a3e760 = 3): the hook is FUN_00442ba0 — the joint's model only (FUN_00442b50): no head turn,
+      // no animated or added models, no big heads
+      if (w.drill) {
+        out.push({ model: base, world: pj.matrix });
+        continue;
+      }
       let M = big && j === big.joint ? scaleLocal(pj.matrix, ...big.s) : pj.matrix;
       if (j === 2 && !(this.flags & 0x40000)) M = this.headTurn(w, pj.matrix, M);
       const put = (model: number, m = M) => out.push({ model, world: m });
@@ -957,6 +987,7 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 15) this.walkDistanceThenApproach(w);
     else if (this.behaviour === 14) this.walkFrames(w);
     else if (this.behaviour === 6) this.die(w);
+    else if (this.behaviour === 10) this.removeSelf(w);
     else if (this.behaviour === 9) this.knockedOff(w);
     else if (this.behaviour === 12) this.fallOffLedge(w);
     else if (this.behaviour === 7) this.sink(w);
@@ -1435,6 +1466,13 @@ export class Zombie implements GameObject, WordOwner {
     return [m5 > H.j5[0] && m5 < H.j5[1], m8 > H.j8[0] && m8 < H.j8[1]];
   }
 
+  /** FUN_004ab710: a kind-7 thrower's items in hand (skeletons 0x13 / 0x14 only; 0 otherwise). */
+  itemsInHand(): number {
+    if (this.kind !== 7 || (this.skeleton !== 0x13 && this.skeleton !== 0x14)) return 0;
+    const [a, b] = this.handItems();
+    return +a + +b;
+  }
+
   /** FUN_00448110: which hand throws — both full: by a random bit; sets the attack row (hand 5 → row 0, else 1). */
   private chooseHand(w: World): number {
     const [h5, h8] = this.handItems();
@@ -1449,7 +1487,8 @@ export class Zombie implements GameObject, WordOwner {
     const H = HANDS[this.skeleton];
     if (!H) return;
     const cur = this.rig.model(hand);
-    const model = hand === 5 ? cur - H.item5 : cur - H.item8;
+    let model = hand === 5 ? cur - H.item5 : cur - H.item8;
+    if (this.skeleton === 0x14) model = model === 0 ? (w.rand() % 3) + 0x276 : model + 0x275;
     this.rig.modelOverride.set(hand, hand === 5 ? H.empty5 : H.empty8);
     const j = this.rig.joints[hand]?.matrix;
     const p = j ? transformPoint(j, [0, 0, 0]) : this.place.pos;
@@ -1485,6 +1524,11 @@ export class Zombie implements GameObject, WordOwner {
    * blend 4); at the row's frame the item is launched (FUN_00449980). Items left → again; none → idle record +0xC
    * frames, then (record next 0) back off — flag 0x20000000, distance = record +0x10 (float) — with behaviour 15,
    * which ends by leaving the fight. Other kinds throw once and approach (1). No items at the start → it leaves.
+   * Drill mode's blocks 1 / 0x17 (DAT_00a10c08 = 7): taking the slot starts a timer (block 1 FUN_004ab7e0 — 60 … 30
+   * frames by the hits landed —, 0x17 30) that runs through the throw; at 0, with a word box free (FUN_0041ac10), the
+   * slot is given back (FUN_00445620) so the next zombie may throw while the item flies. Still holding it at the
+   * throw's end → state 7: the timer again (block 1 FUN_004ab7e0, 0x17 120 frames) before it is given back. Items
+   * left → the next throw at once (state 2). In block 1 the zombie then goes on to the record's next behaviour.
    */
   private throwItems(w: World) {
     const r = this.rig, kind7 = this.kind === 7;
@@ -1509,10 +1553,13 @@ export class Zombie implements GameObject, WordOwner {
       }
       this.state = 2;
     }
+    const drill = drillBlock(w);
+    const drillThrow = drill === 1 || drill === 0x17;
     if (this.state === 2) {
       if (kind7) {
         w.attackTimer = 0; // FUN_004b1410(0)
         if (!this.requestAttack(w)) return holdIdle();
+        if (drillThrow && this.throwTimer < 1) this.throwTimer = drill === 1 ? throwRhythm(w) : 0x1e;
       }
       this.flags = (this.flags | 0x10000000) >>> 0;
       this.throwHand = this.chooseHand(w);
@@ -1522,17 +1569,26 @@ export class Zombie implements GameObject, WordOwner {
       this.state = 3;
     }
     if (this.state === 3) {
+      if (drillThrow && --this.throwTimer < 1) this.throwTimer = 0;
       const a = row();
       if (a && r.frame !== a.hitFrame) return;
       if (this.throwHand) this.throwFromHand(w, this.throwHand);
       this.state = 4;
     }
     if (this.state === 4) {
+      if (drillThrow && --this.throwTimer < 1) {
+        this.throwTimer = 0;
+        if ((w.freeBoxSlots?.() ?? 1) > 0) this.releaseAttack(w);
+      }
       if (r.frame < w.motions.frames(r.motion) - 1) return;
       this.flags = (this.flags & ~0x10000000) >>> 0;
       if (this.flags2 & 0x20000) {
         this.flags2 = (this.flags2 & ~0x20000) >>> 0;
         w.attackLock = false; // DAT_00a11a78 = 0
+      }
+      if (drillThrow && this.victim !== -1 && w.attackSlots[this.victim] === 1) {
+        this.state = 7;
+        return;
       }
       if (!kind7) {
         this.behaviour = 1;
@@ -1540,16 +1596,32 @@ export class Zombie implements GameObject, WordOwner {
         return;
       }
       if (this.handItems().some(Boolean)) {
-        this.state = 0;
+        this.state = drillThrow ? 2 : 0;
         return;
       }
       this.throwTimer = this.i32(0xc);
       this.state = 5;
     }
+    if (this.state === 7) {
+      holdIdle();
+      if (--this.throwTimer > 0) return;
+      this.throwTimer = 0;
+      if ((w.freeBoxSlots?.() ?? 1) === 0) return;
+      this.releaseAttack(w);
+      this.throwTimer = drill === 1 ? throwRhythm(w) : 0x78;
+      if (this.handItems().some(Boolean)) this.state = 2;
+      else [this.state, this.throwTimer] = [5, this.i32(0xc)];
+      return;
+    }
     if (this.state === 5) {
       holdIdle();
       if (--this.throwTimer > 0) return;
       this.flags = (this.flags & ~0x1000000) >>> 0;
+      if (drill === 1) {
+        this.behaviour = ((this.tail?.[3] ?? 0) << 24) >> 24;
+        this.state = 0;
+        return;
+      }
       if ((((this.tail?.[3] ?? 0) << 24) >> 24) === 0) {
         this.flags = (this.flags | 0x20000000) >>> 0; // back off …
         this.walkDistance = this.f(0x10); // … this far (raw float, +0x1374)
@@ -1726,6 +1798,9 @@ export class Zombie implements GameObject, WordOwner {
       this.flags = ((this.flags & ~0x100) | 0x10000000) >>> 0;
       const n = w.rand();
       this.attackRow = table?.picks[((n >> 4) % 10) + (this.damage & 7) * 10] ?? 0;
+      // Drill mode: block 0xd always row 0; block 0x19 (Typing Speed 1) row 3 for skeleton 0
+      if (w.drill && w.block === 0xd) this.attackRow = 0;
+      else if (w.drill && w.block === 0x19 && this.skeleton === 0) this.attackRow = 3;
       this.state = 1;
     }
     const row = table?.rows[this.attackRow];
@@ -2210,15 +2285,19 @@ export class Zombie implements GameObject, WordOwner {
     }
   }
 
-  /** Behaviour 18 (FUN_00446700). */
+  /**
+   * Behaviour 18 (FUN_00446700). In Drill mode's block 1 the motion and camera time are read 0xc further on (record
+   * +0x10 / +0x14, after the throws) and the zombie then leaves (behaviour 10).
+   */
   private waitFor(w: World) {
+    const drill1 = drillBlock(w) === 1, o = drill1 ? 0xc : 0;
     if (this.state === 0) {
-      const motion = this.i32(4);
+      const motion = this.i32(o + 4);
       if (!(this.flags & 0x40000000) && this.rig.motion !== motion) this.rig.play(motion);
-      if (w.camTime !== this.i32(8)) return;
+      if (w.camTime !== this.i32(o + 8)) return;
       this.state = 1;
     } else if (this.state !== 1) return;
-    this.behaviour = ((this.tail?.[3] ?? 0) << 24) >> 24;
+    this.behaviour = drill1 ? 10 : ((this.tail?.[3] ?? 0) << 24) >> 24;
     this.state = 0;
   }
 

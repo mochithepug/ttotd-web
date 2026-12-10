@@ -772,8 +772,10 @@ Characters have extra **skin models** whose vertices follow two joints, filling 
 ## Fight end (ported 2026-11-23)
 
 - Camera mode 0x21 [n] = `FUN_0040de00`: attack slots cleared, DAT_00a39460 = 3, camera mode 2
-  (`FUN_0040e2a0(2, n)` → per-player handlers @005983e4[n + 18]: fights 4–7 differ in DAT_00a395e0 only), per-frame
-  camera DAT_00a14a2c = @005982f0[n].
+  (`FUN_0040e2a0(2, n)` → per-player handlers @005983e4[n + 18]: fights 4–7 differ in DAT_00a395e0), per-frame
+  camera DAT_00a14a2c = @005982f0[n]: 4 `FUN_0040cbb0` / 6 `FUN_0040ccd0` → `FUN_0040cda0` (the aimed fight camera);
+  **7 `FUN_0040d500` → `FUN_0040d550`: DAT_00a39460 = 0, the camera is the path's eye / target (no aim, no end by the
+  enemies), DAT_00a3946d = 1 while slots 0–3 are empty** (Drill mode's moving fights; Stage 1's 7 is replaced by 6 at once).
 - Per frame `FUN_0040cda0`: active = any entry of DAT_00a147e0 (rebuilt each frame by the task `FUN_004204f0` from
   enemies that called `FUN_004205d0` — every enemy without flag 0x10000, via FUN_00436f00 for zombies); count =
   DAT_00a3ba4a when DAT_00a3946e < 2 (always: only ever set to 0, FUN_0040d930), DAT_00a39546 when 2. **count = 0

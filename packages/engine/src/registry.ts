@@ -37,6 +37,8 @@ import { createType43 } from './objects/t43-fly.ts';
 import { createType13 } from './objects/t13-model.ts';
 import { createType15 } from './objects/t15-boards.ts';
 import { Lesson } from './objects/lesson.ts';
+import { DrillTask } from './objects/drill.ts';
+import { DrillBody } from './objects/t23-drill-body.ts';
 
 export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): GameObject | undefined {
   switch (rec.type) {
@@ -50,7 +52,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x22:
       return rec.kind === 0 ? new Daemon(rec, w) : rec.kind === 1 ? new BossDaemon(rec, w) : undefined;
     case 0x23:
-      return rec.kind === 0 && w.skeletons[0x44] ? new BossBody(rec, w) : undefined;
+      if (!w.skeletons[0x44]) return undefined;
+      // FUN_00489e30: kind 0 the Stage 1 boss's body, kind 2 Drill mode's Typing Speed 2 (kind 1 not ported)
+      return rec.kind === 0 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
     case 0x26:
       return rec.hp === 1 ? new OpeningCar(rec) : undefined;
     case 0x21:
@@ -83,6 +87,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x6f:
       // FUN_0049b4d0: Tutorial mode's menu (param 0) or a lesson (1…5)
       return w.lesson ? new Lesson(rec.param & 0xffff, w, w.lesson) : undefined;
+    case 0x6d:
+      // FUN_004a64c0: Drill mode's select (hp 0) or a drill (hp 1)
+      return w.drill && w.pe ? new DrillTask(rec, w, w.drill) : undefined;
     case 0x27:
       // FUN_004210d0: a car on an object path (Stage 2's opening)
       return w.pe ? new OpeningChaseCar(rec) : undefined;

@@ -184,6 +184,8 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     boxes,
     /** Queue keys to type, one per frame (upper-cased like the game). */
     type: (text: string) => stepper.keys.push(...[...text].map((c) => c.toUpperCase())),
+    /** Queue one named frame key as it is (e.g. CANCEL_KEY). */
+    key: (k: string) => stepper.keys.push(k),
     /** Word box draw items (world matrices). */
     boxItems: () => boxes.draw(world, (m) => mul(m, invert(world.view))),
     /** One 60 Hz frame — FrameStepper.step, exactly as PLAY runs it. */

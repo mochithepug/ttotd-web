@@ -33,7 +33,7 @@
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import { fitToScreen } from './wordbox.ts';
-import { addLife } from '../core/stats.ts';
+import { addLife, statsOf } from '../core/stats.ts';
 
 const f32 = Math.fround;
 /** An overlay item in game view space; `light` = FUN_0046d780's angles for its light (default 0x2000, 0x2000). */
@@ -160,6 +160,10 @@ export class TypingHud {
       const r = f32(frames / f32(value * f32(0.01)));
       rank = r < 200 ? 0 : r < 260 ? 1 : r < 320 ? 2 : r < 380 ? 3 : 4;
       this.rankPoints = (this.rankPoints + [40, 30, 20, 20, 20][rank]!) & 0xff;
+      // DAT_005f1be4 / DAT_005f1bdc: the word's typing frames and its keys − 1 (words longer than one)
+      const st = statsOf(w, 0);
+      st.typeFrames += frames;
+      st.typeKeys += chars - 1;
       if (this.rankPoints >= 100) {
         if (w.words) w.words.rank++;
         this.rankPoints = 0;
@@ -170,7 +174,10 @@ export class TypingHud {
     if (x <= -lim) {
       if (x < lim) x = lim;
     } else x = -lim;
-    this.popups.push(new RankPopup([x, pos[1], pos[2]], rank));
+    const popup = new RankPopup([x, pos[1], pos[2]], rank);
+    // Drill mode's Typing Speed 1 (block 0x19): the popup starts at frame 0x46 — only its last 20 frames show
+    if (w.drill && w.block === 0x19) popup.t = 0x46;
+    this.popups.push(popup);
     return rank;
   }
 

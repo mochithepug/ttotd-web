@@ -1,0 +1,128 @@
+# Drill mode — doubts and what is not ported yet
+
+Mode Select → Drill (DAT_00a3e760 = 3): stage index 7, `evt/trnevtbl.bin`, cameras `cp_train` (+ `cp_st1` / `cp_st2` /
+`cp_st6` / `cp_test` for the other drills' paths), the drill task type 0x6d (`packages/engine/src/objects/drill.ts`).
+Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1"). Blocks start at their entry 0.
+
+## Ported
+
+- The select (`FUN_004a64c0` hp 0 → `FUN_004a6830`): the open drills (`FUN_004a67d0`) on the film strip, Left / Right
+  sliding it (`FUN_004a8fb0`), the lights, "DRILL MODE", the drill's name, the pulse, the arrows, the text box
+  (`FUN_004a9430`), the instructor (motion 0x343 → 0x345, 0x343 again on a move); Enter chooses, Esc → the mode select;
+  the exit card (index 13) → the mode select. The stored grades and the place (local storage `ttotd.drill`).
+- A drill's briefing (`FUN_004a6d20` / `FUN_004a9540`): title, icon, text, the grade table (thresholds, units, "over" /
+  "under"), Enter starts, Esc → the select.
+- READY? / GO!! with their voices (`FUN_004a6f70`), flags 0xf0 / 0xf1 / 0xf2 / 0xf4 for the script.
+- Drill 9 (block 1, `FUN_004a7090` case 1): the score is the hits landed (DAT_00a143e6: each part hit on a zombie,
+  `FUN_00436890`, and each thrown item typed, `FUN_00449d20`), the rank from it, the HUD (0xea4, 0xea1, three digits),
+  `FUN_004ab5e0`'s script peeks (at 0x117 / 0x1a3 with 160 hits the wait and the line's two outer zombies are passed;
+  at 0x123 / 0x1af the line moves by 0 / 20 / 40); the first hit taken ends it.
+- The end: the script to entry 3 with the camera dropped (`FUN_004a7090`: queue emptied, no camera mode, DAT_00a10c10 =
+  1), the grade (`FUN_004a7c60`, thresholds @0058e0b4) saved as 4 − grade if better (`FUN_004aa9c0`), "DRILL IS OVER!"
+  (`FUN_004a83c0`): words dropped, attack timer, 300 frames of grace, from frame 30 the zombies go (behaviour 10 →
+  `FUN_004444e0`) and the axes fly off.
+- "Do you want to practice your worst keys? YES / NO" (`FUN_004a8c00`, FUN_00498fb0 in mode 0x40): YES plays the drill
+  again (no briefing, no grade, then back to the select), NO → the select.
+- Zombies: record param 0x20 → no word (`FUN_00441f90`: +0x194 | 0x400); behaviour 10 (`FUN_004444e0`).
+- Drill 9's throwers (`FUN_00448310` in blocks 1 / 0x17): the slot timer by hits (`FUN_004ab7e0`), the early release
+  when a table entry is free, state 7, the next throw at once; afterwards (block 1) the record's next behaviour — 18,
+  which reads its motion / camera time 0xc further on (`FUN_00446700`) and then leaves (10). Skeleton 0x14's hand
+  items (the second line's axes, `FUN_00449980`).
+- The 14-entry table DAT_00a3b280 (`FUN_00420980`): an owner takes an entry at its set-up only while one is free; a box
+  whose owner has none takes no word (`FUN_004b2a30`); `FUN_0041ac10` counts the free entries.
+- `FUN_004ab5e0`'s hold on "wait_frames 0xff" (`FUN_004ab710`): while more than 60 frames are left, the wait is set
+  to 255 as long as a thrower has an axe in hand or an axe flies, else to 60 — the next line comes 60 frames after the
+  last axe of the one before.
+- The axes' sounds (`FUN_00448cc0` / `FUN_004493f0`): the looping whoosh KNIFE1_44 at the throw (not while another
+  axe has it going), its _OFF on the hit or when the last flying one is typed, the metal ping BULLET_MET3_22 when typed
+  (none once the drill is over, DAT_00a397b4); a typed axe leaves the attack slot to the thrower's timer.
+- The one-key words in blocks 1 / 7 / 0x17 (`FUN_004b1f80`, DAT_00a10c08 = 7): rand % 75 — 0–25 a letter, 26–43 a
+  digit 1–9 (@0058eee8), 44–53 `0 ( ) * :` (@0058ef58), 54–74 `* : $ ? ! % #` (@0058ef7c); no F / J rule. Esc is a
+  named frame key now (not ')'), so ')' can be typed.
+- Word flag 0x800 (thrown items): the box follows a point 64 px below its owner (`FUN_004b2a30`: +0x110 += z · 64 / P;
+  0x1000 / 0x2000: 96 / 48 px above).
+- The score kind 6 (drill 2's: `FUN_004a33e0` — q = v · 0.001, trunc(q / 60) and trunc((q − that) · 16.667 + 0.5)).
+- Drill 0 "Typing Speed 1" (block 25, `FUN_004a7090` case 0x19): the words done (+0x136) set the rank (4 / 6 / 8 / 10)
+  and end it at 30; the clock (1/60 s, `FUN_0040c5c0`) and "Rest 30 − words" (`FUN_004a98a0` 0 / 0xd); a hit's +5 SEC
+  (`FUN_004aabe0`: 90 frames, then 5 × 60 on the clock); the time = clock + the penalty seconds not yet added; the
+  grade by time ≤ 60 / 90 / 130 / 200 s (`FUN_004a7c60`). The rank popup starts at frame 0x46 (`FUN_0040aa90`);
+  skeleton 0's attack row 3 (`FUN_00444ac0`, also block 0xd: row 0).
+- Drill 1 "Typing Speed 2" (block 9, `FUN_004a7090` case 9): the boss's body, type 0x23 kind 2
+  (`objects/t23-drill-body.ts`: `FUN_0048b0d0` / `FUN_0048b230` / `FUN_0048b6f0`) — still at (35, 23, −1839), turned to
+  the player; GO → rank 2, words at budget 100 (`FUN_004b1510(−1, 100)`); a letter: a spark (`FUN_00412890` 0x5a / 0x5c)
+  on a random part with 0x1216a9 / 0x1316a9; a word: hits + 1, the rank and the budget from the hits, the flinch
+  947 / 948; with any word of rank C / D / E so far the swing comes at once instead; when the attack timer (restarted at
+  each key, word and box) runs out, the swing 942 / 944 (4 damage), and the hit ends the drill. The HUD: the hits
+  (`FUN_004a98a0` 9); past 70 hits the timer counts down twice a frame, past 80 it is cleared. Grade: the words of rank
+  A + B (`FUN_004a7c60` case 9: +0x138 + +0x13a) against 35 / 15 / 6 / 3.
+- Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
+- The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
+  0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
+  (`FUN_004a8750`: the drill's top 5 — higher or lower better by block —, 30 past grades, the plays; saved in local
+  storage); the book `FUN_00498610` (@005e9e40: covers 0x2a5 / 0x2a6, pages 0x156e / 0x1571 / 0x1567 turned in 60
+  frames, Enter / Esc) with `FUN_004a9de0`'s pages drawn from the layouts @005dda90 / 5de8c8 / 5e0198 / 5e0cc0 (sprite
+  0xe29): rank, score (time or count with its unit), grade and its table; words appeared / finished (DAT_00839c98 /
+  c9c), accuracy, the average reaction (word shown → first key), frames per key, the five worst keys with their shares;
+  the records page with the top 5, the plays and the grade graph (`FUN_004a3a20`), and the name entry (letters 0x736a9;
+  Enter → "Is this name OK?" 0x536a9). Then the practice question.
+- The worst keys: per key the frames it was waited on (each shown box's next key while nothing is targeted, the
+  target's next key) + 20 a miss (`FUN_00402220` from `FUN_004013b0`); YES → after 30 frames the five largest
+  (`FUN_00402260`) go to DAT_00839544 and the drill restarts with words holding them tried first (`FUN_004b1a50(1)`).
+- The drill clock is real time (GetTickCount · 0.06 + 0.5; the page's hidden time left out).
+- Depth sprites at the exe's depth-buffer value (0.9 · (1 − 1/z) + 0.1, z ≥ 1), not at distance z — the results' text
+  at z 30.2 sits just in front of the book's pages (17). This also moves the tutorial's depth sprites.
+- Camera mode 0x21 [7] (`FUN_0040d500` / `FUN_0040d550`): the moving fight's camera follows its path, not aimed.
+- The letterbox: mode 4's bars are not drawn while DAT_00a14048 & 0x30 (the select, the briefing, the ending).
+
+## Not ported yet
+
+- The other ten drills (their `FUN_004a7090` cases, `FUN_004a6d20`'s set-ups, the battle drills `FUN_004aaeb0` /
+  `FUN_004ab070` / `FUN_004ab2e0`, and enemy types their scripts use). Their cards are dimmed (port only, ×0.35) and
+  Enter does nothing on them.
+- Holding Left / Right on the select (`FUN_004a6830`: a move every 60 frames held) — the browser's key repeat moves
+  instead.
+- The exit card's fade (`FUN_004a22b0(7, 1)` / `FUN_004a2320`).
+- Zombies' hit callback in Drill mode (`FUN_00441d80`: +0x4bc = `FUN_00442ba0` instead of `FUN_00442bc0`) — not read.
+- `FUN_00445700` (a voice counter) and skeleton 0x1b's case in the ending.
+
+## Doubts (check in a playtest)
+
+
+1. Sprite flag 0x2000 read as "drawn under the light colour" (FUN_004c2b30): the strip's icons at 1 / 0.3 and the
+   pulse 0xea8 yellow (1, 1, 0.2). The film frames 0xea9 have no 0x2000 and stay unlit.
+2. Right reads the stored grade at the place, not the drill (`FUN_004a6830` indexes DAT_00a3b700 by +0x4d5) — kept as
+   the exe has it; it only feeds DAT_00a3bb3c (the battle drills' level).
+3. The exit card and the select's Esc go to the mode select (DAT_00a3baa8 = 1 / FUN_004a64a0 — read as the mode
+   select).
+4. Esc in a drill (the exe's '<' with 0x44): here Esc with no word begun (with one it cancels the word); it goes back
+   to the select at once (the exe also sets flags 0xf0…0xf6 and moves the script to the ending).
+5. Hits landed by other enemy types (FUN_0041b570 … each type's own) are not counted yet — drill 9 has only zombies and
+   axes.
+6. Sprites at z 0.1 (READY? / GO!! / the HUD / DRILL IS OVER!) are drawn just past the near plane (0.51).
+7. The lives are held at 1 through the player tick (World.minLives); the exe's drill task sets DAT_00a143c6 = 1 each
+   frame — a hit can't open the continue screen either way.
+8. The start's rank (FUN_00451fc0: 1, + 4 · DAT_00a3b840) is set to 1; drill 9 overwrites it every frame.
+9. A practice run (YES) keeps the stored grade and goes back to the select after "DRILL IS OVER!" — read from
+   `FUN_004a7c60` / `FUN_004a83c0` (DAT_00839554 ≠ 0).
+10. ~~The camera aimed at the axes~~ — fixed: the drill's moving fight is camera mode 0x21 [7], whose per-frame
+   camera (`FUN_0040d500` → `FUN_0040d550`, @005982f0[7]) is the stored path's eye and target with no aim and no fight
+   state (DAT_00a39460 = 0, so no end by `FUN_0040cda0`); DAT_00a3946d = 1 while nothing is registered. The port had
+   treated 7 like 6 (aimed). Stage 1's fight 7 is replaced by fight 6 at once, so it did not show there.
+11. With the table full (both lines up), axes thrown then have no entry and so no word — they can't be typed.
+12. The clock is frames here; the exe's is real time (GetTickCount · 0.06), so a slow frame rate reads lower here.
+13. The red figure at a finished word is the rank popup's player marker 0x1b80 (`FUN_004adda0`, 0x1b82 for player 2) —
+   drawn as the exe does, large when the box is close (the axes). The typed axe's debris (`FUN_00412010(0x52)`) is
+   made at (x, 0, 0) in the exe (y and z left 0) — far off, not seen; not ported.
+14. ~~Results approximations~~ — checked against the exe: the page turn's masks (8 | 4 | 2 @005e9dc8…) are Enter and
+   Esc for player 1 (the key table gives 8 for '(' / 'X', 2 for ')'; nothing gives 4); DAT_00846d28 is only set between
+   a word file's load and its first pick, so every pick counts as a word that appeared; the counts are per run (the
+   select's FUN_004aa910 and the player's start FUN_00483650 → FUN_00483e50(p, 0) clear them).
+15. ~~The ending's letterbox mode 8~~ — fixed: the bar model 0x96f at view (0, 0, −1) × (1, 8, 1) over the screen in the
+   3D pass (FUN_0047f4a0 case 8); the z 0.1 sprites stay in front.
+16. ~~Black screen after a long Special Key 1 run~~ — fixed: op 0x71 is FUN_0044fd20, back to op 0x70's place (the
+   drill's lines again) or on when none was kept — the port had run it as "next script", into the ending entry. The
+   script's flag 0xf2 now ends a drill too (FUN_004a7090's DAT_00a397b2).
+17. Typing Speed 2's spark position: the joint's view position with the part radius (+0x288) taken as 0, and the box
+    anchored at the body's root (the exe's +0x100 is set in its pose, not read); its effects' sounds 0x1216a9 /
+    0x1316a9 once a letter. The body stays frozen in its swing after the drill ends (FUN_0048b230 with DAT_00a397b2:
+    the pose only), as in the exe.

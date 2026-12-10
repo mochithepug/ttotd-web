@@ -437,6 +437,48 @@ export class EventPlayer {
     this.add('flow', `jump to entry ${entry}`);
   }
 
+  /** The command the script stands at (DAT_00a39668): its words (op first), or undefined. */
+  currentCommand(): number[] | undefined {
+    const o = this.pc;
+    if (o === undefined || this.done || this.halted) return undefined;
+    const n = this.file.commandLength(o) / 4;
+    return Array.from({ length: n }, (_, k) => this.file.word(o + k * 4));
+  }
+
+  /**
+   * A task dropping the camera (Drill mode's end, FUN_004a7090): the queue emptied (DAT_00a11a68 = DAT_00a3e7c8 = 0),
+   * no camera mode (DAT_00a14a2c = FUN_00403090 — the view stays as it was, a fight included), nothing pending
+   * (DAT_00a11924 = 0) and DAT_00a10c10 = 1: the next camera command starts at once.
+   */
+  resetCamera() {
+    this.queue = [];
+    this.shot = undefined;
+    this.running = false;
+    this.pendingCamera = 0;
+    this.release = 1;
+    this.fightDone = true;
+    this.add('camera', 'camera reset by a task');
+  }
+
+  /** The frame wait's countdown (DAT_00a3b2c4) while op 0x42 waits; undefined when the script is not waiting so. */
+  waitLeft(): number | undefined {
+    const c = this.currentCommand();
+    return c?.[0] === 0x42 && this.yieldFlag ? this.countdown : undefined;
+  }
+
+  /** A task setting the frame wait's countdown (DAT_00a3b2c4 — FUN_004ab710's hold in Drill mode). */
+  setWaitLeft(n: number) {
+    if (this.waitLeft() !== undefined) this.countdown = n;
+  }
+
+  /** A task moving the script pointer on (DAT_00a39668 += bytes / 4): what it stood at is passed over. */
+  skipBytes(bytes: number) {
+    if (this.pc === undefined) return;
+    this.pc += bytes;
+    this.yieldFlag = false;
+    this.add('flow', `skipped ${bytes} bytes`);
+  }
+
   /** FUN_0044fd20: back to op 0x70's place (the drill again). */
   restoreCheckpoint() {
     const c = this.checkpoint;
@@ -919,9 +961,13 @@ export class EventPlayer {
           break;
         }
         case 0x4f:
-        case 0x71:
           // evt_next_script does not yield: the next script runs on in the same frame
           if (!this.nextScript()) return;
+          break;
+        case 0x71:
+          // FUN_0044fd20: back to op 0x70's place (Drill mode's lines again), or on when none was kept
+          if (this.checkpoint) this.restoreCheckpoint();
+          else advance();
           break;
         case 0x4e:
           this.halted = true;
@@ -1180,8 +1226,9 @@ export class EventPlayer {
     this.release = 0;
     // DAT_00a39468 (shot time left, op 0x41 0): the path's remainder for moving fights, −1 for held ones
     this.remaining = this.shot.fightKind === 6 || this.shot.fightKind === 7 ? this.shot.to - this.shot.t : -1;
-    const how = n === 6 || n === 7 ? 'moving along the stored path' : 'camera held';
-    this.add('camera', `fight ${n} (${how}) — ` + (Number.isFinite(this.opts.holdFrames) ? `held ${(this.opts.holdFrames / 60).toFixed(0)} s (no gameplay here)` : 'until its enemies are dead'));
+    // (7: FUN_0040d500 — the path's camera, not aimed, and no end by the enemies: it lasts until the next command)
+    const how = n === 7 ? 'moving along the stored path, not aimed' : n === 6 ? 'moving along the stored path' : 'camera held';
+    this.add('camera', `fight ${n} (${how}) — ` + (Number.isFinite(this.opts.holdFrames) ? `held ${(this.opts.holdFrames / 60).toFixed(0)} s (no gameplay here)` : (n === 7 ? 'until the next camera command' : 'until its enemies are dead')));
   }
 
   private countdown = 0;

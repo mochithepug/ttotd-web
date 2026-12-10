@@ -232,7 +232,15 @@ export class FrameStepper {
     world.itemMessages = messages;
     this.objects.push({ obj: messages, type: -1 });
     world.freeBoxSlots ??= () => this.boxes.freeSlots();
+    world.boxOwners ??= () => this.boxes.tableOwners();
     if (world.words) world.words.onSetup = () => this.boxes.clearWords(world);
+    world.script = { current: () => this.player.currentCommand(), skip: (n) => this.player.skipBytes(n), resetCamera: () => this.player.resetCamera(),
+      waitLeft: () => this.player.waitLeft(),
+      setWaitLeft: (n) => this.player.setWaitLeft(n),
+    };
+    world.eachObject = (fn) => {
+      for (const o of this.objects) if (!o.obj.dead) fn(o.obj);
+    };
     world.addObject = (obj) => {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
@@ -302,6 +310,12 @@ export class FrameStepper {
     if (ls?.restore) {
       p.restoreCheckpoint();
       ls.restore = false;
+    }
+    // Drill mode: the drill task points the script at its ending entry (the record's +0x24 pair)
+    const dr = w.drill;
+    if (dr?.jump !== undefined) {
+      p.jumpEntry(dr.jump);
+      dr.jump = undefined;
     }
     w.sceneSkipped = enter && p.skip(); // skip_task: DAT_00a1112c for one frame
     p.holdWaits = !anyonePlaying(w);
@@ -447,12 +461,17 @@ export class FrameStepper {
     this.base = undefined;
     w.fightCamAimed = false; // FUN_0040ca00 clears it each frame
     if (!shot || !s) return;
-    const mode = shot.fight !== undefined && !p.fightDone ? (this.over ? 'return' : 'fight') : 'path';
+    // fight 7 (camera mode 0x21 [7] → FUN_0040d500, per frame FUN_0040d550): no fight state (DAT_00a39460 = 0), so
+    // no aim and no end by FUN_0040cda0's rule — the camera is the stored path's eye and target at the fight's time;
+    // DAT_00a3946d = 1 while nothing is registered (slots 0–3 of DAT_00a147e0 empty)
+    const unaimed = shot.fight !== undefined && shot.fightKind === 7;
+    if (unaimed) p.fightDone = !this.aims.length;
+    const mode = unaimed ? 'path' : shot.fight !== undefined && !p.fightDone ? (this.over ? 'return' : 'fight') : 'path';
     // FUN_0040cfe0 (held fights: DAT_00a39468 < 0) / FUN_0040ce90 (the glide back): mode 0x60's route pair
     const b = p.fightBaseNow;
     // (and once that fight is over while its shot is still on: the camera stays at the base it glided back to — the
     // next camera command or FUN_0040cb40's hold takes over from there)
-    if (b && (mode === 'return' || (mode === 'path' && shot.fight !== undefined) || (mode === 'fight' && shot.fightKind !== 6 && shot.fightKind !== 7))) {
+    if (b && (mode === 'return' || (mode === 'path' && shot.fight !== undefined && !unaimed) || (mode === 'fight' && shot.fightKind !== 6 && shot.fightKind !== 7))) {
       const bs = this.sample(b.path, b.time);
       if (bs) {
         s = bs;
@@ -478,7 +497,7 @@ export class FrameStepper {
     w.eye = c.eye;
     w.view = cameraView(c);
     w.player =
-      mode === 'path'
+      mode === 'path' && !unaimed // fight 7's player: FUN_00452b60, the path's eye − 15 in y
         ? (transformPoint(invert(w.view), [0, -15, 0]).slice(0, 3) as [number, number, number])
         : [fightEye[0], Math.fround(fightEye[1] - 15), fightEye[2]];
     w.camYaw = c.yaw;
