@@ -104,6 +104,13 @@ export class Frog implements GameObject, WordOwner, Pushable {
     this.sflags &= ~1;
   }
 
+  /** Drill mode's end (FUN_004a83c0, skeleton 0x1b): its state data +4 = 8, +5 = 0 — knocked away as when typed. */
+  knockAway() {
+    if (this.behaviour === 8) return;
+    this.behaviour = 8;
+    this.step = 0;
+  }
+
   private playerPos(w: World): Vec3 {
     return (w.player ?? w.eye); // DAT_00a396a0
   }

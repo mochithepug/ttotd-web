@@ -113,6 +113,9 @@ Blocks start at their entry 0. All thirteen drills are ported.
   2); rank 0; the clock; the kills (DAT_00a1441c) counted by phase (DAT_00839538: the words done to 4, the attackers'
   drops to 8, the words done − 8 to 70, the drops again until they meet the words done); "Rest 100 − kills"; a hit
   ends it ungraded (E), 100 kills or the course's end (the script's flag 0xf2) graded by the time: 280 / 320 / 360 s.
+- "DRILL IS OVER!" (`FUN_004a83c0`) also: frogs (skeleton 0x1b) knocked away (state 8) from frame 30 in blocks 1 / 3 /
+  7 / 0x15 / 0x17; in block 0xd no attack waits, and while the camera's time is below 0x5b every owner loses its word
+  and a skeleton-6 zombie standing (2) attacks (3).
 - Zombies drop out of the attackers / enemies counts once (`FUN_00445660` / `FUN_00445680` guard +0x38 bits 2 / 4, the
   death start `FUN_004456a0` too) — the port had dropped them twice when a dying zombie was then removed (the count went
   below zero in the Final Exam).
@@ -141,12 +144,12 @@ Blocks start at their entry 0. All thirteen drills are ported.
 ## Not ported yet
 
 - Type 0x2b (a flickering light, `FUN_004259f0` → `FUN_00425a40`, the Final Exam's block 3) — not drawn.
-- The drills' enemies leaving at "DRILL IS OVER!" for types other than zombies and axes (frogs, riders, barrels …).
+- "DRILL IS OVER!"'s thrown item 0x207e (behaviour 6) — no such item met in the drills yet.
 - Holding Left / Right on the select (`FUN_004a6830`: a move every 60 frames held) — the browser's key repeat moves
   instead.
 - The exit card's fade (`FUN_004a22b0(7, 1)` / `FUN_004a2320`).
 - Zombies' hit callback in Drill mode (`FUN_00441d80`: +0x4bc = `FUN_00442ba0` instead of `FUN_00442bc0`) — not read.
-- `FUN_00445700` (a voice counter) and skeleton 0x1b's case in the ending.
+- `FUN_00445700` (a voice counter) in the ending.
 
 ## Doubts (check in a playtest)
 

@@ -61,6 +61,7 @@ import { NameEntry } from './name-entry.ts';
 import type { Sprite2D } from './training.ts';
 import { ThrownItem } from './thrown-item.ts';
 import { Zombie } from './t30-zombie.ts';
+import { Frog } from './t11-frog.ts';
 
 const f32 = Math.fround;
 const i8 = (pe: PeImage, va: number) => (pe.u8(va) << 24) >> 24;
@@ -967,6 +968,23 @@ export class DrillTask implements GameObject {
   private finish(w: World) {
     this.t++;
     put(w, 0xbd2, 320, 210, f32(0.1), 1, 1, 1, 10);
+    if (this.block === 0xd) {
+      // FUN_004a83c0, Accuracy 3: no attack waits; while the camera's time is below 0x5b every owner loses its word,
+      // and a skeleton-6 zombie standing (behaviour 2) goes to its attack (3) on player 1
+      restartAttackTimer(w);
+      if (w.camTime < 0x5b) {
+        for (const o of w.boxOwners?.() ?? []) {
+          const x = o as { wordFlags?: number; dropWord?: boolean };
+          if (x.wordFlags === undefined) continue;
+          x.wordFlags = (x.wordFlags | 0x400) >>> 0;
+          x.dropWord = true;
+          if (o instanceof Zombie && o.skeleton === 6 && o.behaviour === 2) {
+            [o.behaviour, o.state] = [3, 0];
+            o.victim = 0;
+          }
+        }
+      }
+    }
     if (!this.sawFlag5 && [1, 3, 7, 0x15, 0x17].includes(this.block)) {
       restartAttackTimer(w);
       const me = w.players?.[0];
@@ -979,6 +997,8 @@ export class DrillTask implements GameObject {
         if (this.t <= 0x1d) return;
         if (o instanceof ThrownItem) {
           if (o.model >= 0x271 && o.model <= 0x278 && o.behaviour !== 3) [o.behaviour, o.state] = [3, 0];
+        } else if (o instanceof Frog) {
+          o.knockAway(); // skeleton 0x1b: state data +4 = 8
         } else if (o instanceof Zombie) {
           if (o.skeleton === 0x19 && o.behaviour !== 6) {
             [o.behaviour, o.state] = [6, 0];
