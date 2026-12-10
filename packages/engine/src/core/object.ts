@@ -326,6 +326,10 @@ export interface World {
   freeBoxSlots?(): number;
   /** DAT_00a3b280's owners (FUN_004ab710 walks them). */
   boxOwners?(): object[];
+  /** FUN_00496850(0): the owner of player 1's targeted box, undefined with none. */
+  targetOwner?(): object | undefined;
+  /** DAT_00a1450e (player 1): a wrong key on the target since it was last read (FUN_004b32f0 sets it). */
+  missFlag?: boolean;
   /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */

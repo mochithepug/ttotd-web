@@ -287,6 +287,7 @@ export class WordBox {
       this.misses++;
       this.hud?.miss();
       w.sound?.(0x5517a9); // FUN_004b32f0: MISINPUT1 (player 1)
+      w.missFlag = true; // DAT_00a1450e
       if (!(this.owner.wordFlags & 0x200000)) this.missed = true;
       return;
     }

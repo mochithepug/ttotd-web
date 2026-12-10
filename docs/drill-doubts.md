@@ -63,6 +63,12 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   with no grade (DAT_00a11130: score 0, E). Score: the typing frames per key (+0x158 / +0x15c, zeroed at the start)
   · 1000 + 0.5, at most 12 / 18 / 24 frames for A / B / C, else D; no digit or sign in the words (`FUN_004b1a50(2,
   @005e9e48)`, not in a practice run). The briefing's kind 6 shows the frames · 1.6667 (@0058e384) — 0.2 … 0.5 s.
+- Drill 3 "Accuracy 1" (block 0xb, `FUN_004a7090` case 0xb): zombies and agile zombies across the hall (coli 1,
+  `FUN_004a6d20`); the HUD: the words done (+0x136, `FUN_004a98a0` 7) and the seconds left of 120 (0x12: the last
+  three yellow / orange / red, a tick each); a wrong key on the target (DAT_00a1450e, `FUN_004aaab0`) takes that
+  zombie's word for good (word flag 0x400, `FUN_004b3cb0`), makes it run (+0x34 | 0x8000000) with 0x5417a9, and
+  "MISS" 0xbd1 blinks over it for 16 frames (`FUN_004aab10`); the time's end ends it (a hit doesn't). Grade: the
+  words done against 40 / 25 / 15 / 10.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
@@ -134,3 +140,5 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
     (+0x288, the joint model's bounds — the shot sphere) towards the eye (`FUN_0048b6f0`); the box on joint 1's view
     position (`FUN_00475420`: skeletons from 0x15 always joint 1), the aim point 6 above it. The body stays frozen in
     its swing after the drill ends (`FUN_0048b230` with DAT_00a397b2: the pose only), as in the exe.
+18. The drill's collision: the stage loads coliT (load_coli(DAT_00a10c08 + 1)); a drill's set-up loads coli 1 over it for
+    blocks 0xb / 0xd and coli 2 for 3 / 0x17 (`FUN_004a6d20`) — here chosen when the block's stage starts.

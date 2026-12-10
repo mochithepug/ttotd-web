@@ -233,6 +233,7 @@ export class FrameStepper {
     this.objects.push({ obj: messages, type: -1 });
     world.freeBoxSlots ??= () => this.boxes.freeSlots();
     world.boxOwners ??= () => this.boxes.tableOwners();
+    world.targetOwner ??= () => this.boxes.boxes.find((b) => b.slot === world.targets[0] && b.word !== undefined)?.owner;
     if (world.words) world.words.onSetup = () => this.boxes.clearWords(world);
     world.script = { current: () => this.player.currentCommand(), skip: (n) => this.player.skipBytes(n), resetCamera: () => this.player.resetCamera(),
       waitLeft: () => this.player.waitLeft(),

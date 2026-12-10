@@ -535,3 +535,5 @@
 004aad30	fn	drill_countdown	Typing Speed 3: behaviour-14 zombie countdown 0xb8e.. (its +0x1334), GO 0xbd0 (+0x1364), returns the owner x
 0040a930	fn	frames_per_key	+0x158 / +0x15c (also to DAT_005f1be4 / 5f1bdc)
 004ae960	fn	box_fixed_place	word flag 0x4000: box view pos (0, -40/P * 100 (drill 0x15: 256), -40); queues the box
+004aaab0	fn	drill_take_miss	a wrong key on the target (DAT_00a1450e): cleared, the owner +0x1344 = 16, returned
+004aab10	fn	drill_miss_marks	+0x1344 counted down; MISS 0xbd1 blinking over the owner view anchor

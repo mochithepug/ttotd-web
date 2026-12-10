@@ -513,9 +513,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // (Drill mode: the select and a drill start their block at entry 0 — FUN_004a6830 leaves DAT_00a11850 0)
   player.start(block, !!scene?.demo || withSelect || stage === LESSON_STAGE || stage === DRILL_STAGE);
   const boxes = new WordBoxes(a.pe, deck);
-  // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into
+  // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into (the drill's coliT). Drill mode's
+  // set-up (FUN_004a6d20) loads coli 1 over it for blocks 0xb / 0xd and coli 2 for 3 / 0x17
   const coliFile = async (n: string) => (fs.has(`coli/${n}`) ? await a.file(`coli/${n}`) : undefined);
-  const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), scene && !scene.demo ? undefined : await coliFile(coliFileName(a.pe, stage)));
+  const drillColi = stage !== DRILL_STAGE ? 0 : block === 0xb || block === 0xd ? 1 : block === 3 || block === 0x17 ? 2 : 0;
+  const coliIndex = drillColi || stage;
+  const coli = new CollisionFiles(await coliFile(coliFileName(a.pe, 0)), scene && !scene.demo ? undefined : await coliFile(coliFileName(a.pe, coliIndex)));
   if (my !== token) return;
   const stepper = new FrameStepper(player, world, boxes, (id, t) => {
     // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)

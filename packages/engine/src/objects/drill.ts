@@ -35,7 +35,8 @@
  * Index 1 "Typing Speed 2" (block 9, case 9) — the boss's body (objects/t23-drill-body.ts) flinches at each word and
  * swings when the attack timer runs out; the first hit taken ends it; the grade by the words of rank A and B.
  * Index 2 "Typing Speed 3" (block 0x15, case 0x15) — ten zombies one at a time after a countdown, the box at the
- * screen's foot; the score the typing frames per key; a hit ends it ungraded.
+ * screen's foot; the score the typing frames per key; a hit ends it ungraded. Index 3 "Accuracy 1" (block 0xb, case
+ * 0xb) — 120 seconds of words; a wrong key costs that zombie its word.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -58,7 +59,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 9, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 9, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -128,12 +129,12 @@ function put(w: World, id: number, x: number, y: number, z: number, sx = 1, sy =
 }
 
 /** FUN_00493e80: `n` digits of v (sprites base + digit), the first at x, `step` apart. */
-function digits(w: World, v: number, n: number, step: number, base: number, x: number, y: number, z: number, anchor: number) {
+function digits(w: World, v: number, n: number, step: number, base: number, x: number, y: number, z: number, anchor: number, tint?: [number, number, number]) {
   for (let k = n - 1; k >= 0; k--) {
     const p = 10 ** k;
     const d = Math.min(9, Math.trunc(v / p));
     v -= d * p;
-    put(w, base + d, x, y, z, 1, 1, 1, anchor);
+    put(w, base + d, x, y, z, 1, 1, 1, anchor, tint);
     x += step;
   }
 }
@@ -181,6 +182,8 @@ export class DrillTask implements GameObject {
   private goT = 0;
   /** DAT_00a11130: the drill ended by a hit before its goal (blocks 3, 0x15 …). */
   private failed = false;
+  /** +0x1344 of the owners a wrong key was typed on (FUN_004aaab0): the frames "MISS" 0xbd1 blinks over them. */
+  private marks = new Map<object, number>();
   private choice = 0;
   private sawFlag5 = false;
   // the results (FUN_004a8750 / FUN_004a8900): the place taken (+0x1368, 5 none), the page turn (+0x1348) and page
@@ -422,6 +425,8 @@ export class DrillTask implements GameObject {
     w.barsHidden = false;
     w.drillOver = false;
     this.failed = false;
+    this.marks.clear();
+    w.missFlag = false; // FUN_00483e50 / FUN_004aa910
     if (this.block === 0x15) {
       // FUN_004a6d20 case 0x15: the typing time and keys (+0x158 / +0x15c) zeroed; outside a practice run no word
       // holds a digit or a sign (FUN_004b1a50(2, @005e9e48))
@@ -478,6 +483,21 @@ export class DrillTask implements GameObject {
       over = (me?.hits ?? 0) > this.hits0;
     } else if (this.block === 0x15) {
       over = this.typingSpeed3(w, me?.hits ?? 0);
+    } else if (this.block === 0xb) {
+      // case 0xb (Accuracy 1): the words done (+0x136) and the time left of 120 s on the HUD; a wrong key on a zombie
+      // takes its word for good (word flag 0x400, FUN_004b3cb0) and makes it run (+0x34 | 0x8000000), sound 0x5417a9;
+      // the time's end ends it (hits don't)
+      this.hud(w, Math.min(999, statsOf(w).counts[0] ?? 0), 0xea7);
+      this.timeLeftHud(w, 0x1c20 - time);
+      const o = this.takeMiss(w) as { wordFlags?: number; dropWord?: boolean; flags?: number } | undefined;
+      if (o && o.wordFlags !== undefined) {
+        o.wordFlags = (o.wordFlags | 0x400) >>> 0;
+        o.dropWord = true;
+        o.flags = ((o.flags ?? 0) | 0x8000000) >>> 0;
+        w.sound?.(0x5417a9);
+      }
+      this.missMarks(w);
+      over = time >= 0x1c20;
     } else if (this.block === 0x19) {
       const end = this.typingSpeed(w, time);
       if (end !== undefined) {
@@ -582,7 +602,7 @@ export class DrillTask implements GameObject {
         own.wordFlags = (own.wordFlags & ~0x10200) >>> 0;
       }
     });
-    if (sprite !== 0 && sprite < 0xb91) put(w, sprite, 320, 150, f32(0.1), 1, 1, alpha, 10);
+    if (sprite !== 0 && sprite < 0xb91) put(w, sprite, 320, 150, 1, 1, 1, alpha, 10);
     if (x > 435) w.attackTimer = Math.max(w.attackTimer ?? 0, 0x78);
     const n = Math.min(999, statsOf(w).counts[0] ?? 0);
     this.wordsLeftHud(w, 10 - n);
@@ -633,6 +653,53 @@ export class DrillTask implements GameObject {
     digits(w, Math.trunc((((t % 3600) % 60) * 100) / 60), 2, 0x18, 0xe97, 364, 16, z, 5);
   }
 
+  /**
+   * FUN_004a98a0(0x12, frames left): 0xe80 at (232, 76), 0xe81 at (364, 76), the seconds (rounded up) in three digits
+   * 0xe72… at (285, 75) under the light colour (0x2005); the last three yellow, orange, red (@004a9dc4), each one's
+   * first frame with 0xa00a9 (the 0 one's 0x20000149, at −59).
+   */
+  private timeLeftHud(w: World, left: number) {
+    const z = f32(0.1), secs = Math.trunc((left + 0x3b) / 0x3c);
+    put(w, 0xe80, 232, 76, z, 1, 1, 1, 5);
+    put(w, 0xe81, 364, 76, z, 1, 1, 1, 5);
+    let tint: [number, number, number] = [1, 1, 1];
+    if (secs < 4) {
+      if (left + 0x3b === secs * 0x3c) w.sound?.(secs === 0 ? 0x20000149 : 0xa00a9);
+      tint = secs < 2 ? [1, f32(0.2), f32(0.2)] : secs === 2 ? [1, f32(0.7), f32(0.2)] : [1, 1, f32(0.2)];
+    }
+    digits(w, Math.max(0, secs), 3, 0x18, 0xe72, 285, 75, z, 5, tint);
+  }
+
+  /** FUN_004aaab0: a wrong key on player 1's target (DAT_00a1450e) — the flag cleared, the owner marked for 16 frames. */
+  private takeMiss(w: World): object | undefined {
+    if (!w.missFlag) return undefined;
+    const o = w.targetOwner?.();
+    if (!o) return undefined;
+    w.missFlag = false;
+    this.marks.set(o, 0x10);
+    return o;
+  }
+
+  /**
+   * FUN_004aab10: each marked owner's frames counted down; while left, "MISS" 0xbd1 blinks (frame & 4) over its view
+   * anchor (+0x10c…: 320 − P · x / z, 240 − P · y / z; block 0xf 48 higher).
+   */
+  private missMarks(w: World) {
+    for (const [o, n] of this.marks) {
+      if (n < 1) {
+        this.marks.delete(o);
+        continue;
+      }
+      this.marks.set(o, n - 1);
+      const a = (o as { anchor?: number[] }).anchor;
+      if (!a || !(w.frame & 4)) continue;
+      const P = w.projScale;
+      let y = f32(240 - f32(f32(P * a[1]!) / a[2]!));
+      if (this.block === 0xf) y = f32(y - 48);
+      put(w, 0xbd1, f32(320 - f32(f32(P * a[0]!) / a[2]!)), y, 1, 1, 1, 1, 10);
+    }
+  }
+
   /** FUN_004a98a0(0xd, n): 0xe7f and 0xe82 at (365 / 382, 75), 0xe80 at (232, 76), three digits 0xe72… at (285, 75). */
   private wordsLeftHud(w: World, n: number) {
     const z = f32(0.1);
@@ -642,11 +709,14 @@ export class DrillTask implements GameObject {
     digits(w, n, 3, 0x18, 0xe72, 285, 75, z, 5);
   }
 
-  /** FUN_004a98a0(10, hits): 0xea4 and the label 0xea1 at the top right, the three digits 0xe97… at (279, 16). */
-  private hud(w: World, v: number) {
+  /**
+   * FUN_004a98a0(10 / 7 / 8 / 0xb, v): 0xea4 and the label (0xea1 / 0xea7 / 0xea2 / 0xea3) at the top right, the three
+   * digits 0xe97… at (279, 16).
+   */
+  private hud(w: World, v: number, label = 0xea1) {
     const z = f32(0.1);
     put(w, 0xea4, 362, 34, z, 1, 1, 1, 5);
-    put(w, 0xea1, 380, 34, z, 1, 1, 1, 5);
+    put(w, label, 380, 34, z, 1, 1, 1, 5);
     digits(w, v, 3, 0x19, 0xe97, 279, 16, z, 5);
   }
 
@@ -664,6 +734,12 @@ export class DrillTask implements GameObject {
     } else if (!st.retry && this.block === 9) {
       // the words of rank A and B (+0x138 + +0x13a)
       const c = statsOf(w).counts, v = (c[1] ?? 0) + (c[2] ?? 0), row = 0x0058e0b4 + this.drill * 40;
+      const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
+      this.score = v;
+      this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
+    } else if (!st.retry && this.block === 0xb) {
+      // the words done (+0x136) against the thresholds
+      const v = Math.min(999, statsOf(w).counts[0] ?? 0), row = 0x0058e0b4 + this.drill * 40;
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
       this.score = v;
       this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
