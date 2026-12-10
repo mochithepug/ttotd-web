@@ -202,6 +202,11 @@ export class WordBox {
     this.alpha = f32(this.targeted ? 0.85 : 0.45);
     this.size = 1;
     this.pos[2] = az;
+    if (f & 0x4000) {
+      // FUN_004ae960: word flag 0x4000 — the box held at view (0, −40 / P · 100, −40) (Drill block 0x15: · 256)
+      const k = w.drill && w.block === 0x15 ? 256 : 100;
+      this.pos = [0, f32(f32(-40 / w.projScale) * k), -40];
+    }
     this.shown = this.owner.hp !== 0;
     if (this.shown) w.boxesShown = (w.boxesShown ?? 0) + 1; // FUN_004ae960: DAT_008395fc + 1
   }

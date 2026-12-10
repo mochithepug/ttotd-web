@@ -531,3 +531,7 @@
 00412890	fn	view_spark	flipbook 0x5a (0x5b / 0x5c / 0x5d) facing the eye, size by depth (z > -30: z · -1/30)
 00412740	fn	flipbook_task	draws +0x60 … +0x64 one model a frame
 004b3d50	fn	word_level_clamp	DAT_005ea734 = a / 10, DAT_00839ca8 = b / 10 (event op 0x68)
+004aaa40	fn	drill_owner_flags	every word owner shown: +0x194 = +0x194 & ~a | b, box +0x4c = & ~c | d
+004aad30	fn	drill_countdown	Typing Speed 3: behaviour-14 zombie countdown 0xb8e.. (its +0x1334), GO 0xbd0 (+0x1364), returns the owner x
+0040a930	fn	frames_per_key	+0x158 / +0x15c (also to DAT_005f1be4 / 5f1bdc)
+004ae960	fn	box_fixed_place	word flag 0x4000: box view pos (0, -40/P * 100 (drill 0x15: 256), -40); queues the box

@@ -55,6 +55,14 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   each key, word and box) runs out, the swing 942 / 944 (4 damage), and the hit ends the drill. The HUD: the hits
   (`FUN_004a98a0` 9); past 70 hits the timer counts down twice a frame, past 80 it is cleared. Grade: the words of rank
   A + B (`FUN_004a7c60` case 9: +0x138 + +0x13a) against 35 / 15 / 6 / 3.
+- Drill 2 "Typing Speed 3" (block 0x15, `FUN_004a7090` case 0x15): ten zombies one at a time (behaviour 14, walking
+  their frames); the boxes held at the screen's foot (`FUN_004aaa40`: word flag 0x4000 → `FUN_004ae960` view (0,
+  −40 / P · 256, −40), kept on screen 150 px down); `FUN_004aad30`: the countdown 0xb90 / 0xb8f / 0xb8e over the last
+  180 walking frames (fading each second, 0xa00a9) with the box shown but not typed (0x10200), then "GO" 0xbd0 fading
+  in 60; past x 435 the attack timer held at 120 at least. "Rest 10 − words"; ten words end it, a hit first ends it
+  with no grade (DAT_00a11130: score 0, E). Score: the typing frames per key (+0x158 / +0x15c, zeroed at the start)
+  · 1000 + 0.5, at most 12 / 18 / 24 frames for A / B / C, else D; no digit or sign in the words (`FUN_004b1a50(2,
+  @005e9e48)`, not in a practice run). The briefing's kind 6 shows the frames · 1.6667 (@0058e384) — 0.2 … 0.5 s.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
@@ -122,7 +130,7 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
 16. ~~Black screen after a long Special Key 1 run~~ — fixed: op 0x71 is FUN_0044fd20, back to op 0x70's place (the
    drill's lines again) or on when none was kept — the port had run it as "next script", into the ending entry. The
    script's flag 0xf2 now ends a drill too (FUN_004a7090's DAT_00a397b2).
-17. Typing Speed 2's spark position: the joint's view position with the part radius (+0x288) taken as 0, and the box
-    anchored at the body's root (the exe's +0x100 is set in its pose, not read); its effects' sounds 0x1216a9 /
-    0x1316a9 once a letter. The body stays frozen in its swing after the drill ends (FUN_0048b230 with DAT_00a397b2:
-    the pose only), as in the exe.
+17. ~~Typing Speed 2's spark and box positions~~ — read: a spark sits at the part's view centre moved its radius
+    (+0x288, the joint model's bounds — the shot sphere) towards the eye (`FUN_0048b6f0`); the box on joint 1's view
+    position (`FUN_00475420`: skeletons from 0x15 always joint 1), the aim point 6 above it. The body stays frozen in
+    its swing after the drill ends (`FUN_0048b230` with DAT_00a397b2: the pose only), as in the exe.

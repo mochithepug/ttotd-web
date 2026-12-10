@@ -209,7 +209,10 @@ export class DrillBody implements GameObject, WordOwner {
         if (j === 2) j = 9;
         const v = partView(this.rig, j, w);
         if (v) {
-          const pos = transformPoint(inv, v) as Vec3; // the part's radius (+0x288) taken as 0
+          // the part's view centre, its radius (+0x288: the joint model's bounds) nearer the eye, back to the world
+          const model = this.rig.joints[j]?.node.model ?? 0;
+          const r = model > 0 ? (w.modelBounds?.(model)?.radius ?? 0) : 0;
+          const pos = transformPoint(inv, [v[0], v[1], f32(v[2] + r)]) as Vec3;
           const big = BIG_SPARK.includes(j);
           for (const kind of big ? [0x5b, 0x5c, 0x5d] : [0x5c]) this.spark(w, pos, kind);
           w.sound?.(big ? 0x1216a9 : 0x1316a9);
@@ -236,9 +239,13 @@ export class DrillBody implements GameObject, WordOwner {
     w.addObject?.(new GroundEffect(w, { pos, kind, facing: 1, scale: [s, s, s] }));
   }
 
-  /** FUN_00436f00(6.0): the aim point and the box's anchor. */
+  /**
+   * FUN_00475420 then FUN_00436f00(6.0): the box's anchor is joint 1 (skeletons from 0x15 always joint 1) in view space
+   * (+0x10c), the aim point its world position (+0x100) 6 higher.
+   */
   private aim(w: World) {
-    const h = this.rig.rootPosition();
+    const j = this.rig.joints[1]?.matrix;
+    const h: Vec3 = j ? [j[12]!, j[13]!, j[14]!] : (this.rig.rootPosition() as Vec3);
     this.anchor = transformPoint(w.view, h) as Vec3;
     this.worldAnchor = [h[0], f32(h[1] + 6), h[2]];
     w.active++;

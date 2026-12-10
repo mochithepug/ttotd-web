@@ -2245,6 +2245,11 @@ export class Zombie implements GameObject, WordOwner {
     }
   }
 
+  /** +0x1334 as Drill mode's FUN_004aad30 reads it: behaviour 14's frames left (0 before its first frame). */
+  get walkLeft() {
+    return this.sinkTimer;
+  }
+
   /** Behaviour 14 (FUN_00446290): walk for i32(+4) frames, remember the spot, then approach (1). */
   private walkFrames(w: World) {
     const set = w.motionSet(this.skeleton, this.kind);
