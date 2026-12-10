@@ -150,7 +150,7 @@ async function loadSprite(a: Assets, id: number) {
  * sprite's texture, depth test always, no depth write, blended (ISP 0xE4000000, TSP 0x94902000), unlit; clamped at its
  * edges (TSP bits 16 / 15), so sprites laid edge to edge (the mode select's 75-tile picture) show no seams.
  */
-const spriteQuads = new Map<number, { gpu: GpuModel; tex: TextureSource; width: number; height: number } | null>();
+const spriteQuads = new Map<number, { gpu: GpuModel; gpuZ: GpuModel; tex: TextureSource; width: number; height: number } | null>();
 
 async function loadSpriteQuad(a: Assets, id: number) {
   if (spriteQuads.has(id) || !renderer) return;
@@ -169,7 +169,9 @@ async function loadSpriteQuad(a: Assets, id: number) {
     meshes: [{ pcw: 0, isp: 0xe4000000, tsp: 0x94902000 | 0x18000, tcw: 0, center: [0, 0, 0], radius: 1, texture: k, specularPower: 0, ambientScale: 1, alpha: 1, color: [1, 1, 1], specular: [0, 0, 0],
       prims: [{ flags: 0, list: false, cull: 0, smooth: true, vertices: v, sources: new Int32Array(4) }] }],
   };
-  spriteQuads.set(id, { gpu: renderer.upload([model]), tex, width: t.width, height: t.height });
+  // and one for the depth sprites: tested less-or-equal against the scene (ISP 4), no depth written
+  const depthModel: PolModel = { ...model, meshes: model.meshes.map((m) => ({ ...m, isp: 0x84000000 })) };
+  spriteQuads.set(id, { gpu: renderer.upload([model]), gpuZ: renderer.upload([depthModel]), tex, width: t.width, height: t.height });
 }
 
 /** The running game's sounds (sound.ts). */
@@ -1317,8 +1319,8 @@ function draw(g: Game) {
     const charLighting = d3dLighting({ ...p.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0).
     const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity() }));
-    drawSprites3D(r, opts, g);
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]);
+    drawSprites3D(r, opts, g);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const sel = g.world.arcade?.live;
@@ -1366,8 +1368,9 @@ function spriteRect(o: Sprite2D, iw: number, ih: number) {
 }
 
 /**
- * Objects' 2D sprites with a depth (the tutorial's: FUN_00493df0 z 1…300) — before the 3D scene, far ones first, so
- * the scene's models stand in front of them: game view space quads at z = −1 (alpha blended, no depth written).
+ * Objects' 2D sprites with a depth (the tutorial's: FUN_00493df0 z 1…300) — after the 3D scene, far ones first, as
+ * game view space quads at their depth (the same place on screen at any depth): the z-buffer puts the scene's
+ * nearer models in front of them, farther ones behind (alpha blended, no depth written).
  */
 function drawSprites3D(r: Renderer, opts: SceneOpts, g: Game) {
   const list = (g.world.sprites2d ?? []).filter((o) => o.z !== undefined && o.alpha > 0 && (o.sy ?? 1) !== 0);
@@ -1381,8 +1384,9 @@ function drawSprites3D(r: Renderer, opts: SceneOpts, g: Game) {
       continue;
     }
     const { x, y, w, h } = spriteRect(o, q.width, q.height);
-    const local = scaleLocal(translateLocal(identity(), (x + w / 2 - 320) / P, (240 - y - h / 2) / P, -1), (w / P) * Math.sign(o.sx ?? 1), h / P, 1);
-    r.draw(q.gpu, q.tex, { ...opts, world: mul(local, inv), lit: false, fog: false, culling: false, ...(o.alpha < 1 ? { alphaScale: o.alpha } : {}) });
+    const d = o.z!;
+    const local = scaleLocal(translateLocal(identity(), ((x + w / 2 - 320) / P) * d, ((240 - y - h / 2) / P) * d, -d), (w / P) * d * Math.sign(o.sx ?? 1), (h / P) * d, 1);
+    r.draw(q.gpuZ, q.tex, { ...opts, world: mul(local, inv), lit: false, fog: false, culling: false, alphaScale: o.alpha });
   }
 }
 

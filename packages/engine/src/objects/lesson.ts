@@ -25,13 +25,14 @@
  * 2D sprites (FUN_00493df0 / FUN_00493d60: id, x, y on 640 × 480, z, scale x / y, alpha, flags — 10 centred, 5 / 0
  * top-left, 9 left and middle, 0x17 right-aligned and flipped) — all of them behind the 3D (z 1…300).
  *
- * Not ported yet: Lesson 4 (block 5) and FREE (block 7, its settings `FUN_0049b8a0` and zombie words
- * `FUN_0049a140`), the hands panel (op 0x72 sprite 0), held-key timing
+ * Lesson 4 (block 5) ends in `FUN_0049d7f0`'s menu; FREE (block 7) starts at its settings (`FUN_0049b8a0`) and runs the
+ * zombie words drill (`FUN_0049a140`). Not ported yet: the hands panel (op 0x72 sprite 0), held-key timing
  * (the port has no key-up state: a prompt ends 11 frames after its key), the Japanese keyboard tables.
  */
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type LessonPanel, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { statsOf } from '../core/stats.ts';
 import type { Sprite2D } from './training.ts';
 import type { Zombie } from './t30-zombie.ts';
 
@@ -627,7 +628,7 @@ export class Lesson implements GameObject {
     st.kb = new Keyboard(st);
     w.addObject?.(st.kb);
     st.cam = { eye: [0, 3, -40], target: [0, 3, 0] };
-    this.stepFn = param === 3 ? (w2) => this.startPart(w2) : param === 5 ? (w2) => this.keyEntry(w2) : (w2) => this.parts(w2);
+    this.stepFn = param === 3 ? (w2) => this.startPart(w2) : param === 4 ? (w2) => this.freeSettings(w2) : param === 5 ? (w2) => this.keyEntry(w2) : (w2) => this.parts(w2);
   }
 
   /** Lesson 3's screen (FUN_0049c470): +0x135c 0 typing the keys, 1 the frequency / START / EXIT; +0x1358 the frequency. */
@@ -1030,6 +1031,11 @@ export class Lesson implements GameObject {
         this.stepFn = (w2) => this.exit(w2);
         return;
       }
+      if (st.id === 2) {
+        this.choice = 0;
+        this.stepFn = (w2) => this.after4(w2);
+        return;
+      }
       this.choice = 1;
       this.stepFn = (w2) => this.after(w2);
     }
@@ -1139,7 +1145,8 @@ export class Lesson implements GameObject {
     }
     if (st.id === 1) return this.drill2(w);
     if (st.id === 4) return this.drill5(w);
-    this.drillDone(w); // Lesson 4 / FREE: not ported yet
+    if (st.id === 3) return this.freeDrill(w);
+    // Lesson 4 (block 5): no drill case — flag 7 stays up (the HUD hidden) until the script or the figure clears it
   }
 
   /** case 3: Lesson 2 — random keys of the part's set, each twice (with flag 3 the first `sub` only). */
@@ -1484,7 +1491,273 @@ export class Lesson implements GameObject {
       this.stepFn = (w2) => this.parts(w2);
       return;
     }
+    if (st.id === 3) {
+      // FREE: back to its settings (the script at entry 1)
+      w.flags[0xf1] = 0;
+      [this.t, this.cursor, this.part] = [0, 0, 0];
+      this.entry = 1;
+      st.jump = 1;
+      this.stepFn = (w2) => this.freeSettings(w2);
+      return;
+    }
     this.stepFn = (w2) => this.running(w2);
+  }
+
+  /**
+   * FUN_0049d7f0: Lesson 4's menu after its part — "SEE IT AGAIN" / "TRY IT" / "NEXT" (@0058d5a0[2]: 0xcb1 / 0xcb3 /
+   * 0xcb5) under 0xcc0. Decided: the part counts done (DAT_00a3e5dd); 0 the part again, 1 the zombie walking up (flag 7,
+   * FUN_0049a990 — the menu waits for it), 2 the next entry (two on if the part was done before).
+   */
+  private after4(w: World) {
+    const st = this.st, list = AFTER[2]!, n = list.length;
+    this.hud(w);
+    if (w.flags[7] === 1) {
+      this.items = [];
+      return;
+    }
+    this.t++;
+    this.instructor(w);
+    const b = pad(w);
+    if (b & 0x10 && this.choice > 0) {
+      w.sound?.(0xa9);
+      this.choice--;
+    }
+    if (b & 0x22 && this.choice < n - 1) {
+      w.sound?.(0xa9);
+      this.choice++;
+    }
+    open(w, 0xcc0, 375, 110, this.t);
+    st.hint = 1;
+    for (let i = 0; i < n; i++) open(w, list[i]! + (i !== this.choice ? 1 : 0), 372, 161 + i * 28, this.t);
+    if (!(b & 8)) return;
+    w.sound?.(0x121a9);
+    if (st.progress[3]! < this.entry - 1) [st.progress[3], st.dirty] = [this.entry - 1, true];
+    this.t2 = 0;
+    this.resetFlags(w);
+    st.hint = 0;
+    if (this.choice === 1) {
+      w.flags[7] = 1;
+      [this.t, this.choice] = [0, 0];
+      st.figuresOff = false;
+      w.addObject?.(new Figure(st, w, 7, 0x401, [0, -9, 20], 0));
+      return;
+    }
+    this.go(w, this.choice === 0 ? this.entry : this.entry + (st.dirty ? 1 : 2));
+  }
+
+  // FREE (FUN_0049b8a0, FUN_0049a140) -----------------------------------------------------------------------------------
+
+  /** +0x13b4: the settings — level (0…4), numbers / symbols (0 on, 1 off), how many zombies (@0058d518: 10…50, 101 ∞). */
+  private settings = [0, 0, 0, 0];
+  /** +0x1360 the level, +0x1370 how many; DAT_00839400 the next door; DAT_008393fc the end's frames. */
+  private freeLevel = 0;
+  private freeCount = 10;
+  private nextDoor = 0;
+  private freeEnd = 0;
+  /** DAT_008393b4 / DAT_008393a8: each door's state (0 shut, 1 opening, 2 open, 3 shutting) and its place 0…1. */
+  private doors = [0, 0, 0].map(() => ({ s: 0, t: 0 }));
+
+  /** FUN_0049b8a0: FREE's settings — the rows (@0058d4d0[3]) with their values; START / EXIT. */
+  private freeSettings(w: World) {
+    const st = this.st, pe = w.pe!, list = PARTS[3]!, n = list.length, s = this.settings;
+    if (!ready(st)) return;
+    if (this.t === 1) {
+      w.sound?.(0x10000027);
+      w.sound?.(0x20000058);
+    }
+    const t = ++this.t;
+    this.instructor(w);
+    this.hud(w);
+    let b = pad(w);
+    if (b & 0x10 && this.cursor > 0) {
+      w.sound?.(0xa9);
+      this.cursor--;
+    }
+    if (b & 0x20 && this.cursor < n - 1) {
+      w.sound?.(0xa9);
+      this.cursor++;
+    }
+    if (b & 2) {
+      if (this.cursor === n - 1) b |= 8;
+      else {
+        w.sound?.(0xa9);
+        this.cursor = n - 1;
+      }
+    }
+    const c = this.cursor;
+    if (c < n - 2) {
+      const max = pe.u8(0x0058d520 + c);
+      if (b & 0x40) {
+        w.sound?.(0xa9);
+        if (--s[c]! < 0) s[c] = max;
+      }
+      if (b & 0x80) {
+        w.sound?.(0xa9);
+        if (++s[c]! > max) s[c] = 0;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const off = i !== c ? 1 : 0, y = i * 28 + 104;
+      if (i < 4) {
+        const v = i === 3 ? pe.i16(0x0058d530 + s[3]! * 2) + off : off + pe.i16(0x0058d528 + i * 2) + s[i]! * 2;
+        open(w, list[i]! + off, 312, y, t);
+        open(w, v, 440, y, t);
+        if (i === c) {
+          open(w, (w.frame % 0x1e < 0xf ? 1 : 0) + 0xcc2, 516, y, t);
+          open(w, (w.frame % 0x1e < 0xf ? 1 : 0) + 0xcc4, 234, y, t);
+        }
+      } else open(w, list[i]! + off, 376, y, t);
+    }
+    if (!(b & 8) || c < n - 2) return;
+    if (c === n - 2) {
+      // START: numbers / symbols off kept out of the words (FUN_004b1a50(2, …)), the level's words, the count
+      w.sound?.(0x121a9);
+      w.sound?.(0x10000021);
+      let ex = '';
+      if (s[1] === 1) ex += '0123456789';
+      if (s[2] === 1) ex += pe.cstr?.(0x005e9a68) ?? "\.,?!_[]-%'$#@";
+      if (ex && w.words) w.words.exclude = ex;
+      this.freeLevel = s[0]!;
+      this.wordLevel(w, this.freeLevel);
+      this.freeCount = pe.u8(0x0058d518 + s[3]!);
+      this.doors = [0, 0, 0].map(() => ({ s: 0, t: 0 }));
+      this.part = 0;
+    } else {
+      // EXIT: the part that leaves
+      w.sound?.(0x80000000);
+      this.part = 1;
+    }
+    this.cursor = 0;
+    this.startPart(w);
+  }
+
+  /** FUN_0049a890: the words of a level — a set-up (FUN_004b1510(−1, …)) at a budget in [@0058d450[l], @0058d450[l + 1]). */
+  private wordLevel(w: World, l: number) {
+    const pe = w.pe!, lo = pe.i32(0x0058d450 + l * 4), hi = pe.i32(0x0058d454 + l * 4);
+    w.words?.setup(0, lo + (w.rand() % (hi - lo)), true);
+  }
+
+  /** FREE's zombies (live ones). */
+  private freeZombies: Zombie[] = [];
+
+  /**
+   * case 7 (FUN_0049a140): FREE — the set 0x1d25 at (0, 0, 16) and its three doors; the camera moves in (eye z to
+   * −33.68, 0.2106 a frame) and up (eye and target y to 11.97, 0.299 a frame). Zombies walk out of the doors in turn
+   * (@0058d350; skeleton by level + 1, behaviour 1) while fewer than 3 (levels 2…: 2) are up, words from the deck;
+   * every 10th waits for the others and takes new words. After the count (101: no end) and the last one gone the
+   * camera goes back, the screen closes (0x96f) and the drill is over. "LEFT n" (FUN_004a98a0(0xd)) while counted.
+   * A zombie's box always shows once it is nearer than z 38; x held within ±24.81.
+   */
+  private freeDrill(w: World) {
+    const st = this.st, pe = w.pe!, cam = st.cam!, e = cam.eye, tg = cam.target;
+    st.marks[0xff] = 2;
+    this.extra.push({ model: 0x1d25, world: translateLocal(identity(), 0, 0, 16) });
+    this.drawDoors(w);
+    let spawn = true;
+    if (w.flags[3] === 1 && w.enemies === 1) {
+      if (e[1] <= 3) {
+        e[1] = 3;
+        if (e[2] > -40) e[2] = f32(e[2] - f32(0.2106));
+        if (e[2] < -40) e[2] = -40;
+        if (tg[1] > 3) tg[1] = f32(tg[1] - f32(0.299));
+        if (tg[1] < 3) tg[1] = 3;
+        if (this.freeEnd === 1) w.sound?.(0x10000025);
+        if (this.freeEnd > 0x3c) {
+          const y = f32(f32(5.74) - f32(f32((this.freeEnd - 0x3c) * f32(1 / 60)) * f32(1.901)));
+          const m = rotateXLocal(translateLocal(identity(), 0, y, f32(-34.976)), 0x8000);
+          this.extra.push({ model: 0x96f, world: scaleLocal(m, f32(26.9), f32(26.9), f32(26.9)) });
+        }
+        if (++this.freeEnd > 0x77) {
+          w.flags[2] = 0;
+          w.flags[3] = 0;
+          w.flags[7] = 0;
+          w.flags[6] = 1;
+          return;
+        }
+        spawn = false;
+      } else e[1] = Math.max(3, f32(e[1] - f32(0.299)));
+    } else if (e[2] >= -33.6812) {
+      if (e[1] < 11.9686) e[1] = f32(e[1] + f32(0.299));
+      if (tg[1] < 11.9686) tg[1] = f32(tg[1] + f32(0.299));
+      if (this.freeCount < 0x33) this.leftCount(w, this.freeCount - (statsOf0(w) ?? 0));
+    } else e[2] = f32(e[2] + f32(0.2106));
+    const cap = this.freeLevel < 2 ? 3 : 2;
+    if (spawn && w.enemies <= cap && w.flags[3] !== 1) {
+      const m0 = st.marks[0]!;
+      let go = true;
+      if (m0 !== 0 && m0 % 10 === 0) {
+        if (w.enemies !== 1) go = false;
+        else this.wordLevel(w, this.freeLevel);
+      }
+      if (go) {
+        st.marks[0] = m0 + 1;
+        if (this.freeCount < 0x33 && this.freeCount < st.marks[0]!) {
+          this.freeEnd = 0;
+          w.flags[3] = 1;
+          return;
+        }
+        const row = this.freeLevel + 1 > 3 ? 0 : this.freeLevel + 1, door = this.nextDoor % 3;
+        const tail = new Uint8Array(0x40);
+        tail[0] = pe.u8(0x0058d31c + row * 4);
+        tail[1] = pe.u8(0x0058d32c + row * 4);
+        tail[2] = 1;
+        const a = 0x0058d350 + door * 12, pos: Vec3 = [pe.f32(a), pe.f32(a + 4), pe.f32(a + 8)];
+        const rec: SpawnRecord = { type: 0x30, param: 0x30000, pos, angles: [0, 0, 0], hp: 10, kind: tail[1]!, skeleton: tail[0]!, source: 'stage', tail };
+        const z = w.spawn?.(rec) as Zombie | undefined;
+        if (z) this.freeZombies.push(z);
+        this.doors[door] = { s: 1, t: 0 }; // FUN_0049a620
+        this.nextDoor++;
+      }
+    }
+    // the targets: a dead one's box flag 0x200 off; nearer than z 38 on; x held within the doors
+    const lim = pe.f32(0x0058d350), low = pe.f32(0x0058d368);
+    for (const z of this.freeZombies) {
+      if (z.dead) continue;
+      if (z.hp < 1) {
+        z.hp = 0;
+        z.wordFlags &= ~0x200;
+      } else if (z.place.pos[2] < 38) z.wordFlags |= 0x200;
+      if (z.place.pos[0] > lim) z.place.pos[0] = lim;
+      if (z.place.pos[0] < low) z.place.pos[0] = low;
+    }
+    this.freeZombies = this.freeZombies.filter((z) => !z.dead);
+  }
+
+  /** FUN_0049a640: the doors (models 0xb2d + 2·k and the next), shut at @0058d378, open at @0058d408 — sliding. */
+  private drawDoors(w: World) {
+    const pe = w.pe!;
+    for (let k = 0; k < 3; k++) {
+      const d = this.doors[k]!, shut = 0x0058d378 + k * 48, opn = 0x0058d408 + k * 24;
+      if (d.s === 1) {
+        d.t = f32(d.t + f32(0.0667));
+        if (d.t >= 1) [d.t, d.s] = [1, 2];
+      } else if (d.s === 2) {
+        d.t = f32(d.t + 1);
+        if (d.t > 120) [d.t, d.s] = [1, 3];
+        continue; // (open: not drawn)
+      } else if (d.s === 3) {
+        d.t = f32(d.t - f32(0.0667));
+        if (d.t <= 0) [d.t, d.s] = [0, 0];
+      }
+      const u = d.s === 0 ? 0 : d.t, v = f32(1 - u);
+      const at = (c: number, o: number) => [0, 1, 2].map((i) => f32(v * pe.f32(c + i * 4) + u * pe.f32(o + i * 4))) as Vec3;
+      const a = at(shut, opn), b = at(d.s === 0 ? shut : shut + 24, opn + 12);
+      this.extra.push({ model: 0xb2d + k * 2, world: translateLocal(identity(), a[0], a[1], a[2]) });
+      this.extra.push({ model: 0xb2e + k * 2, world: translateLocal(identity(), b[0], b[1], b[2]) });
+    }
+  }
+
+  /** FUN_004a98a0(0xd, n): "LEFT" 0xe80 at (232, 76), n in three digits (0xe72…) from (285, 75), 0xe7f / 0xe82. */
+  private leftCount(w: World, n: number) {
+    const z = f32(40.1);
+    put(w, 0xe7f, 365, 75, z, 1, 1, 1, 5);
+    put(w, 0xe82, 382, 75, z, 1, 1, 1, 5);
+    put(w, 0xe80, 232, 76, z, 1, 1, 1, 5);
+    let v = Math.max(0, n);
+    for (let i = 0, d = 100; i < 3; i++, d /= 10) {
+      put(w, 0xe72 + Math.min(9, Math.trunc(v / d)), 285 + i * 24, 75, z, 1, 1, 1, 5);
+      v %= d;
+    }
   }
 
   /** FUN_0049db40: wait for the keyboard to leave, then the menu again. */
@@ -1499,6 +1772,9 @@ export class Lesson implements GameObject {
     this.dead = true;
   }
 }
+
+/** DAT_00a144f6: player 1's ranked words (the kills FREE counts). */
+const statsOf0 = (w: World) => statsOf(w, 0).counts[0];
 
 /** FUN_00499fc0: "n / total" at (480, 97) and (528, 97), the slash 0xdda at (516, 97). */
 function counter(w: World, n: number, total: number) {

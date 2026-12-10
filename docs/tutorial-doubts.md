@@ -23,11 +23,17 @@ five lessons).
   screen closing (0x96f) — kills timed into the stats.
 - Flag 8's figures (`FUN_0049a990` / `FUN_0049aa80`): Lesson 1's zombie walking up to the man and hitting him, Lesson 4's
   zombie walking up to the screen.
+- Lesson 4 (block 5): its part, then `FUN_0049d7f0`'s menu (tell me again / my own way — the zombie walks up / I'll try:
+  the closing part introducing FREE, then back to the menu with the FREE card open).
+- FREE (block 7): the settings (`FUN_0049b8a0`: word length, numbers, Shift symbols, how many zombies, START / EXIT),
+  the drill (`FUN_0049a140`): the set 0x1d25, the three sliding doors (`FUN_0049a640`), the camera moving in and up,
+  zombies walking out with words from the deck at the chosen level (`FUN_0049a890`), "Rest n", the end; numbers /
+  symbols off kept out of the words (`FUN_004b1a50` / `FUN_004b24c0` → `WordDeck.exclude`). NO → the settings again.
+- Depth sprites (FUN_00493df0's z) are drawn after the scene at their view depth, depth-tested: the scene's nearer
+  models cover them (the menu's instructor over the bubble, the zombie set over the lesson's HUD).
 
 ## Not ported yet
 
-- Lesson 4 (block 5: `FUN_0049d7f0`'s three-way menu) and FREE (block 7: settings `FUN_0049b8a0`, the zombie words
-  `FUN_0049a140` with the moving camera).
 - The keyboard's light direction (`FUN_0046d810(&DAT_00a11ac0, 0x8e00, 0xcc00)`); the Japanese keyboard tables.
 
 ## Doubts (check in a playtest)
@@ -46,3 +52,8 @@ five lessons).
    key, which never equals a finger), so only the five-place window keeps two zombies off one finger.
 7. The zombies' word box +0x4c |= 0x400 and the anchor shift for a target with +0x1f8 = 7 (`FUN_00499770`) are not
    ported; a zombie's word value is taken as 12 (@0058ef58's single keys).
+8. FREE's doors are not drawn while fully open (`FUN_0049a640` state 2 skips the draw) — read literally; their yaw
+   (an `__ftol` of a table float, all 0) is left out.
+9. FREE's zombies never attack (as Lesson 2's); they walk up to the near band and stand.
+10. Depth sprites are depth-tested less-or-equal against the scene (the exe's z-buffer, assumed); the sprite quads'
+    own material (ISP 0xe4…) says "always".

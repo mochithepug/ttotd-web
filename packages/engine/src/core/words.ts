@@ -42,6 +42,11 @@ export class WordDeck {
   onSetup?: () => void;
   /** DAT_005ea734 / DAT_00839ca8: the level value's clamp (event op 0x68; 2000 / 0 until set). */
   clamp: [number, number] = [2000, 0];
+  /**
+   * FUN_004b1a50(2, chars) → DAT_00839d08 / DAT_00839c3c: keys a word should not have (Tutorial mode's FREE with
+   * numbers or symbols off) — a pick first tries twice the list for one without them (FUN_004b24c0).
+   */
+  exclude = '';
   /** The last set-up's group and budget (DAT_00839cb8 / DAT_00839cbc) — FUN_004b1990 repeats it. */
   lastSetup?: [number, number];
   private readonly tables;
@@ -204,6 +209,13 @@ export class WordDeck {
     else if (flags & 0x800000) lo = 9;
     hi = Math.min(hi, list.length);
     lo = Math.min(lo, hi - 1);
+    if (this.exclude) {
+      const ex = this.exclude;
+      for (let n = 0; n < list.length * 2; n++) {
+        const e = list[this.randomIndex(lo, hi)];
+        if (e && ![...e.text].some((c) => ex.includes(c)) && this.claim(e, slot)) return { entry: e, category };
+      }
+    }
     for (let n = 0; n < 16; n++) {
       const e = list[this.randomIndex(lo, hi)];
       if (e && this.claim(e, slot)) return { entry: e, category };
