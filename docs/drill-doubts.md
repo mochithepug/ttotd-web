@@ -87,6 +87,13 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   it; one past the edge adds to DAT_00a1441c; typed, it bursts (0x1a16a9, the 15 pieces) and counts a hit
   (`FUN_004581a0`). The HUD: the hits (`FUN_004a98a0` 8) and "5 − passed" (0xe); five past end it. Grade: the hits
   against 100 / 60 / 40 / 20.
+- Drill 7 "Reflex 2" (block 0x11, `FUN_004a7090` case 0x11): each script entry spawns a round, type 0x1b
+  (`FUN_004ab2e0` / `FUN_004ab500`, objects/t1b-peek-spawner.ts): one list of its table (record +0x24) — the zombies
+  (FUN_00420050) then the citizens (type 0x10 via FUN_00420240: word flags 0x20000414, flags param | 1), their places
+  shuffled, a word budget by the rounds done. Every frame the drill shows each owner's word while on screen (+0x8800,
+  op 0x66 opens the window); a citizen typed (her dead flag → `FUN_0047ffc0` DAT_00a11130 = 2) takes her word off the
+  count and ends it; a zombie left when the next entry's camera reaches the round's hp (its time) ends it (1), as a hit
+  does (`FUN_00483770`). The HUD: the words done (7). Grade: the words done against 45 / 30 / 20 / 10.
 - Zombies in Drill mode draw with `FUN_00442ba0` (the joint's model only: no head turn, no added / animated models).
 - The results (after "DRILL IS OVER!", not in a practice run): at the script's flag 0xf5 the scene goes (DAT_00a14048 |
   0x20, the stage's models unloaded); the letterbox back to its mode before the ending's 8 (DAT_00a3e7b4 = 7); the record
@@ -162,3 +169,7 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
     blocks 0xb / 0xd and coli 2 for 3 / 0x17 (`FUN_004a6d20`) — here chosen when the block's stage starts.
 19. Accuracy 2's rider is drawn under the character light (set 1, `FUN_004af880`) as in the exe, and its box sits on
     joint 1 — over the zombie on the car's bonnet, which it hides from straight ahead.
+20. Peek-a-boo: the drill's box flag 0x400 (`FUN_004aaa40`'s +0x4c) is set but not read anywhere ported; the spawner's
+    pause (DAT_0087b884) only feeds `FUN_0040b380` (empty) and a box danger the boxes recompute themselves — both have
+    no effect here, as read. Citizens outside Drill mode keep their flags as the record's param (the exe's
+    `FUN_0041ff60` sets param | 1 for every spawn — not changed for the stages yet).

@@ -207,7 +207,8 @@ export class WordBox {
       const k = w.drill && w.block === 0x15 ? 256 : 100;
       this.pos = [0, f32(f32(-40 / w.projScale) * k), -40];
     }
-    this.shown = this.owner.hp !== 0;
+    // (an owner shown by word flag 0x8000 / 0x400000 needs no words left — Peek-a-boo's citizens have hp 0)
+    this.shown = this.owner.hp !== 0 || (f & 0x408000) !== 0;
     if (this.shown) w.boxesShown = (w.boxesShown ?? 0) + 1; // FUN_004ae960: DAT_008395fc + 1
   }
 

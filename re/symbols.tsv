@@ -547,3 +547,8 @@
 00462520	fn	barrels_roll	placed kind 67: the barrel set on path @005b7588[v], speed by the hits, wobble
 00462830	fn	barrel_rolling_child	kind 67 child: word window by view x, passes at the edge (DAT_00a1441c + 1), typed -> burst + hit
 004581a0	fn	prop_hit_count	DAT_00a143e6[p] + 1 (Drill mode always)
+004ab500	fn	peek_round_tick	round ends when the camera time reaches its hp: DAT_00839558 + 1, an attacker left -> DAT_00a11130 = 1
+00420050	fn	spawn_record_char	a spawn record by pointer into a 0x13f8 object; word box with @005a2848[type] | 0x30000000
+00420240	fn	spawn_record_light	a spawn record by pointer into a 0x1318 object; word box with @005a2848[type] | 0x20000000
+0041ff60	fn	obj_flags_from_param	+0x34 = param | 1
+004b3d90	fn	box_set_danger	box +0x48 = v

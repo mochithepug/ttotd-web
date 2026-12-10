@@ -460,6 +460,17 @@ export class EventPlayer {
     this.add('camera', 'camera reset by a task');
   }
 
+  /** The record at event-data address `ptr` (stage file, else the common one), as a task's FUN_00420050 reads it. */
+  recordAt(ptr: number): SpawnRecord | undefined {
+    return readRecordAt(this.file, this.opts.common, ptr);
+  }
+
+  /** The 32-bit word at event-data address `ptr`, undefined outside the stage file. */
+  wordAt(ptr: number): number | undefined {
+    const o = this.file.offsetOf(ptr >>> 0);
+    return o === undefined ? undefined : this.file.word(o);
+  }
+
   /** The frame wait's countdown (DAT_00a3b2c4) while op 0x42 waits; undefined when the script is not waiting so. */
   waitLeft(): number | undefined {
     const c = this.currentCommand();

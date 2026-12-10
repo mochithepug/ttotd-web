@@ -25,6 +25,15 @@ import { onScreen } from './held-item.ts';
 import { HeldItems, pickHeldItem } from './civilian-gift.ts';
 
 export class Civilian implements GameObject {
+  /**
+   * Drill mode only (Peek-a-boo, FUN_00420240): word flags @005a2848[0x10] | 0x20000000 = 0x20000414 — held off (0x400)
+   * until the drill's per-frame flags (0x8800) show it on screen; typing it kills her (DAT_00a11130 = 2).
+   */
+  wordFlags = 0;
+  hp = 0;
+  anchor?: [number, number, number];
+  worldAnchor?: [number, number, number];
+  dropWord?: boolean;
   readonly rig: CharacterRig;
   readonly place: Placement;
   readonly skeleton: number;
@@ -94,6 +103,11 @@ export class Civilian implements GameObject {
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x2bd, w.motions, w.skins[this.skeleton]);
     this.rig.order = 1; // DAT_00818d94 + 0x68 (obj +0x200) = 1
     this.flags = (rec.param | 0) >>> 0;
+    if (w.drill) {
+      this.wordFlags = 0x20000414;
+      this.hp = rec.hp;
+      this.flags = (this.flags | 1) >>> 0; // FUN_0041ff60: param | 1
+    }
     const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
     this.exitPath = dv.getInt16(2, true);
     this.exitTime = dv.getInt16(4, true);
@@ -534,9 +548,16 @@ export class Civilian implements GameObject {
     this.segFlags = (this.segFlags | bits) >>> 0;
   }
 
+  /** Drill mode: her word typed — the dead flag (FUN_004b32f0, word flags 4: a finished word is a hit). */
+  wordDone(_w: World, player: number) {
+    this.flags = ((this.flags | (1 << (player + 1)) | 8 | 0x4000000) & ~0x1000) >>> 0;
+  }
+
   update(w: World) {
+    // FUN_0047ffc0 in Drill mode: hurt → DAT_00a11130 = 2 (Peek-a-boo's end)
+    if (w.drill && this.flags & 0x4000000) w.drillFail = 2;
     // FUN_0047ffc0: dead flag in a fight → the "if hit" script ([0x13]) once; both players −100 (not ported)
-    if (this.flags & 0x4000000 && !this.dying && this.onHit && w.inFight) {
+    if (this.flags & 0x4000000 && !this.dying && this.onHit && (w.inFight || w.drill)) {
       this.dying = true;
       this.log.push('killed');
       const s = this.onHit;
@@ -601,6 +622,13 @@ export class Civilian implements GameObject {
       const j = this.rig.joints[1]?.matrix;
       const h: [number, number, number] = j ? [j[12]!, j[13]!, j[14]!] : this.rig.rootPosition();
       w.aims?.push({ pos: [...this.place.pos], aim: [h[0], h[1] + 4, h[2]], slot: -1 });
+    }
+    if (this.wordFlags) {
+      // FUN_00475420: the box on joint 1 (+0x10c), the aim point its world position (+0x100) 4 higher
+      const j = this.rig.joints[1]?.matrix;
+      const h: [number, number, number] = j ? [j[12]!, j[13]!, j[14]!] : this.rig.rootPosition();
+      this.anchor = transformPoint(w.view, h) as [number, number, number];
+      this.worldAnchor = [h[0], h[1] + 4, h[2]];
     }
     // a scene skipped (DAT_00a1112c) and segment flag 0x20000000 clear: it leaves next frame
     if (w.sceneSkipped && !(this.segFlags & 0x20000000) && this.leaving === 0) {

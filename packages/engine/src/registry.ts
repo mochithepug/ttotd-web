@@ -15,6 +15,7 @@ import { TitleCard } from './objects/t60-titlecard.ts';
 import { OpeningCard } from './objects/opening-card.ts';
 import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
 import { RollingBarrels } from './objects/t41-rolling-barrels.ts';
+import { PeekSpawner } from './objects/t1b-peek-spawner.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
@@ -58,6 +59,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.kind === 0 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
     case 0x26:
       return rec.hp === 1 ? new OpeningCar(rec) : undefined;
+    case 0x1b:
+      // FUN_004ab2e0: Drill mode's Peek-a-boo round
+      return new PeekSpawner(rec);
     case 0x21:
       // FUN_004407a0: a zombie on a motorbike (Stage 2's opening)
       return rec.pos && w.skeletons[rec.skeleton] ? new Rider(rec, w) : undefined;

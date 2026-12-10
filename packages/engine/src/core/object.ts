@@ -336,6 +336,12 @@ export interface World {
   drillKills?: number;
   /** FUN_004adaa0: the bonus gauge's next threshold set to this (DAT_00839580), taken by the typing HUD. */
   gaugeThreshold?: number;
+  /** DAT_00a11130: a drill failed — 1 (a hit, a zombie left, the coin down), 2 (Peek-a-boo: a citizen typed). */
+  drillFail?: number;
+  /** The spawn record at an event-data address (FUN_00420050's argument). */
+  recordAt?(ptr: number): SpawnRecord | undefined;
+  /** A 32-bit word of the event data at an address. */
+  eventWord?(ptr: number): number | undefined;
   /** Last frame's push registrations (core/push.ts, FUN_0040f8c0's list for FUN_00410230). */
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */
