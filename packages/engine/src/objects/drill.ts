@@ -44,7 +44,8 @@
  * spawner objects/t1b-peek-spawner.ts); a citizen typed or a zombie left ends it; the words done. Index 8 "Reflex 3"
  * (block 0x13, case 0x13) — keep the coin (objects/t13-coin.ts) up; the time until it falls. Index 10 "Special Key 2"
  * (block 7, case 7) — frogs with one-key words (objects/t11-frog.ts) until a hit; the frogs typed. Index 11
- * "Special Key 3" (block 0x17, case 0x17) — swamp zombies and axe throwers until a hit; the words done.
+ * "Special Key 3" (block 0x17, case 0x17) — swamp zombies and axe throwers until a hit; the words done. Index 12
+ * "Final Exam" (block 3, case 3) — 100 kills without a hit; the time.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
  * Not ported yet: the other drills, holding Left / Right.
@@ -67,7 +68,7 @@ export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
 /** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EXIT]);
+export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EXIT]);
 /** Port only: the light of a drill not ported yet, as a share of the original's. */
 const UNPORTED_DIM = 0.35;
 
@@ -190,6 +191,9 @@ export class DrillTask implements GameObject {
   private goT = 0;
   /** DAT_00a11130: the drill ended by a hit before its goal (blocks 3, 0x15 …). */
   private failed = false;
+  /** Block 3: DAT_00839538 (how the kills are counted) and +0x4d9 (the attackers last seen). */
+  private killPhase = 0;
+  private attackersSeen = 0;
   /** +0x1344 of the owners a wrong key was typed on (FUN_004aaab0): the frames "MISS" 0xbd1 blinks over them. */
   private marks = new Map<object, number>();
   private choice = 0;
@@ -442,6 +446,11 @@ export class DrillTask implements GameObject {
       w.drillKills = 0;
       w.gaugeThreshold = 0x32;
     }
+    if (this.block === 3) {
+      // FUN_004a6d20 case 3: +0x4d9 = 0, DAT_00839538 = 0
+      this.killPhase = 0;
+      this.attackersSeen = 0;
+    }
     if (this.block === 0x15) {
       // FUN_004a6d20 case 0x15: the typing time and keys (+0x158 / +0x15c) zeroed; outside a practice run no word
       // holds a digit or a sign (FUN_004b1a50(2, @005e9e48))
@@ -516,6 +525,8 @@ export class DrillTask implements GameObject {
       over = (w.drillCount ?? 0) >= 5;
     } else if (this.block === 0x17) {
       over = this.specialKey3(w, me?.hits ?? 0);
+    } else if (this.block === 3) {
+      over = this.finalExam(w, time, me?.hits ?? 0);
     } else if (this.block === 7) {
       // case 7 (Special Key 2): the rank by the frogs typed (DAT_00a143e6: below 10 → 6, 19 → 8, 31 → 10, 43 → 12,
       // 51 → 6, 61 → 14, 71 → 15; past 80, 15 with no attack wait for 20 of every 30, else 8); the HUD (FUN_004a98a0
@@ -702,6 +713,46 @@ export class DrillTask implements GameObject {
   }
 
   /**
+   * FUN_004a7090 case 3 (the Final Exam): the clock, rank 0; the kills (DAT_00a1441c) counted by phase (DAT_00839538):
+   * 0 — the words done (+0x136) until 4, then 1 — each drop of the attackers (DAT_00a3ba4a) adds to them until 8, then
+   * 2 — the words done − 8 until 70, then 3 — the attackers' drops again until they equal the words done (back to 0).
+   * "Rest 100 − kills"; a hit ends it ungraded (DAT_00a11130 = 1); 100 kills end it.
+   */
+  private finalExam(w: World, time: number, hits: number): boolean {
+    this.clockHud(w, time);
+    if (w.words) w.words.rank = 0;
+    const words = Math.min(999, statsOf(w).counts[0] ?? 0), att = w.attackers;
+    const prev = w.drillCount ?? 0;
+    let k = prev;
+    const drops = () => {
+      if (att !== this.attackersSeen) {
+        if (att < this.attackersSeen) k = this.attackersSeen - att + k;
+        this.attackersSeen = att;
+      }
+    };
+    if (this.killPhase === 0) {
+      k = words;
+      if (words === 4) [this.attackersSeen, this.killPhase] = [att - 1, 1];
+    } else if (this.killPhase === 1) {
+      drops();
+      if (k === 8) this.killPhase = 2;
+    } else if (this.killPhase === 2) {
+      k = words - 8;
+      if (words - 8 === 0x3e) [this.attackersSeen, this.killPhase] = [att - 1, 3];
+    } else if (prev === words) this.killPhase = 0;
+    else drops();
+    w.drillCount = k;
+    this.wordsLeftHud(w, 100 - k);
+    if (hits > this.hits0) {
+      this.failed = true;
+      return true;
+    }
+    if (k < 100) return false;
+    this.failed = false;
+    return true;
+  }
+
+  /**
    * FUN_004a7090 case 0x17 (Special Key 3): with every word that appeared done and the script just into its
    * "wait_frames 0x14" (DAT_00a3b2c4 = 20), a new word budget by the words done (+0x136: below 17 → 200, 25 → 300,
    * 41 → 400, 51 → 500, else 600, past 60 700) when it differs from the last (DAT_00839cbc); the rank by them (0 / 4 /
@@ -845,6 +896,11 @@ export class DrillTask implements GameObject {
       const th = [0, 1, 2, 3].map((k) => this.pe.i32(row + k * 4));
       this.score = v;
       this.grade = v >= th[0]! ? 0 : v >= th[1]! ? 1 : v >= th[2]! ? 2 : v >= th[3]! ? 3 : 4;
+    } else if (!st.retry && this.block === 3) {
+      // the time (1/60 s): ungraded (E) after a hit; else at most 280 / 320 / 360 s for A / B / C, D beyond
+      const v = this.score, row = 0x0058e0b4 + this.drill * 40;
+      const th = [0, 1, 2].map((k) => this.pe.i32(row + k * 4) * 0x3c);
+      this.grade = this.failed ? 4 : v <= th[0]! ? 0 : v <= th[1]! ? 1 : v <= th[2]! ? 2 : 3;
     } else if (!st.retry && this.block === 0x13) {
       // a time (1/60 s): at least the thresholds' seconds × 60
       const v = this.score, row = 0x0058e0b4 + this.drill * 40;

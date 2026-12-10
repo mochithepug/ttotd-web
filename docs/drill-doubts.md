@@ -2,7 +2,8 @@
 
 Mode Select → Drill (DAT_00a3e760 = 3): stage index 7, `evt/trnevtbl.bin`, cameras `cp_train` (+ `cp_st1` / `cp_st2` /
 `cp_st6` / `cp_test` for the other drills' paths), the drill task type 0x6d (`packages/engine/src/objects/drill.ts`).
-Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1"). Blocks start at their entry 0.
+Dev start: `?dev&play=drill[&block=N]` (0 the select; a drill's block: 25 9 21 11 15 13 5 17 19 1 7 23 3 for drills 0–12).
+Blocks start at their entry 0. All thirteen drills are ported.
 
 ## Ported
 
@@ -108,6 +109,13 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
   each wave's "wait_frames 20" starts with every word done (200 … 700); the rank by the words done (0 … 15); the HUD
   the words done (7); a hit ends it. Grade: the words done (ranked words — typed axes count none) against 36 / 24 /
   16 / 8.
+- Drill 12 "Final Exam" (block 3, `FUN_004a7090` case 3): a course of zombies, agile zombies, doors and a dog (coli
+  2); rank 0; the clock; the kills (DAT_00a1441c) counted by phase (DAT_00839538: the words done to 4, the attackers'
+  drops to 8, the words done − 8 to 70, the drops again until they meet the words done); "Rest 100 − kills"; a hit
+  ends it ungraded (E), 100 kills or the course's end (the script's flag 0xf2) graded by the time: 280 / 320 / 360 s.
+- Zombies drop out of the attackers / enemies counts once (`FUN_00445660` / `FUN_00445680` guard +0x38 bits 2 / 4, the
+  death start `FUN_004456a0` too) — the port had dropped them twice when a dying zombie was then removed (the count went
+  below zero in the Final Exam).
 - The typing HUD (`FUN_004aeae0`): only with DAT_00a14048 & 0x18 clear (not over a drill's briefing or end); in Drill
   mode PERFECT only in blocks 0xf / 0xd and the gauge only in 0xf. The lives (`FUN_00487d40`): the same gate, and not
   in Drill blocks 5 / 0xb / 0xf / 0x11 / 0x13 / 0x19.
@@ -132,9 +140,8 @@ Dev start: `?dev&play=drill[&block=N]` (0 the select; 1 drill 9 "Special Key 1")
 
 ## Not ported yet
 
-- The other ten drills (their `FUN_004a7090` cases, `FUN_004a6d20`'s set-ups, the battle drills `FUN_004aaeb0` /
-  `FUN_004ab070` / `FUN_004ab2e0`, and enemy types their scripts use). Their cards are dimmed (port only, ×0.35) and
-  Enter does nothing on them.
+- Type 0x2b (a flickering light, `FUN_004259f0` → `FUN_00425a40`, the Final Exam's block 3) — not drawn.
+- The drills' enemies leaving at "DRILL IS OVER!" for types other than zombies and axes (frogs, riders, barrels …).
 - Holding Left / Right on the select (`FUN_004a6830`: a move every 60 frames held) — the browser's key repeat moves
   instead.
 - The exit card's fade (`FUN_004a22b0(7, 1)` / `FUN_004a2320`).

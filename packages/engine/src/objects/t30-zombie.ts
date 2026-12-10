@@ -605,8 +605,11 @@ export class Zombie implements GameObject, WordOwner {
     this.flags = (this.flags | 0x22000) >>> 0;
     this.flags2 = ((this.flags2 & ~0x200) | 0x60000000) >>> 0;
     this.releaseAttack(w);
-    if (!(this.flags & 0x800000) || w.attackers !== 1) this.flags = (this.flags | 0x10000) >>> 0;
-    w.attackers--;
+    // FUN_004456a0: once (+0x38 & 1 clear); its −1 through FUN_00445660 (once, +0x38 & 2)
+    if (!(this.dropped & 1)) {
+      if (!(this.flags & 0x800000) || w.attackers !== 1) this.flags = (this.flags | 0x10000) >>> 0;
+      this.dropAttacker(w);
+    }
     this.flags2 &= ~0x10000;
   }
 
@@ -1512,8 +1515,8 @@ export class Zombie implements GameObject, WordOwner {
 
   /** FUN_004444e0: leave the fight at once (counts, attack slot) and end. */
   private removeSelf(w: World) {
-    w.attackers--; // FUN_00445660
-    w.enemies--; // FUN_00445680
+    this.dropAttacker(w); // FUN_00445660 (once)
+    this.dropEnemy(w); // FUN_00445680 (once)
     this.releaseAttack(w); // FUN_00445620
     this.dead = true;
   }
