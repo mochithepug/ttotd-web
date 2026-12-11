@@ -295,7 +295,7 @@ export interface World {
   /** The Stage 3 boss's last form shows its scroll (four sprites from this base at ((i + 1) · 128, 334), FUN_00493d60). */
   bossScroll?: number;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
-  cameraOverride?: { eye: [number, number, number]; target: [number, number, number] };
+  cameraOverride?: { eye: [number, number, number]; target: [number, number, number]; player?: [number, number, number] };
   /** The default floor (event op 0x1A, DAT_00a3b80c). */
   defaultFloor?: number;
   /** DAT_00a3946f: this frame the fight camera rests on its default view with nothing registered, or is back. */

@@ -508,6 +508,9 @@ export class FrameStepper {
       mode === 'path' && !unaimed // fight 7's player: FUN_00452b60, the path's eye − 15 in y
         ? (transformPoint(invert(w.view), [0, -15, 0]).slice(0, 3) as [number, number, number])
         : [fightEye[0], Math.fround(fightEye[1] - 15), fightEye[2]];
+    // an object that moves the player with its camera (the Stage 4 boss's arena: DAT_00a396a0 / a8 = the eye's x / z)
+    const op = o?.player;
+    if (op) w.player = [op[0], w.player[1]!, op[2]];
     w.camYaw = c.yaw;
     w.camPitch = c.pitch;
   }

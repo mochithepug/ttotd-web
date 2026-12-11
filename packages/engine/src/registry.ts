@@ -19,6 +19,7 @@ import { PeekSpawner } from './objects/t1b-peek-spawner.ts';
 import { PathModel26, RideBoat } from './objects/t26-boat.ts';
 import { createType46 } from './objects/t46-creatures.ts';
 import { createType45 } from './objects/t45-boss3.ts';
+import { Stage4Boss } from './objects/t19-boss4.ts';
 import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
 import { createStage4Prop } from './objects/t41-stage4.ts';
 import { createScenery } from './objects/t41-scenery.ts';
@@ -65,6 +66,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x26:
       // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970), 3 Stage 4's (FUN_00485ef0)
       return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : undefined;
+    case 0x19:
+      // FUN_0048ba50: the Stage 4 boss
+      return rec.pos && w.pe && rec.tail && w.skeletons[(rec.tail[0]! << 24) >> 24] ? new Stage4Boss(rec, w) : undefined;
     case 0x45:
       // FUN_004035e0: the Stage 3 boss (kinds 0–5)
       return createType45(rec, w);

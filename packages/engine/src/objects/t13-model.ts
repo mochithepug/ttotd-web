@@ -69,7 +69,7 @@ export class PlacedModel implements GameObject {
     if (this.sub === 8 && this.variant === 0) this.raft(w, extra);
     else if (this.sub === 8 && (this.variant === 1 || this.variant === 6)) {
       if (this.boat(w, extra)) return;
-    }
+    } else if (this.sub === 8 && (this.variant === 2 || this.variant === 9)) this.lift(w, extra);
     let m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...this.pos), this.angles[0]), this.angles[2]), this.angles[1]);
     if (this.scale !== 1) m = scaleLocal(m, this.scale, this.scale, this.scale);
     this.items = [{ model: this.model, world: m }, ...extra];
@@ -79,6 +79,67 @@ export class PlacedModel implements GameObject {
   /** The ride frame's place for a riding zombie (FUN_0044c550: T(pos) · rotX · rotZ · rotY). */
   get frame(): { pos: Vec3; angles: Vec3 } {
     return { pos: this.pos, angles: this.angles };
+  }
+
+  // Stage 4's lift (variants 2 / 9): state, the doors' yaws, the table index
+  private ls = 0;
+  private doors: [number, number] = [0xc000, 0xc000];
+  private di = 0;
+
+  /**
+   * FUN_0042e0f0 (variants 2 / 9, Stage 4 — the lift the boss rides in): on object path 0x197 at the camera time
+   * clamped to 0xbe…0x168 (FUN_0042d980; sound 0xb16a9 at 0x15e), turned 0x8000 on camera path 0xcb; then, on camera
+   * path 0xc4 / 0xcc from time 0xfa, sound 0x2316a9 and its doors open over 59 frames (yaws 0xc000 ± @005a1d08[i]).
+   * Variant 9 starts at the path's end, the doors open (@005a1d7c), turned 0x8000 on path 0xcd. The doors: 0x983 at
+   * (27.7, −30.08, −24.85) and 0x984 at (27.7, −30.08, 25.18) in its frame, each turned by its yaw.
+   */
+  private lift(w: World, out: DrawItem[]) {
+    const pe = w.pe;
+    const place = (t: number) => {
+      const s = w.path(0x197, t);
+      if (!s) return;
+      this.pos = [...s.pos] as Vec3;
+      this.angles = [s.angles[0], s.angles[1], s.angles[2]] as Vec3;
+    };
+    if (this.ls === 0) {
+      if (this.variant === 9) {
+        place(0x168);
+        const d = pe ? pe.i16(0x005a1d7c) : 0;
+        this.doors = [(d + 0xc000) | 0, (0xc000 - d) | 0];
+        if (w.camPath === 0xcd) this.angles[1] = (this.angles[1] + 0x8000) | 0;
+        this.ls = 4;
+      } else {
+        this.doors = [0xc000, 0xc000];
+        this.di = 0;
+        this.ls = 1;
+      }
+    }
+    if (this.ls === 1) {
+      const t = w.camTime;
+      if (t < 0xbe) place(0xbe);
+      else if (t < 0x169) {
+        if (t === 0x15e) w.sound?.(0xb16a9);
+        place(t);
+      } else {
+        place(0x168);
+        this.ls = 2;
+      }
+      if (w.camPath === 0xcb) this.angles[1] = (this.angles[1] + 0x8000) | 0;
+    } else if (this.ls === 2) {
+      if ((w.camPath === 0xc4 || w.camPath === 0xcc) && w.camTime >= 0xfa) {
+        w.sound?.(0x2316a9);
+        this.ls = 3;
+      }
+    } else if (this.ls === 3 && pe) {
+      const d = pe.i16(0x005a1d08 + this.di * 2);
+      this.doors = [(d + 0xc000) | 0, (0xc000 - d) | 0];
+      if (++this.di >= 0x3b) this.ls = 4;
+    }
+    const base = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...this.pos), this.angles[0]), this.angles[2]), this.angles[1]);
+    out.push(
+      { model: 0x983, world: rotateYLocal(translateLocal(base, f32(27.705), f32(-30.079), f32(-24.853)), this.doors[0] & 0xffff) },
+      { model: 0x984, world: rotateYLocal(translateLocal(base, f32(27.705), f32(-30.079), f32(25.179)), this.doors[1] & 0xffff) },
+    );
   }
 
   // Stage 3's boats: their clock, state (iVar3 + 0xc), wake model / on / scale / fade, fire model
