@@ -13,13 +13,14 @@ import { OpeningCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
 import { OpeningCard } from './objects/opening-card.ts';
-import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.ts';
+import { Breakable, OilDrum, createBarrelStack, createDoorBox } from './objects/t41-breakable.ts';
 import { RollingBarrels } from './objects/t41-rolling-barrels.ts';
 import { PeekSpawner } from './objects/t1b-peek-spawner.ts';
-import { RideBoat } from './objects/t26-boat.ts';
+import { PathModel26, RideBoat } from './objects/t26-boat.ts';
 import { createType46 } from './objects/t46-creatures.ts';
 import { createType45 } from './objects/t45-boss3.ts';
 import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
+import { createStage4Prop } from './objects/t41-stage4.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
@@ -62,8 +63,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // FUN_00489e30: kind 0 the Stage 1 boss's body, kind 2 Drill mode's Typing Speed 2 (kind 1 not ported)
       return rec.kind === 0 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
     case 0x26:
-      // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970)
-      return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : undefined;
+      // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970), 3 Stage 4's (FUN_00485ef0)
+      return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : undefined;
     case 0x45:
       // FUN_004035e0: the Stage 3 boss (kinds 0–5)
       return createType45(rec, w);
@@ -159,7 +160,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // doors and gates (FUN_00464550 → @005b78b8[hp])
       if (!rec.pos || !rec.tail || !w.pe) return undefined;
       if (rec.hp === 2) w.addObject?.(new Door(rec, w.pe, 1));
-      if ([9, 10, 11, 15].includes(rec.hp)) return createDoor3(rec, w); // Stage 3's (15: nothing there)
+      if (rec.hp === 15) return createDoorBox(rec, w, w.pe); // FUN_004651b0: a breakable box
+      if ([9, 10, 11].includes(rec.hp)) return createDoor3(rec, w); // Stage 3's
       return [0, 1, 2, 3, 4, 17].includes(rec.hp) ? new Door(rec, w.pe) : createDoor2(rec, w);
     case 0x41:
       // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts),
@@ -172,7 +174,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
         createBarrelStack(rec, w, w.pe);
         return undefined;
       }
-      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe) ?? createStage3Prop(rec, w, w.pe);
+      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe) ?? createStage3Prop(rec, w, w.pe) ?? createStage4Prop(rec, w, w.pe);
   }
   return undefined;
 }

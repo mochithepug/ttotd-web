@@ -623,3 +623,17 @@ export function createBarrelStack(rec: SpawnRecord, w: World, pe: PeImage) {
   if (holders === 1) s.counts[item] = 1;
   for (const b of barrels) w.addObject?.(b);
 }
+
+/**
+ * Door hp 15 (`FUN_004651b0`): the box above made from a door record — lifetime the extra data's i16 +0, item group its
+ * byte +4, sub-type / yaw the record's angles z / y. None in Stage 2 block 0x15, Stage 3 blocks 1 / 4 / 8, Stage 6
+ * block 1.
+ */
+export function createDoorBox(rec: SpawnRecord, w: World, pe: PeImage): Breakable | undefined {
+  const st = w.stage ?? 1, b = w.block ?? 0;
+  if ((st === 2 && b === 0x15) || (st === 3 && (b === 1 || b === 4 || b === 8)) || (st === 6 && b === 1)) return undefined;
+  const t = rec.tail;
+  if (!t || t.byteLength < 5) return undefined;
+  const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
+  return new Breakable({ ...rec, hp: dv.getInt16(0, true), skeleton: dv.getInt8(4) }, w, pe);
+}

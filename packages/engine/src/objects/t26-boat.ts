@@ -74,3 +74,39 @@ export class RideBoat implements GameObject {
     return this.items;
   }
 }
+
+/**
+ * Type 0x26 hp 3 — Stage 4's (block 12, `FUN_00485ef0`): model 0x190f. On camera paths 0xbe / 0xbf / 0xc2 it sits at
+ * object path 0x195's start; on 0xc0 / 0xc1 it rides path 0x195 / 0x196 at the camera time (at most the path's
+ * length); elsewhere it stays. Drawn T · rotZ · rotY · rotX; flag 0xe0 removes it.
+ */
+export class PathModel26 implements GameObject {
+  dead?: boolean;
+  private pos: Vec3 = [0, 0, 0];
+  private angles: Vec3 = [0, 0, 0];
+  private items: DrawItem[] = [];
+
+  update(w: World) {
+    if (w.flags[0xe0]) {
+      this.dead = true;
+      return;
+    }
+    const cam = w.camPath;
+    let s;
+    if (cam === 0xbe || cam === 0xbf || cam === 0xc2) s = w.path(0x195, 0);
+    else if (cam === 0xc0 || cam === 0xc1) {
+      const id = cam === 0xc0 ? 0x195 : 0x196;
+      s = w.path(id, Math.min(w.camTime, w.pathLength(id)));
+    }
+    if (s) {
+      this.pos = [...s.pos];
+      this.angles = [...s.angles];
+    }
+    const [ax, ay, az] = this.angles;
+    this.items = [{ model: 0x190f, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...this.pos), az), ay), ax) }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
