@@ -24,9 +24,15 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
   circling a point, then diving. Each carries its companion (skeleton 0x1f, `FUN_0041c9e0`). Typed: a hit counted, the
   flash, a tumbling fall.
 
+- **Placed props** (objects/t41-stage3.ts): kind 43, the floating crate / barrel (bobbing, tilting; typed: the barrel
+  turns broken and floats on, the crate plays its break; its item group); kind 59, an unseen shot sphere.
+- **Doors** (type 0x44): hp 9 (rises on a flag), hp 10 (an animated model; block 0xb's flames), hp 11 (rises on a
+  flag; model 0xa89 shakes until then); hp 15 makes nothing in Stage 3.
+- Type 0x18 records are zombies (the record layout read as type 0x30's).
+
 ## Not ported yet
 
-- Type 0x45 (blocks 11–17); placed prop kinds 31, 36, 43, 59; door variants (type 0x44 hp 9, 10, 11, 15).
+- Type 0x45 (blocks 11–17).
 
 ## Doubts
 
@@ -39,3 +45,5 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 6. Two players are not ported: the creatures take one player (kind 0's hp > 4 skipped, kind 2 at most 4).
 7. A debug start at block 2 skips its entry 0, whose flag 0x15 entry 3 waits for — block 2 stalls when started there
    directly (not in play through the route).
+8. Kind 43's burst (`FUN_00459600`) and hp 11's collision mesh (record +8; its task registers nothing) are not
+   ported; hp 10's FUN_00454970 (called with its scale) is not read.

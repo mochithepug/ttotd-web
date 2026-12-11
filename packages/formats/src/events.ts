@@ -126,7 +126,7 @@ function readPositionedRecord(src: EventFile, off: number, source: 'stage' | 'co
     hp: dv.getInt16(off + 0x22, true), kind: src.data[off + 0x25]!, skeleton: dv.getInt8(off + 0x24), source,
     tail: src.data.slice(off + 0x24, Math.min(off + 0x64, src.data.length)),
   };
-  if (rec.type === 0x30 && off + 0x24 + 0xc <= src.data.length) {
+  if ((rec.type === 0x30 || rec.type === 0x18) && off + 0x24 + 0xc <= src.data.length) {
     const list = (p: number) => {
       const o = src.offsetOf(p);
       if (!p || o === undefined) return undefined;

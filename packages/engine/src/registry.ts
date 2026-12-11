@@ -18,6 +18,7 @@ import { RollingBarrels } from './objects/t41-rolling-barrels.ts';
 import { PeekSpawner } from './objects/t1b-peek-spawner.ts';
 import { RideBoat } from './objects/t26-boat.ts';
 import { createType46 } from './objects/t46-creatures.ts';
+import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
@@ -106,6 +107,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return w.pe ? new OpeningChaseCar(rec) : undefined;
     case 0x31:
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new AgileZombie(rec, w) : undefined;
+    case 0x18: // FUN_0044c520: a zombie riding DAT_00a11920's frame (objects/t30-zombie.ts)
     case 0x30:
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:
@@ -153,6 +155,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // doors and gates (FUN_00464550 → @005b78b8[hp])
       if (!rec.pos || !rec.tail || !w.pe) return undefined;
       if (rec.hp === 2) w.addObject?.(new Door(rec, w.pe, 1));
+      if ([9, 10, 11, 15].includes(rec.hp)) return createDoor3(rec, w); // Stage 3's (15: nothing there)
       return [0, 1, 2, 3, 4, 17].includes(rec.hp) ? new Door(rec, w.pe) : createDoor2(rec, w);
     case 0x41:
       // placed props (FUN_00454d10 → @005b5198[kind]); ported: kind 4 (breakable box), 34 (oil drum), scenery (t41-scenery.ts),
@@ -165,7 +168,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
         createBarrelStack(rec, w, w.pe);
         return undefined;
       }
-      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe);
+      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe) ?? createStage3Prop(rec, w, w.pe);
   }
   return undefined;
 }
