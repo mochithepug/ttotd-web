@@ -42,6 +42,18 @@ export class WordDeck {
   /** First key per box slot (DAT_00839c80). */
   readonly slots: string[] = Array(14).fill('');
   rank = 1;
+  /** DAT_005eaa14: the rank saved by event op 0x2f (−1 none). */
+  savedRank = -1;
+  /** FUN_004b3de0(n): 1 saves the rank (if none is saved), 0 puts a saved one back; any other n drops it; clamp 0–15. */
+  saveRank(n: number) {
+    if (n === 1) {
+      if (this.savedRank === -1) this.savedRank = this.rank;
+    } else {
+      if (n === 0 && this.savedRank !== -1) this.rank = this.savedRank;
+      this.savedRank = -1;
+    }
+    this.rank = Math.max(0, Math.min(15, this.rank));
+  }
   /** FUN_004b3d00, called by every set-up (WordBoxes.clearWords). */
   onSetup?: () => void;
   /** DAT_005ea734 / DAT_00839ca8: the level value's clamp (event op 0x68; 2000 / 0 until set). */

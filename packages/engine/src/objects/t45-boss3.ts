@@ -34,13 +34,14 @@
  *   While attacking the side heads lean towards the player: each joint gets extra angles (rotZ, rotY, rotX before
  *     the motion's) (0, (516 − 258·hp)·f, (288 − 144·hp)·f), f rising from frame 0x28 to the hit frame and falling
  *     to the motion's end; in the flinch they fade by (8 − t) / 8 a frame (t + 1 a frame while blending).
- * Not ported: two players, the score (+700 each at the end, FUN_00484c40), mode 2 (block 2) and boss mode
+ * The fight's end gives +700 points (FUN_00484c40). Not ported: two players, mode 2 (block 2) and boss mode
  * (DAT_00a3e760 = 4), the shot queue, FUN_00406630's sway (mode 2), the question line's fit (FUN_004b0ff0).
  */
 import { identity, invert, mul, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { LifeBar } from './life-bar.ts';
+import { addPoints, statsOf } from '../core/stats.ts';
 import { impactFlashes } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 import { Boss3Serpent } from './t45-serpent.ts';
@@ -491,6 +492,7 @@ export class Boss3Head implements GameObject, WordOwner {
       this.t = 0;
       s.phase = 2;
       w.bossBar = 0;
+      addPoints(statsOf(w, 0), 700); // FUN_00484c40(0 / 1, 700, 0)
     } else {
       if (this.chosen >= 0) {
         if (s.attacking > 0) s.attacking--;

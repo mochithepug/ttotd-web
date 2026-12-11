@@ -154,6 +154,8 @@ export class EventPlayer {
   bands: number[][] = [];
   /** Word setup for the next words (op 0x61 → FUN_004b1510(group, time budget)); `count` goes up with each. */
   words = { group: 0, budget: 25, count: 0 };
+  /** Event op 0x2f (FUN_004b3de0): the rank's save (1) / restore (0), counted by seq. */
+  rankSave = { n: -1, seq: 0 };
   /** Event op 0x0F (FUN_00420340): zombies allowed per distance band, DAT_00a3b7f0.. (defaults 2 3 4, FUN_00420480). */
   attackCounts = [2, 3, 4];
   /** Event op 0x1A (FUN_0044eeb0): the default floor height DAT_00a3b80c (the float the command points at). */
@@ -578,6 +580,12 @@ export class EventPlayer {
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
           this.segmentStarts++; // FUN_0044eab0 also resets DAT_00a143b0 (the animation counter)
+          advance();
+          break;
+        case 0x2f:
+          // FUN_0044f990: DAT_00a143a8 = n; FUN_004b3de0(n) — 1 saves the rank (once), 0 puts the saved one back
+          this.rankSave = { n: w(1) << 16 >> 16, seq: this.rankSave.seq + 1 };
+          this.add('flow', `rank ${w(1) === 1 ? 'saved' : 'restored'} (op 0x2f ${w(1)})`);
           advance();
           break;
         case 0x48:

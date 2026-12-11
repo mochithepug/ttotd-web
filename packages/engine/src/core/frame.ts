@@ -144,6 +144,7 @@ export class FrameStepper {
   /** The camera of the last frame (undefined until the first shot). */
   camera?: GameCamera;
   private spawned = 0;
+  private rankSaveSeq = 0;
   private fightEnds = 0;
   /** Player 1's body and the event player's body commands seen so far. */
   readonly body?: PlayerBody;
@@ -335,6 +336,10 @@ export class FrameStepper {
     w.inFight = p.shot?.fight !== undefined;
     if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
     this.boxes.applySetup(p.words, w);
+    if (p.rankSave.seq !== this.rankSaveSeq) {
+      this.rankSaveSeq = p.rankSave.seq;
+      w.words?.saveRank(p.rankSave.n);
+    }
     w.sceneryWords = p.sceneryWords;
     w.rain = p.rain;
     if (p.fightCommands !== this.fightCommands) {
