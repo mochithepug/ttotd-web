@@ -17,6 +17,7 @@ import { Breakable, OilDrum, createBarrelStack } from './objects/t41-breakable.t
 import { RollingBarrels } from './objects/t41-rolling-barrels.ts';
 import { PeekSpawner } from './objects/t1b-peek-spawner.ts';
 import { RideBoat } from './objects/t26-boat.ts';
+import { createType46 } from './objects/t46-creatures.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
@@ -61,6 +62,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x26:
       // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970)
       return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : undefined;
+    case 0x46:
+      // FUN_0041ac30: Stage 3's flying creatures (kinds 0 / 1 / 2)
+      return w.pe && w.skeletons[0x1e] ? createType46(rec, w) : undefined;
     case 0x1b:
       // FUN_004ab2e0: Drill mode's Peek-a-boo round
       return new PeekSpawner(rec);

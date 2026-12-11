@@ -98,6 +98,10 @@ export class CharacterRig {
   order = 5;
   readonly scale: number;
   private rootCur: Vec3 = [0, 0, 0];
+  /** The motion's root offset y this frame (rig +0x70: the object's +0x208). */
+  get rootY(): number {
+    return this.rootCur[1];
+  }
   private rootA: Vec3 = [0, 0, 0];
   private rootB: Vec3 = [0, 0, 0];
   private lastRoot: Vec3 = [0, 0, 0];

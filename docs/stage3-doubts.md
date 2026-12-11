@@ -19,10 +19,14 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
   (flag 0x400000, as behaviour 38: `FUN_0044b1f0`) end the ride. The citizen goes on in the world when the boat has its
   dead flag (0x4000000).
 
+- **The flying creatures** (type 0x46, `FUN_0041ac30`, objects/t46-creatures.ts): kind 0 single ones on two
+  B-spline segments then a weaving dive at the eye (a hit at its end); kind 1 a flock of 25 flying past; kind 2 a ring
+  circling a point, then diving. Each carries its companion (skeleton 0x1f, `FUN_0041c9e0`). Typed: a hit counted, the
+  flash, a tumbling fall.
+
 ## Not ported yet
 
-- Types 0x18 (block 0), 0x45 (blocks 11–17), 0x46 (blocks 2, 4); placed prop kinds 31, 36, 43, 59; door variants
-  (type 0x44 hp 9, 10, 11, 15).
+- Type 0x45 (blocks 11–17); placed prop kinds 31, 36, 43, 59; door variants (type 0x44 hp 9, 10, 11, 15).
 
 ## Doubts
 
@@ -31,3 +35,7 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
    collision list (`FUN_0040f8c0`) — its effect there unknown.
 3. A riding zombie's / citizen's angles when they leave the boat: FUN_0040c140's angles fitted numerically (anglesXZY).
 4. A rider's jump turn uses the boat's frame in the exe even on its take-off frame; here the turn stops then.
+5. The creatures' pose order: the exe sets rig order 5 (+0x200); the port poses them in its default order.
+6. Two players are not ported: the creatures take one player (kind 0's hp > 4 skipped, kind 2 at most 4).
+7. A debug start at block 2 skips its entry 0, whose flag 0x15 entry 3 waits for — block 2 stalls when started there
+   directly (not in play through the route).
