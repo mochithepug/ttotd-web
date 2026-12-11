@@ -1665,6 +1665,17 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
     expect(wordLevel(t, 25, 1, 0.1, [19, 10])).toBe(1);
   });
 
+  it('a word set-up with group −1 (the drills\' "word_setup −1 n") takes group 0\'s file at the budget\'s own level', () => {
+    const s = loadScene(dir!, 1, 3, Infinity);
+    const d = s.world.words!;
+    d.setup(-1, 300); // FUN_004b1510(−1, 300) → FUN_004b16b0(300, 1): trunc((30 + 5) · 0.1) = 3
+    expect(d.level).toBe(3);
+    expect(d.category).toBe(2);
+    expect(d.lastSetup).toEqual([-1, 300]);
+    d.setup(-1, 100);
+    expect(d.level).toBe(1);
+  });
+
   it('the opening: the player drives the car after the title card (camera mode 0x12 0), gets out on path 0x32 and is hidden before the first fight', () => {
     const s = loadScene(dir!, 1, 0, Infinity, true);
     const body = s.stepper.body as PlayerBody;

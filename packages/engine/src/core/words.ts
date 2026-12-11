@@ -136,6 +136,10 @@ export class WordDeck {
     this.lastSetup = [group, budget]; // DAT_00839cb8 / DAT_00839cbc
     this.onSetup?.(); // FUN_004b3d00: every live box loses its word
     this.forceDefault = false;
+    // FUN_004b1510: budget −1 → 100 by the rank; group −1 (budget ≥ 0) → group 0, the level from the budget alone
+    // (FUN_004b16b0(budget, 1)) — the drills' "word_setup −1 n"
+    if (budget === -1) budget = 100;
+    else if (group === -1 && budget !== -2) [group, rankFree] = [0, true];
     if (budget === -2) {
       const files = this.groupSize(group);
       // group 7 (the item-6 bonus lists): a level from @0058ed50 (stages 1–3; 40 entries @0058eec4)

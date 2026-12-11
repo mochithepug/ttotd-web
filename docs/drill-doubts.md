@@ -116,6 +116,9 @@ Blocks start at their entry 0. All thirteen drills are ported.
 - "DRILL IS OVER!" (`FUN_004a83c0`) also: frogs (skeleton 0x1b) knocked away (state 8) from frame 30 in blocks 1 / 3 /
   7 / 0x15 / 0x17; in block 0xd no attack waits, and while the camera's time is below 0x5b every owner loses its word
   and a skeleton-6 zombie standing (2) attacks (3).
+- Word set-ups with group −1 (`FUN_004b1510(−1, n)`, every drill's "word_setup −1 n"; also some in stages 2–5 and
+  Training): group 0's word file at the budget's own level, trunc((n · 0.1 + 5) · 0.1) — no rank, no clamp. The port
+  had looked up a file for group −1, found none and given the built-in two-letter words. Budget −1: 100 by the rank.
 - Zombies drop out of the attackers / enemies counts once (`FUN_00445660` / `FUN_00445680` guard +0x38 bits 2 / 4, the
   death start `FUN_004456a0` too) — the port had dropped them twice when a dying zombie was then removed (the count went
   below zero in the Final Exam).
