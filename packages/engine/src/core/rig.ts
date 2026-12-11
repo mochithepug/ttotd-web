@@ -109,6 +109,13 @@ export class CharacterRig {
   private readonly A: Int32Array;
   private readonly B: Int32Array;
   private ready = false;
+  /**
+   * An object's own joint angles (the Stage 3 boss's FUN_004058c0): `pre` turns first (rotZ, rotY, rotX), then `ang`
+   * (default the motion's) in the usual order — or rotX, rotY, rotZ with `xyz`.
+   */
+  jointHook?: (joint: number, ang: readonly number[]) => { pre?: readonly number[]; ang?: readonly number[]; xyz?: boolean } | undefined;
+  /** The root at its node's offset, not the motion's root position (the Stage 3 boss's last form, FUN_004058c0). */
+  rootAtOffset = false;
   /** Last pose, by joint. */
   joints: PosedJoint[] = [];
   /** Per-joint model override (node block +0, e.g. the daemon's mouth). */
@@ -500,15 +507,21 @@ export class CharacterRig {
     this.prevIndex = this.index;
     let base = obj.matrix ?? translateLocal(identity(), ...obj.pos);
     base = scaleLocal(obj.matrix ? base : objRot(base), this.scale, this.scale, this.scale);
-    base = this.rootMotion ? translateLocal(base, 0, root[1], 0) : translateLocal(base, ...root);
-    const rootM = rotateXLocal(rotateYLocal(rotateZLocal(base, rootAng[2]), rootAng[1]), rootAng[0]);
+    if (this.rootAtOffset) base = translateLocal(base, ...this.type.root.offset);
+    else base = this.rootMotion ? translateLocal(base, 0, root[1], 0) : translateLocal(base, ...root);
+    const turn = (m: Mat4, j: number, ang: readonly number[]) => {
+      const h = this.jointHook?.(j, ang);
+      if (h?.pre) m = rotateXLocal(rotateYLocal(rotateZLocal(m, h.pre[2]!), h.pre[1]!), h.pre[0]!);
+      const a = h?.ang ?? ang;
+      return h?.xyz ? rotateZLocal(rotateYLocal(rotateXLocal(m, a[0]!), a[1]!), a[2]!) : rotateXLocal(rotateYLocal(rotateZLocal(m, a[2]!), a[1]!), a[0]!);
+    };
+    const rootM = turn(base, 0, rootAng);
     // FUN_00475420 / FUN_00475660: the joints
     const out: PosedJoint[] = [{ node: this.type.root, matrix: rootM }];
     const walk = (n: CharNode, parent: Mat4) => {
       const ang = this.jointAngles(n.joint, t);
       this.cur.set(ang, n.joint * 3);
-      let m = translateLocal(parent, n.offset[0], n.offset[1], n.offset[2]);
-      m = rotateXLocal(rotateYLocal(rotateZLocal(m, ang[2]), ang[1]), ang[0]);
+      const m = turn(translateLocal(parent, n.offset[0], n.offset[1], n.offset[2]), n.joint, ang);
       out[n.joint] = { node: n, matrix: m };
       n.children.forEach((c) => walk(c, m));
     };

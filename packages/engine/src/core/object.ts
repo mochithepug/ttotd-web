@@ -288,6 +288,12 @@ export interface World {
   sampleCamera?(id: number, t: number): { eye: number[]; target: number[] } | undefined;
   /** G's file's name plates (objects/boss-file.ts), for the screen layer. */
   bossFile?: import('../objects/boss-file.ts').BossFileView;
+  /** The Stage 3 boss's shared state (objects/t45-boss3.ts: DAT_005f1a00 …). */
+  boss3?: import('../objects/t45-boss3.ts').Boss3Shared;
+  /** The Stage 3 boss's question line (FUN_004b1b60): its text and slide (−960 … 0, 8 a frame), drawn with panel 0x97b. */
+  bossQuestion?: { text: string; slide: number };
+  /** The Stage 3 boss's last form shows its scroll (four sprites from this base at ((i + 1) · 128, 334), FUN_00493d60). */
+  bossScroll?: number;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
   cameraOverride?: { eye: [number, number, number]; target: [number, number, number] };
   /** The default floor (event op 0x1A, DAT_00a3b80c). */

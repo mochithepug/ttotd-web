@@ -557,3 +557,18 @@
 0044fbc0	fn	evt_op_wait_attackers	op 0x6B n: wait until DAT_00a3ba4a <= n (a player in play)
 004aeae0	fn	typing_hud_draw	letterbox mode 2 and DAT_00a14048 & 0x18 clear; Drill: PERFECT only 0xf / 0xd, gauge only 0xf
 00427c50	fn	frog_typed	flag 8: hp 0, dead, behaviour 8, DAT_00a143e6 + 1, 0x716a9
+004035e0	fn	boss3_setup	type 0x45: mode DAT_005f1a01 by block, shared reset (kinds != 5), kind → task
+004042d0	fn	boss3_head	kind 2: the quiz fight head (hit, states 4-7, question DAT_005f1b18, countdown DAT_005f1a2e)
+004058c0	fn	boss3_joints	joint matrices with extra angles (heads lean) / path-following body (kind 8)
+004066f0	fn	boss3_side_head_intro	side heads grab and throw kind 3 at flag 0, book at flag 1, fight at flag 2
+00405190	fn	boss3_new_question	words group 3 budget -2, one random head gets 0x1000000 (the right answer)
+00405240	fn	boss3_question_in	all heads in state 4 and the line in: boxes shown, countdown rank% * (value*3+60)
+00406b90	fn	boss3_serpent	kind 5: path build (8), swim (10), rise (11), lunge (12), death (14); drives the camera
+00407bf0	fn	boss3_serpent_follow	position on the path / lunge lerp, index +1, camera eye from its camera path
+00408190	fn	boss3_book	the boss book (models @00597984, plates 0xd1 / 0xdf), then the card 0xe50
+004084e0	fn	boss3_water	mode 1: water model 0x1904 + 0x18f2..; wake on the water mesh near the boss
+00408140	fn	boss3_splash	splash flipbook 0x1384.. x3 (0) / 0x94.. (1)
+004b1aa0	fn	question_new	the question line from FUN_004b3f80(2, 0) (entry 0 of the loaded word file)
+004b1b60	fn	question_draw	slide in from -960 (8 a frame), draw line at y 130 * -30/P z -30 and panel 0x97b
+00472880	fn	evt_op_14	DAT_00a11852 = n: second light set on (stage type-1 models, objects +0x38 & 8)
+004b3de0	fn	rank_save	1: save the rank (DAT_005eaa14), 0: restore it; clamp 0..15 (event op 0x2f)

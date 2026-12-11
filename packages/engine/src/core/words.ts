@@ -30,6 +30,10 @@ export class WordDeck {
   /** Current default category (DAT_00839cc0) and its list. */
   category = 1;
   private file: WordEntry[] = [];
+  /** FUN_004b3f80(2, i): entry `i` of the loaded word file (a quiz file's question is entry 0), if one is loaded. */
+  fileEntry(i: number): WordEntry | undefined {
+    return this.category === 2 ? this.file[i] : undefined;
+  }
   /** DAT_00839c94: boxes keep the default category. */
   private forceDefault = false;
   /** Last 16 picked indexes (DAT_00839cc4) and the write position (DAT_00839d04). */

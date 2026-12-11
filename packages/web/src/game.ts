@@ -57,7 +57,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -488,9 +488,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     say: (id) => player.say(id, 'civilian: '),
     route: (n) => player.setRoute(n),
   };
-  // Word files the stage's script can ask for (event op 0x61: groups 0 and 2), decoded up front.
+  // Word files the stage's script can ask for (event op 0x61: groups 0 and 2), decoded up front — and Stage 3's boss
+  // quiz (group 3, FUN_004b1510(3, −2) from FUN_00405190)
   const wordFiles = new Map<string, WordEntry[]>();
-  for (const group of [0, 2])
+  for (const group of stage === 3 ? [0, 2, 3] : [0, 2])
     for (let level = 1; ; level++) {
       const name = wordFileName(a.pe, group, level);
       if (!name) break;
@@ -1427,6 +1428,18 @@ function draw(g: Game) {
         r.draw(m.gpu, m.tex, { ...opts, world: toWorld(local), lighting: boxLight, fog: false, normalizeNormals: true });
       }
     }
+    // the Stage 3 boss's question (FUN_004b1b60): the panel 0x97b centred at (320, 360), then the line in yellow
+    const qn = g.world.bossQuestion;
+    if (qn) {
+      const P = g.world.projScale, q = spriteQuads.get(0x97b);
+      if (!q) {
+        if (q === undefined) void loadSpriteQuad(assets!.assets, 0x97b);
+      } else {
+        const local = scaleLocal(translateLocal(identity(), 0, (240 - 360) / P, -1), q.width / P, q.height / P, 1);
+        r.draw(q.gpu, q.tex, { ...opts, world: toWorld(local), lit: false, fog: false, culling: false });
+      }
+      drawTypingLayer(r, opts, g.view.game, (tw) => questionLine(pe, qn.text, qn.slide, P, tw));
+    }
   }
   placeOverlay(g, canvas);
 }
@@ -1862,6 +1875,9 @@ function drawTitle(g: Game, rect: DOMRect) {
   // ((i + 1) · 128, 334)
   const bc = g.world.bossCard, base = g.world.bossCardBase ?? 0xb85;
   if (bc !== undefined && bc >= 0x1e && bc <= 0x96) for (let i = 0; i < 4; i++) sprite(base + i, (i + 1) * 128, 334, 10);
+  // the Stage 3 boss's last form: its scroll while it first swims (FUN_00493d60, no dimming)
+  const bs = g.world.bossScroll;
+  if (bs !== undefined) for (let i = 0; i < 4; i++) sprite(bs + i, (i + 1) * 128, 334, 10);
   // phase two's "3, 2, 1" and run sprite (FUN_004b54f0 → FUN_00493cb0): centred at (320, 180), fading
   const cnt = g.world.bossCount;
   if (cnt) sprite(cnt.id, 320, 180, 10, cnt.alpha);

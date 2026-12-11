@@ -50,6 +50,8 @@ export interface WordOwner {
   hitPartView?(w: World, player: number): Vec3 | undefined;
   /** Set by the owner (FUN_004b3cb0): drop the target on it, its word and its letter; the box clears it. */
   dropWord?: boolean;
+  /** The box's word value (box +0x9e), set when it takes a word (the Stage 3 boss times its attack by it). */
+  wordValue?: number;
   /** FUN_004b1cd0: a word given by the owner (Tutorial mode's one-key zombies) instead of one from the deck. */
   fixedWord?: string;
 }
@@ -168,6 +170,7 @@ export class WordBox {
       if (!picked) return;
       this.word = picked.entry.text;
       this.value = picked.entry.value & 0xffff;
+      o.wordValue = this.value;
       this.width = Math.trunc(f32(lineMetrics(this.pe, this.word).width + f32(2.3)));
       this.pos = [a[0], a[1], a[2]];
       this.danger = 1;
@@ -342,23 +345,8 @@ export class WordBox {
     return items;
   }
 
-  /** FUN_004b0890 / FUN_004b2530: one line of letter models; `word` line yellow, typing line white. */
   private line(items: DrawItem[], toWorld: (m: Mat4) => Mat4, text: string, x: number, y: number, z: number, s: number, word: boolean, hidden: number) {
-    const { m } = lineMetrics(this.pe, text);
-    [...text].forEach((ch, i) => {
-      const [adv, left] = m[i]!;
-      x = f32(x - left * s * 0.75);
-      if (i >= hidden) {
-        const c = ch.charCodeAt(0) & 0x7f;
-        const model = letterModelId(this.pe, c);
-        if (model) {
-          const drop = c === 0x67 || c === 0x70 || c === 0x71 || c === 0x79 ? f32(s * -0.2) : c === 0x6a ? f32(s * -0.1) : 0;
-          const local = scaleLocal(translateLocal(identity(), x * K, (drop + y) * K, z * K), s * K, s * K, s * K);
-          items.push({ model, world: toWorld(local), color: [1, 1, word ? 0 : 1], overlay: true });
-        }
-      }
-      x = f32(adv * s * 0.75 + x);
-    });
+    letterLine(this.pe, items, toWorld, text, x, y, z, s, word, hidden);
   }
 
   /** FUN_004b01a0 (with FUN_004affd0 / FUN_004afd50 applied to `p`): the nine frame pieces. */
@@ -605,4 +593,34 @@ export class WordBoxes {
     // FUN_004aeae0 after the boxes: the rank popups (their own tasks), PERFECT and the gauge
     return [...items, ...this.hud.draw(w, toWorld)];
   }
+}
+
+/** FUN_004b0890 / FUN_004b2530: one line of letter models in game view space; `word` line yellow, typing line white. */
+export function letterLine(pe: PeImage, items: DrawItem[], toWorld: (m: Mat4) => Mat4, text: string, x: number, y: number, z: number, s: number, word: boolean, hidden = 0) {
+  const { m } = lineMetrics(pe, text);
+  [...text].forEach((ch, i) => {
+    const [adv, left] = m[i]!;
+    x = f32(x - left * s * 0.75);
+    if (i >= hidden) {
+      const c = ch.charCodeAt(0) & 0x7f;
+      const model = letterModelId(pe, c);
+      if (model) {
+        const drop = c === 0x67 || c === 0x70 || c === 0x71 || c === 0x79 ? f32(s * -0.2) : c === 0x6a ? f32(s * -0.1) : 0;
+        const local = scaleLocal(translateLocal(identity(), x * K, (drop + y) * K, z * K), s * K, s * K, s * K);
+        items.push({ model, world: toWorld(local), color: [1, 1, word ? 0 : 1], overlay: true });
+      }
+    }
+    x = f32(adv * s * 0.75 + x);
+  });
+}
+
+/**
+ * FUN_004b1030 (the Stage 3 boss's question, FUN_004b1b60): the line at (slide · −30 / P, 130 · −30 / P, −30) in game
+ * view space, size 1 — z + 0.01, x + the centring offset · 0.75, y − 0.4 — in yellow.
+ */
+export function questionLine(pe: PeImage, text: string, slide: number, projScale: number, toWorld: (m: Mat4) => Mat4): DrawItem[] {
+  const k = f32(-30 / projScale), items: DrawItem[] = [];
+  const { centre } = lineMetrics(pe, text);
+  letterLine(pe, items, toWorld, text, f32(centre * 0.75 + f32(slide * k)), f32(f32(130 * k) - f32(0.4)), f32(-30 + f32(0.01)), 1, true);
+  return items;
 }
