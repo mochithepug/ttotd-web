@@ -31,7 +31,50 @@ const RAD = 9.587379924285257e-5;
 export function createStage3Prop(rec: SpawnRecord, w: World, pe: PeImage): GameObject | undefined {
   if (rec.kind === 43) return new FloatingBox(rec, w, pe);
   if (rec.kind === 59) return new ShotSphere(rec, w);
+  if (rec.kind === 36) return new Flames(rec, w);
   return undefined;
+}
+
+/**
+ * Kind 36 (set-up FUN_00454d30 case 0x24, task FUN_0045e110): three flickering flames — model 0x16cc + (DAT_00a1184c %
+ * 24) at (x − 995, y − 12, −2970.7) scaled (0.2, s · 0.2, 0.2). Each has a timer: drawn while it is below 1 (−1 a
+ * frame); below −11 a new one (rand % 31), x = rand % 7, y = rand % 5, s = (rand % 41) · 0.01 + 0.8 (at the set-up
+ * x = rand % 9, y = rand % 11). The record's hp is its lifetime in script changes (FUN_00454a20).
+ */
+export class Flames implements GameObject {
+  dead?: boolean;
+  private readonly life: LifeTime;
+  private readonly f: { t: number; x: number; y: number; s: number }[];
+  private items: DrawItem[] = [];
+
+  constructor(rec: SpawnRecord, w: World) {
+    this.life = { hp: rec.hp, scene: w.scene ?? 0, count: 0 };
+    this.f = Array.from({ length: 3 }, () => ({ t: 0, x: w.rand() % 9, y: w.rand() % 0xb, s: f32((w.rand() % 0x29) * f32(0.01) + f32(0.8)) }));
+  }
+
+  update(w: World) {
+    this.items = [];
+    if (outlived(w, this.life)) {
+      this.dead = true;
+      return;
+    }
+    const frame = w.animFrame ?? w.frame;
+    for (const e of this.f) {
+      if (--e.t >= 1) continue;
+      const m = scaleLocal(translateLocal(identity(), f32(e.x - 995), f32(e.y - 12), f32(-2970.699951171875)), f32(0.2), f32(e.s * f32(0.2)), f32(0.2));
+      this.items.push({ model: 0x16cc + (frame % 0x18), world: m });
+      if (e.t < -0xb) {
+        e.t = w.rand() % 0x1f;
+        e.x = w.rand() % 7;
+        e.y = w.rand() % 5;
+        e.s = f32((w.rand() % 0x29) * f32(0.01) + f32(0.8));
+      }
+    }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
 }
 
 export class FloatingBox implements GameObject, WordOwner {

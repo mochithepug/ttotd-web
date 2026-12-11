@@ -35,6 +35,8 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
   the right answer to the question from a group-3 word file — entry 0 the question, 1–8 right, 9+ wrong; a right
   answer −30 of 180, a wrong one or the countdown → the right head attacks), then the last form swimming its path and
   driving the camera (rise, lunge, five words), its death, the mode-1 water (model 0x1904 and its pieces).
+- **Placed prop kind 36** (block 1): three flickering flames (0x16cc…) at random spots near (−995, −12, −2970.7).
+  Kind 70 (blocks 2, 8, 9) removes itself on its first frame in the exe (FUN_00459f80 → FUN_00437090), so nothing.
 - Group 3's word files are decoded up front in Stage 3 (the boss asks for them in code, not through the script).
 
 ## Not ported yet

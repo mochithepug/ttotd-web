@@ -572,3 +572,4 @@
 004b1b60	fn	question_draw	slide in from -960 (8 a frame), draw line at y 130 * -30/P z -30 and panel 0x97b
 00472880	fn	evt_op_14	DAT_00a11852 = n: second light set on (stage type-1 models, objects +0x38 & 8)
 004b3de0	fn	rank_save	1: save the rank (DAT_005eaa14), 0: restore it; clamp 0..15 (event op 0x2f)
+0045e110	fn	prop_flames	type 0x41 kind 36: three flickering flames 0x16cc.. near (-995, -12, -2970.7)
