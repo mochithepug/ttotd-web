@@ -17,10 +17,11 @@
  * the rescue reward (segment flag 0x10000000: +400, rescue count), sounds, voice lines (0x1D), callbacks (0x10),
  * (the motion start FUN_00481970 is ported: root motion by segment flag 0x100000, turn / position alignment, blend).
  */
-import { civilianAttackerHpPercent, civilianStartScript, identity, readCivilianCommand, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
+import { mul, civilianAttackerHpPercent, civilianStartScript, identity, readCivilianCommand, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { anglesXZY } from './t30-zombie.ts';
 import { onScreen } from './held-item.ts';
 import { HeldItems, pickHeldItem } from './civilian-gift.ts';
 
@@ -34,6 +35,8 @@ export class Civilian implements GameObject {
   anchor?: [number, number, number];
   worldAnchor?: [number, number, number];
   dropWord?: boolean;
+  /** The frame she rides in (record hp ≠ 0: DAT_00a11920), until it goes. */
+  private ride?: World['rideFrame'];
   readonly rig: CharacterRig;
   readonly place: Placement;
   readonly skeleton: number;
@@ -103,6 +106,8 @@ export class Civilian implements GameObject {
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x2bd, w.motions, w.skins[this.skeleton]);
     this.rig.order = 1; // DAT_00818d94 + 0x68 (obj +0x200) = 1
     this.flags = (rec.param | 0) >>> 0;
+    // FUN_0047fa70: record hp ≠ 0 — she rides the last type-0x13 sub-8 model (DAT_00a11920; task LAB_004807c0)
+    if (rec.hp !== 0 && !w.drill) this.ride = w.rideFrame;
     if (w.drill) {
       this.wordFlags = 0x20000414;
       this.hp = rec.hp;
@@ -586,6 +591,19 @@ export class Civilian implements GameObject {
       else for (let k = 0; k < 3; k++) this.place.pos[k]! += this.glideStep[k]!;
     }
     this.rig.pose(this.place);
+    if (this.ride) {
+      // LAB_004807c0: her task under the ride frame's matrix; once it has its dead flag, out into the world
+      const f = this.ride.frame;
+      const M = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...f.pos), f.angles[0]), f.angles[2]), f.angles[1]);
+      if (this.ride.dead || (this.ride.flags ?? 0) & 0x4000000) {
+        const a = this.place.angles;
+        const m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(M, ...this.place.pos), a[0]), a[2]), a[1]);
+        this.place.pos = [m[12]!, m[13]!, m[14]!];
+        this.place.angles = anglesXZY(m);
+        this.ride = undefined;
+        this.rig.pose(this.place);
+      } else for (const j of this.rig.joints) if (j) j.matrix = mul(j.matrix, M);
+    }
     this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
     // FUN_0047ffc0: op 0x21's voice when its countdown runs out
     if (this.voiceIn !== 0 && --this.voiceIn === 0) {

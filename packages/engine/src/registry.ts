@@ -80,7 +80,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x15:
       return createType15(rec, w);
     case 0x13:
-      return createType13(rec);
+      return createType13(rec, w);
     case 0x43:
       return createType43(rec, w);
     case 0x42:

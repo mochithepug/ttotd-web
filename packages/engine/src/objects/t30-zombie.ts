@@ -23,7 +23,7 @@
  * One-player rules only. Not ported: blood and score (FUN_00411df0), voices, groans and other sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
-import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
+import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
@@ -205,6 +205,8 @@ export class Zombie implements GameObject, WordOwner {
     this.place = { pos: [...(rec.pos ?? [0, 0, 0])], angles: [...(rec.angles ?? [0, 0, 0])] };
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x3f5, w.motions, w.skins[this.skeleton]);
     this.rig.order = 1; // obj +0x200 = 1: rotX, rotZ, rotY
+    // type 0x18 (FUN_0044c520): it rides the last type-0x13 sub-8 model (DAT_00a11920) — its task FUN_0044c550
+    if (rec.type === 0x18) this.ride = w.rideFrame;
     w.enemies++; // FUN_00441d80: DAT_00a39546 + 1, DAT_00a3ba4a + 1 (not for behaviour 0x1f)
     if (this.behaviour !== 0x1f) w.attackers++;
   }
@@ -861,10 +863,16 @@ export class Zombie implements GameObject, WordOwner {
     this.flinchDone(w);
     this.takeHits(w);
     this.runBehaviour(w);
+    if (this.ride) this.rideChecks(w);
     for (let k = 0; k < 3; k++) this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
     this.pushing(w);
     this.footsteps(w);
     this.rig.pose(this.place);
+    if (this.ride) {
+      // FUN_0044c550: the whole task under the ride frame's matrix (T · rotX · rotZ · rotY)
+      const M = this.rideMatrix();
+      for (const j of this.rig.joints) if (j) j.matrix = mul(j.matrix, M);
+    }
     // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
     const big = !w.drill && w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
     this.items = this.hidden ? [] : [...this.drawNodes(w, big), ...this.rig.shadow(this.place.pos, this.flags)];
@@ -1008,6 +1016,8 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 27) this.surface(w);
     else if (this.behaviour === 0x1f) this.dormant(w);
     else if (this.behaviour === 29) this.rideBoat(w);
+    else if (this.behaviour === 0x2e) this.onRide(w);
+    else if (this.behaviour === 0x30) this.jumpFromRide(w);
     else if (this.behaviour === 30) this.jumpOff(w);
   }
 
@@ -1165,6 +1175,169 @@ export class Zombie implements GameObject, WordOwner {
    * flag byte +4; then it joins (& ~0x10000, both counts + 1), after i32(+0xc) frames motion i32(+0x10), and once that
    * is not 0x3c3 or has ended it approaches (1).
    */
+  /** Type 0x18: the frame it rides in (+0x13b4 = DAT_00a11920 at its set-up); undefined once off it. */
+  private ride?: World['rideFrame'];
+
+  private rideMatrix(): Mat4 {
+    const f = this.ride!.frame;
+    return rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...f.pos), f.angles[0]), f.angles[2]), f.angles[1]);
+  }
+
+  /** A point of the world in the ride frame (FUN_004c15c0: the frame's inverse). */
+  private toRide(p: readonly number[]): [number, number, number] {
+    return transformPoint(invert(this.rideMatrix()), p) as [number, number, number];
+  }
+
+  /** FUN_0044d0e0: its place taken out of the ride frame into the world (FUN_0040c140's angles); it rides no more. */
+  private leaveRide() {
+    if (!this.ride) return;
+    const R = this.rideMatrix();
+    const a = this.place.angles;
+    const m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(R, ...this.place.pos), a[0]), a[2]), a[1]);
+    this.place.pos = [m[12]!, m[13]!, m[14]!];
+    this.place.angles = anglesXZY(m);
+    this.ride = undefined;
+  }
+
+  /**
+   * FUN_0044c550's checks after the task: in its record's next behaviour (byte +3), state 0, with the cue camera path
+   * (i16 +0xc, not −1) and the camera's time below i16 +0xe → behaviour 0x2e; sinking (7) in state 1 with 2 frames
+   * left → out of the frame (a plain zombie). FUN_0044af70 (38): the frame's flag 0x400000 (a boat burst) — it dies
+   * with it (FUN_0044b1f0: flags | 0x4008001, out of the counts and the box table, then gone).
+   */
+  private rideChecks(w: World) {
+    const t = view(this.tail);
+    const path = t && t.byteLength >= 0x10 ? t.getInt16(0xc, true) : -1, time = t && t.byteLength >= 0x10 ? t.getInt16(0xe, true) : 0;
+    if (this.behaviour === this.recordNext && this.state === 0 && this.i32(0xc) !== -1 && w.camTime < time && w.camPath === path) {
+      this.behaviour = 0x2e;
+      this.state = 0;
+    }
+    if (this.behaviour === 7 && this.state === 1 && this.sinkTimer === 2) this.leaveRide();
+    if (this.ride && this.behaviour === 38 && (this.ride as { flags?: number }).flags! & 0x400000) {
+      this.flags = (this.flags | 0x4008001) >>> 0;
+      this.dropAttacker(w);
+      this.dropEnemy(w);
+      this.ride = undefined;
+      this.dead = true;
+    }
+  }
+
+  private heldMotion = -1;
+
+  /**
+   * Behaviour 0x2e (FUN_0044c780): on the ride, the motion set's first (blend 20), turning to the player in the ride's
+   * frame (0x68 a frame); at the cue (camera path i16 +0xc, time i16 +0xe) the record's next behaviour.
+   */
+  private onRide(w: World) {
+    const set = w.motionSet(this.skeleton, this.kind);
+    if (this.state === 0) {
+      const m = set?.[0];
+      if (m !== undefined && this.rig.motion !== m) this.rig.blendTo(m, 0, 0x14);
+      this.state = 1;
+      this.heldMotion = this.rig.motion;
+    }
+    if (this.state === 1) {
+      const e = this.ride ? this.toRide(w.player ?? w.eye) : [...(w.player ?? w.eye)];
+      const p = this.place.pos;
+      this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0]!, p[2] - e[2]!), 0x68);
+      const t = view(this.tail);
+      if (t && t.byteLength >= 0x10 && w.camPath === t.getInt16(0xc, true) && w.camTime === t.getInt16(0xe, true)) {
+        this.behaviour = this.recordNext;
+        this.state = 0;
+      }
+    }
+    if (!(this.flags & 0x40000000) && this.heldMotion >= 0 && this.rig.motion !== this.heldMotion) this.rig.blendTo(this.heldMotion, 0, 10);
+  }
+
+  /** Its jump data (FUN_0044c1c0: the record's +8 pointer in its next behaviour): {x, z, vy, g, motion, off, flag}. */
+  private jumpData(w: World) {
+    const p = this.i32(8) >>> 0, wd = (o: number) => w.eventWord?.(p + o) ?? 0;
+    const fl = (o: number) => new Float32Array(new Int32Array([wd(o)]).buffer)[0]!;
+    const h = (o: number) => ((wd(o & ~3) >> ((o & 2) * 8)) << 16) >> 16;
+    return { x: fl(0), z: fl(4), vy: fl(8), g: fl(12), motion: h(0x10), off: h(0x12), flag: h(0x14) };
+  }
+
+  /**
+   * Behaviour 0x30 (FUN_0044ccc0): the jump off the ride. 0: its motion (blend 10), flags | 0x2000. 1: turning to the
+   * target in the ride's frame; at the take-off frame out into the world, flags2 & ~0x20010000 | 0x4000, the speed
+   * to land on (x, z) at the top of an arc of vy under g. 2: falling (the flag frame: flags | 0x4000), into water a
+   * splash (effect 0x61, once) and on to the floor under it; pitch and roll halved; landed: 0x1c16a9 on material 0x35,
+   * the speed gone, flags2 & ~0x14000; no hp → dying (6) — else 3. 3: at its motion's end, the approach (1).
+   */
+  private jumpFromRide(w: World) {
+    const d = this.jumpData(w), r = this.rig, p = this.place.pos;
+    switch (this.state) {
+      case 0:
+        r.blendTo(d.motion, 0, 10);
+        this.state = 1;
+        this.flags |= 0x2000;
+        return;
+      case 1: {
+        if (r.frame === d.off) {
+          this.leaveRide();
+          this.flags2 = ((this.flags2 & 0xdffeffff) | 0x4000) >>> 0;
+          let t = f32(d.vy / d.g);
+          if (t < 0) t = -t;
+          this.vel = [f32((d.x - this.place.pos[0]) / f32(t + t)), d.vy, f32((d.z - this.place.pos[2]) / f32(t + t))];
+          this.acc = [0, d.g, 0];
+          this.state = 2;
+          return;
+        }
+        const e = this.ride ? this.toRide([d.x, (w.player ?? w.eye)[1]!, d.z]) : [d.x, 0, d.z];
+        this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0]!, p[2] - e[2]!), 0x68);
+        return;
+      }
+      case 2: {
+        this.fall();
+        if (r.frame === d.flag) this.flags |= 0x4000;
+        let hit = w.floorHit?.(p[0], f32(p[1] + 100), p[2]) ?? { y: w.defaultFloor ?? 0, material: 0 };
+        let floor = hit.y;
+        if (p[1] < floor && (hit.material === 0x37 || hit.material === 5)) {
+          if (!(this.flags2 & 0x10000)) {
+            w.addObject?.(new GroundEffect(w, { pos: [p[0], floor, p[2]], kind: 0x61, facing: 2 }));
+            this.flags2 = (this.flags2 | 0x10000) >>> 0;
+          }
+          let y = floor;
+          for (let n = 0; n < 2000 && (hit.material === 0x37 || hit.material === 5); n++) {
+            y = f32(y - 1);
+            hit = w.floorHit?.(p[0], y, p[2]) ?? { y: w.defaultFloor ?? 0, material: 0 };
+          }
+          floor = hit.y;
+        }
+        this.place.angles[0] = (this.place.angles[0] << 16 >> 16) >> 1;
+        this.place.angles[2] = (this.place.angles[2] << 16 >> 16) >> 1;
+        if (p[1] <= floor) {
+          if (hit.material === 0x35) w.sound?.(0x1c16a9);
+          this.vel = [0, 0, 0];
+          this.acc = [0, 0, 0];
+          p[1] = floor;
+          this.flags2 = (this.flags2 & 0xfffebfff) >>> 0;
+          if (this.hp < 1) {
+            this.behaviour = 6;
+            this.flags = (this.flags & ~0x20000) >>> 0;
+            this.flags2 = (this.flags2 | 0xa0000002) >>> 0;
+            this.state = 0;
+          } else {
+            this.flags = (this.flags & (hit.material === 0 ? 0xfffd9fff : 0xffff9fff)) >>> 0;
+            this.state = 3;
+            this.flags2 = (this.flags2 | 0x20000000) >>> 0;
+          }
+        }
+        const e = w.player ?? w.eye;
+        this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0]!, p[2] - e[2]!), 0x1a0);
+        return;
+      }
+      case 3: {
+        if (r.frame === w.motions.frames(r.motion) - 1) {
+          this.behaviour = 1;
+          this.state = 0;
+        }
+        const e = w.player ?? w.eye;
+        this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0]!, p[2] - e[2]!), 0x1a0);
+      }
+    }
+  }
+
   /** Boat offset (+0x13e8): the record position, taken as relative to the boat. */
   private boatOffset: [number, number, number] = [0, 0, 0];
 
@@ -2477,4 +2650,22 @@ export function zombieVoice(w: World, skeleton: number, kind: number) {
       return;
     }
   }
+}
+
+/** FUN_0040c140: the angles (x, y, z) that rebuild `m`'s rotation in the order rotX · rotZ · rotY (fitted). */
+export function anglesXZY(m: Mat4): [number, number, number] {
+  const S = 65536 / (2 * Math.PI);
+  const up = transformDir(m, [0, 1, 0]), fw = transformDir(m, [0, 0, 1]);
+  const build = (a: [number, number, number]) => rotateYLocal(rotateZLocal(rotateXLocal(identity(), a[0]), a[2]), a[1]);
+  let best: [number, number, number] = [0, 0, 0], err = Infinity;
+  for (const sx of [1, -1]) for (const sz of [1, -1]) for (const sy of [1, -1]) {
+    const ax = Math.round(Math.atan2(sx * up[2]!, up[1]!) * S), az = Math.round(Math.atan2(sz * up[0]!, Math.hypot(up[1]!, up[2]!)) * S);
+    const g = transformDir(invert(rotateZLocal(rotateXLocal(identity(), ax), az)), fw);
+    const ay = Math.round(Math.atan2(sy * g[0]!, g[2]!) * S);
+    const r = build([ax, ay, az]);
+    let e = 0;
+    for (let k = 0; k < 12; k++) if (k % 4 !== 3) e += Math.abs(r[k]! - m[k]!);
+    if (e < err) [err, best] = [e, [ax & 0xffff, ay & 0xffff, az & 0xffff]];
+  }
+  return best;
 }

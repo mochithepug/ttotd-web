@@ -336,6 +336,8 @@ export interface World {
   drillKills?: number;
   /** FUN_004adaa0: the bonus gauge's next threshold set to this (DAT_00839580), taken by the typing HUD. */
   gaugeThreshold?: number;
+  /** DAT_00a11920: the last type-0x13 sub-8 model (a raft / Stage 3's boat) — the frame type-0x18 zombies ride in. */
+  rideFrame?: { dead?: boolean; flags?: number; frame: { pos: [number, number, number]; angles: [number, number, number] } };
   /** Reflex 3's coin: its frames in the air (FUN_004a9880 puts them on the drill's clock). */
   coinAir?: number;
   /** DAT_00a11130: a drill failed — 1 (a hit, a zombie left, the coin down), 2 (Peek-a-boo: a citizen typed). */
