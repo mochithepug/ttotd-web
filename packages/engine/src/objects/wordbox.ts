@@ -211,7 +211,8 @@ export class WordBox {
       this.pos = [0, f32(f32(-40 / w.projScale) * k), -40];
     }
     // (an owner shown by word flag 0x8000 / 0x400000 needs no words left — Peek-a-boo's citizens have hp 0)
-    this.shown = this.owner.hp !== 0 || (f & 0x408000) !== 0;
+    // (and one shown by word flag 0x200 — the Stage 4 boss's chain: FUN_004ae960 shows any box holding a word)
+    this.shown = this.owner.hp !== 0 || (f & 0x408200) !== 0;
     if (this.shown) w.boxesShown = (w.boxesShown ?? 0) + 1; // FUN_004ae960: DAT_008395fc + 1
   }
 

@@ -488,10 +488,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     say: (id) => player.say(id, 'civilian: '),
     route: (n) => player.setRoute(n),
   };
-  // Word files the stage's script can ask for (event op 0x61: groups 0 and 2), decoded up front — and Stage 3's boss
-  // quiz (group 3, FUN_004b1510(3, −2) from FUN_00405190)
+  // Word files the stage's script can ask for (event op 0x61: groups 0 and 2), decoded up front — and the bosses' own:
+  // Stage 3's quiz (group 3, FUN_00405190), Stage 4's chain (group 6, FUN_0048c1a0)
   const wordFiles = new Map<string, WordEntry[]>();
-  for (const group of stage === 3 ? [0, 2, 3] : [0, 2])
+  for (const group of stage === 3 ? [0, 2, 3] : stage === 4 ? [0, 2, 6] : [0, 2])
     for (let level = 1; ; level++) {
       const name = wordFileName(a.pe, group, level);
       if (!name) break;

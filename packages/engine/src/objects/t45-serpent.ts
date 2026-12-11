@@ -25,7 +25,7 @@
  *     (sin, amplitude 1.25 × 0.35 a cycle); gone at flag 4.
  * Splashes (FUN_00408140): a flipbook 0x1384…0x13a0 ×3 (kind 0) or 0x94…0xa1 at y + 4.5, ×(1, 2, 1) (kind 1).
  * Mode 1 starts SerpentWater at index 10 (the water model and its pieces). Not ported: that water's wake, FUN_004086e0 (mode 1's
- * flipbooks 0x1a3b… by @005978d8), DAT_00a3e7b4, state 13 (never entered), the say 0x83 timing's subtitle.
+ * flipbooks 0x1a3b… by @005978d8), state 13 (never entered), the say 0x83 timing's subtitle.
  */
 import { identity, lookAngles, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -265,7 +265,11 @@ export class Boss3Serpent implements GameObject, WordOwner {
   private swim(w: World) {
     const rig = this.rig, i = this.idx;
     if (this.mode === 0 && i === 0x5f) w.sound?.(0x4116a9);
-    if (i === 0x3c) w.say?.(0x83);
+    if (i === 0x3c) {
+      w.say?.(0x83);
+      w.setHudMode?.(5); // DAT_00a3e7b4 = 5: the letterbox in
+    }
+    if (i === 0xb4) w.setHudMode?.(1); // and out
     w.bossScroll = i > 0x3c && i < 0xb4 ? 0xe54 : undefined;
     const m = rig.motion, fr = rig.frame;
     if (this.mode === 0) {
