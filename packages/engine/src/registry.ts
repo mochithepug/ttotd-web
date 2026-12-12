@@ -59,11 +59,11 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.skeletons[skel] ? new Frog(rec, w) : undefined;
     }
     case 0x22:
-      return rec.kind === 0 ? new Daemon(rec, w) : rec.kind === 1 ? new BossDaemon(rec, w) : undefined;
+      return rec.kind === 0 ? new Daemon(rec, w) : rec.kind === 1 || rec.kind === 2 ? new BossDaemon(rec, w) : undefined;
     case 0x23:
       if (!w.skeletons[0x44]) return undefined;
-      // FUN_00489e30: kind 0 the Stage 1 boss's body, kind 2 Drill mode's Typing Speed 2 (kind 1 not ported)
-      return rec.kind === 0 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
+      // FUN_00489e30: kind 0 the Stage 1 boss's body, 1 Stage 5's (its own intro), 2 Drill mode's Typing Speed 2
+      return rec.kind === 0 || rec.kind === 1 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
     case 0x26:
       // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970), 3 Stage 4's (FUN_00485ef0)
       return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : rec.hp === 4 ? new Stage5Car() : undefined;

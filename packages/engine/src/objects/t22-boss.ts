@@ -89,8 +89,9 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.phase2Hp = i16(rec.tail, 14);
     this.awake = true;
     this.wingState = 0;
-    // FUN_004b4330 (kind 1): FUN_004253d0(@0058fc38) — G's file, waiting for flag 2 (objects/boss-file.ts)
-    if (w.pe) w.addObject?.(new BossFile(w.pe));
+    // FUN_004b4330 (kind 1): FUN_004253d0(@0058fc38) — G's file, waiting for flag 2 (objects/boss-file.ts); kind 2
+    // (Stage 5's rematch) has none
+    if (w.pe && rec.kind === 1) w.addObject?.(new BossFile(w.pe));
   }
 
   /** A completed word (word flags 4): a hit from the player. */
@@ -207,11 +208,88 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.libRef = w.motions;
     this.items = [];
     w.bossCount = undefined;
-    if (this.behaviour === 0) this.intro(w);
-    else if (this.behaviour === 1) this.phaseOne(w);
+    if (this.behaviour === 0) {
+      if (this.rec.kind === 2) this.introRematch(w);
+      else this.intro(w);
+    } else if (this.behaviour === 1) this.phaseOne(w);
     else if (this.behaviour === 2) this.phaseTwo(w);
     else this.death(w);
   }
+
+  /**
+   * Kind 2's behaviour 0 (FUN_004b6460, Stage 5 block 1): its body from the record; on object path 0x1a1 at the camera
+   * time, turned 0x8000, until the time @00598888; then a timeline (talking at 0x78 / 400 / 599, quiet at 0x17c / 0x22f;
+   * motion 1099 at 599); at 1099's end the intro motion and an ease (60 frames) to path 0x126's start beside its body
+   * (turned with the body's yaw + 0x8000); at frame 0x348 its hp from the record, the life bar, an enemy and attacker
+   * more, the idle motion → phase one.
+   */
+  private introRematch(w: World) {
+    const b = this.body;
+    if (this.state === 0) {
+      const rec = this.rec.children?.[0];
+      const body = rec && w.spawn?.(rec, this);
+      if (body instanceof BossBody) {
+        this.bodyObj = body;
+        body.daemon = this;
+      }
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      const s = w.path(0x1a1, w.camTime);
+      if (s) {
+        this.place.pos = [...s.pos];
+        this.place.angles = [s.angles[0], (s.angles[1] + 0x8000) | 0, s.angles[2]];
+      }
+      if (w.pe && w.camTime === w.pe.i32(0x00598888)) {
+        this.state = 2;
+        this.i = 0;
+      }
+    } else if (this.state === 2) {
+      const i = ++this.i;
+      if (i === 400 || i === 0x78 || i === 600) {
+        this.talking = 1;
+        this.talkCount = 0;
+      } else if (i === 0x17c || i === 0x230) this.talking = 0;
+      if (i === 600) b.blendTo(1099, 0, 3);
+      if (b.motion === 1099 && b.frame === this.lib().frames(1099) - 1) {
+        b.blendTo(M.intro, 0, 8);
+        const body = this.bodyObj;
+        const s = w.path(0x126, 0);
+        if (s && body) {
+          const v = rotY((body.place.angles[1] + 0x8000) & 0xffff, [s.pos[0], s.pos[1], s.pos[2]]);
+          this.target = [body.place.pos[0] + v[0], body.place.pos[1] + v[1], body.place.pos[2] + v[2]];
+        } else this.target = [...this.place.pos] as Vec3;
+        this.state = 3;
+        this.j = 0;
+      }
+    } else if (this.state === 3) {
+      this.i++;
+      const n = Math.max(1, 0x3c - this.j);
+      const p = this.place.pos, tg = this.target;
+      for (let k = 0; k < 3; k++) p[k] = f32(p[k]! + (tg[k]! - p[k]!) / n); // FUN_0040c4c0(a, b, 1, n)
+      if (this.j++ > 0x3c) {
+        this.place.pos = [...tg];
+        this.state = 4;
+      }
+    } else if (this.state === 4) {
+      if (++this.i === 0x348) {
+        this.hp = this.maxHp;
+        this.speedSet = 0;
+        this.bar = true;
+        w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
+        w.enemies++;
+        w.attackers++;
+        b.blendTo(M.idle, 0, 3);
+        this.behaviour = 1;
+        this.showBox(true);
+        this.i = 0;
+        this.state = 0;
+      }
+    }
+    if (this.state >= 2) this.facePlayer(w);
+    this.finish(w);
+  }
+  private j = 0;
 
   /** Behaviour 0 (FUN_004b48d0): along object path 0x125 at camera time, then in place; the life bar. */
   private intro(w: World) {
@@ -282,7 +360,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.aggr = 8;
         this.hits = this.aggrCount = this.bodyHits = 0;
         this.t = 0;
-        w.words?.setup(0, 500); // FUN_004b1510(0, 500)
+        w.words?.setup(0, (w.stage ?? 1) === 1 ? 500 : 700); // FUN_004b1510(0, DAT_00a10c08 == 0 ? 500 : 700)
         this.choosePath(w);
         this.relTarget(w, this.pathN, this.t);
         this.state = 1;
@@ -464,7 +542,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.i = 0;
         this.accel = [0, f32(0.15), 0];
         this.vel = [0, 0, 0];
-        w.words?.setup(0, 400);
+        w.words?.setup(0, (w.stage ?? 1) === 1 ? 400 : 500); // FUN_004b54f0: 400 / 500 by stage
         this.state = 1;
         this.wordFlags = (this.wordFlags & ~0x4000000) >>> 0;
         break;
@@ -657,7 +735,11 @@ export class BossDaemon extends Daemon implements WordOwner {
         if (w.fightCamDone) {
           b.play(M.death);
           this.state = 2;
-          this.place.pos = [F(0xc4854666), 40, F(0xc3f5199a)];
+          if (this.rec.kind === 2) {
+            // kind 2 (Stage 5): y 40, z kept within −1238 … −1180
+            const z = this.place.pos[2]!;
+            this.place.pos = [this.place.pos[0]!, 40, z < -1238 ? -1238 : z > -1180 ? -1180 : z];
+          } else this.place.pos = [F(0xc4854666), 40, F(0xc3f5199a)];
         }
         break;
       case 2:
@@ -727,9 +809,14 @@ export class BossBody implements GameObject {
   private readonly exitPath: number;
   private readonly exitTime: number;
 
+  /** Record kind: 0 Stage 1's body, 1 Stage 5's (its intro FUN_0048af20). */
+  private readonly kind: number;
+  private i = 0;
+
   constructor(rec: SpawnRecord, w: World) {
     this.rig = new CharacterRig(w.skeletons[0x44]!, 0x44, 0x3b8, w.motions, w.skins[0x44]);
     this.rig.order = 1;
+    this.kind = rec.kind;
     this.hp = rec.hp;
     this.exitPath = i16(rec.tail, 6);
     this.exitTime = i16(rec.tail, 8);
@@ -769,8 +856,49 @@ export class BossBody implements GameObject {
     this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags)];
   }
 
+  /**
+   * Kind 1's behaviour 0 (FUN_0048af20, Stage 5 block 1): placed at (584, −70.9, −1170) yaw 0x8000 once camera path 0xe0
+   * is past 0xb4; from the camera time @00598888, 700 frames on motion 0x3b9 (sound 0x417a9), then 0x3b8; with the
+   * daemon in phase one, the fight (its target 50 to −x).
+   */
+  private introRematch(w: World) {
+    const r = this.rig;
+    switch (this.state) {
+      case 0:
+        if (w.camPath === 0xe0 && w.camTime < 0xb4) return;
+        this.place.pos = [584, F(0xc28dcccd), -1170];
+        this.place.angles = [0, 0x8000, 0];
+        this.state = 1;
+      // falls through
+      case 1:
+        if (w.pe && w.camTime === w.pe.i32(0x00598888)) {
+          this.state = 2;
+          this.i = 0;
+        }
+        break;
+      case 2:
+        if (++this.i === 700) {
+          r.blendTo(0x3b9, 0, 2);
+          w.sound?.(0x417a9);
+        }
+        if (r.motion === 0x3b9 && r.frame === w.motions.frames(0x3b9) - 1) {
+          r.blendTo(0x3b8, 0, 10);
+          this.state = 3;
+        }
+        break;
+      case 3:
+        if (this.daemon?.behaviour === 1) {
+          this.behaviour = 1;
+          this.state = 0;
+        }
+        break;
+    }
+    r.counter++;
+  }
+
   /** Behaviour 0 (FUN_00489f50). */
   private intro(w: World) {
+    if (this.kind === 1) return this.introRematch(w);
     const r = this.rig, t = w.camTime, floor = w.defaultFloor ?? 0;
     switch (this.state) {
       case 0:

@@ -70,6 +70,19 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
   const common = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', 'comevtbl.bin'))), EVT_COM_BASE);
   const slot = readCameraSlots(pe).find((s) => s.file === `op_st${stage}.bin`)!;
   const op = new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', slot.file))), slot.ids.length);
+  // FUN_0040e9a0 takes global ids: every stage's object paths (Stage 5's daemon flies op_st1's)
+  const allOp = readCameraSlots(pe)
+    .filter((s) => s.file.startsWith('op_') && existsSync(join(dir, 'cam', s.file)))
+    .map((s) => ({ ids: s.ids, file: new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', s.file))), s.ids.length) }));
+  const opFind = (id: number) => {
+    const k = slot.ids.indexOf(id);
+    if (k >= 0) return { file: op, k };
+    for (const o of allOp) {
+      const j = o.ids.indexOf(id);
+      if (j >= 0) return { file: o.file, k: j };
+    }
+    return undefined;
+  };
   const camSlot = readCameraSlots(pe).find((s) => s.file === `cp_st${stage}.bin`)!;
   const cam = new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', camSlot.file))), camSlot.ids.length);
   const infos = readMotionTable(pe);
@@ -117,8 +130,8 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     titleUp: false,
     flags: player.flags,
     path: (id, t) => {
-      const k = slot.ids.indexOf(id);
-      return k < 0 ? undefined : op.objectSample(k, t);
+      const f = opFind(id);
+      return f ? f.file.objectSample(f.k, t) : undefined;
     },
     pathLength: (id) => pathLength(pe, id),
     skeletons: readCharacterTypes(pe),
@@ -162,8 +175,8 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
     const k = camSlot.ids.indexOf(id);
     if (k >= 0) return cam.sample(k, t);
-    const j = slot.ids.indexOf(id);
-    return j < 0 ? undefined : op.sample(j, t);
+    const f = opFind(id);
+    return f ? f.file.sample(f.k, t) : undefined;
   }, pe, (() => {
     const read = (n: string) => (existsSync(join(dir, 'coli', n)) ? new Uint8Array(readFileSync(join(dir, 'coli', n))) : undefined);
     return new CollisionFiles(read(coliFileName(pe, 0)), read(coliFileName(pe, stage)));

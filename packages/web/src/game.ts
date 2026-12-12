@@ -295,6 +295,19 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     }
   const opSlot = readCameraSlots(a.pe).find((x) => x.file === `op_${camName}.bin`);
   const objPaths = opSlot && fs.has(`cam/${opSlot.file}`) ? { file: new CameraFile(await a.file(`cam/${opSlot.file}`), opSlot.ids.length), ids: opSlot.ids } : undefined;
+  // FUN_0040e9a0 takes global path ids: the other stages' object paths too (Stage 5's daemon flies op_st1's 0x126…)
+  const otherObjPaths: { file: CameraFile; ids: number[] }[] = [];
+  for (const sl of readCameraSlots(a.pe)) {
+    if (!sl.file.startsWith('op_') || sl.file === opSlot?.file || !fs.has(`cam/${sl.file}`)) continue;
+    otherObjPaths.push({ file: new CameraFile(await a.file(`cam/${sl.file}`), sl.ids.length), ids: sl.ids });
+  }
+  const objectPath = (id: number) => {
+    for (const op of [objPaths, ...otherObjPaths]) {
+      const k = op ? op.ids.indexOf(id) : -1;
+      if (k >= 0) return { op: op!, k };
+    }
+    return undefined;
+  };
   await Promise.all(OPENING_CAR_MODELS.map((id) => loadModel(a, id)));
   // the hit effects' frames, so the first shot shows them (they last only 9 / 25 frames): the shot marker
   // (@005b99e8 / @005b99ec + 0..8, shot-marks.ts) and the impact flash (0x3A + 0..0x18, FUN_00411ae0)
@@ -408,8 +421,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     titleUp: false,
     flags: player.flags,
     path: (id, t) => {
-      const k = objPaths ? objPaths.ids.indexOf(id) : -1;
-      return k < 0 ? undefined : objPaths!.file.objectSample(k, t);
+      const f = objectPath(id);
+      return f ? f.op.file.objectSample(f.k, t) : undefined;
     },
     pathLength: (id) => pathLength(a.pe, id),
     skeletons: readCharacterTypes(a.pe),
@@ -529,8 +542,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
       const i = x.ids.indexOf(id);
       if (i >= 0) return x.file.sample(i, t);
     }
-    const j = objPaths ? objPaths.ids.indexOf(id) : -1;
-    return j < 0 ? undefined : objPaths!.file.sample(j, t);
+    const f = objectPath(id);
+    return f ? f.op.file.sample(f.k, t) : undefined;
   }, a.pe, coli);
   game = {
     stage, scene, areas, sky: new Sky(readSkyTable(a.pe)), camFile, camIds: slot.ids, player, world, stepper, boxes,
