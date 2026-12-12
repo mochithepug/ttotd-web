@@ -339,6 +339,7 @@ export class FrameStepper {
     if (p.rankSave.seq !== this.rankSaveSeq) {
       this.rankSaveSeq = p.rankSave.seq;
       w.words?.saveRank(p.rankSave.n);
+      w.op2f = p.rankSave.n; // DAT_00a143a8
     }
     w.sceneryWords = p.sceneryWords;
     w.rain = p.rain;

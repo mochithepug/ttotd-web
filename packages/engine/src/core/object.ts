@@ -252,6 +252,8 @@ export interface World {
   civiliansSeen?: number;
   /** DAT_00a3e7ac: civilians saved (segment flag 0x10000000, FUN_00481060) — type 0x64's route. */
   civiliansSaved?: number;
+  /** DAT_00a143a8: the last event op 0x2f's value (Stage 6's arena piece reads it). */
+  op2f?: number;
   /** DAT_00839ca0: the low bytes of finished words' values (FUN_004b3b30) — type 0x65's route. */
   wordValueSum?: number;
   /** Start the screen shake for this many frames (DAT_00a3b84c = n — e.g. the boss body landing, 0x30). */

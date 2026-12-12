@@ -8,7 +8,7 @@
  * the path's length), 2 higher; its yaw the path's, or while +0x1354 is set the camera's yaw + 0x8000 (+0x1354 set and
  * cleared at fixed camera times of each path). Other camera paths leave it where it is. Drawn T · rotZ · rotY · rotX.
  */
-import { identity, rotateXLocal, rotateYLocal, rotateZLocal, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
+import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type SpawnRecord } from "@ttotd/formats";
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 
 type Vec3 = [number, number, number];
@@ -210,6 +210,149 @@ export class Stage5Car implements GameObject {
           const m = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(base, ...q.p), q.a[2]), q.a[1]), q.a[0]);
           this.items.push({ model: 0x8cb + i, world: m, group: 0xf });
         });
+      }
+    }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * Type 0x26 hp 5 — Stage 6's lift (`FUN_004863f0`): model 0x19c7. Camera path 0xed: at object path 0x1a4's start,
+ * doors 0xb35 / 0xb36 at (0, 6.5, 15.5); 0xee: on path 0x1a4 at the camera time (at most @00598b98), doors 0xb33 / 0xb34
+ * at (0, 6.5, −11.3); 0xef / 0x104: parked at (557.5, 2492.2, −9880.2) yaw 0x7555 (0x104 with the 0xb33 doors). Its
+ * floor display, two digits on each side (0xb05 / 0xb19 + tens, 0xb0f / 0xb23 + ones): 0xed 01; 0xee (t − 50) / 6 + 5;
+ * 0xef t / 6 + 36 below t 0x54, then 50; 0x104 50. Flag 0xe0 removes it.
+ */
+export class Stage6Lift implements GameObject {
+  dead?: boolean;
+  private pos: Vec3 = [0, 0, 0];
+  private angles: Vec3 = [0, 0, 0];
+  private items: DrawItem[] = [];
+
+  update(w: World) {
+    if (w.flags[0xe0]) {
+      this.dead = true;
+      return;
+    }
+    const cam = w.camPath, t = w.camTime;
+    let mode = 0, onPath = false, tt = 0;
+    const put = (time: number) => {
+      const s = w.path(0x1a4, time);
+      if (s) {
+        this.pos = [...s.pos];
+        this.angles = [...s.angles];
+      }
+    };
+    if (cam === 0xed) {
+      put(0);
+      mode = 1;
+    } else if (cam === 0xee) {
+      tt = Math.min(t, w.pe ? w.pe.i32(0x00598b98) : t);
+      put(tt);
+      mode = 2;
+      onPath = true;
+    } else if (cam === 0xef || cam === 0x104) {
+      this.pos = [557.5, f32(2492.2), f32(-9880.2)];
+      this.angles = [0, 0x7555, 0];
+      mode = cam === 0xef ? 3 : 4;
+    }
+    const [ax, ay, az] = this.angles;
+    const base = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...this.pos), az), ay), ax);
+    const at = (x: number, y: number, z: number) => translateLocal(base, f32(x), f32(y), f32(z));
+    this.items = [{ model: 0x19c7, world: base }];
+    if (cam === 0xed) this.items.push({ model: 0xb35, world: at(0, 6.5, 15.5) }, { model: 0xb36, world: at(0, 6.5, 15.5) });
+    if (onPath || cam === 0x104) this.items.push({ model: 0xb33, world: at(0, 6.5, -11.3) }, { model: 0xb34, world: at(0, 6.5, -11.3) });
+    let tens = 0, ones = 0;
+    if (mode === 1) ones = 1;
+    else if (mode === 2) {
+      const n = Math.trunc((tt - 0x32) / 6) + 5;
+      [tens, ones] = [Math.trunc(n / 10), n % 10];
+    } else if (mode === 3 && t < 0x54) {
+      const n = Math.trunc(t / 6) + 0x24;
+      [tens, ones] = [Math.trunc(n / 10), n % 10];
+    } else if (mode >= 3) [tens, ones] = [5, 0];
+    this.items.push(
+      { model: 0xb05 + tens, world: at(-6.4712, 26.4288, 14.8662) },
+      { model: 0xb0f + ones, world: at(-7.5321, 26.4152, 14.8665) },
+      { model: 0xb19 + tens, world: at(6.1895, 26.4288, -10.7128) },
+      { model: 0xb23 + ones, world: at(7.2504, 26.4152, -10.7116) },
+    );
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * Type 0x26 hp 6 / 7 — Stage 6's arena pieces (`FUN_004867c0`, draw `FUN_004869d0`, later `FUN_00486b90`), on object
+ * path @00518230[hp − 6] (0x1a5 / 0x1a6). By camera path: 0xf0 (and 0xf2 up to t 0x51d) at the path's time 1310, y +
+ * 0.5; 0xf2 from 0x51e on the path at the camera time (hp 6 closed from 0x578), from 0x629 y 2781.1 and held;
+ * 0x101–0x103 at the path's 1310, y 2790.1, then still (gone at 0x104); others hold. Drawn: hp 6 — 0x19c9 with 0xd72 at
+ * (153, 0, 0) and the beam 0x9d9 at (144.3, 8.33, −0.81) ×(0.1, 0.427, 43.4), or (closed) 0x19c8; on 0xf2 past t 0x56d a
+ * second 0x19c8 at (x, 2781.1, z + (t − 0x56e) · 0.5 + 50). hp 7 — 0x19c0, and at (752.9, its y, −9872.1) 0x81a
+ * before flag 0xf1, then 0x81c while the op-0x2f value (DAT_00a143a8) is 0.
+ */
+export class Stage6Piece implements GameObject {
+  dead?: boolean;
+  private pos: Vec3 = [0, 0, 0];
+  private closed = false;
+  private still = false;
+  private items: DrawItem[] = [];
+  private readonly hp: number;
+  private readonly path: number;
+
+  constructor(hp: number) {
+    this.hp = hp;
+    this.path = hp === 6 ? 0x1a5 : 0x1a6;
+  }
+
+  update(w: World) {
+    const cam = w.camPath, t = w.camTime;
+    const at = (time: number) => {
+      const s = w.path(this.path, time);
+      if (s) this.pos = [...s.pos];
+    };
+    if (this.still) {
+      if (cam === 0x104) {
+        this.dead = true;
+        this.items = [];
+        return;
+      }
+    } else if (cam === 0xf2 && t > 0x51d) {
+      if (t > 0x628) this.pos[1] = f32(2781.1);
+      else {
+        if (t > 0x577) this.closed = true;
+        at(Math.min(t, w.pathLength(this.path)));
+      }
+    } else if (cam === 0xf0 || cam === 0xf2) {
+      at(1310);
+      this.pos[1] = f32(this.pos[1] + 0.5);
+    } else if (cam >= 0x101 && cam <= 0x103) {
+      at(1310);
+      this.pos[1] = f32(2790.1);
+      this.still = true;
+    }
+    const base = translateLocal(identity(), ...this.pos);
+    this.items = [];
+    if (this.hp === 6) {
+      if (this.closed || this.still) this.items.push({ model: 0x19c8, world: base });
+      else {
+        this.items.push({ model: 0x19c9, world: base });
+        const p = translateLocal(base, 153, 0, 0);
+        this.items.push({ model: 0xd72, world: p });
+        this.items.push({ model: 0x9d9, world: scaleLocal(translateLocal(p, f32(-8.715), f32(8.3296), f32(-0.8076)), f32(0.1), f32(0.427), f32(43.415)) });
+      }
+      if (!this.still && cam === 0xf2 && t > 0x56d) this.items.push({ model: 0x19c8, world: translateLocal(identity(), this.pos[0], f32(2781.1), f32((t - 0x56e) * 0.5 + this.pos[2] + 50)) });
+    } else {
+      this.items.push({ model: 0x19c0, world: base });
+      if (!this.still) {
+        const m = translateLocal(identity(), f32(752.8753), this.pos[1], f32(-9872.09));
+        if (!w.flags[0xf1]) this.items.push({ model: 0x81a, world: m });
+        else if (!w.op2f) this.items.push({ model: 0x81c, world: m });
       }
     }
   }
