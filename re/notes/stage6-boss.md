@@ -25,5 +25,24 @@ tasks `FUN_00416dd0` (part index +0x131f 0–7, each with a word box, word flags
       the player (target the player's place, frames @004de1b4[rank], motion 0x9d, sound 0x1b25a9): each typed word
       counts +0x132c; reaching @004de1ae[players] stops it (flinch 0xb2, sounds 0x2225a9 / 0x1c25a9, sub 5); else at
       frame 0x2a it hits (FUN_004846d0(p, 1, 5)), rank − 3, then glides back (sub 3, motion 0xab → 0xa5) …
-- 4 `FUN_004149f0`, 5 `FUN_00415140`, 6 `FUN_00415c90`: not read yet (phase two, death, the end).
+  Typed words on the boss itself (FUN_00415f50, subs 1–5): hp − @004de15e[players] each, rank + 1 (FUN_00415f10),
+  its light flashes (1, 0.25, 0.5), sound 0x1625a9. Every frame: look at the player (FUN_004166f0), the bar, the draw,
+  aim height 5. The parts' table DAT_00a14860 (8 × 20 bytes: +1 active, +2 index, +3, +4 distance) — FUN_00416750
+  sorts it, FUN_004167e0 = none active.
+- 4 `FUN_004149f0` (phase two, below the record's hp +0xc): sub 0 glides to the next spot, then (flag DAT_00a11348)
+  words (0, {100, 300, 500, 600, 700}[pattern]) and a projectile task by pattern (0 FUN_00419350, 1 FUN_00419b10, 2
+  FUN_00419fb0, 3 / 4 FUN_0041a6f0; at the player's place + @004de2c0[pattern] turned to the boss's spot; word flags
+  0x30000008) → sub 4: motion 0xa6 → 0xad (sound 0x1225a9) → all parts active, motion 0xaf; all parts typed → 0xb0
+  (+0x34 | 0x10000) → 0xb1 (typed: flinch 0xb2) → all parts typed again → 0xae → 0xa5; 20 frames later hp above the
+  record's +0xe → sub 0 with the next pattern @004de1d4[pattern][rand % 10], else state 5.
+- 5 `FUN_00415140` (the last phase, from hp ≤ the record's +0xe): hp < 1 at any time → state 6 (+1500 points each,
+  motion 0xa1, sound 0x325a9, FUN_004158b0). Subs: 0 target = object path 0x1aa + spot at t 60 (FUN_00416600: the
+  path's point − (0, c, 0) taken relative to camera path 0xf2's eye at 1810, y − 15), 1 glide 40 frames, 2 motion 0xa6
+  → 0x9f (sounds 0x125a9 / 0x225a9) → 0xa0 (its light +0x1374 fades 60 frames) → motion 0xa4, joints' extras cleared,
+  FUN_00415880 (sound reset) and FUN_00415910 (a word task FUN_00415950; words group 8, budget −2); 3 on the path at
+  t (+@004de200[spot] a frame), each typed word counts and brings the next word; at @004de20c[spot] − c the box shows;
+  reaching it: typed ≥ @004de210[spot][players] → next spot (0–7), sound 0x2625a9, glide @004de210[spot] frames (sub
+  5); else sub 4: on to @004de208[spot] → it hits (FUN_004846d0(p, 1, 7)), rank − 3, sound 0x2725a9; past @004de204 →
+  next spot, sub 3.
+- 6 `FUN_00415c90`: not read yet (the death). Projectile tasks 0x419060–0x41ab80 (~7 KB) not read.
 Parts: `FUN_00416dd0` → `FUN_00416e90` / `FUN_00417050` / `FUN_004171e0` / `FUN_00417840` — not read yet.
