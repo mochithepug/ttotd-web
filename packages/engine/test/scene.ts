@@ -119,7 +119,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
       return propCache.get(key) ?? undefined;
     },
   };
-  const player = new EventPlayer(ef, { rules: readBlockRules(pe, stage - 1, 64, ef.blocks().length), dialogue: (id) => readDialogue(pe, id, 0), common, followBlocks, holdFrames, enemyCounts: () => ({ enemies: world.enemies, attackers: world.attackers, civilians: world.civilians ?? 0 }) });
+  const player = new EventPlayer(ef, { rules: readBlockRules(pe, stage - 1, 64, ef.blocks().length), dialogue: (id) => readDialogue(pe, id, 0), common, followBlocks, holdFrames, enemyCounts: () => ({ enemies: world.enemies, attackers: world.attackers, civilians: world.civilians ?? 0, aims: world.aims?.length ?? 0, camAimed: world.fightCamAimed ?? false }) });
   player.bands = readApproachBands(pe);
   const rng = new CrtRand();
   const hits: { frame: number; player: number; hit: number; damage: number }[] = [];

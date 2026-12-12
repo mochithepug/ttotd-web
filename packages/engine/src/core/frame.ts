@@ -210,7 +210,11 @@ export class FrameStepper {
     this.player = player;
     this.world = world;
     this.boxes = boxes;
-    this.sample = sample;
+    // FUN_0040e8b0: a path's roll (channel 6) only while event op 0x35's DAT_00a110b0 is set
+    this.sample = (id, t) => {
+      const c = sample(id, t);
+      return c && !player.cameraRoll && c.roll ? { ...c, roll: 0 } : c;
+    };
     this.fightCam = new FightCamera(pe);
     world.spawn = (rec, parent) => this.add(rec, parent);
     world.recordAt = (ptr) => this.player.recordAt(ptr);
@@ -323,6 +327,9 @@ export class FrameStepper {
     }
     w.sceneSkipped = enter && p.skip(); // skip_task: DAT_00a1112c for one frame
     p.holdWaits = !anyonePlaying(w);
+    // FUN_00452a30 / FUN_00452b60: moving fights pause while the shake is on (DAT_00a3b84c), except on screens 5 / 9 / 10
+    // / 11 (FUN_0047ed90)
+    p.shaking = this.shakeTimer > 0 && ![5, 9, 10, 11].includes(w.screen ?? 6);
     p.step();
     this.updateCamera();
     const b = this.body;

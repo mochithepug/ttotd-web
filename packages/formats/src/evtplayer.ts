@@ -59,7 +59,7 @@ export interface EvtPlayerOptions {
   /** Frames a fight (camera mode 0x21) lasts here when there is no gameplay (viewers); Infinity with gameplay. */
   holdFrames?: number;
   /** Enemy counts for event ops 0x43 / 0x44 (DAT_00a39546, DAT_00a3ba4a); none = 0 (viewers). */
-  enemyCounts?: () => { enemies: number; attackers: number; civilians?: number };
+  enemyCounts?: () => { enemies: number; attackers: number; civilians?: number; aims?: number; camAimed?: boolean };
   /** Route choice for branching blocks (index into the rule targets). */
   choice?: number;
   /** Game mode for 0x73 (DAT_00a3e760). */
@@ -422,6 +422,12 @@ export class EventPlayer {
    * ops do not pass. The port holds the interpreter (in a fight it is sitting at a wait anyway).
    */
   holdWaits = false;
+  /** DAT_00a110b0 (event op 0x35; 0 at each segment start, FUN_0044eab0): camera paths' roll channel is used. */
+  cameraRoll = 0;
+  /** DAT_00a3e76c (event op 0x37): moving fights' paths advance even during the screen shake. */
+  moveThroughShake = 0;
+  /** Set by the frame each frame: the screen shake is on (DAT_00a3b84c ≠ 0) on a screen that pauses for it. */
+  shaking = false;
 
   /**
    * The tutorial's jump (FUN_0049b820 …): DAT_00a11850 = `entry`, the script pointer = that entry of the block's list
@@ -580,6 +586,7 @@ export class EventPlayer {
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
           this.segmentStarts++; // FUN_0044eab0 also resets DAT_00a143b0 (the animation counter)
+          this.cameraRoll = 0; // FUN_0044eab0: DAT_00a110b0 = 0
           advance();
           break;
         case 0x2f:
@@ -955,6 +962,51 @@ export class EventPlayer {
           advance();
           break;
         }
+        case 0x12: {
+          // FUN_004203c0 ("ZXAT2"): op 0x0F's attack counts, the first + 1 with two players
+          for (let k = 1, i = 0; k < len / 4 && w(k) !== -1 && i < 3; k++, i++) this.attackCounts[i] = w(k);
+          if (this.opts.players === 2) this.attackCounts[0]!++;
+          this.add('other', `attack counts ${this.attackCounts.join(' ')} (op 0x12)`);
+          advance();
+          break;
+        }
+        case 0x64:
+        case 0x65:
+          // FUN_0044fa90 / FUN_0044fab0: op 0x61's word setup only with one / two players (DAT_00a3b844)
+          if ((op === 0x64 ? 1 : 2) === (this.opts.players ?? 1)) {
+            this.words = { group: w(1), budget: w(2), count: this.words.count + 1 };
+            this.add('other', `words: group ${w(1)}, time ${w(2)} (op 0x${op.toString(16)})`);
+          }
+          advance();
+          break;
+        case 0x35:
+          // FUN_0044f540: DAT_00a110b0 — FUN_0040e8b0 reads the paths' roll channel only while it is set
+          this.cameraRoll = w(1);
+          this.add('other', `camera roll ${w(1) ? 'on' : 'off'}`);
+          advance();
+          break;
+        case 0x37:
+          // FUN_0044f580: DAT_00a3e76c — 1: moving fights' paths go on through the shake (FUN_00452a30 / FUN_00452b60)
+          this.moveThroughShake = w(1);
+          this.add('other', `moving fights ${w(1) ? 'ignore' : 'pause for'} the shake`);
+          advance();
+          break;
+        case 0x47: {
+          // FUN_0044f890: yield once (DAT_00a3b860), then wait until the fight camera is back (DAT_00a3946f /
+          // DAT_00a3946d) and no object registered an aim (DAT_00a3f010 = 0); the hold while nobody plays as usual
+          if (!this.yieldFlag) {
+            this.yieldFlag = true;
+            this.add('flow', 'wait until the fight camera is back and no enemy is aimed at');
+            return;
+          }
+          const c = this.opts.enemyCounts?.();
+          // (DAT_00a3946f: FUN_0040cfe0 — no aims and the held fight's look back on the path's target; DAT_00a3946d:
+          // the fight camera done)
+          if (!((this.fightDone || c?.camAimed) && (c?.aims ?? 0) === 0)) return;
+          this.yieldFlag = false;
+          advance();
+          break;
+        }
         case 0x0f: {
           // the list until −1 overwrites the counts from the first
           for (let k = 1, i = 0; k < len / 4 && w(k) !== -1 && i < 3; k++, i++) this.attackCounts[i] = w(k);
@@ -1126,7 +1178,8 @@ export class EventPlayer {
       if (s && s.fight !== undefined) {
         // Moving fights (FUN_00452a30 / FUN_00452b60): the stored path's time advances by one a frame
         if (s.fightKind === 6 || s.fightKind === 7) {
-          if (s.fightKind === 6 ? s.t < s.to : s.t <= s.to) s.t++;
+          // (paused during the screen shake unless op 0x37 set DAT_00a3e76c)
+          if ((s.fightKind === 6 ? s.t < s.to : s.t <= s.to) && (this.moveThroughShake === 1 || !this.shaking)) s.t++;
           this.timer = s.t;
           this.remaining = s.to - s.t;
         } else this.remaining = -1; // FUN_004526f0: DAT_00a39468 = −1
