@@ -275,7 +275,8 @@ export class PlacedEffect implements GameObject {
 }
 
 /**
- * Type 0x33 hp 7 / 8 / 9 (Stage 5):
+ * Type 0x33 hp 7 / 8 / 9 (Stage 5), 12 / 13 (Stage 6: `FUN_00422940` hp 8's with sound 0x2725a9 first; `FUN_00422a40` hp
+ * 9's without its first sound):
  *   7 `FUN_00422590` — a sound list in the record data: 8-byte entries {i16 mode (0: after n frames, 1: at camera time
  *     n), i16 n, u32 sound}; each plays (FUN_00495660) and the next follows; mode −1 ends it.
  *   8 `FUN_004226e0` — an explosion: sound 0x1523a9, 20 frames later 0x2f16a9; flipbook 0x17fe…0x1839 at T · rotY ·
@@ -326,9 +327,9 @@ export class Effect33 implements GameObject {
       }
       return;
     }
-    if (this.hp === 8) {
+    if (this.hp === 8 || this.hp === 12) {
       if (this.state === 0) {
-        w.sound?.(0x1523a9);
+        w.sound?.(this.hp === 8 ? 0x1523a9 : 0x2725a9);
         this.state = 1;
         this.t = 0x14;
         this.model = 0x17fd;
@@ -342,7 +343,7 @@ export class Effect33 implements GameObject {
       }
     } else {
       if (this.state === 0) {
-        w.sound?.(0x723a9);
+        if (this.hp === 9) w.sound?.(0x723a9);
         this.state = 1;
         this.t = 0;
         this.model = 0x1d70;

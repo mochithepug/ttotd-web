@@ -144,7 +144,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (!rec.pos || !rec.tail) return undefined;
       if (rec.hp === 1 && rec.tail.byteLength >= 0x3c) return new Boat(rec, w);
       if (rec.hp === 3 || rec.hp === 5) return new PlacedEffect(rec);
-      if (rec.hp === 7 || rec.hp === 8 || rec.hp === 9) return new Effect33(rec); // Stage 5's sounds / explosion / fire
+      if ([7, 8, 9, 12, 13].includes(rec.hp)) return new Effect33(rec); // Stage 5's sounds / explosion / fire
       return rec.hp === 4 || rec.hp === 2 ? new Furniture(rec) : undefined;
     case 0x52:
       return rec.pos ? new Mouse(rec, w) : undefined;
