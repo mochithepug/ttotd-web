@@ -1,0 +1,29 @@
+# Stage 6 final boss — type 0x2d kind 1 (decoding in progress, not yet ported)
+
+Set-up `FUN_004134f0` (kind 1): skeleton 0x4c, motion record extra +2 from frame +4, draw hook `FUN_00416110` (each
+joint model plus paired overlay models 0x7e3→0x7fe … at alpha +0x1374); the book `FUN_004253d0(@00598cc8)`; eight part
+tasks `FUN_00416dd0` (part index +0x131f 0–7, each with a word box, word flags 0x38000008, owner table entry). Task
+`FUN_00413700` (+0x194 & ~0x200 each frame) → states @00598ca8[+0x1314]:
+- 0 `FUN_00413730` (camera path 0xf2): before t 0x51e on object path 0x1a6 at 1310 (x 752.9, z −9872.1, y path + c),
+  then on 0x1a6 at the camera time (≤ @00598ba0), angles (0x8000, 0xa20, 0); past 0x628 held; at 0x667 a task
+  FUN_00416900; at flag 0xf1 yaw 0x8a20, y − c, → 1.
+- 1 `FUN_00413850`: on object path 0x1a7 at the camera time (≤ @00598ba4); motion 0xa3 → 0xa5 (blend 20); at camera
+  time @005988d0 flag 0xf2, → 2.
+- 2 `FUN_00413940`: frames: 0xa0 sound 0x1225a9, 0xf0 sound 0x25a9, at @005988d8: hp from record +10, life bar,
+  enemies / attackers + 1, sound 0x1425a9, +0x34 | 0x100, pattern +0x1324 = 1, rank +0x1328 = get_rank, spot index
+  +0x1354 through the five spots @004de168 (x, y, z ×5) → 3.
+- 3 `FUN_00413ab0` (each frame FUN_00415f50 → typed flag): sub 0 glides 40 frames to the next spot (+0x1358 previous),
+  then sub = the pattern +0x1324, motion 0xa6. Patterns:
+  1 — motion 0xa6 → 0xa7 (at frame 0x37 sound 0x125a9, words (0, 0x15e)); at 0xa7's end FUN_00416750 (the parts
+      appear) and the players' targets set, motion 0x99; typed (FUN_00415f50) → flinch 0xb2 (sound 0x2225a9) back to
+      0x99; FUN_004167e0 (all parts typed?) → motion 0xa8 (+0x34 | 0x100); 0xa8 frame 0x26 → 0xa5; 20 frames later: hp
+      at or below the record's +0xc → state 4 (sound 0x1425a9, glide target the spot), else back to sub 0 with a new
+      pattern from @004de1a4.
+  2 — motion 0xa9 (frame 0x1e: words (0, 0x96), sounds), then 0x9b; typed → flinch; parts all typed → motion 0xaa →
+      0xa5 → as above (the next pattern from @004de1d4[rand & 3][rand % 10] when moving to state 4).
+  3 — motion 0xac (frame 0xb sounds; flags), frame 0x37 sound 0x1625a9; words (0, 0x352); at 0xac's end it charges at
+      the player (target the player's place, frames @004de1b4[rank], motion 0x9d, sound 0x1b25a9): each typed word
+      counts +0x132c; reaching @004de1ae[players] stops it (flinch 0xb2, sounds 0x2225a9 / 0x1c25a9, sub 5); else at
+      frame 0x2a it hits (FUN_004846d0(p, 1, 5)), rank − 3, then glides back (sub 3, motion 0xab → 0xa5) …
+- 4 `FUN_004149f0`, 5 `FUN_00415140`, 6 `FUN_00415c90`: not read yet (phase two, death, the end).
+Parts: `FUN_00416dd0` → `FUN_00416e90` / `FUN_00417050` / `FUN_004171e0` / `FUN_00417840` — not read yet.
