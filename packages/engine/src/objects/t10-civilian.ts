@@ -126,6 +126,7 @@ export class Civilian implements GameObject {
     }
     w.civilians = (w.civilians ?? 0) + 1; // FUN_0047fa70: DAT_00a3e7a8 + 1
     if (pe) this.run(w, civilianStartScript(pe, this.kind));
+    if (!(this.segFlags & 0x8000000)) w.civiliansSeen = (w.civiliansSeen ?? 0) + 1; // FUN_0047fa70: DAT_00a110b8 + 1
     // attackers (FUN_00420050 each), hp scaled by rank
     for (const c of rec.children ?? []) {
       const pct = pe ? civilianAttackerHpPercent(pe, w.words?.effectiveRank ?? 0) : 100;
@@ -319,6 +320,7 @@ export class Civilian implements GameObject {
         this.flags = this.segFlags & 0x40000 ? (this.flags & ~0x10000) >>> 0 : (this.flags | 0x10000) >>> 0;
         if (this.segFlags & 0x10000000) {
           w.rescues = (w.rescues ?? 0) + 1; // DAT_00a3b380[stage] + 1 (×150 in the result; the +400 counts nothing)
+          w.civiliansSaved = (w.civiliansSaved ?? 0) + 1; // FUN_00481060: DAT_00a3e7ac + 1
           this.log.push('rescued');
           this.segFlags = (this.segFlags & ~0x10000000) >>> 0;
         }

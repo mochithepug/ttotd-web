@@ -322,6 +322,7 @@ export class WordBox {
       // FUN_004b3b30: the PERFECT count; FUN_0040aa90's first frame: the rank and its popup at the box
       const challenge = ((w.typingFlags ?? 0) & 0x20) !== 0;
       this.hud?.wordFinished(this.missed, challenge);
+      w.wordValueSum = (w.wordValueSum ?? 0) + (this.value & 0xff); // FUN_004b3b30: DAT_00839ca0 + box +0x9c (byte)
       const rank = this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge) ?? 5;
       // FUN_0040aa90 → FUN_00484d10: the word's points and its rank bonus (core/stats.ts)
       wordFinishedPoints(statsOf(w, 0), this.value, rank, this.owner.wordFlags);

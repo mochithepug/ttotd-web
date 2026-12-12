@@ -248,6 +248,12 @@ export interface World {
   stats?: import('./stats.ts').PlayerStats[];
   /** Civilians rescued this stage (DAT_00a3b380[stage]; ×150 in the result). */
   rescues?: number;
+  /** DAT_00a110b8: civilians that appeared (FUN_0047fa70, unless segment flag 0x8000000) — type 0x64's route. */
+  civiliansSeen?: number;
+  /** DAT_00a3e7ac: civilians saved (segment flag 0x10000000, FUN_00481060) — type 0x64's route. */
+  civiliansSaved?: number;
+  /** DAT_00839ca0: the low bytes of finished words' values (FUN_004b3b30) — type 0x65's route. */
+  wordValueSum?: number;
   /** Start the screen shake for this many frames (DAT_00a3b84c = n — e.g. the boss body landing, 0x30). */
   shakeStart?: number;
   /** Start the shake only if none is running ("if (DAT_00a3b84c == 0) DAT_00a3b84c = n" — the boss body's steps). */
