@@ -168,3 +168,71 @@ export class Door13 implements GameObject {
     return this.items;
   }
 }
+
+/**
+ * Door hp 12 (`FUN_00464ee0` → task `FUN_00466c60`, Stage 6): model data +4, its collision mesh data +8 (flags 0x51). It
+ * slides along the angle π/2 by (data +0x10) a frame — once flag data +0x20 is set — until it has gone data +0x14; flag
+ * data +0x21 or camera path 0xf0 time 0x35c removes it. The lift's doors (models 0xb33–0xb36) are placed in the lift's
+ * frame — T(557.5, −57.8 in block 0 else 2492.2, −9880.2) · rotY(0x7555) — turned 0x7555 and slide along 4.4506 rad.
+ * Not ported: model 0x1950's light model 0x17e4 and the mesh flag sweep on its first frame.
+ */
+export class Door12 implements GameObject {
+  dead?: boolean;
+  flags = 0x51;
+  collision?: { mesh: number; matrix: Mat4; owner: Door12 };
+  private readonly pos: Vec3;
+  private readonly yaw: number;
+  private readonly model: number;
+  private readonly mesh: number;
+  private readonly v: [number, number];
+  private readonly dist: number;
+  private gone = 0;
+  private readonly openFlag: number;
+  private readonly goFlag: number;
+  private items: DrawItem[] = [];
+
+  constructor(rec: SpawnRecord, w: World) {
+    const t = rec.tail!;
+    const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
+    this.model = dv.getInt32(4, true);
+    this.mesh = dv.getInt32(8, true);
+    const step = dv.getInt32(0x10, true);
+    this.dist = dv.getInt32(0x14, true);
+    this.openFlag = (t[0x20]! << 24) >> 24;
+    this.goFlag = (t[0x21]! << 24) >> 24;
+    let p = [...(rec.pos ?? [0, 0, 0])] as Vec3, yaw = 0, a = Math.PI / 2;
+    if (this.model >= 0xb33 && this.model <= 0xb36) {
+      const lift = rotateYLocal(translateLocal(identity(), 557.5, w.block === 0 ? f32(-57.8) : f32(2492.2), f32(-9880.2)), 0x7555);
+      const q = translateLocal(lift, ...p);
+      p = [q[12]!, q[13]!, q[14]!];
+      yaw = 0x7555;
+      a = 4.450557634652459;
+    }
+    this.pos = p;
+    this.yaw = yaw;
+    this.v = [f32(Math.sin(a) * step), f32(Math.cos(a) * step)];
+  }
+
+  update(w: World) {
+    if ((this.goFlag >= 0 && w.flags[this.goFlag]) || (w.camPath === 0xf0 && w.camTime === 0x35c)) {
+      this.dead = true;
+      this.collision = undefined;
+      this.items = [];
+      return;
+    }
+    if (this.openFlag >= 0 && w.flags[this.openFlag]) {
+      this.gone = f32(this.gone + Math.hypot(this.v[0], this.v[1]));
+      if (Math.abs(this.gone) < this.dist) {
+        this.pos[0] = f32(this.pos[0] + this.v[0]);
+        this.pos[2] = f32(this.pos[2] + this.v[1]);
+      }
+    }
+    const m = rotateYLocal(translateLocal(identity(), ...this.pos), this.yaw);
+    this.items = [{ model: this.model, world: m }];
+    if (this.mesh !== -1) this.collision = { mesh: this.mesh >>> 0, matrix: m, owner: this };
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}

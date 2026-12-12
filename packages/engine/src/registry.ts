@@ -25,7 +25,8 @@ import { Figure2d } from './objects/t2d-figure.ts';
 import { RouteSetter } from './objects/t64-route.ts';
 import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
 import { createStage4Prop } from './objects/t41-stage4.ts';
-import { createStage5Prop, Door13 } from './objects/t41-stage5.ts';
+import { createStage5Prop, Door12, Door13 } from './objects/t41-stage5.ts';
+import { createStage6Prop } from './objects/t41-stage6.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
@@ -181,6 +182,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (rec.hp === 2) w.addObject?.(new Door(rec, w.pe, 1));
       if (rec.hp === 15) return createDoorBox(rec, w, w.pe); // FUN_004651b0: a breakable box
       if (rec.hp === 13) return new Door13(rec); // FUN_00465080: a rising door (Stage 5)
+      if (rec.hp === 12) return new Door12(rec, w); // FUN_00464ee0: a sliding door (Stage 6)
       if ([9, 10, 11].includes(rec.hp)) return createDoor3(rec, w); // Stage 3's
       return [0, 1, 2, 3, 4, 17].includes(rec.hp) ? new Door(rec, w.pe) : createDoor2(rec, w);
     case 0x41:
@@ -194,7 +196,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
         createBarrelStack(rec, w, w.pe);
         return undefined;
       }
-      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe) ?? createStage3Prop(rec, w, w.pe) ?? createStage4Prop(rec, w, w.pe) ?? createStage5Prop(rec, w, w.pe);
+      return createScenery(rec, w, w.pe) ?? createStage2Prop(rec, w, w.pe) ?? createStage3Prop(rec, w, w.pe) ?? createStage4Prop(rec, w, w.pe) ?? createStage5Prop(rec, w, w.pe) ?? createStage6Prop(rec, w, w.pe);
   }
   return undefined;
 }
