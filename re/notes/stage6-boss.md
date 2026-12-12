@@ -45,4 +45,18 @@ tasks `FUN_00416dd0` (part index +0x131f 0–7, each with a word box, word flags
   5); else sub 4: on to @004de208[spot] → it hits (FUN_004846d0(p, 1, 7)), rank − 3, sound 0x2725a9; past @004de204 →
   next spot, sub 3.
 - 6 `FUN_00415c90`: not read yet (the death). Projectile tasks 0x419060–0x41ab80 (~7 KB) not read.
-Parts: `FUN_00416dd0` → `FUN_00416e90` / `FUN_00417050` / `FUN_004171e0` / `FUN_00417840` — not read yet.
+- Last phase's answers (`FUN_00415950` → three tasks `FUN_00415a50`, word flags 0x34100008, view x −200·k, y (−120 +
+  80i)·k, z −40): they slide in like Stage 4's chain boxes; shown once the question (FUN_004b1aa0, group 8 entry 0) is
+  in; danger by the path's progress; typed → the boss hp − 22 (31 two players) and a hit on it, every box cleared.
+- 6 `FUN_00415c90` (the death): enemies / attackers − 1, the fight camera done; on camera path 0xf5 along object path
+  0x1a8 at the camera time (to 200; motion 0xa3 from 0xc at t 100); at 200 an effect task FUN_00416990; 30 frames
+  later gone (+0x1370 = 4).
+Tables: @004de15e hp per own word by players {0, 12, 7}; spots @004de168 ×5; @004de1a4 / @004de1d4 next patterns;
+@004de1ae words to stop the charge {0, 1, 1}; @004de1b4 charge frames by rank (370 … 190); runs @004de200 ×8 (0x18
+bytes: step, end, hit at, box at, i16 glide, i16[players] answers needed); @004de2c0 projectile offsets ×5.
+Parts (`FUN_00416dd0` → `FUN_00416e00` → states @00598d08): 0 FUN_00416e30 wait for the boss (+0x1370 ≠ 0), placed
+(FUN_00418ee0, y −15); 1 FUN_00416e90 the appearance (240 frames: flipbooks 0x1a70 − n % 33 ×0.5 from frame 10, 0x16e4
++ n % 24 ×(0.4, 4, 0.4) frames 200–229, fading in); 2 FUN_00417050 hovering (typed: FUN_00419060, active cleared,
+sound 0x1116a9), switching by the boss's pattern when its +0x1370 = 2 (1 → 3, 2 → 4, 3 → 5, 4 → 6, 5 → 7) and to 8
+when it is 4; 3–8 FUN_004171e0 / FUN_00417840 / FUN_004183f0 / FUN_00418830 / FUN_00418bb0 / FUN_00418d40 — not
+read yet. Projectile tasks (phase two) 0x419060–0x41ab80 — not read yet.
