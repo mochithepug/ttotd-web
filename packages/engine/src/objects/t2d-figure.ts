@@ -2,12 +2,14 @@
  * Type 0x2d (set-up `FUN_004134f0`; skeleton 0x4c, motion record extra +2 from frame +4, rig order 5, draw hook
  * `FUN_00416110`: each joint model and, for some, a paired overlay). Kind 0 (`FUN_00415e80`, Stage 5 block 0): a
  * figure standing at (752.9, 2595, −9872.1), angles (0x8000, 0xfaa8, 0), drawn unless the title card is up
- * (FUN_00416040: under its own light, its colour fading in by 0.01 a frame — not ported); gone at the record's camera cue
- * (extra +6 path, +8 time). Kind 1 (the boss with its book and typable parts) is Stage 6's — not ported here.
+ * (FUN_00416040: under its own light, its colour fading in by 0.01 a frame — not ported; the hook's overlays as
+ * t2d-boss6.ts boss6Overlays); gone at the record's camera cue
+ * (extra +6 path, +8 time). Kind 1 (the boss with its book and typable parts) is Stage 6's — t2d-boss6.ts.
  */
 import type { SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { boss6Overlays } from './t2d-boss6.ts';
 
 const f32 = Math.fround;
 
@@ -35,7 +37,7 @@ export class Figure2d implements GameObject {
     }
     if (w.titleUp) return;
     this.rig.pose(this.place);
-    this.items = this.rig.draw();
+    this.items = boss6Overlays(this.rig.draw(), w.frame);
     this.rig.counter++;
   }
 

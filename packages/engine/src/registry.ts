@@ -22,6 +22,7 @@ import { createType45 } from './objects/t45-boss3.ts';
 import { Stage4Boss } from './objects/t19-boss4.ts';
 import { Stage5Boss } from './objects/t32-boss5.ts';
 import { Figure2d } from './objects/t2d-figure.ts';
+import { Stage6Boss } from './objects/t2d-boss6.ts';
 import { RouteSetter } from './objects/t64-route.ts';
 import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
 import { createStage4Prop } from './objects/t41-stage4.ts';
@@ -79,7 +80,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // FUN_00423e50 / FUN_00423ee0: the route for the script's next branch
       return new RouteSetter(rec);
     case 0x2d:
-      // FUN_004134f0: kind 0 a standing figure (Stage 5's opening); kind 1 (Stage 6's boss) not ported
+      // FUN_004134f0: kind 0 a standing figure (Stage 5's opening); kind 1 the Stage 6 final boss
+      if (rec.kind === 1) return rec.tail && rec.tail.byteLength >= 0x10 && w.skeletons[0x4c] && w.pe ? new Stage6Boss(rec, w) : undefined;
       return rec.kind === 0 && rec.tail && rec.tail.byteLength >= 10 && w.skeletons[0x4c] ? new Figure2d(rec, w) : undefined;
     case 0x32:
       // FUN_00470a20: the Stage 5 boss

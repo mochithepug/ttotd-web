@@ -34,6 +34,11 @@ export class WordDeck {
   fileEntry(i: number): WordEntry | undefined {
     return this.category === 2 ? this.file[i] : undefined;
   }
+  /**
+   * DAT_00a3bacc with DAT_00a3bac0 & 0x104 (the Stage 6 boss's answers, FUN_00415910): boxes of category 2 (or word
+   * flag 0x2000000) take the loaded file's entries in order from this index; 0 off (and off once the file runs out).
+   */
+  ordered = 0;
   /** DAT_00839c94: boxes keep the default category. */
   private forceDefault = false;
   /** Last 16 picked indexes (DAT_00839cc4) and the write position (DAT_00839d04). */
@@ -221,6 +226,16 @@ export class WordDeck {
     const { category, flags } = this.categoryFor(ownerFlags, hp);
     const list = this.list(category);
     if (!list.length) return undefined;
+    // FUN_004b1f80 with DAT_00a3bac0 & 0x104: the next entry in order (FUN_004b3f80(category, DAT_00a3bacc++))
+    if (this.ordered > 0 && (category === 2 || ownerFlags & 0x2000000)) {
+      const e = list[this.ordered];
+      if (e) {
+        this.ordered++;
+        this.slots[slot] = firstKey(e);
+        return { entry: e, category };
+      }
+      this.ordered = 0;
+    }
     // Drill mode's one-key words: rand % 75 — up to 25 a letter as usual; 26–43 a digit 1–9 (@0058eee8), 44–53 one of
     // 0 ( ) * : (@0058ef58), 54–74 one of * : $ ? ! % # (@0058ef7c) — if no other box starts with it
     if (category === 0 && drillKeys) {

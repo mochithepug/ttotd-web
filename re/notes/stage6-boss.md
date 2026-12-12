@@ -1,4 +1,4 @@
-# Stage 6 final boss — type 0x2d kind 1 (decoding in progress, not yet ported)
+# Stage 6 final boss — type 0x2d kind 1 (ported: packages/engine/src/objects/t2d-boss6.ts)
 
 Set-up `FUN_004134f0` (kind 1): skeleton 0x4c, motion record extra +2 from frame +4, draw hook `FUN_00416110` (each
 joint model plus paired overlay models 0x7e3→0x7fe … at alpha +0x1374); the book `FUN_004253d0(@00598cc8)`; eight part
@@ -6,9 +6,9 @@ tasks `FUN_00416dd0` (part index +0x131f 0–7, each with a word box, word flags
 `FUN_00413700` (+0x194 & ~0x200 each frame) → states @00598ca8[+0x1314]:
 - 0 `FUN_00413730` (camera path 0xf2): before t 0x51e on object path 0x1a6 at 1310 (x 752.9, z −9872.1, y path + c),
   then on 0x1a6 at the camera time (≤ @00598ba0), angles (0x8000, 0xa20, 0); past 0x628 held; at 0x667 a task
-  FUN_00416900; at flag 0xf1 yaw 0x8a20, y − c, → 1.
+  FUN_00416900; at flag 0x31 (DAT_00a396f1; event op 0x48 0x31) yaw 0x8a20, y − 38, → 1.
 - 1 `FUN_00413850`: on object path 0x1a7 at the camera time (≤ @00598ba4); motion 0xa3 → 0xa5 (blend 20); at camera
-  time @005988d0 flag 0xf2, → 2.
+  time @005988d0 flag 0x32 (DAT_00a396f2), → 2.
 - 2 `FUN_00413940`: frames: 0xa0 sound 0x1225a9, 0xf0 sound 0x25a9, at @005988d8: hp from record +10, life bar,
   enemies / attackers + 1, sound 0x1425a9, +0x34 | 0x100, pattern +0x1324 = 1, rank +0x1328 = get_rank, spot index
   +0x1354 through the five spots @004de168 (x, y, z ×5) → 3.
@@ -44,7 +44,6 @@ tasks `FUN_00416dd0` (part index +0x131f 0–7, each with a word box, word flags
   reaching it: typed ≥ @004de210[spot][players] → next spot (0–7), sound 0x2625a9, glide @004de210[spot] frames (sub
   5); else sub 4: on to @004de208[spot] → it hits (FUN_004846d0(p, 1, 7)), rank − 3, sound 0x2725a9; past @004de204 →
   next spot, sub 3.
-- 6 `FUN_00415c90`: not read yet (the death). Projectile tasks 0x419060–0x41ab80 (~7 KB) not read.
 - Last phase's answers (`FUN_00415950` → three tasks `FUN_00415a50`, word flags 0x34100008, view x −200·k, y (−120 +
   80i)·k, z −40): they slide in like Stage 4's chain boxes; shown once the question (FUN_004b1aa0, group 8 entry 0) is
   in; danger by the path's progress; typed → the boss hp − 22 (31 two players) and a hit on it, every box cleared.
@@ -64,5 +63,31 @@ index +2 = time / @004de368[rank]) fly at the player — to a point 2.5 in front
 to their place in 30 frames; else a hit (FUN_004846d0(p, 1, 7)), the boss's rank − 3, the players' grace 180; then
 wait for +0x1370 = 1 → state 2. 4 FUN_00417840 (pattern 2): the parts pair up (odd ones move to their even neighbour's place over 10
 frames; the even one grows a beam 0x75e + n towards its pair for 40 frames, then the pair is active with a word,
-radius 2.7), then fly at the player like state 3 (@004de3a8[rank] frames, sound 0xe25a9). 5–8 / FUN_004183f0 / FUN_00418830 / FUN_00418bb0 / FUN_00418d40 — not
-read yet. Projectile tasks (phase two) 0x419060–0x41ab80 — not read yet.
+radius 2.7), then fly at the player like state 3 (@004de3a8[rank] frames, sound 0xe25a9). 5 FUN_004183f0 (pattern 3, the charge): the parts gather onto the
+boss's joint 5 over 40 frames (active, hidden while there), and when its +0x1370 = 1 leave one every 3 frames and
+glide back to their places over 40 → state 2. 6 FUN_00418830 (phase two): to their saved
+place over 10 frames (inactive), wait for the boss's +0x1370 = 3, hidden while the projectile is out (DAT_00a11348),
+then from joint 4 back to the ring over 20 frames (inactive) → state 2 at +0x1370 = 1. 7 FUN_00418bb0 (the last phase):
+the ring spins 2 (+0x1370 = 2) or 1 (3) a frame; flipbooks 0x1a50 + n % 24 ×0.8 with the boss's +0x135c, 0x16e4 + n %
+24 ×(0.4, 4, 0.4) with +0x1360; +0x1370 = 4 → 8 FUN_00418d40 (gone).
+The ring (FUN_00418ee0): P = joint 0 · (2.3121, 0.1097, 0); T(P) · rotY(boss yaw) · rotX(boss pitch) · rotZ(a) ·
+rotY(trunc((a − 0x4000) · 1.75 + 4096)) · (0, 0, d) for a = (index · 16 + spin) · 0x200 (unmasked; the other branch, for
+a in [0xc000, 0x4000), is dead).
+Projectiles (phase two, word flags 0x30000008, all wait for the boss's +0x1370 = 3; typed (FUN_00419ec0): the boss hp −
+2 · @004de15e[players], rank + 1, sound 0x1117a9; done: the boss's 0x10000 cleared, DAT_00a11348 = 0):
+- 0 FUN_00419350 / FUN_00419440 (skeleton 0x4d motion 0x445, with a second model skeleton 0x4e motion 0xf): object
+  path 0x1b4 + rand & 1 from @004de424[i] (70 / 56) to @00598a90[i] (130 / 120) at @00598d2c[rank] a frame, in the frame
+  T(player) · rotY · rotX (player − boss) · T(0, 0, −10) (FUN_00419770); 30 frames gliding there first (box | 0x4200);
+  past the end it hits (1, 7), rank − 3.
+- 1 FUN_00419b10 / FUN_00419bb0 (skeleton 0x4f motion 0x35): 30 frames, then at motion frame 0x23 it leaps (vy 4,
+  gravity −0.068, towards the player at (distance − c) · −0.0077 × @00598d6c[rank]); lands below the player's y + c →
+  hits (1, 6).
+- 2 FUN_00419fb0 / FUN_0041a050 (skeleton 0x50 motion 0x3d): 30 frames, then eases to the player in @004de3e4[rank]
+  frames (sound 0x3f25a9); within 130 → sound 0x4125a9, its attack motion; frame 0x32 hits (1, 9).
+- 3 / 4 FUN_0041a6f0 / FUN_0041a790 (skeleton 0x51 motion 0x7b): likewise in @004de404[rank] frames, within 50; hits
+  (1, 8).
+The last phase's answers take the loaded file's entries 1, 2, 3 in order: FUN_00415910 sets DAT_00a3bac0 | 0x104 and
+DAT_00a3bacc = 1, and FUN_004b1f80 then hands category-2 boxes FUN_004b3f80(2, DAT_00a3bacc++) until an empty entry.
+The draw hook FUN_00416110: each joint's model with alpha +0x1374 and, for 0x7e3/4, 0x7ea–0x7ee, 0x7f1–0x7f4, 0x7f8–0x7fb,
+the overlay model + 0x1b; 0x7f4 also 0x817 and the orb 0x7c2 at joint · (2.3121, 0.1097, 0) · rotX(0x4000) · rotZ(n ·
+65536 / 60) (with +0x1368 a second flipbook 0x7c3 + n % 30); 0x7f9 by +0x1364: 0x814, or 0x786 + n growing / shrinking.
