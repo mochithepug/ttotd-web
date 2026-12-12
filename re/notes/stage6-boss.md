@@ -58,5 +58,11 @@ Parts (`FUN_00416dd0` → `FUN_00416e00` → states @00598d08): 0 FUN_00416e30 w
 (FUN_00418ee0, y −15); 1 FUN_00416e90 the appearance (240 frames: flipbooks 0x1a70 − n % 33 ×0.5 from frame 10, 0x16e4
 + n % 24 ×(0.4, 4, 0.4) frames 200–229, fading in); 2 FUN_00417050 hovering (typed: FUN_00419060, active cleared,
 sound 0x1116a9), switching by the boss's pattern when its +0x1370 = 2 (1 → 3, 2 → 4, 3 → 5, 4 → 6, 5 → 7) and to 8
-when it is 4; 3–8 FUN_004171e0 / FUN_00417840 / FUN_004183f0 / FUN_00418830 / FUN_00418bb0 / FUN_00418d40 — not
+when it is 4; 3 FUN_004171e0 (pattern 1): with the boss's +0x1370 = 3, the active parts in their sorted order (the order
+index +2 = time / @004de368[rank]) fly at the player — to a point 2.5 in front of the camera at their screen place — in
+@004de388[rank] frames, the word shown until 10 frames from the end (sound 0x1125a9, FUN_00419180 trail); typed → back
+to their place in 30 frames; else a hit (FUN_004846d0(p, 1, 7)), the boss's rank − 3, the players' grace 180; then
+wait for +0x1370 = 1 → state 2. 4 FUN_00417840 (pattern 2): the parts pair up (odd ones move to their even neighbour's place over 10
+frames; the even one grows a beam 0x75e + n towards its pair for 40 frames, then the pair is active with a word,
+radius 2.7), then fly at the player like state 3 (@004de3a8[rank] frames, sound 0xe25a9). 5–8 / FUN_004183f0 / FUN_00418830 / FUN_00418bb0 / FUN_00418d40 — not
 read yet. Projectile tasks (phase two) 0x419060–0x41ab80 — not read yet.
