@@ -273,3 +273,92 @@ export class PlacedEffect implements GameObject {
     return [];
   }
 }
+
+/**
+ * Type 0x33 hp 7 / 8 / 9 (Stage 5):
+ *   7 `FUN_00422590` — a sound list in the record data: 8-byte entries {i16 mode (0: after n frames, 1: at camera time
+ *     n), i16 n, u32 sound}; each plays (FUN_00495660) and the next follows; mode −1 ends it.
+ *   8 `FUN_004226e0` — an explosion: sound 0x1523a9, 20 frames later 0x2f16a9; flipbook 0x17fe…0x1839 at T · rotY ·
+ *     rotX · rotZ (record angles) · ×10, gone at its end.
+ *   9 `FUN_004227f0` — a fire: sound 0x723a9; flipbook 0x1d71…0x1d98 looping, ×10; the record data {i16 mode, i16 n}
+ *     ends it (after n frames / at camera time n) with sound 0x823a9.
+ */
+export class Effect33 implements GameObject {
+  dead?: boolean;
+  private state = 0;
+  private t = 0;
+  private entry = 0;
+  private model = 0;
+  private items: DrawItem[] = [];
+  private readonly hp: number;
+  private readonly tail: Uint8Array;
+  private readonly pos: Vec3;
+  private readonly ang: Vec3;
+
+  constructor(rec: SpawnRecord) {
+    this.hp = rec.hp;
+    this.tail = rec.tail ?? new Uint8Array(0);
+    this.pos = [...(rec.pos ?? [0, 0, 0])] as Vec3;
+    this.ang = [...(rec.angles ?? [0, 0, 0])] as Vec3;
+  }
+
+  private i16(o: number) {
+    return o + 2 <= this.tail.byteLength ? new DataView(this.tail.buffer, this.tail.byteOffset).getInt16(o, true) : -1;
+  }
+  private u32(o: number) {
+    return o + 4 <= this.tail.byteLength ? new DataView(this.tail.buffer, this.tail.byteOffset).getUint32(o, true) : 0;
+  }
+  /** {mode, n} at `o` reached this frame (mode 0 counts frames on `t`). */
+  private due(w: World, o: number) {
+    const mode = this.i16(o), n = this.i16(o + 2);
+    return (mode === 0 && ++this.t === n) || (mode === 1 && w.camTime === n);
+  }
+
+  update(w: World) {
+    this.items = [];
+    if (this.hp === 7) {
+      const o = this.entry * 8;
+      if (this.due(w, o)) {
+        w.sound?.(this.u32(o + 4));
+        this.entry++;
+        this.t = 0;
+        if (this.i16(this.entry * 8) === -1) this.dead = true;
+      }
+      return;
+    }
+    if (this.hp === 8) {
+      if (this.state === 0) {
+        w.sound?.(0x1523a9);
+        this.state = 1;
+        this.t = 0x14;
+        this.model = 0x17fd;
+      } else if (this.state === 1 && --this.t < 1) {
+        w.sound?.(0x2f16a9);
+        this.state = 2;
+      }
+      if (++this.model > 0x1839) {
+        this.dead = true;
+        return;
+      }
+    } else {
+      if (this.state === 0) {
+        w.sound?.(0x723a9);
+        this.state = 1;
+        this.t = 0;
+        this.model = 0x1d70;
+      } else if (this.state === 1 && this.due(w, 0)) {
+        w.sound?.(0x823a9);
+        this.dead = true;
+        return;
+      }
+      if (++this.model > 0x1d98) this.model = 0x1d71;
+    }
+    const [ax, ay, az] = this.ang;
+    const m = scaleLocal(rotateZLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...this.pos), ay), ax), az), 10, 10, 10);
+    this.items = [{ model: this.model, world: m }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}

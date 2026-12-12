@@ -21,12 +21,13 @@ import { createType46 } from './objects/t46-creatures.ts';
 import { createType45 } from './objects/t45-boss3.ts';
 import { Stage4Boss } from './objects/t19-boss4.ts';
 import { Stage5Boss } from './objects/t32-boss5.ts';
+import { Figure2d } from './objects/t2d-figure.ts';
 import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
 import { createStage4Prop } from './objects/t41-stage4.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
-import { Boat, Furniture, Mouse, PlacedEffect } from './objects/t33-small.ts';
+import { Boat, Effect33, Furniture, Mouse, PlacedEffect } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
 import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 import { Actor } from './objects/t25-actor.ts';
@@ -70,6 +71,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x19:
       // FUN_0048ba50: the Stage 4 boss
       return rec.pos && w.pe && rec.tail && w.skeletons[(rec.tail[0]! << 24) >> 24] ? new Stage4Boss(rec, w) : undefined;
+    case 0x2d:
+      // FUN_004134f0: kind 0 a standing figure (Stage 5's opening); kind 1 (Stage 6's boss) not ported
+      return rec.kind === 0 && rec.tail && rec.tail.byteLength >= 10 && w.skeletons[0x4c] ? new Figure2d(rec, w) : undefined;
     case 0x32:
       // FUN_00470a20: the Stage 5 boss
       return rec.pos && w.pe && rec.tail && w.skeletons[(rec.tail[0]! << 24) >> 24] ? new Stage5Boss(rec, w) : undefined;
@@ -134,6 +138,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (!rec.pos || !rec.tail) return undefined;
       if (rec.hp === 1 && rec.tail.byteLength >= 0x3c) return new Boat(rec, w);
       if (rec.hp === 3 || rec.hp === 5) return new PlacedEffect(rec);
+      if (rec.hp === 7 || rec.hp === 8 || rec.hp === 9) return new Effect33(rec); // Stage 5's sounds / explosion / fire
       return rec.hp === 4 || rec.hp === 2 ? new Furniture(rec) : undefined;
     case 0x52:
       return rec.pos ? new Mouse(rec, w) : undefined;
