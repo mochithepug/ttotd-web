@@ -16,7 +16,7 @@ import { OpeningCard } from './objects/opening-card.ts';
 import { Breakable, OilDrum, createBarrelStack, createDoorBox } from './objects/t41-breakable.ts';
 import { RollingBarrels } from './objects/t41-rolling-barrels.ts';
 import { PeekSpawner } from './objects/t1b-peek-spawner.ts';
-import { PathModel26, RideBoat } from './objects/t26-boat.ts';
+import { PathModel26, RideBoat, Stage5Car } from './objects/t26-boat.ts';
 import { createType46 } from './objects/t46-creatures.ts';
 import { createType45 } from './objects/t45-boss3.ts';
 import { Stage4Boss } from './objects/t19-boss4.ts';
@@ -66,7 +66,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.kind === 0 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
     case 0x26:
       // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970), 3 Stage 4's (FUN_00485ef0)
-      return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : undefined;
+      return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : rec.hp === 4 ? new Stage5Car() : undefined;
     case 0x19:
       // FUN_0048ba50: the Stage 4 boss
       return rec.pos && w.pe && rec.tail && w.skeletons[(rec.tail[0]! << 24) >> 24] ? new Stage4Boss(rec, w) : undefined;

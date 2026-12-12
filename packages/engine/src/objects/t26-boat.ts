@@ -110,3 +110,111 @@ export class PathModel26 implements GameObject {
     return this.items;
   }
 }
+
+/**
+ * Type 0x26 hp 4 — Stage 5's car (`FUN_00486030`, with `FUN_004670b0`'s windshield task `FUN_004671b0`). By camera
+ * path: 0xde parks it at (528.4, −0.1, −308.2) yaw 0xa16d; 0xdf / 0xe0 / 0xe1 / 0xe3 put it on object path 0x19c /
+ * 0x19d / 0x19e / 0x19f at the camera time (at most the path's length); 0xde / 0xe4 / 0xdf keep the shadow at the default
+ * floor. +0x1354 (yaw the camera's + 0x8000 instead of the path's) is set / cleared at fixed camera times. Drawn: 0x8f8 and
+ * 0x14d8, then its parts in its frame — 0x8ca at (−4.675, 0, 0.239) + (0, 9, 6) turned rotX 0xd000; 0x8fe at
+ * (0, 10.739, 11.402) rotX −0x1c00 · rotZ 0x4000 · rotX 0x1c00; 0x8c7 at (−10.07, 6.177, 6.85); 0x8c4 at (10.077, 6.211,
+ * 6.83); 0x1609 at (0, 3.85, 16.22) and 0x160a at (0, 3.85, −12.67) — and the shadow 0x14d9. The windshield 0x8fa;
+ * at flag 0xd it is 0x8fb and 45 pieces 0x8cb… (@005b7edc · 0.001; vx x · 0.1, vy 0.5 less 0.02722 a frame, z − 0.5 a
+ * frame; spinning ±0x200 a frame) for 60 frames. Flag 0xe0 removes both.
+ */
+export class Stage5Car implements GameObject {
+  dead?: boolean;
+  private pos: Vec3 = [0, 0, 0];
+  private angles: Vec3 = [0, 0, 0];
+  private onFloor = false;
+  private faceCam = false;
+  private items: DrawItem[] = [];
+  private broken = false;
+  private bt = 0;
+  private pieces?: { p: Vec3; vx: number; vy: number; a: Vec3; da: Vec3 }[];
+
+  update(w: World) {
+    if (w.flags[0xe0]) {
+      this.dead = true;
+      return;
+    }
+    const cam = w.camPath, t = w.camTime;
+    const set = (on: number[], off: number[]) => {
+      if (on.includes(t)) this.faceCam = true;
+      if (off.includes(t)) this.faceCam = false;
+    };
+    let path = -1;
+    if (cam === 0xde) {
+      this.pos = [f32(528.4), f32(-0.1), f32(-308.2)];
+      this.angles = [0, 0xa16d, 0];
+      this.onFloor = true;
+    } else if (cam === 0xe4) this.onFloor = true;
+    else if (cam === 0xdf) {
+      this.onFloor = true;
+      path = 0x19c;
+    } else if (cam === 0xe0) {
+      this.onFloor = false;
+      path = 0x19d;
+      set([100], [200]);
+    } else if (cam === 0xe1) {
+      this.onFloor = false;
+      path = 0x19e;
+      set([0x276, 0x46], [0x3ca, 0xe6]);
+    } else if (cam === 0xe3) {
+      this.onFloor = false;
+      path = 0x19f;
+      set([0x1d6, 0x50], [0x4bf, 0x140]);
+    }
+    if (path >= 0) {
+      const s = w.path(path, Math.min(t, w.pathLength(path)));
+      if (s) {
+        this.pos = [...s.pos];
+        this.angles = [s.angles[0], this.faceCam ? (w.camYaw + 0x8000) | 0 : s.angles[1], s.angles[2]];
+      }
+    }
+    const [ax, ay, az] = this.angles;
+    const base = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...this.pos), az), ay), ax);
+    const at = (x: number, y: number, z: number) => translateLocal(base, f32(x), f32(y), f32(z));
+    this.items = [
+      { model: 0x8f8, world: base },
+      { model: 0x14d8, world: base },
+      { model: 0x8ca, world: rotateXLocal(translateLocal(at(-4.675, 0, 0.239), 0, 9, 6), 0xd000) },
+      { model: 0x8fe, world: rotateXLocal(rotateZLocal(rotateXLocal(at(0, 10.739, 11.402), -0x1c00 & 0xffff), 0x4000), 0x1c00) },
+      { model: 0x8c7, world: at(-10.07, 6.177, 6.85) },
+      { model: 0x8c4, world: at(10.077, 6.211, 6.83) },
+      { model: 0x1609, world: at(0, 3.85, 16.22) },
+      { model: 0x160a, world: at(0, 3.85, -12.67) },
+    ];
+    const fy = this.onFloor ? (w.defaultFloor ?? this.pos[1]) : this.pos[1];
+    this.items.push({ model: 0x14d9, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), this.pos[0], fy, this.pos[2]), az), ay), ax) });
+    // the windshield task (FUN_004671b0, render group 0xf)
+    if (w.flags[0xd] && !this.broken) {
+      this.broken = true;
+      const pe = w.pe;
+      this.pieces = Array.from({ length: 0x2d }, (_, i) => {
+        const e = 0x005b7edc + i * 6;
+        const p: Vec3 = pe ? [f32(pe.i16(e) * f32(0.001)), f32(pe.i16(e + 2) * f32(0.001)), f32(pe.i16(e + 4) * f32(0.001))] : [0, 0, 0];
+        return { p, vx: f32(p[0] * f32(0.1)), vy: 0.5, a: [0, 0, 0], da: [(w.rand() % 0x401) - 0x200, (w.rand() % 0x401) - 0x200, (w.rand() % 0x401) - 0x200] };
+      });
+    }
+    if (!this.broken) this.items.push({ model: 0x8fa, world: base, group: 0xf });
+    else {
+      this.items.push({ model: 0x8fb, world: base, group: 0xf });
+      if (this.bt++ < 0x3c && this.pieces) {
+        this.pieces.forEach((q, i) => {
+          q.vy = f32(q.vy - f32(0.02722));
+          q.p[0] = f32(q.p[0] + q.vx);
+          q.p[1] = f32(q.p[1] + q.vy);
+          q.p[2] = f32(q.p[2] - 0.5);
+          q.a = [(q.a[0] + q.da[0]) | 0, (q.a[1] + q.da[1]) | 0, (q.a[2] + q.da[2]) | 0];
+          const m = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(base, ...q.p), q.a[2]), q.a[1]), q.a[0]);
+          this.items.push({ model: 0x8cb + i, world: m, group: 0xf });
+        });
+      }
+    }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
