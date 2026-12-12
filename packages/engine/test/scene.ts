@@ -64,11 +64,12 @@ function polModel(dir: string, pe: PeImage, id: number) {
   return polCache.get(ref.file)?.[ref.index];
 }
 
-export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false) {
+export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false, files?: { evt: string; cam: string; op?: string }) {
   const pe = new PeImage(new Uint8Array(readFileSync(join(dir, 'Tod_e.exe'))));
-  const ef = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', STAGE_EVENT_FILES[stage - 1]!))));
+  // `files`: another table on other cameras (the ending: stage 12, endevtbl.bin, cp_end.bin)
+  const ef = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', files?.evt ?? STAGE_EVENT_FILES[stage - 1]!))));
   const common = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', 'comevtbl.bin'))), EVT_COM_BASE);
-  const slot = readCameraSlots(pe).find((s) => s.file === `op_st${stage}.bin`)!;
+  const slot = readCameraSlots(pe).find((s) => s.file === (files?.op ?? `op_st${stage}.bin`))!;
   const op = new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', slot.file))), slot.ids.length);
   // FUN_0040e9a0 takes global ids: every stage's object paths (Stage 5's daemon flies op_st1's)
   const allOp = readCameraSlots(pe)
@@ -83,7 +84,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     }
     return undefined;
   };
-  const camSlot = readCameraSlots(pe).find((s) => s.file === `cp_st${stage}.bin`)!;
+  const camSlot = readCameraSlots(pe).find((s) => s.file === (files?.cam ?? `cp_st${stage}.bin`))!;
   const cam = new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', camSlot.file))), camSlot.ids.length);
   const infos = readMotionTable(pe);
   const byId = new Map(infos.map((m) => [m.id, m]));

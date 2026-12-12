@@ -447,7 +447,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     attackSlots: [0, 0],
     hitPlayer: (p, hit, damage) => void hurtPlayer(world, p, hit, damage), // FUN_004846d0: a life, rank −2 (core/player.ts)
     nowMs: realTime, // GetTickCount
-    players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe) }],
+    // the ending (FUN_0041ea20): every player in state 7
+    players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined }],
     civilians: 0,
     stage,
     screen: scene?.screen,
@@ -694,6 +695,17 @@ export async function startOpening(fs: GameFS) {
   playMode = true;
   const part2 = () => void startGame(fs, 13, 0, 0, { fs, screen: 0xa, evt: 'advevtbl.bin', cam: 'cp_demo.bin', next: () => void startTitle(fs), keepMusic: true });
   return startGame(fs, 14, 0, 0, { fs, screen: 0xb, evt: 'adv2evtbl.bin', cam: 'cp_demo2.bin', next: part2 });
+}
+
+/**
+ * The ending (mode 7, FUN_0041ea20): DAT_00a10c08 = 0xb — endevtbl.bin (load_stage_evtbl's index @005b9130[11] = 3),
+ * cameras cp_end.bin, stage areas @00597668[11] (Stage 6's model list) — from block DAT_00a11874: 0 one player (player
+ * 1's side), 1 player 2's side, 2 two players. Its script picks the epilogue by the route (type 0x65 in block 3 → blocks
+ * 4–6) and ends in block 7; then the title (mode 8 / 0xb: the name entry and credits not ported).
+ */
+export function startEnding(fs: GameFS, side = 0) {
+  playMode = true;
+  return startGame(fs, 12, 0, side, { fs, screen: 6, evt: 'endevtbl.bin', cam: 'cp_end.bin', next: () => void startTitle(fs) });
 }
 
 export function quitBoot() {
@@ -1316,7 +1328,11 @@ function stepFrame(g: Game, enter: boolean) {
     arcade.lives = g.world.players?.[0]?.lives ?? arcade.lives;
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
-    if (g.stage >= 6 || arcade.cleared.every((c) => c !== 0)) endGame();
+    if (g.stage >= 6) {
+      // FUN_00451ac0 after chapter 6: the ending (mode 7)
+      arcade = undefined;
+      void startEnding(assets!.fs, 0);
+    } else if (arcade.cleared.every((c) => c !== 0)) endGame();
     else {
       arcadeSelect = true;
       void startGame(assets!.fs, 1);
@@ -1358,7 +1374,9 @@ function stepFrame(g: Game, enter: boolean) {
     return;
   }
   if (playMode && p.done) {
-    endGame();
+    // Stage 6's last block: the ending (mode 7)
+    if (g.stage === 6) void startEnding(assets!.fs, 0);
+    else endGame();
     return;
   }
   const c = g.stepper.camera;
@@ -1828,7 +1846,7 @@ function drawTitle(g: Game, rect: DOMRect) {
   // nor in Drill blocks 5 / 0xb / 0xf / 0x11 / 0x13 / 0x19
   const me = g.world.players?.[0];
   const noLives = !!g.world.drill && [5, 0xb, 0xf, 0x11, 0x13, 0x19].includes(g.world.block ?? -1);
-  if (g.world.hud?.mode === 2 && me && !g.world.barsHidden && !noLives && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live && !g.world.lesson) {
+  if (g.world.hud?.mode === 2 && me && me.state !== 'ending' && !g.world.barsHidden && !noLives && !g.world.titleUp && g.scene?.screen !== 5 && !g.world.arcade?.live && !g.world.lesson) {
     const topLeft = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
@@ -1945,7 +1963,8 @@ function drawTitle(g: Game, rect: DOMRect) {
   }
   // FUN_00410ee0: "PRESS ENTER KEY" 0x974 top-left at (160, 334) after frame 3, 32 frames on / 32 off (its own
   // counter from the screen's set-up, FUN_00410eb0)
-  if (g.scene && g.world.frame > 3 && (g.world.frame & 0x20) === 0) {
+  // — only on the screens flagged @004de038 (3, 5, 9, 0xa, 0xb: not the ending's 6)
+  if (g.scene && [3, 5, 9, 0xa, 0xb].includes(g.scene.screen) && g.world.frame > 3 && (g.world.frame & 0x20) === 0) {
     const img = spriteImages.get(0x974);
     if (img) blit(ctx, img, 160 * s, 334 * s, img.width * s, img.height * s);
   }

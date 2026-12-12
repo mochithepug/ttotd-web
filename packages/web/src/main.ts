@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startArcade, startGame, startDemo, startOpening, startTutorial, startTutorialMode, startDrillMode } from './game';
+import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -85,6 +85,8 @@ async function load(fs: GameFS) {
       startArcade(fs, (params.get('cleared') ?? '').split('').map(Number), st ? Number(st) : undefined, Number(params.get('block') ?? 0) || 0).catch(showError);
     }
     if (params.get('play') === 'demo') startDemo(fs, Number(params.get('demo') ?? 0) || 0).catch(showError);
+    // ?play=ending[&block=B]: the ending (endevtbl.bin) from block B (0 one player; 3–7 its later parts)
+    if (params.get('play') === 'ending') startEnding(fs, Number(params.get('block') ?? 0) || 0).catch(showError);
   }
   if (params.get('tab')) showTab(params.get('tab')!);
 }

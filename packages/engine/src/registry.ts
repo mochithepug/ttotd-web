@@ -31,7 +31,7 @@ import { createStage6Prop } from './objects/t41-stage6.ts';
 import { createScenery } from './objects/t41-scenery.ts';
 import { Door } from './objects/t44-doors.ts';
 import { createDoor2 } from './objects/t44-stage2.ts';
-import { Boat, Effect33, Furniture, Mouse, PlacedEffect } from './objects/t33-small.ts';
+import { Boat, Effect33, EndingMusic, Furniture, Mouse, PlacedEffect } from './objects/t33-small.ts';
 import { createType40 } from './objects/t40-eels.ts';
 import { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 import { Actor } from './objects/t25-actor.ts';
@@ -148,6 +148,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (rec.hp === 1 && rec.tail.byteLength >= 0x3c) return new Boat(rec, w);
       if (rec.hp === 3 || rec.hp === 5) return new PlacedEffect(rec);
       if ([7, 8, 9, 12, 13].includes(rec.hp)) return new Effect33(rec); // Stage 5's sounds / explosion / fire
+      if (rec.hp === 11) return new EndingMusic(); // the ending's music
       return rec.hp === 4 || rec.hp === 2 ? new Furniture(rec) : undefined;
     case 0x52:
       return rec.pos ? new Mouse(rec, w) : undefined;

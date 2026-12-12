@@ -363,3 +363,19 @@ export class Effect33 implements GameObject {
     return this.items;
   }
 }
+
+/**
+ * Type 0x33 hp 11 (`FUN_00422b80`, the ending's first script): the ending's music — 0x1000000c when every player's
+ * DAT_00a143cc (stats +0xc) grades 0 (FUN_00423f10: ≥ 80000), else 0x1000000d — and gone. In Typing mode that field
+ * only counts (FUN_00484b00(p, 1)), so it is always 0x1000000d.
+ */
+export class EndingMusic implements GameObject {
+  dead?: boolean;
+  update(w: World) {
+    w.sound?.(0x1000000d);
+    this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return [];
+  }
+}

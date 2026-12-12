@@ -115,15 +115,19 @@ export interface StepEntry {
 
 /** One positioned spawn record at `off` (spawn_record layout); a civilian (0x10) also gets its attackers. */
 function readPositionedRecord(src: EventFile, off: number, source: 'stage' | 'common', depth = 0): SpawnRecord {
-  const w = (i: number) => src.word(off + i * 4);
+  // read through a zero-padded copy: a record may end the file (endevtbl.bin's last, type 0x56)
+  const raw = new Uint8Array(0x64);
+  raw.set(src.data.subarray(off, Math.min(off + 0x64, src.data.length)));
+  const pdv = new DataView(raw.buffer);
   const dv = new DataView(src.data.buffer, src.data.byteOffset, src.data.byteLength);
-  const f = (i: number) => dv.getFloat32(off + i * 4, true);
+  const w = (i: number) => pdv.getInt32(i * 4, true);
+  const f = (i: number) => pdv.getFloat32(i * 4, true);
   const rec: SpawnRecord = {
     type: w(0), param: w(1),
     pos: [f(2), f(3), f(4)],
     angles: [w(5), w(6), w(7)],
-    flagsWord: dv.getInt16(off + 0x20, true),
-    hp: dv.getInt16(off + 0x22, true), kind: src.data[off + 0x25]!, skeleton: dv.getInt8(off + 0x24), source,
+    flagsWord: pdv.getInt16(0x20, true),
+    hp: pdv.getInt16(0x22, true), kind: raw[0x25]!, skeleton: pdv.getInt8(0x24), source,
     tail: src.data.slice(off + 0x24, Math.min(off + 0x64, src.data.length)),
   };
   if ((rec.type === 0x30 || rec.type === 0x18) && off + 0x24 + 0xc <= src.data.length) {

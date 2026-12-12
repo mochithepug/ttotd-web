@@ -28,8 +28,11 @@ export interface PlayerStatus {
   grace: number;
   /** Hits taken (for tests and the debug line). */
   hits: number;
-  /** Player state DAT_00a143c2: 'playing' (5), 'continue' (4: the countdown), 'over' (6). Undefined = playing. */
-  state?: 'playing' | 'continue' | 'over';
+  /**
+   * Player state DAT_00a143c2: 'playing' (5), 'continue' (4: the countdown), 'over' (6), 'ending' (7: the ending, mode
+   * 7 FUN_0041ea20 — no HUD, no hits). Undefined = playing.
+   */
+  state?: 'playing' | 'continue' | 'over' | 'ending';
   /** DAT_00a14428: the continue countdown (digit = countdown >> 12). */
   countdown?: number;
   /** DAT_00a11a5c: lives after a continue. */
@@ -39,7 +42,8 @@ export interface PlayerStatus {
 /** Someone is playing (DAT_00816f7c): a player in play with lives left. */
 export function anyonePlaying(w: World): boolean {
   const ps = w.players ?? [];
-  return ps.length === 0 || ps.some((s) => (s.state ?? 'playing') === 'playing' && s.lives >= 1);
+  // (the ending's state 7 holds nothing: its script runs on)
+  return ps.length === 0 || ps.some((s) => ((s.state ?? 'playing') === 'playing' || s.state === 'ending') && s.lives >= 1);
 }
 
 /** Starting lives (@004f2ba0[life setting]; the default setting is 2). */
@@ -86,7 +90,7 @@ export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
   const s = w.players?.[p];
   // FUN_00484850 (mode 6): hits count in player states 1, 4 (the continue countdown) and 5 (playing); never in the
   // gameplay demo (screen 5)
-  if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over' || w.screen === 5) return false;
+  if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over' || s.state === 'ending' || w.screen === 5) return false;
   s.lives--;
   w.trainingHit = true; // DAT_00a3baa4 (Training mode's −5 seconds)
   w.clearChallenge?.(); // DAT_0087b95c = 0: a running challenge fails
