@@ -26,20 +26,17 @@
 
 ## Not ported yet
 
-- Type 0x2b (point lights) and event ops 0x14–0x16 (all stages).
-- Props 55 (`FUN_00457220` → task 0x461410: an 800-piece burst from a 48-offset table @005b6c8a) and 62
-  (`FUN_00461f20`: eight flipbooks at (x, 2510, −9605 / −9568) facing the eye ×0.3 while DAT_00a12ccc = 2; gone at
-  flag 0).
-- The final boss: its light / alpha (+0x1348…, +0x1374) and the 0x7f9 charge variants of its draw hook; the parts'
-  beams' and hits' effects (FUN_00419130 / FUN_004191e0 trails); the death effect (FUN_00416990); the phase-two
-  projectiles' effects and variant 0's companion model (skeleton 0x4e).
-- The ending's name entry / credits (mode 8 / 0xb) — after block 7 the port goes to the title.
+- The final boss: the 0x7f9 charge variants of its draw hook, the pattern-2 beams' look, variant 2's charge
+  flipbooks.
+- The final evaluation after the ending (mode 0xb, FUN_0047e450 / FUN_0047ea30: grades from the run's statistics, the
+  card FUN_004a2860, the ranking name entry) and the Rankings screen (0x11) — see below if ported later.
+(Since ported: the second light set, props 55 (62 draws nothing: DAT_00a12ccc is never set), the boss's fade, light,
+hit flash, the parts' hits and trails, the death burst, the phase-two projectiles as the exe moves them.)
 
 ## Doubts
 
-1. Phase-two projectile variants 1–3 are simplified: they wait 30 frames, then glide at the player in
-   @004de3e4 / @004de404[rank] frames (variant 1 really leaps on a gravity arc; 2 / 3 play an attack motion within 130
-   / 50 units). Type them and the boss takes −24 hp; miss and you are hit.
+1. Phase-two projectiles: variants 2 / 3 ease towards the player by a fixed 1 / (1 + n) a frame (the exe never advances
+   that frame counter), so they slow as they come; the strike lands at their motion frame within 130 / 50 units.
 2. The last phase's answers: in the exe all three boxes do the same (no right / wrong flags): any answer typed hurts
    the boss. Their danger colour follows the run's progress to its decision point — an approximation of
    FUN_004b3da0's arguments.

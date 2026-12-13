@@ -41,11 +41,9 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 
 ## Not ported yet
 
-- Event ops 0x14 / 0x15 / 0x16 (a second light set for the boss arena: DAT_00a11852 lights the stage's type-1 models and
-  objects with +0x38 & 8 by 16 point lights @00a10c24, 0x16 its ambient), 0x1e (DAT_00a3b438, read by the water code),
-  0x2f (the rank saved before the boss / put back, FUN_004b3de0); 0x3e / 0x3f do nothing.
-- The boss's score (+700 each at the quiz's end), mode 1's flipbooks (FUN_004086e0), the water's wake (FUN_004084e0's
-  vertex lift), the last form's state 13 and its death wave (state 14's yaw sine by joint), two players.
+- Two players. (Since ported: the second light set — ops 0x14–0x16 and type 0x2b —, op 0x2f, the boss's +700, mode
+  1's foam FUN_004086e0 and the water's wake FUN_004084e0. Op 0x1e's DAT_00a3b438 is never read; state 13 is never
+  entered; state 14's per-joint sine reads a scratch value that stays 0.)
 
 ## Doubts
 

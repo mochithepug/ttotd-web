@@ -17,9 +17,9 @@
 
 ## Not ported yet
 
-- Type 0x2b (point lights) and event ops 0x14–0x16.
-- The boss's states 6 / 7 (not reached through @005b8758), its trails, sparks and bursts' models, its draw hook's
-  flicker models (FUN_00470bb0); type 0x2d's overlay models and light fade.
+- The boss's states 6 / 7 (not reached through @005b8758). (Since ported: the second light set, op 0x37, the boss's
+  trails, sparks, death bursts and flicker models, type 0x2d's overlay models. Op 0x13 only ever sets the sky light
+  flag to 0.)
 
 ## Doubts
 

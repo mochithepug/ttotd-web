@@ -17,9 +17,9 @@
 
 ## Not ported yet
 
-- Type 0x2b (point lights) and event ops 0x14 / 0x15 / 0x16 (the second light set they feed).
 - The boss's states reached only by the gun game or not at all in the typing flow (5, 6, 8–0xc, 0xe, 0xf, 0x11–0x13,
-  0x17), its arena walls (FUN_0048c970), its face by damage (@00519088), the gun game's part hits.
+  0x17), the gun game's part hits. (Since ported: the second light set, op 0x12, op 0x47, prop 73, the face by damage;
+  the arena walls FUN_0048c970 act only with a state flag 0x20 nothing sets.)
 
 ## Doubts
 
