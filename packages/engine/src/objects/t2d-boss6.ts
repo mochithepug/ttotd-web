@@ -13,9 +13,10 @@
  *   5  the last phase: along paths 0x1aa–0x1b1 by the camera, a question with three answers (group 8): an answer
  *      −22 hp (and −24 more as its hit), enough answers by the run's decision point → the next run, else it hits
  *   6  the death (+1500 points): on object path 0x1a8 at camera path 0xf5's time; 30 frames after 200, gone
- * Not ported: its draw hook's overlay models (FUN_00416110) and light (+0x1348…, +0x1374), the parts' beams' and
- * hits' effects (FUN_00419130 / FUN_004191e0 trails), the death effect (FUN_00416990), the phase-two projectiles'
- * own effects and variant 0's companion model (skeleton 0x4e); variants 2 – 4 are simplified to a glide at the player.
+ Its joints' fade (+0x1374: out over 60 frames into the last phase's runs, in again at the death), the parts' hits
+ * (FUN_00419130) and trails (FUN_004191e0) and the death burst (FUN_00416990) are ported.
+ * Not ported: its light colour flashes (+0x1348…, FUN_00416800), the phase-two projectiles' own effects and variant 0's
+ * companion model (skeleton 0x4e); variants 1 – 3 are simplified to a glide at the player.
  */
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -99,6 +100,8 @@ export class Stage6Boss implements GameObject, WordOwner {
   /** +0x1344: the run's time on its path. */
   runT = 0;
   private target: Vec3 = [0, 0, 0];
+  /** +0x1374: the joints' fade (FUN_00416110 → FUN_00488360 / FUN_004c2de0). */
+  private fade = 1;
   private readonly th1: number;
   private readonly th2: number;
   readonly table: PartEntry[] = [];
@@ -218,6 +221,7 @@ export class Stage6Boss implements GameObject, WordOwner {
     this.rig.pose(this.place);
     if (advance) this.rig.counter++;
     this.items = boss6Overlays(this.rig.draw(), w.frame);
+    if (this.fade < 1) this.items = this.fade <= 0 ? [] : this.items.map((d) => ({ ...d, alpha: f32((d.alpha ?? 1) * this.fade) }));
     this.flags = (this.flags & ~0xe) >>> 0;
     const p = this.place.pos;
     const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
@@ -684,7 +688,9 @@ export class Stage6Boss implements GameObject, WordOwner {
             w.sound?.(0x1925a9);
           }
         } else if (rig.motion === 0xa0) {
+          this.fade = f32(this.fade - f32(0.016));
           if (this.t++ < 0x3c) break;
+          this.fade = 0;
           this.count = 0;
           this.flags = (this.flags & ~0x100) >>> 0;
           this.hold = 0;
@@ -790,8 +796,10 @@ export class Stage6Boss implements GameObject, WordOwner {
 
   /** State 6 (FUN_00415c90): the death. */
   private dying(w: World) {
+    if (this.fade < 1) this.fade = Math.min(1, f32(this.fade + f32(0.02)));
     switch (this.sub) {
       case 0:
+        this.fade = 0;
         w.attackers--;
         w.enemies--;
         w.bossBar = 0;
@@ -817,6 +825,7 @@ export class Stage6Boss implements GameObject, WordOwner {
             this.place.angles = [...s.angles];
           }
           if (t === 200) {
+            w.addObject?.(new Boss6Death([...this.place.pos] as Vec3)); // FUN_00416990
             this.sub = 3;
             this.t = 0;
           }
@@ -856,6 +865,17 @@ export class Boss6Part implements GameObject, WordOwner {
   private spin = 0;
   /** +0x1344: its scale (fading in). */
   private scale = 0;
+  /** +0x136c: 1 ends the trail (FUN_004191e0). */
+  trailEnd = true;
+  /** FUN_00419180: a trail behind it (+0x136c = 0). */
+  private startTrail(w: World) {
+    this.trailEnd = false;
+    w.addObject?.(new PartTrail(this, this.scale || 1));
+  }
+  /** Its place (the trail's head). */
+  get at(): Vec3 {
+    return this.pos;
+  }
   /** +0x1340: 0 drawn, 1 hidden, 2 drawn big (0x785). */
   private mode = 0;
   private pos: Vec3 = [0, 0, 0];
@@ -906,6 +926,7 @@ export class Boss6Part implements GameObject, WordOwner {
     const pending = b.table.filter((e) => e.pending).length;
     if ((b.sub === 1 && pending === 1) || (b.sub === 2 && pending === 1 && !(b.flags & 0x40000000))) b.wordDone(w, 0);
     this.entry.pending = 0;
+    w.addObject?.(new PartHit(transformPoint(w.view, this.pos) as Vec3)); // FUN_00419060 → FUN_00419130
     w.sound?.(0x1116a9);
     return true;
   }
@@ -1004,6 +1025,7 @@ export class Boss6Part implements GameObject, WordOwner {
         if (b.runHit) this.items.push(this.viewFlip(w, (w.frame % 0x18) + 0x16e4, [0.4, 4, 0.4]));
         break;
       case 8: // FUN_00418d40
+        this.trailEnd = true;
         this.dead = true;
         this.dropWord = true;
         return;
@@ -1043,6 +1065,7 @@ export class Boss6Part implements GameObject, WordOwner {
       case 1:
         if (Math.trunc(this.t / this.period) === e.order) {
           this.setOut(w, 0x004de388);
+          this.startTrail(w);
           w.sound?.(0x1125a9);
           this.sub = 2;
         }
@@ -1061,16 +1084,19 @@ export class Boss6Part implements GameObject, WordOwner {
         b.hitPlayer(w, 7);
         b.rankAdd(-3);
         this.t = 0;
+        this.trailEnd = true;
         this.sub = 3;
         break;
       case 3:
         this.dropWord = true; // FUN_004b3cb0
         this.t = 0;
+        this.startTrail(w);
         this.sub = 4;
         break;
       case 4:
         if (!this.comeBack(w)) break;
         e.active = e.pending = 0;
+        this.trailEnd = true;
         this.sub = 5;
         break;
       case 5:
@@ -1524,5 +1550,125 @@ class Boss6Answer implements GameObject, WordOwner {
 
   draw(): DrawItem[] {
     return [];
+  }
+}
+
+/** FUN_00419130: a part's hit — flipbook 0x1864 + n at its view place, 5 frames. */
+class PartHit implements GameObject {
+  dead?: boolean;
+  private n = 0;
+  private items: DrawItem[] = [];
+  private readonly view: Vec3;
+  constructor(view: Vec3) {
+    this.view = view;
+  }
+  update(w: World) {
+    this.items = [{ model: 0x1864 + this.n, world: translateLocal(invert(w.view), ...this.view) }];
+    if (this.n++ >= 4) this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_00419180 / FUN_004191e0: a part's trail — its last 20 places; model 0x75c at entries 1, 4, 10 and 18 turned
+ * rotY(n · 0x100), × the part's scale, alpha 0.8 − 0.1 · i (the last two at 0); gone when the part sets +0x136c.
+ */
+class PartTrail implements GameObject {
+  dead?: boolean;
+  private readonly part: Boss6Part;
+  private readonly scale: number;
+  private readonly hist: Vec3[];
+  private items: DrawItem[] = [];
+  constructor(part: Boss6Part, scale: number) {
+    this.part = part;
+    this.scale = scale;
+    this.hist = Array.from({ length: 20 }, () => [...part.at] as Vec3);
+  }
+  update(w: World) {
+    this.items = [];
+    if (this.part.trailEnd) {
+      this.dead = true;
+      return;
+    }
+    for (let i = 19; i >= 0; i--) {
+      if (i === 0) {
+        this.hist[0] = [...this.part.at] as Vec3;
+        continue;
+      }
+      if (i === 1 || i === 4 || i === 10 || i === 18) {
+        const a = Math.max(0, f32(0.8 - i * f32(0.1)));
+        if (a > 0) {
+          const s = this.scale;
+          this.items.push({ model: 0x75c, world: scaleLocal(rotateYLocal(translateLocal(identity(), ...this.hist[i]!), (w.frame << 8) & 0xffff), s, s, s), alpha: a });
+        }
+      }
+      this.hist[i] = [...this.hist[i - 1]!] as Vec3;
+    }
+  }
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_00416990: the boss's death burst at its place, t from 0 by 0.4 a frame to 96 (alpha 1, from t 80 down by 0.0625
+ * a step); under T(place) · ×3, sized by camera paths 0x1b3 / 0x1b2 at t (their eye / target as scales): t < 25 model
+ * 0xb37 × 0x1b3's target; t > 26 0x176a × 0x1b2's target (its texture moving 0.005 a frame, FUN_00416d60), 0xb37 ×
+ * 0x1b3's eye and the flipbook 0x1a67 − n % 24 turned z 0x8000 × 30 (unscaled); t 26 model 0x1978, later 0x1979 × (1
+ * + (t − 27) · 0.0652) and 0x19c1 + t. Sounds 0x1725a9 at t 5, 0xd25a9 / 0x1825a9 at t 26. (FUN_004c27f0 keeps only
+ * the place: no rotation.)
+ */
+class Boss6Death implements GameObject {
+  dead?: boolean;
+  private time = 0;
+  private soundA = false;
+  private soundB = false;
+  private items: DrawItem[] = [];
+  private readonly pos: Vec3;
+  constructor(pos: Vec3) {
+    this.pos = pos;
+  }
+  update(w: World) {
+    this.items = [];
+    const n = Math.trunc(this.time);
+    const alpha = n < 0x50 ? 1 : Math.max(0, 1 - (this.time - 80) * 0.0625);
+    const c3 = w.sampleCamera?.(0x1b3, this.time), c2 = w.sampleCamera?.(0x1b2, this.time);
+    if (!this.soundB && n === 0x1a) {
+      this.soundB = true;
+      w.sound?.(0xd25a9);
+      w.sound?.(0x1825a9);
+    } else if (!this.soundA && n === 5) {
+      this.soundA = true;
+      w.sound?.(0x1725a9);
+    }
+    const base = scaleLocal(translateLocal(identity(), ...this.pos), 3, 3, 3);
+    const sc = (v: number[] | undefined) => (v ? scaleLocal(base, v[0]!, v[1]!, v[2]!) : base);
+    if (n > 0x1a) {
+      const uv = (w.modelUV ??= new Map());
+      const t = uv.get(0x176a) ?? [1, 1, 0, 0];
+      uv.set(0x176a, [t[0], t[1], t[2], f32(t[3] - 0.005)]);
+      this.items.push({ model: 0x176a, world: sc(c2?.target), alpha });
+    }
+    if (n < 0x19) this.items.push({ model: 0xb37, world: sc(c3?.target) });
+    if (n > 0x1a) {
+      this.items.push({ model: 0xb37, world: sc(c3?.eye), alpha });
+      const m = scaleLocal(rotateZLocal(translateLocal(identity(), ...this.pos), 0x8000), 30, 30, 30);
+      this.items.push({ model: 0x1a67 - ((w.animFrame ?? w.frame) % 0x18), world: m, alpha });
+    }
+    if (n > 0x19) {
+      if (n === 0x1a) this.items.push({ model: 0x1978, world: base });
+      else {
+        const k = f32((n - 0x1b) * f32(0.0652174) + 1);
+        this.items.push({ model: 0x1979, world: scaleLocal(base, k, k, k), alpha });
+      }
+      this.items.push({ model: n + 0x19c1, world: base, alpha });
+    }
+    this.time = f32(this.time + f32(0.4));
+    if (Math.trunc(this.time) > 0x60) this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return this.items;
   }
 }
