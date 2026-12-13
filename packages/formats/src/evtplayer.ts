@@ -21,7 +21,7 @@
 import type { BlockRule, EventFile, SpawnRecord } from './events.ts';
 import { evtOpName, readRecordAt, readSpawnRecords } from './events.ts';
 import type { Speech } from './dialogue.ts';
-import { DEFAULT_SCENE_LIGHT, type SceneLight } from './scenelight.ts';
+import { angleDirection, DEFAULT_SCENE_LIGHT, type SceneLight } from './scenelight.ts';
 
 export interface CameraShot {
   /** Camera mode (0x40 = play a path between two timer values). */
@@ -169,6 +169,8 @@ export class EventPlayer {
   skyMode = 1;
   /** Skipping the current scene (DAT_00a11a14). */
   skipping = false;
+  /** Event op 0x17's task (FUN_0046da90): the light direction turning from `from` to `to` over `n` frames. */
+  private lightTurn?: { from: [number, number]; to: [number, number]; n: number; i: number };
   light: SceneLight = { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] };
   /**
    * Light set 1 (DAT_00a14140): the characters' light — FUN_004af880 puts it on around a rig's draw (FUN_00474ff0), then
@@ -422,6 +424,10 @@ export class EventPlayer {
    * ops do not pass. The port holds the interpreter (in a fight it is sitting at a wait anyway).
    */
   holdWaits = false;
+  /** Event ops 0x14 / 0x15 / 0x16 (FUN_00472880 / FUN_004728a0 / FUN_004728c0; reset by FUN_00472580). */
+  light2On = 0;
+  spotLightsOn = 0;
+  light2Ambient: [number, number, number] = [0.5, 0.5, 0.5];
   /** DAT_00a110b0 (event op 0x35; 0 at each segment start, FUN_0044eab0): camera paths' roll channel is used. */
   cameraRoll = 0;
   /** DAT_00a3e76c (event op 0x37): moving fights' paths advance even during the screen shake. */
@@ -519,6 +525,7 @@ export class EventPlayer {
     this.updateCamera();
     this.stepFades();
     this.stepFades(1);
+    this.stepLightTurn();
     // FUN_00423cf0: the repeating sounds
     this.repeats = this.repeats.filter((r) => {
       if (r.left <= 0 || this.skipping) return false;
@@ -921,6 +928,12 @@ export class EventPlayer {
           this.startFade(w(1), w(2), w(3));
           advance();
           break;
+        case 0x17:
+          // FUN_0044ee80 → FUN_0046da40: turn the light (DAT_00a11ad8 / adc) to (pitch, yaw) over n frames
+          this.lightTurn = { from: [this.light.pitch, this.light.yaw], to: [w(1), w(2)], n: Math.max(1, w(3)), i: 0 };
+          this.add('light', `light direction to pitch ${w(1)} yaw ${w(2)} over ${w(3)} frames`);
+          advance();
+          break;
         case 0x18:
           this.light.pitch = w(1);
           this.light.yaw = w(2);
@@ -979,6 +992,29 @@ export class EventPlayer {
           }
           advance();
           break;
+        case 0x14:
+          // FUN_00472880: DAT_00a11852 — the second light set on / off
+          this.light2On = w(1) & 0xff;
+          this.add('light', `second light set ${this.light2On ? 'on' : 'off'}`);
+          advance();
+          break;
+        case 0x15:
+          // FUN_004728a0: DAT_00a3b70e — the players' spot lights (FUN_00472670)
+          this.spotLightsOn = w(1) & 0xff;
+          this.add('light', `players' spot lights ${this.spotLightsOn ? 'on' : 'off'}`);
+          advance();
+          break;
+        case 0x16: {
+          // FUN_004728c0: the second set's ambient from three floats the words point at
+          const f = (ptr: number) => {
+            const o = this.file.offsetOf(ptr >>> 0);
+            return o === undefined ? 0.5 : new DataView(this.file.data.buffer, this.file.data.byteOffset, this.file.data.byteLength).getFloat32(o, true);
+          };
+          this.light2Ambient = [f(w(1)), f(w(2)), f(w(3))];
+          this.add('light', `second light set ambient ${this.light2Ambient.map((v) => v.toFixed(2)).join(' ')}`);
+          advance();
+          break;
+        }
         case 0x35:
           // FUN_0044f540: DAT_00a110b0 — FUN_0040e8b0 reads the paths' roll channel only while it is set
           this.cameraRoll = w(1);
@@ -1169,6 +1205,31 @@ export class EventPlayer {
       case 10: { const v = f(a[0]!); if (v !== undefined) L.intensity = v; set(`light intensity ${v?.toFixed(2)}`); break; }
       default: set(`light/fog sub ${sub}`);
     }
+  }
+
+  /**
+   * FUN_0046da90 (event op 0x17's task): frame i of n — the rotations Ry(yaw)·Rx(pitch) of the start and the target
+   * blended by i / n (FUN_00476550) and turned back into angles (FUN_0040bf40); at n the target (FUN_0046d810). Ported
+   * as the blend of the two light directions (the light uses only the direction).
+   */
+  private stepLightTurn() {
+    const t = this.lightTurn;
+    if (!t) return;
+    if (++t.i >= t.n) {
+      [this.light.pitch, this.light.yaw] = t.to;
+      this.lightTurn = undefined;
+      return;
+    }
+    const a = angleDirection(t.from[0], t.from[1]), b = angleDirection(t.to[0], t.to[1]);
+    const k = t.i / t.n;
+    const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+    const om = Math.acos(dot);
+    const [wa, wb] = om < 1e-6 ? [1 - k, k] : [Math.sin((1 - k) * om) / Math.sin(om), Math.sin(k * om) / Math.sin(om)];
+    const d = [a[0] * wa + b[0] * wb, a[1] * wa + b[1] * wb, a[2] * wa + b[2] * wb];
+    const K = 65536 / (2 * Math.PI);
+    // angleDirection: (cos p · sin y, −sin p, cos p · cos y)
+    this.light.yaw = Math.trunc(Math.atan2(d[0]!, d[2]!) * K) & 0xffff;
+    this.light.pitch = Math.trunc(Math.asin(Math.max(-1, Math.min(1, -d[1]! / Math.hypot(d[0]!, d[1]!, d[2]!)))) * K) & 0xffff;
   }
 
   /** One frame of the camera queue (`cam_queue_run` @0040ca70 with the mode handlers @005a2a30). */

@@ -326,6 +326,11 @@ export class FrameStepper {
       dr.jump = undefined;
     }
     w.sceneSkipped = enter && p.skip(); // skip_task: DAT_00a1112c for one frame
+    // the second light set (event ops 0x14–0x16) for the objects and the draw
+    w.light2On = p.light2On === 1;
+    w.spotLightsOn = p.spotLightsOn === 1;
+    w.light2Ambient = p.light2Ambient;
+    w.pointLights ??= Array<undefined>(16).fill(undefined);
     p.holdWaits = !anyonePlaying(w);
     // FUN_00452a30 / FUN_00452b60: moving fights pause while the shake is on (DAT_00a3b84c), except on screens 5 / 9 / 10
     // / 11 (FUN_0047ed90)

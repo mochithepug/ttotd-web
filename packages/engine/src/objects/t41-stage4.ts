@@ -135,6 +135,8 @@ export class HangingProp implements GameObject, WordOwner {
 /** Kind 73 (FUN_00463190): a model on object path 0x19b, standing at its start. */
 class PathProp73 implements GameObject {
   dead?: boolean;
+  /** FUN_00463190: FUN_004883c0 while the second light set is on. */
+  readonly secondLight = true;
   flags = 0x80000001;
   private readonly life: LifeTime;
   private t = 0;

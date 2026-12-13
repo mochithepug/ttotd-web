@@ -27,6 +27,8 @@ type Vec3 = [number, number, number];
 
 export class Door implements GameObject {
   dead?: boolean;
+  /** FUN_00465710 / FUN_00466950: FUN_004883c0 while the second light set is on, except on camera path 0x56. */
+  secondLight = true;
   readonly variant: number;
   /** hp 1: the opening frame (+0x2b0); hp 0 / 3: the prop frame (+0x334). */
   t = 0;
@@ -102,6 +104,7 @@ export class Door implements GameObject {
   }
 
   update(w: World) {
+    this.secondLight = w.camPath !== 0x56;
     if (this.removeFlag >= 0 && w.flags[this.removeFlag] === 1) {
       this.dead = true;
       this.items = [];

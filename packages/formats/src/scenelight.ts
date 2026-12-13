@@ -41,7 +41,23 @@ export const DEFAULT_SCENE_LIGHT: SceneLight = {
   fog: false,
 };
 
+/**
+ * A Direct3D 7 point (1) or spot (2) light of the second light set (light_setup_multi @004c3490: the slots @00a10c24
+ * → D3DLIGHT7 @0087a760): position, direction, diffuse, attenuation 0/1/2 and range; spots with theta 0.5, phi 1.0
+ * and falloff 100 (FUN_004c32a0). Specular and ambient 0.
+ */
+export interface PointLight {
+  type: 1 | 2;
+  pos: [number, number, number];
+  dir: [number, number, number];
+  diffuse: [number, number, number];
+  att: [number, number, number];
+  range: number;
+}
+
 export interface D3DLighting {
+  /** The second light set (light_setup_multi): these lights instead of the directional one (whose diffuse is then 0). */
+  points?: PointLight[];
   /** AMBIENT render state as 0..1 (8-bit quantised like the exe's ARGB). */
   ambient: [number, number, number];
   lightDiffuse: [number, number, number];

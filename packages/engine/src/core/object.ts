@@ -33,7 +33,7 @@ export interface DrawItem {
   /** Render group (FUN_004c0260, default 8): later groups are drawn after the scene — 0xd shadows, 0xe rain. */
   group?: number;
   /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */
-  lightSet?: 1;
+  lightSet?: 1 | 2;
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }
@@ -260,6 +260,15 @@ export interface World {
   shakeStart?: number;
   /** Start the shake only if none is running ("if (DAT_00a3b84c == 0) DAT_00a3b84c = n" — the boss body's steps). */
   shakeIfIdle?: number;
+  /**
+   * The second light set (event ops 0x14 / 0x15 / 0x16; FUN_004724a0 → light_setup_multi): on (DAT_00a11852), the
+   * players' spot lights on (DAT_00a3b70e), its ambient (DAT_00a39694…, default 0.5), and the 16 light slots
+   * (@00a10c24; 1 / 2 the players', 3… type 0x2b's).
+   */
+  light2On?: boolean;
+  spotLightsOn?: boolean;
+  light2Ambient?: [number, number, number];
+  pointLights?: (import('@ttotd/formats').PointLight | undefined)[];
   /** The players' cursors at their last shot (DAT_00a143d0 / d4: x right, y up from the centre, 640×480 units). */
   cursors?: { x: number; y: number }[];
   /** FUN_00437100 with its material (DAT_00a3f320; 5 / 0x37 water) — core/frame.ts floorHitAt. */
@@ -387,6 +396,11 @@ export interface ItemState {
 export interface GameObject {
   /** One frame of the object's task. */
   update(w: World): void;
+  /**
+   * Drawn under the second light set while it is on (DAT_00a11852): objects with +0x38 & 8 (zombies with record flag
+   * 0x20, civilians spawned while it was on) and draws that pick FUN_004883c0 (props 4 / 12 / 34 / 51 / 73, doors).
+   */
+  secondLight?: boolean;
   /** What to draw this frame. */
   draw(w: World): DrawItem[];
   /** Set when the task ends (FUN_004bec90). */

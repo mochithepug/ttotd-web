@@ -9,6 +9,8 @@ import {
   CameraFile,
   DEFAULT_SCENE_LIGHT,
   type SceneLight,
+  type PointLight,
+  transformPoint,
   CollisionFiles,
   coliFileName,
   cameraFromSample,
@@ -1425,9 +1427,16 @@ function draw(g: Game) {
     // light set 1 (the characters', FUN_004af880): its own colour / intensity / direction; fog stays set 0's. The boss
     // card's dimming (FUN_004251d0) touches set 0 only.
     const charLighting = d3dLighting({ ...p.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
-    // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0).
-    const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity() }));
-    drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...g.objects.map((o) => o.draw(g.world))]);
+    // the second light set (event ops 0x14–0x16, light_setup_multi): its ambient and lights, no directional light
+    const light2 = g.world.light2On ? secondLighting(g, sl) : undefined;
+    // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0); type-1 models under the
+    // second light set while it is on (FUN_004883c0)
+    const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity(), lightSet: light2 && m.flags === 1 ? (2 as const) : undefined }));
+    const objectItems = g.objects.map((o) => {
+      const items = o.draw(g.world);
+      return light2 && o.secondLight ? items.map((d) => ({ ...d, lightSet: 2 as const })) : items;
+    });
+    drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...objectItems], light2);
     drawCover(r, g, w, h);
     drawSprites3D(r, opts, g, g.view.game);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
@@ -1584,18 +1593,43 @@ function drawTypingLayer(r: Renderer, opts: SceneOpts, gameView: Mat4, items: (t
 const meshVariants = new Map<string, GpuModel>();
 
 /**
+ * The second light set (FUN_004724a0 → light_setup_multi @004c3490): AMBIENT from event op 0x16's three floats × 255
+ * (FUN_004c3330), no directional light, the enabled slots — 1 the player's spot light (FUN_00472670, event op 0x15:
+ * from 1 unit in front of the eye at the shot cursor, away from the eye; diffuse 4, attenuation 0.5, range 65536) and
+ * 3… the type 0x2b lights (objects/t2b-light.ts). Fog as set 0.
+ */
+function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
+  const w = g.world;
+  const base = d3dLighting(sl);
+  const q = (v: number) => (Math.trunc(Math.fround(v * 255)) & 0xff) / 255;
+  const amb = w.light2Ambient ?? [0.5, 0.5, 0.5];
+  const points: PointLight[] = [];
+  const me = w.players?.[0];
+  if (w.spotLightsOn && (me?.state ?? 'playing') === 'playing' && g.view) {
+    const c = w.cursors?.[0] ?? { x: 0, y: 0 };
+    const P = w.projScale;
+    const pt = transformPoint(invert(w.view), [c.x / P, c.y / P, -1]) as [number, number, number];
+    const e = g.view.eye;
+    const d = [pt[0] - e[0], pt[1] - e[1], pt[2] - e[2]], n = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
+    points.push({ type: 2, pos: pt, dir: [d[0]! / n, d[1]! / n, d[2]! / n], diffuse: [4, 4, 4], att: [0.5, 0, 0], range: 65536 });
+  }
+  for (const l of w.pointLights ?? []) if (l) points.push(l);
+  return { ...base, ambient: [q(amb[0]), q(amb[1]), q(amb[2])], lightDiffuse: [0, 0, 0], lightSpecular: [0, 0, 0], lightAmbient: [0, 0, 0], points };
+}
+
+/**
  * The 3D scene's items (sky, scenery, objects): each opaque mesh at once, the translucent ones after all of them far to
  * near (the exe's deferred pass — what lets the mirrored street under the wet road show through the puddles), then the
  * render groups after the default 8 (FUN_004c0260: 0xd shadows, 0xe rain).
  */
-function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['lighting'], lists: readonly (readonly DrawItem[])[]) {
+function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['lighting'], lists: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
   const temp: GpuModel[] = [];
   type Lighting = SceneOpts['lighting'];
   const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; color?: [number, number, number] }[] = [];
   const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
   for (const items of lists) {
     for (const d of items) {
-      const lighting = d.lightSet === 1 ? charLighting : opts.lighting;
+      const lighting = d.lightSet === 2 && light2 ? light2 : d.lightSet === 1 ? charLighting : opts.lighting;
       const m = modelCache.get(d.model);
       if (!m) {
         if (m === undefined) void loadModel(assets!.assets, d.model);

@@ -26,6 +26,7 @@ import { onScreen } from './held-item.ts';
 import { HeldItems, pickHeldItem } from './civilian-gift.ts';
 
 export class Civilian implements GameObject {
+  secondLight?: boolean;
   /**
    * Drill mode only (Peek-a-boo, FUN_00420240): word flags @005a2848[0x10] | 0x20000000 = 0x20000414 — held off (0x400)
    * until the drill's per-frame flags (0x8800) show it on screen; typing it kills her (DAT_00a11130 = 2).
@@ -99,6 +100,7 @@ export class Civilian implements GameObject {
   private heldPick = 0;
 
   constructor(rec: SpawnRecord, w: World) {
+    this.secondLight = !!w.light2On; // FUN_0047fa70: +0x38 | 8 (and the draw hook FUN_00476490) while the set is on
     const t = rec.tail ?? new Uint8Array(16);
     this.skeleton = (t[0]! << 24) >> 24;
     this.kind = (t[1]! << 24) >> 24;

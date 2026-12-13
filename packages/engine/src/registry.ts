@@ -23,6 +23,7 @@ import { Stage4Boss } from './objects/t19-boss4.ts';
 import { Stage5Boss } from './objects/t32-boss5.ts';
 import { Figure2d } from './objects/t2d-figure.ts';
 import { Stage6Boss } from './objects/t2d-boss6.ts';
+import { PointLightObject } from './objects/t2b-light.ts';
 import { RouteSetter } from './objects/t64-route.ts';
 import { createDoor3, createStage3Prop } from './objects/t41-stage3.ts';
 import { createStage4Prop } from './objects/t41-stage4.ts';
@@ -142,6 +143,9 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
     case 0x61:
       // FUN_00492a60: the stage results screen
       return w.pe ? new Results(w, w.pe, (w.stage ?? 1) - 1) : undefined;
+    case 0x2b:
+      // FUN_004259f0: a light of the second light set (hp 0 / 1 / 2)
+      return rec.hp >= 0 && rec.hp <= 2 ? new PointLightObject(rec, w) : undefined;
     case 0x33:
       // FUN_004216f0: hp 4 a chair, hp 2 a fixed model, hp 1 a boat, hp 3 / 5 an effect (the others other stages')
       if (!rec.pos || !rec.tail) return undefined;

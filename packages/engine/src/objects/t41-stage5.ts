@@ -36,6 +36,7 @@ export function createStage5Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
 
 class Prop5 implements GameObject {
   dead?: boolean;
+  secondLight?: boolean;
   private readonly kind: number;
   private readonly model: number;
   private readonly life: LifeTime;
@@ -46,6 +47,7 @@ class Prop5 implements GameObject {
 
   constructor(rec: SpawnRecord, w: World) {
     this.kind = rec.kind;
+    this.secondLight = rec.kind === 51; // FUN_004610b0: FUN_004883c0 while the second light set is on
     this.model = rec.hp;
     this.pos = [...(rec.pos ?? [0, 0, 0])] as Vec3;
     this.ang = [...(rec.angles ?? [0, 0, 0])] as Vec3;

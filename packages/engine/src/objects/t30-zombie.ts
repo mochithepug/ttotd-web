@@ -135,6 +135,7 @@ export class Zombie implements GameObject, WordOwner {
   private damage = 0;
   /** Second flag word (+0x1370). */
   flags2 = 0;
+  secondLight?: boolean;
   /** Queue places (+0x1321 among all queued zombies, −1 until ranked; +0x1322 among those not backing off) and the
    * band's allowance (+0x135c, FUN_00445750 from event op 0x0F's counts). */
   private queuePlace = -1;
@@ -196,6 +197,7 @@ export class Zombie implements GameObject, WordOwner {
     this.hp = rec.hp;
     // FUN_00441d80: +0x1370 = (short) record word 8 (+0x131a) | 0x60000000
     this.flags2 = ((rec.flagsWord ?? 0) | 0x60000000) >>> 0;
+    this.secondLight = (this.flags2 & 0x20) !== 0; // FUN_00441f90: +0x38 | 8
     this.flags = (rec.param | 1) >>> 0;
     // FUN_00441f90: record param 0x20 — no word box (+0x194 | 0x400), the bit cleared
     if (this.flags & 0x20) {

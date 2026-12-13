@@ -180,6 +180,7 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
     }
     case 12: {
       const s = new Scenery();
+      s.secondLight = true;
       s.life = life(w, sk);
       s.removeAt.push([0x3f, 0x96]);
       s.parts.push({ model: rec.hp & 0xffff, m: place(pos, ang, 1) });

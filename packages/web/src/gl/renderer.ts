@@ -23,6 +23,10 @@ uniform float uAmbientScale; // material ambient = colour × scale
 uniform bool uNormalize;    // unit normals (the word boxes: drawn at a scale the exe does not use)
 uniform vec3 uSpecular;
 uniform float uPower;
+// the second light set (light_setup_multi): up to 8 point / spot lights (type 0 = off)
+uniform int uPType[8];
+uniform vec3 uPPos[8], uPDir[8], uPDiff[8], uPAtt[8];
+uniform float uPRange[8];
 out vec4 vDiffuse;
 flat out vec4 vDiffuseFlat;
 out vec3 vSpec;
@@ -51,6 +55,24 @@ void main() {
         float ndh = dot(n, h);
         if (ndh > 0.0) spec = uSpecular * uLs * pow(ndh, uPower);
       }
+    }
+    // point / spot lights (D3D7: attenuation 1 / (a0 + a1·d + a2·d²) inside the range; spots: theta 0.5, phi 1.0,
+    // falloff 100 — full inside cos(theta / 2), none outside cos(phi / 2))
+    for (int i = 0; i < 8; i++) {
+      if (uPType[i] == 0) continue;
+      vec3 L = uPPos[i] - wp.xyz;
+      float d = length(L);
+      if (d > uPRange[i] || d <= 0.0) continue;
+      vec3 ld = L / d;
+      float att = 1.0 / max(uPAtt[i].x + uPAtt[i].y * d + uPAtt[i].z * d * d, 1e-6);
+      if (uPType[i] == 2) {
+        float rho = dot(normalize(uPDir[i]), -ld);
+        float ct = cos(0.25), cp = cos(0.5);
+        if (rho <= cp) continue;
+        if (rho < ct) att *= pow((rho - cp) / (ct - cp), 100.0);
+      }
+      float ndl2 = dot(n, ld);
+      if (ndl2 > 0.0) c += uColor * uPDiff[i] * ndl2 * att;
     }
     col = vec4(clamp(c, 0.0, 1.0), uAlpha);
     spec = clamp(spec, 0.0, 1.0);
@@ -187,6 +209,7 @@ export class Renderer {
       'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange']) {
       this.u[n] = gl.getUniformLocation(this.prog, n);
     }
+    for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) this.u[n] = gl.getUniformLocation(this.prog, n + '[0]');
   }
 
   private link(vs: string, fs: string) {
@@ -334,6 +357,23 @@ export class Renderer {
     gl.uniform3fv(this.u.uLs!, L.lightSpecular);
     gl.uniform3fv(this.u.uLa!, L.lightAmbient);
     gl.uniform3fv(this.u.uToLight!, L.toLight);
+    const P = L.points ?? [];
+    const types = new Int32Array(8), pos = new Float32Array(24), dir = new Float32Array(24), diff = new Float32Array(24), att = new Float32Array(24), range = new Float32Array(8);
+    for (let i = 0; i < Math.min(8, P.length); i++) {
+      const q = P[i]!;
+      types[i] = q.type;
+      pos.set(q.pos, i * 3);
+      dir.set(q.dir, i * 3);
+      diff.set(q.diffuse, i * 3);
+      att.set(q.att, i * 3);
+      range[i] = q.range;
+    }
+    gl.uniform1iv(this.u.uPType!, types);
+    gl.uniform3fv(this.u.uPPos!, pos);
+    gl.uniform3fv(this.u.uPDir!, dir);
+    gl.uniform3fv(this.u.uPDiff!, diff);
+    gl.uniform3fv(this.u.uPAtt!, att);
+    gl.uniform1fv(this.u.uPRange!, range);
     gl.uniform3fv(this.u.uEye!, o.eye ?? [0, 0, -1000]);
     gl.uniform2f(this.u.uFogRange!, L.fogStart, L.fogEnd);
     gl.uniform3fv(this.u.uFogColor!, o.fog ? o.fog.color : [0, 0, 0]);

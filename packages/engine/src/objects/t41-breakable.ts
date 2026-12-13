@@ -38,6 +38,8 @@ function subType(pe: PeImage, sub: number) {
 const INTACT: Record<number, number> = { 2: 0x185d, 3: 0x1a9c, 8: 0x185e, 9: 0x185f };
 
 export class Breakable implements GameObject, WordOwner {
+  /** FUN_004590c0 draws by FUN_004883c0 while the second light set is on. */
+  readonly secondLight = true;
   dead?: boolean;
   wordFlags = 0;
   /** +0x11c: the lifetime (0 once the word is typed). */
@@ -163,6 +165,8 @@ const div32 = (x: number) => ((x + ((x >> 31) & 0x1f)) >> 5);
  * box anchor is its origin. The word typed: two pieces (0xa86, `FUN_0045d990`), the item counter, then it goes.
  */
 export class OilDrum implements GameObject, WordOwner {
+  /** FUN_0045d3b0 draws by FUN_004883c0 while the second light set is on. */
+  readonly secondLight = true;
   dead?: boolean;
   wordFlags = 0;
   hp = 2;

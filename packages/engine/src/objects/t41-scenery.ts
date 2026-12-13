@@ -60,6 +60,8 @@ interface Part {
 }
 
 export class Scenery implements GameObject {
+  /** Kind 12 (FUN_0045a800): FUN_004883c0 while the second light set is on. */
+  secondLight?: boolean;
   dead?: boolean;
   /** +0x34: flag 8 = hit by the player's shot (core/shot.ts). */
   flags = 0x80000001;
