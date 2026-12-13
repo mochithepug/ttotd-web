@@ -1625,11 +1625,12 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
 function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['lighting'], lists: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
   const temp: GpuModel[] = [];
   type Lighting = SceneOpts['lighting'];
-  const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; color?: [number, number, number] }[] = [];
-  const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting }[] = [];
+  const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; color?: [number, number, number]; uvTransform?: [number, number, number, number] }[] = [];
+  const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; uvTransform?: [number, number, number, number] }[] = [];
   for (const items of lists) {
     for (const d of items) {
       const lighting = d.lightSet === 2 && light2 ? light2 : d.lightSet === 1 ? charLighting : opts.lighting;
+      const uvTransform = game?.world.modelUV?.get(d.model);
       const m = modelCache.get(d.model);
       if (!m) {
         if (m === undefined) void loadModel(assets!.assets, d.model);
@@ -1645,24 +1646,24 @@ function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['ligh
       if (d.patch?.length) temp.push((gpu = r.upload([patchedModel(m.model, d.patch)])));
       if (d.group !== undefined && d.group > 8) {
         const a = d.alpha !== undefined && d.alpha < 1 ? Math.max(0, d.alpha) : undefined;
-        later.push({ group: d.group, gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: a, lighting });
+        later.push({ group: d.group, gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: a, lighting, uvTransform });
         continue;
       }
       if (d.alpha !== undefined && d.alpha < 1) {
         // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
-        deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha), lighting });
+        deferred.push({ gpu, tex: m.tex, world: d.world, depth: translucentDepth(gpu, mul(d.world, opts.view), true), alpha: Math.max(0, d.alpha), lighting, uvTransform });
         continue;
       }
       // DrawItem.color: the meshes' material colour (FUN_00489140 — the tutorial keyboard's lit keys)
-      r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque', colorOverride: d.color });
+      r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque', colorOverride: d.color, uvTransform });
       const depth = translucentDepth(gpu, mul(d.world, opts.view));
-      if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting, color: d.color });
+      if (depth > -Infinity) deferred.push({ gpu, tex: m.tex, world: d.world, depth, lighting, color: d.color, uvTransform });
     }
   }
   deferred.sort((a, b) => b.depth - a.depth);
-  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color });
+  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color, uvTransform: d.uvTransform });
   later.sort((a, b) => a.group - b.group || b.depth - a.depth);
-  for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha });
+  for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha, uvTransform: d.uvTransform });
   for (const t of temp) t.dispose();
 }
 

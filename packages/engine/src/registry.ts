@@ -9,7 +9,7 @@ import { Frog } from './objects/t11-frog.ts';
 import { BossBody, BossDaemon } from './objects/t22-boss.ts';
 import { AgileZombie } from './objects/t31-agile.ts';
 import { Daemon } from './objects/t22-daemon.ts';
-import { OpeningCar } from './objects/t26-opencar.ts';
+import { CarGlassScroll, OpeningCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
 import { OpeningCard } from './objects/opening-card.ts';
@@ -199,6 +199,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       if (rec.kind === 4) return new Breakable(rec, w, w.pe);
       if (rec.kind === 34) return new OilDrum(rec, w, w.pe);
       if (rec.kind === 67) return new RollingBarrels(rec, w, w.pe); // Drill mode's Reflex 1
+      if (rec.kind === 3) return new CarGlassScroll(w); // the opening car's glass (FUN_00456050)
       if (rec.kind === 0) {
         createBarrelStack(rec, w, w.pe);
         return undefined;

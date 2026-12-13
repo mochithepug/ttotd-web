@@ -133,3 +133,93 @@ export const OPENING_CAR_MODELS = [
   0x1603, 0x1604, 0x1605, 0x1606, 0x1607, 0x1608, 0x1609, 0x160a, 0x8c9, 0x8fd,
   ...Array.from({ length: 12 }, (_, k) => 0x8ff + k),
 ];
+
+/**
+ * Placed prop kind 3 (set-up FUN_00456050 → FUN_00458af0, then FUN_00458ce0 each frame): the car's glass (models
+ * 0x1608 / 0x1607 / 0x1605) reflecting the passing scene by moving its texture coordinates — rewritten in the model
+ * data itself, so every draw of those models shows it (World.modelUV).
+ *   Set-up: 0x1608 u × 1/3, v × 2/3; the others v × 2/3 (on the opening's second screen, DAT_00a10c08 = 0xc: 0x1608 v / 3
+ *   + 0.7, the others u / 3 and v / 3 + 0.5).
+ *   Each frame (a, b, c): normally from the car's path (0x11f on camera path 0x30, else 0x120) at the camera time,
+ *   a = c = |its yaw − the camera's| (folded at 0x4000) · 2.25e-5, b = the eye's rise · 0.006; from camera path 0x31 time
+ *   0x15e on, for camera times 0–49, path 0x121's yaw − 0x4000 at time + 100: its change · 0.001 less the first one
+ *   (b 0); on the second screen the eye's move · 0.0032. Then v + b for all three, 0x1607's u + √(a² + c²) · 0.016
+ *   (0x1605's u − that with two players).
+ *   Gone at flag 0xe0 or a skip on camera path 0x31.
+ */
+export class CarGlassScroll implements GameObject {
+  dead?: boolean;
+  private late = false;
+  private started = false;
+  private prev = 0;
+  private k34 = 0;
+  private k3c = 0;
+  private prevEyeY = Math.fround(196.77);
+  private prevEye: [number, number, number];
+  private readonly adv: boolean;
+
+  constructor(w: World) {
+    this.adv = w.screen === 0xa;
+    this.prevEye = [...w.eye];
+    const uv = (w.modelUV ??= new Map());
+    const third = Math.fround(1 / 3), twoThirds = Math.fround(2 / 3);
+    if (this.adv) {
+      uv.set(0x1608, [third, third, 0, Math.fround(0.7)]);
+      uv.set(0x1607, [third, third, 0, 0.5]);
+      uv.set(0x1605, [third, third, 0, 0.5]);
+    } else {
+      uv.set(0x1608, [third, twoThirds, 0, 0]);
+      uv.set(0x1607, [1, twoThirds, 0, 0]);
+      uv.set(0x1605, [1, twoThirds, 0, 0]);
+    }
+  }
+
+  update(w: World) {
+    if (w.flags[0xe0] || (w.camPath === 0x31 && w.sceneSkipped)) {
+      this.dead = true;
+      return;
+    }
+    let a = 0, b = 0, c = 0;
+    if (this.adv) {
+      const k = Math.fround(0.0032);
+      a = (w.eye[0] - this.prevEye[0]) * k;
+      b = (w.eye[1] - this.prevEye[1]) * k;
+      c = (w.eye[2] - this.prevEye[2]) * k;
+    } else if (this.late || (w.camPath === 0x31 && w.camTime > 0x15d)) {
+      this.late = true;
+      if (w.camTime >= 0 && w.camTime < 0x32) {
+        const s = w.path(0x121, w.camTime + 100);
+        if (s) {
+          const yaw = s.angles[1] - 0x4000;
+          const d = Math.abs(yaw - this.prev) * Math.fround(0.001);
+          if (!this.started) {
+            this.started = true;
+            this.k34 = this.k3c = d;
+          } else {
+            a = d - this.k34;
+            c = d - this.k3c;
+          }
+          this.prev = yaw;
+        }
+      }
+    } else {
+      const s = w.path(w.camPath === 0x30 ? 0x11f : 0x120, w.camTime);
+      let d = Math.abs((s?.angles[1] ?? 0) - w.camYaw);
+      if (d > 0x4000) d = 0x8000 - d;
+      a = c = d * 2.25e-5;
+      b = (w.eye[1] - this.prevEyeY) * Math.fround(0.006);
+      this.prevEyeY = w.eye[1];
+    }
+    const sp = Math.sqrt(a * a + c * c) * Math.fround(0.016);
+    const uv = (w.modelUV ??= new Map());
+    for (const [model, du] of [[0x1608, 0], [0x1607, sp], [0x1605, (w.players?.length ?? 1) > 1 ? -sp : 0]] as const) {
+      const t = uv.get(model);
+      if (t) uv.set(model, [t[0], t[1], t[2] + du, t[3] + b]);
+    }
+    this.prevEye = [...w.eye];
+  }
+
+  draw(): DrawItem[] {
+    return [];
+  }
+}

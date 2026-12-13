@@ -27,6 +27,7 @@ uniform float uPower;
 uniform int uPType[8];
 uniform vec3 uPPos[8], uPDir[8], uPDiff[8], uPAtt[8];
 uniform float uPRange[8];
+uniform vec4 uUVX;        // the texture coordinates scaled and moved (models whose vertex UVs the exe rewrites)
 out vec4 vDiffuse;
 flat out vec4 vDiffuseFlat;
 out vec3 vSpec;
@@ -38,7 +39,7 @@ void main() {
   vec4 clip = uProj * (uView * wp);
   gl_Position = vec4(clip.xy, clip.z * 2.0 - clip.w, clip.w); // D3D depth [0,1] → GL [-1,1]
   vW = clip.w; // eye depth for W-based table fog
-  vUV = aUV;
+  vUV = aUV * uUVX.xy + uUVX.zw;
   vec4 col = vec4(uColor, uAlpha);
   vec3 spec = vec3(0.0);
   if (uLit) {
@@ -165,6 +166,8 @@ export interface DrawOptions {
   pass?: 'opaque' | 'translucent';
   /** Faded draw (FUN_004c2de0): the material alpha times this, every mesh blended (in the translucent pass). */
   alphaScale?: number;
+  /** Texture coordinates × (su, sv) + (ou, ov) (FUN_00458af0 / FUN_00458ce0 rewrite some models' UVs). */
+  uvTransform?: [number, number, number, number];
   /**
    * Unit normals. The word boxes are placed through a ×0.1 scale the exe does not have (game view space at a tenth);
    * without this their normals grow ×10 and the danger colour saturates to yellow.
@@ -206,7 +209,7 @@ export class Renderer {
     this.gl = gl;
     this.prog = this.link(VS, FS);
     for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-      'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange']) {
+      'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX']) {
       this.u[n] = gl.getUniformLocation(this.prog, n);
     }
     for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) this.u[n] = gl.getUniformLocation(this.prog, n + '[0]');
@@ -374,6 +377,7 @@ export class Renderer {
     gl.uniform3fv(this.u.uPDiff!, diff);
     gl.uniform3fv(this.u.uPAtt!, att);
     gl.uniform1fv(this.u.uPRange!, range);
+    gl.uniform4fv(this.u.uUVX!, o.uvTransform ?? [1, 1, 0, 0]);
     gl.uniform3fv(this.u.uEye!, o.eye ?? [0, 0, -1000]);
     gl.uniform2f(this.u.uFogRange!, L.fogStart, L.fogEnd);
     gl.uniform3fv(this.u.uFogColor!, o.fog ? o.fog.color : [0, 0, 0]);

@@ -265,6 +265,11 @@ export interface World {
    * players' spot lights on (DAT_00a3b70e), its ambient (DAT_00a39694…, default 0.5), and the 16 light slots
    * (@00a10c24; 1 / 2 the players', 3… type 0x2b's).
    */
+  /**
+   * Models whose vertex UVs the exe rewrites in place (FUN_00458af0 / FUN_00458ce0: the opening car's glass): uv × (su,
+   * sv) + (ou, ov), for every draw of the model.
+   */
+  modelUV?: Map<number, [number, number, number, number]>;
   light2On?: boolean;
   spotLightsOn?: boolean;
   light2Ambient?: [number, number, number];
