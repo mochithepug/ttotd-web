@@ -16,12 +16,12 @@
  Its joints' fade (+0x1374: out over 60 frames into the last phase's runs, in again at the death), the parts' hits
  * (FUN_00419130) and trails (FUN_004191e0) and the death burst (FUN_00416990) are ported.
  Its light (FUN_00416040: (r, g, g) × 0.7, a hit turns it (1, 0.25, 0.5)) and hit flash (FUN_00416800) are ported.
- * Not ported: the phase-two projectiles' own effects and variant 0's
- * companion model (skeleton 0x4e); variants 1 – 3 are simplified to a glide at the player.
+ * Not ported: the phase-two projectiles' own effects (Boss6Shot).
  */
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { anglesFromMatrix } from '../core/angles.ts';
 import { addPoints, statsOf } from '../core/stats.ts';
 import { BossFile } from './boss-file.ts';
 import { LifeBar } from './life-bar.ts';
@@ -1327,7 +1327,24 @@ class Boss6Flash implements GameObject {
   }
 }
 
-/** A phase-two projectile (FUN_00419350 / FUN_00419b10 / FUN_00419fb0 / FUN_0041a6f0), word flags 0x30000008. */
+/**
+ * A phase-two projectile (FUN_00419350 / FUN_00419b10 / FUN_00419fb0 / FUN_0041a6f0), word flags 0x30000008; each waits
+ * for the boss's +0x1370 = 3, is lit by a white light of 1 (FUN_004af820) and, typed (FUN_00419ec0 in its subs 2–4),
+ * takes 2 · @004de15e[players] from the boss (rank + 1, sound 0x1117a9); its end clears the boss's 0x10000 and
+ * DAT_00a11348.
+ *   0 (skeleton 0x4d motion 0x445, with skeleton 0x4e motion 0xf riding its joint 0): object path 0x1b4 + rand & 1 from
+ *     @004de424[i] (70 / 56), 30 frames gliding to its start (FUN_00419770: the path in the frame T(player) · rotY ·
+ *     rotX(player − boss) · T(0, 0, −10)), then along it at @00598d2c[rank] a frame (box | 0x4200); past @00598a90[i]
+ *     (130 / 120) a hit (1, 7).
+ *   1 (0x4f / 0x35): 30 frames still, then animating; at motion frame 0x23 it leaps — vy 4, gravity −0.068, along its yaw
+ *     (from the player) by (ground distance − 10) · −0.0077, x / z / gravity × @00598d6c[rank] (sound 0x2a16a9, the box); it pauses
+ *     at frame 0x41 until falling, stops at 0x55; below the player's y + 22: a hit (1, 6).
+ *   2 (0x50 / 0x3d): 30 frames, then (sound 0x3f25a9, the box) eases to the player's place by 1 / (1 + @004de3e4[rank]) a
+ *     frame; within 130 it animates (sound 0x4125a9) and hits (1, 9) at motion frame 0x32.
+ *   3 / 4 (0x51 / 0x7b, sound 0x4d17a9): animates, held at frame 0xd; after 30 frames eases by 1 / (1 + @004de404[rank]);
+ *     within 50 it animates again and hits (1, 8) at frame 0x2c.
+ * Their own effects (variant 2's charge flipbooks 0x9ab / 0x1a50) are not ported.
+ */
 class Boss6Shot implements GameObject, WordOwner {
   dead?: boolean;
   wordFlags = 0x30000008;
@@ -1340,13 +1357,17 @@ class Boss6Shot implements GameObject, WordOwner {
   private sub = 0;
   private t = 0;
   private dur = 0;
+  private count = 0;
   private path = 0;
   private pathT = 0;
   private pathStart = 0;
   private vel: Vec3 = [0, 0, 0];
+  private grav = 0;
   private target: Vec3 = [0, 0, 0];
+  /** +0x1324: the motion runs. */
   private animate = false;
   private readonly rig?: CharacterRig;
+  private readonly rider?: CharacterRig;
   private readonly place: Placement;
   private items: DrawItem[] = [];
   private readonly boss: Stage6Boss;
@@ -1357,6 +1378,7 @@ class Boss6Shot implements GameObject, WordOwner {
     this.kind = kind;
     const [skel, motion] = ([[0x4d, 0x445], [0x4f, 0x35], [0x50, 0x3d], [0x51, 0x7b]] as const)[kind as 0 | 1 | 2 | 3];
     if (w.skeletons[skel]) this.rig = new CharacterRig(w.skeletons[skel]!, skel, motion, w.motions, w.skins[skel]);
+    if (kind === 0 && w.skeletons[0x4e]) this.rider = new CharacterRig(w.skeletons[0x4e]!, 0x4e, 0xf, w.motions, w.skins[0x4e]);
     this.place = { pos: [...pos], angles: [...angles] };
   }
 
@@ -1364,13 +1386,18 @@ class Boss6Shot implements GameObject, WordOwner {
     this.flags = ((this.flags | (1 << (player + 1)) | 8) & ~0x1000) >>> 0;
   }
 
-  /** FUN_00419ec0: typed — the boss −24 hp, rank + 1. */
+  /** FUN_00419ec0: typed (subs 2–4). */
   private typed(w: World): boolean {
-    if (!(this.flags & 8)) return false;
+    if (this.sub < 2 || this.sub > 4 || !(this.flags & 8)) return false;
     this.boss.hp -= this.boss.pe.i16(0x004de15e + 2) * 2;
     this.boss.rankAdd(1);
     w.sound?.(0x1117a9);
     return true;
+  }
+
+  private hit(w: World, n: number) {
+    this.boss.hitPlayer(w, n);
+    this.boss.rankAdd(-3);
   }
 
   /** FUN_00419770: the path's point in the frame at the player turned from the boss, 10 back. */
@@ -1388,98 +1415,191 @@ class Boss6Shot implements GameObject, WordOwner {
     b.shotOut = false;
     this.dropWord = true;
     this.dead = true;
-    void w;
+    if (this.kind === 3) w.sound?.(0x4e17a9);
+  }
+
+  /** The ease of FUN_0040c4c0(a, b, 1, n). */
+  private easeTo(n: number) {
+    this.place.pos = easeV(this.place.pos as Vec3, this.target, Math.max(0, n));
+  }
+
+  private near(r: number) {
+    const p = this.place.pos;
+    return Math.hypot(p[0]! - this.target[0], p[1]! - this.target[1], p[2]! - this.target[2]) <= r;
   }
 
   update(w: World) {
-    const b = this.boss, pe = b.pe;
-    const p = this.place.pos as Vec3;
-    if (this.kind === 0) {
-      switch (this.sub) {
-        case 0:
-          if (b.signal !== 3) break;
-          this.animate = true;
-          this.path = (w.rand() & 1) + 0x1b4;
-          this.pathStart = pe.i16(0x004de424 + (this.path - 0x1b4) * 2);
-          this.t = 0;
-          this.target = this.pathPoint(w, this.pathStart);
-          this.sub = 1;
-          break;
-        case 1:
-          this.place.pos = easeV(p, this.target, Math.max(0, 0x1e - this.t));
-          if (this.t++ > 0x1e) {
-            this.place.pos = [...this.target];
-            this.pathT = this.pathStart;
-            w.sound?.(0x4417a9);
-            this.wordFlags = (this.wordFlags | 0x4200) >>> 0;
-            this.sub = 2;
-          }
-          break;
-        case 2:
-          this.place.pos = this.pathPoint(w, this.pathT);
-          this.pathT = f32(this.pathT + pe.f32(0x00598d2c + b.rank * 4));
-          if (this.pathT <= pe.i32(0x00598a90 + (this.path - 0x1b4) * 4)) {
-            if (this.flags & 8) {
-              w.sound?.(0x3425a9);
-              b.hp -= pe.i16(0x004de15e + 2) * 2;
-              b.rankAdd(1);
+    const b = this.boss, pe = b.pe, rig = this.rig;
+    const frame = rig?.frame ?? 0, end = rig ? w.motions.frames(rig.motion) - 1 : 0;
+    switch (this.kind) {
+      case 0:
+        switch (this.sub) {
+          case 0:
+            if (b.signal !== 3) break;
+            this.animate = true;
+            this.path = (w.rand() & 1) + 0x1b4;
+            this.pathStart = pe.i16(0x004de424 + (this.path - 0x1b4) * 2);
+            this.t = 0;
+            this.target = this.pathPoint(w, this.pathStart);
+            this.sub = 1;
+            break;
+          case 1:
+            this.easeTo(0x1e - this.t);
+            if (this.t++ > 0x1e) {
+              this.place.pos = [...this.target];
+              this.pathT = this.pathStart;
+              w.sound?.(0x4417a9);
+              this.wordFlags = (this.wordFlags | 0x4200) >>> 0;
+              this.sub = 2;
+            }
+            break;
+          case 2:
+            this.place.pos = this.pathPoint(w, this.pathT);
+            this.pathT = f32(this.pathT + pe.f32(0x00598d2c + b.rank * 4));
+            if (this.pathT <= pe.i32(0x00598a90 + (this.path - 0x1b4) * 4)) {
+              if (this.flags & 8) {
+                w.sound?.(0x3425a9);
+                b.hp -= pe.i16(0x004de15e + 2) * 2;
+                b.rankAdd(1);
+                this.sub = 3;
+              }
+            } else {
+              this.hit(w, 7);
               this.sub = 3;
             }
-          } else {
-            b.hitPlayer(w, 7);
-            b.rankAdd(-3);
-            this.sub = 3;
-          }
-          break;
-        default:
-          this.finish(w);
-          return;
+            break;
+          default:
+            this.finish(w);
+            return;
+        }
+        break;
+      case 1: {
+        const pl = b.player(w), p = this.place.pos;
+        // FUN_004166f0 on the ground plane: its yaw from the player
+        const la = lookAngles(p[0]! - pl[0], 0, p[2]! - pl[2]);
+        this.place.angles = [la[0] & 0xffff, la[1] & 0xffff, 0];
+        switch (this.sub) {
+          case 0:
+            if (b.signal === 3) {
+              this.animate = false;
+              this.t = 0;
+              this.sub = 1;
+            }
+            break;
+          case 1:
+            if (this.t++ > 0x1e) {
+              this.t = this.count = 0;
+              this.animate = true;
+              this.sub = 2;
+            }
+            break;
+          case 2:
+            if (++this.count >= 0x33 && this.typed(w)) {
+              this.sub = 5;
+              break;
+            }
+            if (frame === 0x23) {
+              const k = pe.f32(0x00598d6c + b.rank * 4);
+              const d = f32((Math.hypot(p[2]! - pl[2], p[0]! - pl[0]) - 10) * f32(-0.0077));
+              const a = this.place.angles[1]! * ((2 * Math.PI) / 65536);
+              this.vel = [f32(Math.sin(a) * d * k), 4, f32(Math.cos(a) * d * k)];
+              this.grav = f32(f32(-0.068) * k);
+              w.sound?.(0x2a16a9);
+              this.wordFlags = (this.wordFlags | 0x200) >>> 0;
+              this.sub = 3;
+            }
+            break;
+          case 3:
+          case 4:
+            if (this.typed(w)) {
+              this.sub = 5;
+              break;
+            }
+            if (this.sub === 3) {
+              if (frame === 0x41) this.animate = false;
+              if (this.vel[1] < 0) this.animate = true;
+              if (frame === 0x55) {
+                this.animate = false;
+                this.sub = 4;
+              }
+            } else if (p[1]! < pl[1] + 22) {
+              this.hit(w, 6);
+              this.sub = 5;
+              break;
+            }
+            this.place.pos = [f32(p[0]! + this.vel[0]), f32(p[1]! + this.vel[1]), f32(p[2]! + this.vel[2])];
+            this.vel[1] = f32(this.vel[1] + this.grav);
+            break;
+          default:
+            this.finish(w);
+            return;
+        }
+        break;
       }
-    } else {
-      // variants 1 – 3: 30 frames, then at the player in @004de3e4 / @004de404[rank] frames (variant 1: a leap)
-      switch (this.sub) {
-        case 0:
-          if (b.signal === 3) this.sub = 1;
-          break;
-        case 1:
-          if (this.t++ > 0x1e) {
-            this.animate = true;
+      default: {
+        // 2 and 3: the glide and the strike
+        const reach = this.kind === 2 ? 130 : 50;
+        switch (this.sub) {
+          case 0:
+            if (b.signal !== 3) break;
             this.t = 0;
-            this.target = b.player(w);
-            this.dur = this.kind === 1 ? pe.i16(0x004de3e4 + b.rank * 2) : pe.i16((this.kind === 2 ? 0x004de3e4 : 0x004de404) + b.rank * 2);
-            w.sound?.(this.kind === 1 ? 0x2a16a9 : this.kind === 2 ? 0x3f25a9 : 0x4d17a9);
-            this.wordFlags = (this.wordFlags | 0x200) >>> 0;
-            this.sub = 2;
-          }
-          break;
-        case 2: {
-          if (this.typed(w)) {
-            this.sub = 4;
+            if (this.kind === 3) {
+              this.animate = true;
+              w.sound?.(0x4d17a9);
+            }
+            this.sub = 1;
+            break;
+          case 1:
+            if (this.kind === 3 && rig?.motion === 0x7b && frame === 0xd) this.animate = false;
+            if (this.t++ > 0x1e) {
+              this.target = b.player(w);
+              this.dur = pe.i16((this.kind === 2 ? 0x004de3e4 : 0x004de404) + b.rank * 2);
+              if (this.kind === 2) w.sound?.(0x3f25a9);
+              this.wordFlags = (this.wordFlags | 0x200) >>> 0;
+              this.sub = 2;
+            }
+            break;
+          case 2:
+            if (this.typed(w)) {
+              this.sub = 4;
+              break;
+            }
+            this.easeTo(this.dur); // (+0x1334 stays 0 here)
+            if (this.near(reach)) {
+              this.animate = true;
+              if (this.kind === 2) w.sound?.(0x4125a9);
+              this.sub = 3;
+            }
+            break;
+          case 3: {
+            const strike = this.kind === 2 ? 0x32 : 0x2c;
+            if (frame < strike) {
+              if (this.typed(w)) this.sub = 4;
+            } else if (frame === strike) {
+              this.hit(w, this.kind === 2 ? 9 : 8);
+              this.sub = 4;
+            } else if (frame === end) this.sub = 4;
             break;
           }
-          this.place.pos = easeV(p, this.target, Math.max(0, this.dur - this.t));
-          this.t++;
-          const q = this.place.pos;
-          const reach = this.kind === 3 ? 50 : 130 / (this.kind === 1 ? 4 : 1);
-          if (Math.hypot(q[0]! - this.target[0], q[1]! - this.target[1], q[2]! - this.target[2]) <= Math.min(reach, 10) || this.t > this.dur) {
-            b.hitPlayer(w, this.kind === 1 ? 6 : this.kind === 2 ? 9 : 8);
-            b.rankAdd(-3);
-            this.sub = 4;
-          }
-          this.wordFlags = (this.wordFlags | 0x200) >>> 0;
-          break;
+          default:
+            this.finish(w);
+            return;
         }
-        default:
-          this.finish(w);
-          return;
       }
     }
-    void this.vel;
     this.items = [];
-    if (this.rig) {
-      this.rig.pose(this.place);
-      if (this.animate) this.rig.counter++;
-      this.items = this.rig.draw();
+    const tint = { intensity: 1, color: [1, 1, 1] as [number, number, number] };
+    if (rig) {
+      rig.pose(this.place);
+      if (this.animate) rig.counter++;
+      this.items = rig.draw().map((d) => ({ ...d, lightTint: tint }));
+      // variant 0's rider at its joint 0 (FUN_00419880)
+      const j0 = rig.joints[0]?.matrix;
+      if (this.rider && j0) {
+        this.rider.pose({ pos: [j0[12]!, j0[13]!, j0[14]!], angles: anglesFromMatrix(j0) });
+        if (this.animate) this.rider.counter++;
+        this.items.push(...this.rider.draw().map((d) => ({ ...d, lightTint: tint })));
+      }
     }
     this.flags = (this.flags & ~0xe) >>> 0;
     const a: Vec3 = [this.place.pos[0]!, f32(this.place.pos[1]! + 2), this.place.pos[2]!];
