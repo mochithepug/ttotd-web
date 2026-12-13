@@ -17,16 +17,17 @@
  * Minions (FUN_004701b0 → FUN_00470390): model 0xb39 → 0xb6a, growing to 1.6; kind 4 / 5 appear between its hands
  * (joints 8 / 5) at the throw frame, fly to a random screen point (kind 5 from off screen, ×1.25 the time) in
  * @005b8940[rank] frames and hit the player if still on screen; kind 2 rides the dash.
- * Not ported: states 6 / 7 (not reached by @005b8758), the trails (FUN_0046ec90), sparks and bursts' models, the
- * flicker models of its draw hook (FUN_00470bb0) — drawn as the joint's own model —, two players.
+ Also: its trail copies (FUN_0046ec90), hit sparks (FUN_00412010 kinds 0x50 / 0x35), death bursts (model 0xc8a) and
+ * its draw hook's flickering models (FUN_00470bb0).
+ * Not ported: states 6 / 7 (not reached by @005b8758), two players.
  */
-import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { addPoints, statsOf } from '../core/stats.ts';
 import { BossFile } from './boss-file.ts';
 import { LifeBar } from './life-bar.ts';
-import { impactFlashes } from './t30-zombie.ts';
+import { GroundEffect } from './effects.ts';
 import type { WordOwner } from './wordbox.ts';
 
 type Vec3 = [number, number, number];
@@ -64,7 +65,6 @@ export class Stage5Boss implements GameObject, WordOwner {
   typed = 0;
   private thrown = 0;
   private readonly ex: { u8(o: number): number; i8(o: number): number; f32(o: number): number; i32(o: number): number };
-  private flashes: { part: number; frame: number; scale?: number }[] = [];
   private items: DrawItem[] = [];
   readonly pe: PeImage;
 
@@ -164,8 +164,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.place.angles[1] = lookAngles(p[0]! - pl[0], p[1]! - pl[1], p[2]! - pl[2])[1];
     this.rig.pose(this.place);
     if (!(this.flags & 0x4000)) this.rig.counter++;
-    this.items = this.rig.draw();
-    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+    this.items = boss5Overlays(this.rig.draw(), w.frame);
     const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
     this.worldAnchor = a;
     this.anchor = transformPoint(w.view, a) as Vec3;
@@ -182,14 +181,17 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.flags = (this.flags & ~0xe) >>> 0;
     if (!(this.flags & 0x100) && !(this.flags & 0x4000000)) {
       w.sound?.(0x1e16a9);
-      this.flashes.push({ part: 1, frame: 0, scale: 2 });
+      this.spark(w, 0x50, 2); // FUN_00412010(part, 0x50, 2)
       this.hp -= this.state < 10 ? 15 : 20;
       if (this.hp < 1) {
         this.flags = (this.flags | 0x4000000) >>> 0;
         addPoints(statsOf(w, 0), 1300); // FUN_00484c40(0 / 1, 0x514, 0)
       }
     }
-    if (this.flags & 0x100) return;
+    if (this.flags & 0x100) {
+      this.spark(w, 0x35, 1); // FUN_00412010(part, 0x35, 1)
+      return;
+    }
     if (this.flags & 0x4000000) {
       this.state = 2;
       this.sub = 0;
@@ -272,6 +274,8 @@ export class Stage5Boss implements GameObject, WordOwner {
       this.sub = 3;
     }
     if (this.sub === 3) {
+      // FUN_0046e690: a trail copy every record +0x19 frames of the leg (FUN_0046ec90)
+      if (++this.trailCount % Math.max(1, this.ex.i8(0x19)) === 0) w.addObject?.(new Boss5Trail(this, w));
       if (--this.t < 1) {
         this.stop();
         this.t = this.tab(0x005b8830, 1);
@@ -378,6 +382,7 @@ export class Stage5Boss implements GameObject, WordOwner {
         return;
       }
       case 1:
+        if (++this.trailCount % Math.max(1, this.ex.i8(0x19)) === 0) w.addObject?.(new Boss5Trail(this, w)); // FUN_0046ec90
         if (--this.t > 0) return;
         this.stop();
         rig.blendTo(0x8f, 0, 4);
@@ -465,6 +470,20 @@ export class Stage5Boss implements GameObject, WordOwner {
     }
   }
   private hitOnce = false;
+  /** +0x1340: frames counted for the trail. */
+  private trailCount = 0;
+
+  /** The hit part's spark (FUN_00412010 → FUN_00412080 kind, facing): at joint 1. */
+  private spark(w: World, kind: number, facing: 1 | 2) {
+    const j = this.rig.joints[1]?.matrix;
+    const pos: Vec3 = j ? [j[12]!, j[13]!, j[14]!] : ([...this.place.pos] as Vec3);
+    w.addObject?.(new GroundEffect(w, { pos, kind, facing }));
+  }
+
+  /** +0x131e for the trail's colour (−1 dying). */
+  get trailMode(): number {
+    return this.mode;
+  }
 
   /** Every 15 frames below the cap (@005b8990[rank]): kind 4, every third (past [1]) a kind 5. */
   private throwMinions(w: World) {
@@ -500,10 +519,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     }
     const period = Math.max(1, this.ex.i32(0x34));
     if (this.rig.frame >= w.motions.frames(this.rig.motion) - 2) this.rig.blendTo(0x91, 0x1e, 1);
-    if (this.t % period === 0) {
-      w.sound?.(0xb16a9);
-      this.flashes.push({ part: 1 + (w.rand() % 0xf), frame: 0, scale: (w.rand() & 3) + 1 });
-    }
+    if (this.t % period === 0) w.addObject?.(new Boss5Burst(this, w)); // FUN_004719f0
     if (--this.t < 1) {
       this.state = 3;
       this.sub = 0;
@@ -740,5 +756,80 @@ export class Boss5Minion implements GameObject, WordOwner {
     const m = scaleLocal(rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), x, y, z), this.ang[2]), this.ang[1]), this.ang[0]), s, s, s);
     const alpha = Math.max(0, Math.min(1, this.fade / 255));
     return [{ model: this.model, world: m, alpha }];
+  }
+}
+
+/**
+ * The boss's draw hook FUN_00470bb0: some joints' models get a flickering partner, r = frame % 40 — 0x47b / 0x4cc / 0x4f7
+ * / 0x570 / 0x5e9 / 0x667 / 0x690 / 0x6ba / 0x6e3: the model and model + 1 + r; 0x520 / 0x599 / 0x617 / 0x70c: model +
+ * r and model + 0x28 + r instead.
+ */
+export function boss5Overlays(items: DrawItem[], frame: number): DrawItem[] {
+  const r = frame % 0x28;
+  const out: DrawItem[] = [];
+  for (const it of items) {
+    const m = it.model;
+    if ([0x47b, 0x4cc, 0x4f7, 0x570, 0x5e9, 0x667, 0x690, 0x6ba, 0x6e3].includes(m)) out.push(it, { ...it, model: m + 1 + r });
+    else if ([0x520, 0x599, 0x617, 0x70c].includes(m)) out.push({ ...it, model: m + r }, { ...it, model: m + 0x28 + r });
+    else out.push(it);
+  }
+  return out;
+}
+
+/**
+ * FUN_0046ec90 / FUN_0046ed70: a trail copy — model 0x616 at the boss's view place 5 further away (back in the world),
+ * turned (pitch, yaw + 0x8000, roll); fading from 255 by 6 a frame (gone at 90), coloured by 0.8 / (255 / fade): mode 0
+ * (0, v / 8, v), 1 (v, v / 8, 0), else white (rank > 14 too).
+ */
+class Boss5Trail implements GameObject {
+  dead?: boolean;
+  private fade = 0xff;
+  private readonly pos: Vec3;
+  private readonly ang: Vec3;
+  private readonly boss: Stage5Boss;
+  private items: DrawItem[] = [];
+  constructor(boss: Stage5Boss, w: World) {
+    this.boss = boss;
+    const v = transformPoint(w.view, boss.place.pos);
+    this.pos = transformPoint(invert(w.view), [v[0]!, v[1]!, f32(v[2]! - 5)]) as Vec3;
+    const a = boss.place.angles;
+    this.ang = [a[0]!, (a[1]! + 0x8000) & 0xffff, a[2]!];
+  }
+  update() {
+    this.items = [];
+    this.fade -= 6;
+    if (this.fade < 0x5b) {
+      this.dead = true;
+      return;
+    }
+    const v = f32(0.8 / Math.trunc(0xff / this.fade));
+    const mode = this.boss.rank > 14 ? 3 : this.boss.trailMode;
+    const color: [number, number, number] = mode === 0 ? [0, f32(v * 0.125), v] : mode === 1 ? [v, f32(v * 0.125), 0] : [v, v, v];
+    const [x, y, z] = this.pos, [ax, ay, az] = this.ang;
+    this.items = [{ model: 0x616, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), x, y, z), az), ay), ax), color }];
+  }
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_004719f0 / FUN_00471b30: a death burst — model 0xc8a → 0xc9f at a random joint (1–15), random angles, ×1–4. */
+class Boss5Burst implements GameObject {
+  dead?: boolean;
+  private model = 0xc8a;
+  private readonly m: Mat4;
+  constructor(boss: Stage5Boss, w: World) {
+    const j = boss.rig.joints[(w.rand() % 0xf) + 1]?.matrix;
+    const p: Vec3 = j ? [j[12]!, j[13]!, j[14]!] : ([...boss.place.pos] as Vec3);
+    const ax = w.rand() % 0xffff, ay = w.rand() % 0xffff, az = w.rand() % 0xffff;
+    const s = (w.rand() & 3) + 1;
+    this.m = scaleLocal(rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...p), az), ay), ax), s, s, s);
+    w.sound?.(0xb16a9);
+  }
+  update() {
+    if (++this.model > 0xc9f) this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return this.dead ? [] : [{ model: this.model, world: this.m }];
   }
 }
