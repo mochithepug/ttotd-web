@@ -34,6 +34,8 @@ export interface DrawItem {
   group?: number;
   /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */
   lightSet?: 1 | 2;
+  /** FUN_004af820(intensity, set 0's direction, r, g, b): its own light for this draw (e.g. a boss's hit flush). */
+  lightTint?: { intensity: number; color: [number, number, number] };
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }

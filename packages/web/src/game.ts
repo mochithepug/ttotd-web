@@ -1439,7 +1439,9 @@ function draw(g: Game) {
       const items = o.draw(g.world);
       return light2 && o.secondLight ? items.map((d) => ({ ...d, lightSet: 2 as const })) : items;
     });
-    drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...objectItems], light2);
+    // FUN_004af820: an object's own light — set 0's direction, its colour and intensity
+    const tinted = (t: NonNullable<DrawItem['lightTint']>) => d3dLighting({ ...sl, color: t.color, intensity: t.intensity });
+    drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...objectItems], light2, tinted);
     drawCover(r, g, w, h);
     drawSprites3D(r, opts, g, g.view.game);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
@@ -1668,14 +1670,21 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
  * near (the exe's deferred pass — what lets the mirrored street under the wet road show through the puddles), then the
  * render groups after the default 8 (FUN_004c0260: 0xd shadows, 0xe rain).
  */
-function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['lighting'], lists: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
+function drawScene3D(
+  r: Renderer,
+  opts: SceneOpts,
+  charLighting: SceneOpts['lighting'],
+  lists: readonly (readonly DrawItem[])[],
+  light2?: SceneOpts['lighting'],
+  tinted?: (t: NonNullable<DrawItem['lightTint']>) => SceneOpts['lighting'],
+) {
   const temp: GpuModel[] = [];
   type Lighting = SceneOpts['lighting'];
   const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; color?: [number, number, number]; uvTransform?: [number, number, number, number] }[] = [];
   const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; depth: number; alpha?: number; lighting: Lighting; uvTransform?: [number, number, number, number] }[] = [];
   for (const items of lists) {
     for (const d of items) {
-      const lighting = d.lightSet === 2 && light2 ? light2 : d.lightSet === 1 ? charLighting : opts.lighting;
+      const lighting = d.lightTint && tinted ? tinted(d.lightTint) : d.lightSet === 2 && light2 ? light2 : d.lightSet === 1 ? charLighting : opts.lighting;
       const uvTransform = game?.world.modelUV?.get(d.model);
       const m = modelCache.get(d.model);
       if (!m) {

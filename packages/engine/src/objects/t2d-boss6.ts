@@ -15,7 +15,8 @@
  *   6  the death (+1500 points): on object path 0x1a8 at camera path 0xf5's time; 30 frames after 200, gone
  Its joints' fade (+0x1374: out over 60 frames into the last phase's runs, in again at the death), the parts' hits
  * (FUN_00419130) and trails (FUN_004191e0) and the death burst (FUN_00416990) are ported.
- * Not ported: its light colour flashes (+0x1348…, FUN_00416800), the phase-two projectiles' own effects and variant 0's
+ Its light (FUN_00416040: (r, g, g) × 0.7, a hit turns it (1, 0.25, 0.5)) and hit flash (FUN_00416800) are ported.
+ * Not ported: the phase-two projectiles' own effects and variant 0's
  * companion model (skeleton 0x4e); variants 1 – 3 are simplified to a glide at the player.
  */
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
@@ -102,6 +103,8 @@ export class Stage6Boss implements GameObject, WordOwner {
   private target: Vec3 = [0, 0, 0];
   /** +0x1374: the joints' fade (FUN_00416110 → FUN_00488360 / FUN_004c2de0). */
   private fade = 1;
+  /** +0x1348 / +0x134c / +0x1350: its light's colour (FUN_00416040: (r, g, g) × 0.7), back to 1 by 0.01 a frame. */
+  private glow: [number, number, number] = [1, 1, 1];
   private readonly th1: number;
   private readonly th2: number;
   readonly table: PartEntry[] = [];
@@ -174,6 +177,8 @@ export class Stage6Boss implements GameObject, WordOwner {
     for (let k = 0; k < 2; k++) {
       this.hp -= this.pe.i16(0x004de15e + 2);
       this.rankAdd(1);
+      this.glow = [1, 0.25, 0.5];
+      w.addObject?.(new BossHitFlash(this)); // FUN_00416800
       w.sound?.(0x1625a9);
     }
     this.flags = (this.flags & ~6) >>> 0;
@@ -220,7 +225,10 @@ export class Stage6Boss implements GameObject, WordOwner {
     if (this.hp > 0 && this.state >= 3 && this.state <= 5) w.bossBar = this.hp / this.maxHp;
     this.rig.pose(this.place);
     if (advance) this.rig.counter++;
-    this.items = boss6Overlays(this.rig.draw(), w.frame);
+    // FUN_00416040: its light's colour creeps back to white (0.01 a frame); drawn under (r, g, g) × 0.7
+    this.glow = this.glow.map((c) => (c < 1 ? f32(c + 0.01) : c)) as [number, number, number];
+    const tint = { intensity: f32(0.7), color: [this.glow[0], this.glow[1], this.glow[1]] as [number, number, number] };
+    this.items = boss6Overlays(this.rig.draw(), w.frame).map((d) => ({ ...d, lightTint: tint }));
     if (this.fade < 1) this.items = this.fade <= 0 ? [] : this.items.map((d) => ({ ...d, alpha: f32((d.alpha ?? 1) * this.fade) }));
     this.flags = (this.flags & ~0xe) >>> 0;
     const p = this.place.pos;
@@ -1667,6 +1675,34 @@ class Boss6Death implements GameObject {
     }
     this.time = f32(this.time + f32(0.4));
     if (Math.trunc(this.time) > 0x60) this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_00416800 / FUN_00416830: the boss's hit flash — flipbook 0x2a7 + n (25 frames) at joint 1's view place, × (1 within
+ * 20, else 0.25 + depth · 0.0375) · 0.3 (the joint's +0x288 added to its depth is taken as 0).
+ */
+class BossHitFlash implements GameObject {
+  dead?: boolean;
+  private n = 0;
+  private items: DrawItem[] = [];
+  private readonly boss: Stage6Boss;
+  constructor(boss: Stage6Boss) {
+    this.boss = boss;
+  }
+  update(w: World) {
+    const j = this.boss.rig.joints[1]?.matrix;
+    this.items = [];
+    if (j) {
+      const v = transformPoint(w.view, [j[12]!, j[13]!, j[14]!]);
+      const z = v[2]!;
+      const k = f32((z < -20 ? f32(-z * f32(0.0375) + 0.25) : 1) * 0.3);
+      this.items.push({ model: 0x2a7 + this.n, world: scaleLocal(translateLocal(invert(w.view), v[0]!, v[1]!, z), k, k, k) });
+    }
+    if (++this.n > 0x18) this.dead = true;
   }
   draw(): DrawItem[] {
     return this.items;
