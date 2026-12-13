@@ -24,8 +24,9 @@
  *     −0x311c, voice 7, the camera back (DAT_00a3946d); mode 0 sinks from frame 0x46 (a splash at 0x6e), then bobs
  *     (sin, amplitude 1.25 × 0.35 a cycle); gone at flag 4.
  * Splashes (FUN_00408140): a flipbook 0x1384…0x13a0 ×3 (kind 0) or 0x94…0xa1 at y + 4.5, ×(1, 2, 1) (kind 1).
- * Mode 1 starts SerpentWater at index 10 (the water model and its pieces). Not ported: that water's wake, FUN_004086e0 (mode 1's
- * flipbooks 0x1a3b… by @005978d8), state 13 (never entered), the say 0x83 timing's subtitle.
+ * Mode 1 starts SerpentWater at index 10 (the water model and its pieces) and the foam (FUN_004086e0). Not ported: that
+ * state 13 (never entered), the say 0x83 timing's subtitle. (State 14's per-joint sine in FUN_004058c0 reads a scratch
+ * value that stays 0: no wave.)
  */
 import { identity, lookAngles, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -69,6 +70,12 @@ export class Boss3Serpent implements GameObject, WordOwner {
   /** The path's points (+0x5a8) and the index (+0x762c). */
   private list: Vec3[] = [];
   private idx = 0;
+  /** +0x764c: the times the index wrapped. */
+  laps = 0;
+  /** The index (+0x762c) for the foam (FUN_004086e0). */
+  get pathIndex() {
+    return this.idx;
+  }
   /** +0x1334 / +0x1338 / +0x133c: the camera's segment and time (state 8: the segment being sampled). */
   private seg = 0;
   private camT = 0;
@@ -102,6 +109,7 @@ export class Boss3Serpent implements GameObject, WordOwner {
     this.place.pos[1] = f32(this.place.pos[1] + 3);
     this.rig = new CharacterRig(w.skeletons[0x48]!, 0x48, 0x44, w.motions, w.skins[0x48]);
     this.rig.rootAtOffset = true;
+    if (this.mode === 1) w.addObject?.(new SerpentFoam(this)); // FUN_00403d20 → FUN_004088b0
     this.rig.rootMotion = false;
     this.rig.jointHook = (j, ang) => this.bodyAngles(j, ang);
     this.flags = ((rec.param | 1) | 0x80080000) >>> 0;
@@ -288,7 +296,7 @@ export class Boss3Serpent implements GameObject, WordOwner {
       }
       if (this.seg === 6 && this.camT === 0x325 && this.idx !== 0x6f4) this.idx = 0x6b8;
     }
-    if (this.mode === 1 && this.idx === 10) w.addObject?.(new SerpentWater()); // FUN_00408660
+    if (this.mode === 1 && this.idx === 10) w.addObject?.(new SerpentWater(this)); // FUN_00408660
     this.follow(w);
     if (this.idx === 0xb4) {
       w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
@@ -372,7 +380,10 @@ export class Boss3Serpent implements GameObject, WordOwner {
         p[1] = f32((f32(-16.5) - p[1]!) * f32(0.08) + p[1]!);
       } else p[1] = f32(-12.5);
     }
-    if (++this.idx >= L.length) this.idx = this.mode === 0 ? 0x11e : 0xdd;
+    if (++this.idx >= L.length) {
+      this.idx = this.mode === 0 ? 0x11e : 0xdd;
+      this.laps++;
+    }
     // the camera's eye on its own path (held 30 frames after a hit)
     let [seg, t] = [this.seg, this.camT];
     if (this.hold > 0) {
@@ -514,10 +525,15 @@ function playerInPlay(w: World) {
 /**
  * FUN_00408660 / FUN_004084e0 (mode 1, from path index 10): the water 0x1904, and models 0x18f2…0x18fb each at
  * (x, 0, z) from its block +0x54 (7, −24.5), (15, 2), 0, (55, −0.5), 0, 0, 0, (−2.5, −20), (−10, 10), 0; gone at
- * flag 4. (Its wake — the water mesh's flagged vertices near the boss raised to a sine — is not ported.)
+ * flag 4. Its wake (the water mesh's vertices near the boss raised to a sine) is applied by the web layer (World.waterWake).
  */
 export class SerpentWater implements GameObject {
   dead?: boolean;
+  private wakeOver = false;
+  private readonly serpent?: Boss3Serpent;
+  constructor(serpent?: Boss3Serpent) {
+    this.serpent = serpent;
+  }
   private items: DrawItem[] = [];
   update(w: World) {
     if (w.flags[4]) {
@@ -525,6 +541,10 @@ export class SerpentWater implements GameObject {
       this.items = [];
       return;
     }
+    // FUN_004084e0's wake: while the serpent is under (aim y < −13.5) and not dying, the water near its aim point rises
+    const s = this.serpent, h = s?.worldAnchor;
+    if (s && s.state === 0xe) this.wakeOver = true;
+    w.waterWake = { model: 0x1904, at: h ? [h[0], h[2]] : [0, 0], on: !this.wakeOver && !!h && h[1] < -13.5 };
     const at = [[7, -24.5], [15, 2], [0, 0], [55, -0.5], [0, 0], [0, 0], [0, 0], [-2.5, -20], [-10, 10], [0, 0]];
     this.items = [{ model: 0x1904, world: identity() }, ...at.map(([x, z], i) => ({ model: 0x18f2 + i, world: translateLocal(identity(), x!, 0, z!) }))];
   }
@@ -551,6 +571,43 @@ export class SerpentSplash implements GameObject {
     m = this.kind === 0 ? scaleLocal(m, 3, 3, 3) : scaleLocal(translateLocal(m, 0, 4.5, 0), 1, 2, 1);
     this.items = [{ model: this.model++, world: m }];
     if (this.model === 0x13a1 || this.model === 0xa2) this.dead = true;
+  }
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_004088b0 / FUN_004086e0 (mode 1): foam where the serpent breaks the water — four places @005978d8 (20 bytes: i16
+ * from, i16 to, byte skipped on the first lap, x, y, z), in turn: while its index is from … to + 20, the flipbook
+ * 0x1a3b + n (15) at the place turned to the camera's yaw, ×2, fading by 0.05 a step past `to`; sound 0x2916a9 every 8
+ * indices. Gone in state 14.
+ */
+class SerpentFoam implements GameObject {
+  dead?: boolean;
+  private entry = 0;
+  private n = 0;
+  private items: DrawItem[] = [];
+  private readonly s: Boss3Serpent;
+  constructor(s: Boss3Serpent) {
+    this.s = s;
+  }
+  update(w: World) {
+    const pe = w.pe!, s = this.s;
+    this.items = [];
+    if (s.state === 0xe || s.dead) {
+      this.dead = true;
+      return;
+    }
+    for (let k = 0; k < 2; k++) if (s.laps === 0 && pe.u8(0x005978dc + this.entry * 0x14) === 1) this.entry++;
+    const e = 0x005978d8 + this.entry * 0x14;
+    const from = pe.i16(e), to = pe.i16(e + 2), idx = s.pathIndex;
+    if (idx < from || idx > to + 0x14) return;
+    const m = scaleLocal(rotateYLocal(translateLocal(identity(), pe.f32(e + 8), pe.f32(e + 12), pe.f32(e + 16)), w.camYaw & 0xffff), 2, 2, 2);
+    this.items.push({ model: 0x1a3b + this.n, world: m, alpha: idx > to ? f32((to - idx + 0x14) * f32(0.05)) : undefined });
+    if (++this.n > 0xe) this.n = 0;
+    if ((idx & 7) === 0) w.sound?.(0x2916a9);
+    if (to + 0x14 <= idx && ++this.entry > 3) this.entry = 0;
   }
   draw(): DrawItem[] {
     return this.items;

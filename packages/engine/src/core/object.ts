@@ -270,6 +270,11 @@ export interface World {
    * sv) + (ou, ov), for every draw of the model.
    */
   modelUV?: Map<number, [number, number, number, number]>;
+  /**
+   * FUN_004084e0's wake: the water model's vertices within 10 of (x, z) raised to sin((10 − d) · 1638.4 Sega units) ·
+   * 5.5 − 13.475 (kept: the exe writes the model data) while `on`.
+   */
+  waterWake?: { model: number; at: [number, number]; on: boolean };
   light2On?: boolean;
   spotLightsOn?: boolean;
   light2Ambient?: [number, number, number];

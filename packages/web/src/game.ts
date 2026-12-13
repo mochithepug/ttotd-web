@@ -1219,6 +1219,9 @@ export function quitTitle() {
 
 /** `keepMusic`: the track plays on into the next screen (the opening → the title → the menu). */
 export function quitGame(keepMusic = false) {
+  // the wake's raised water (FUN_004084e0) lasts until the model is loaded again
+  for (const st of wakes.values()) st.gpu?.dispose();
+  wakes.clear();
   quitBoot();
   quitTutorial();
   quitTitle();
@@ -1593,6 +1596,49 @@ function drawTypingLayer(r: Renderer, opts: SceneOpts, gameView: Mat4, items: (t
 const meshVariants = new Map<string, GpuModel>();
 
 /**
+ * FUN_004084e0's wake (World.waterWake): a copy of the water model whose vertices within 10 of the point (x, z) rise to
+ * sin(trunc((10 − d) · 1638.4) · 2π / 65536) · 5.5 − 13.475 when below it — kept, as the exe writes its model data —
+ * uploaded again when changed.
+ */
+const wakes = new Map<number, { model: PolModel; gpu?: GpuModel; frame: number }>();
+function wakeModel(r: Renderer, w: World, model: number): GpuModel | undefined {
+  const ww = w.waterWake;
+  if (!ww || ww.model !== model) return undefined;
+  const base = modelCache.get(model);
+  if (!base) return undefined;
+  let st = wakes.get(model);
+  if (!st) {
+    const copy: PolModel = { ...base.model, meshes: base.model.meshes.map((me) => ({ ...me, prims: me.prims.map((pr) => ({ ...pr, vertices: new Float32Array(pr.vertices) })) })) };
+    wakes.set(model, (st = { model: copy, frame: -1 }));
+  }
+  if (st.frame !== w.frame) {
+    st.frame = w.frame;
+    let changed = false;
+    if (ww.on) {
+      const [ax, az] = ww.at;
+      for (const me of st.model.meshes)
+        for (const pr of me.prims) {
+          const v = pr.vertices;
+          for (let k = 0; k + 7 < v.length; k += 8) {
+            const d = Math.hypot(v[k + 2]! - az, v[k]! - ax);
+            if (d >= 10) continue;
+            const y = Math.fround(Math.sin(Math.trunc(Math.fround((10 - d) * 1638.4)) * ((2 * Math.PI) / 65536)) * 5.5 - 13.475379943847656);
+            if (v[k + 1]! < y) {
+              v[k + 1] = y;
+              changed = true;
+            }
+          }
+        }
+    }
+    if (changed || !st.gpu) {
+      st.gpu?.dispose();
+      st.gpu = r.upload([st.model]);
+    }
+  }
+  return st.gpu;
+}
+
+/**
  * The second light set (FUN_004724a0 → light_setup_multi @004c3490): AMBIENT from event op 0x16's three floats × 255
  * (FUN_004c3330), no directional light, the enabled slots — 1 the player's spot light (FUN_00472670, event op 0x15:
  * from 1 unit in front of the eye at the shot cursor, away from the eye; diffuse 4, attenuation 0.5, range 65536) and
@@ -1636,7 +1682,7 @@ function drawScene3D(r: Renderer, opts: SceneOpts, charLighting: SceneOpts['ligh
         if (m === undefined) void loadModel(assets!.assets, d.model);
         continue;
       }
-      let gpu = m.gpu;
+      let gpu = (game && wakeModel(r, game.world, d.model)) || m.gpu;
       if (d.hiddenMeshes?.length) {
         const key = `${d.model}|${d.hiddenMeshes.join(',')}`;
         let v = meshVariants.get(key);
