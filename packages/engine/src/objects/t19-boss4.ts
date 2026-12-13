@@ -23,8 +23,8 @@
  * and sound 0x151ba9; turned on / off at fixed camera times (FUN_0048d710, sounds 0x4d17a9 / 0x4e17a9). Its lamps: two
  * 0x3c7 on joints 13 / 1 (@00518be0). The intro: G's-file-like book @005b9ec0 / @005b9f00 (objects/boss-file.ts).
  * Not ported: the gun game's part hits (FUN_0048c290: shots, the head part 0x3d), states 5 / 6 / 8–0xc / 0xe / 0xf /
- * 0x11–0x13 / 0x17 (not reached by the typing flow), the arena's walls (FUN_0048c970), the face model by damage
- * (@00519088), two players.
+ * 0x11–0x13 / 0x17 (not reached by the typing flow), two players. (The arena's walls, FUN_0048c970, act only with
+ * state flag 0x20, which nothing sets.) The face model by damage (@00519088) is ported.
  */
 import { identity, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
@@ -249,6 +249,9 @@ export class Stage4Boss implements GameObject {
       } else {
         w.bossBar = this.hp / this.maxHp;
         if (this.hp <= this.threshold) this.flags = (this.flags & ~0x2000) >>> 0;
+        // the face by damage: joint 2's model @00519088[trunc(bar · 9)] (0x3ff healthy … 0x407)
+        const bar = this.hp / this.maxHp;
+        if (bar < 1) this.rig.modelOverride.set(2, this.pe.i16(0x00519088 + Math.trunc(Math.fround(bar * 9)) * 2));
       }
     }
     if (!(this.flags & 0x4000000)) {
