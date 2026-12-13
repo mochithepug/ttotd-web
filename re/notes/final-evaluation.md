@@ -59,3 +59,19 @@ per chapter (6, every 0xe elements): status 0 → layout @005d6f30's element 0x1
 Not read yet: FUN_004a3210 / FUN_004a3450 / FUN_004a3570 / FUN_004a37d0 / FUN_004a38b0, FUN_004a2a10 (two players),
 FUN_004a2590 (the Rankings screen 0x11), the chapter entries' writers (FUN_00483970, FUN_00451cc0 set status 2 on a
 game over), block +0x150 / +0x174 / +0x176 / +0x17a writers (FUN_00483e50, FUN_004846d0, FUN_004b1cd0 / FUN_004b1ef0).
+
+## Ranking table 4 (FUN_004a1de0 / FUN_004a1e50 with 4)
+Eight records of 0x48 bytes @00a3d2c8 (the evaluation record above, total at +0x14), best first: a record's place is
+the first whose total is below its total (else −1 — no entry); FUN_004a1e50 moves the rest down and copies it in.
+
+## Port plan (in progress)
+1. Run statistics per player (engine core/stats.ts RunStats): the block fields above, fed by the word boxes (speed
+   counters and FUN_004850e0 at the rank popup, the miss flag +0x14e, scenery words 0x400000 shown / typed, the
+   reaction timer FUN_00484fb0 / FUN_00484fe0), hitPlayer (+0x154 / +0x174 / +0x17a) and the stage end (FUN_00493510:
+   roll-up FUN_00484f40 and the chapter entry; a game over: status 2).
+2. The run's statistics kept across Arcade's chapters (web game.ts, with the lives).
+3. objects/final-evaluation.ts: FUN_0047e450's record and FUN_0047ea30's book (@005e9be8 via objects/book.ts and
+   LayoutPainter: FUN_004a2860's card — layouts @005e8a78 / @005d6860 / @005d6f30 / @005d6bc8, FUN_004a3450 /
+   FUN_004a3570 / FUN_004a37d0 / FUN_004a38b0), the name entry into table 4; then the title.
+4. The table kept in local storage; the Rankings screen (mode select 6 → screen 0x11: FUN_0047e240 / FUN_0047e310 /
+   FUN_004a2590).
