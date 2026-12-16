@@ -458,6 +458,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     // the ending (FUN_0041ea20): every player in state 7
     players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe, gameSettings(a.pe).life), grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined }],
     settings: gameSettings(a.pe),
+    credits: arcade?.credits ?? { left: gameSettings(a.pe).continues === 0 ? Infinity : gameSettings(a.pe).continues },
     civilians: 0,
     // the run's statistics: Arcade's across its chapters, else this stage's (the ending keeps the last game's)
     run: (currentRun = arcade?.run ?? (scene?.evt === 'endevtbl.bin' && currentRun ? currentRun : newRun())),
@@ -1107,7 +1108,9 @@ let arcadeSelect = false;
 
 /** Arcade from its chapter select (the mode select's Arcade); `cleared` per chapter as DAT_00a11a20 (dev). */
 export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number, mode = 0) {
-  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0), run: { ...newRun(), mode } };
+  // FUN_00411690(FUN_00498500): the run's continues from the Options (Free Play: no limit)
+  const c = assets ? gameSettings(assets.assets.pe).continues : 5;
+  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c } };
   // dev: straight into a stage / block of the run (no select)
   if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
@@ -1634,7 +1637,7 @@ function stepFrame(g: Game, enter: boolean) {
     // Original mode (FUN_00451ac0 → game state 0x11): the chapter's puzzle pieces first
     if (arcade.run?.mode === 1 && !g.puzzleDone && g.stage <= 6) {
       const st = statsOf(g.world, 0);
-      const pz = new PuzzleScreen(assets!.assets.pe, g.world, pieceStore(), { chapter: i, value: arcade.run.chapters[i]?.value ?? 0, accuracy: accuracy(st), wordsA: st.counts[1] ?? 0, continued: false });
+      const pz = new PuzzleScreen(assets!.assets.pe, g.world, pieceStore(), { chapter: i, value: arcade.run.chapters[i]?.value ?? 0, accuracy: accuracy(st), wordsA: st.counts[1] ?? 0, continued: !!arcade.run.continued });
       if (!pz.empty) {
         g.puzzle = pz;
         g.stepper.objects.push({ obj: pz, type: -1 });
@@ -2302,7 +2305,8 @@ function drawTitle(g: Game, rect: DOMRect) {
   // 0x242 at (128, 200) and the digit 0x5f + (countdown >> 12) at (482, 188). (FUN_00487620 / FUN_00487660's smaller
   // per-player pair at (48 / 368, 170) is the other modes'.) Game over with one player draws nothing for 0x78 frames.
   const pl = g.world.players?.[0];
-  if (pl?.state === 'continue') {
+  // (FUN_00483970 draws it only outside modes 1–4 — not in Original mode — and with a continue to pay for)
+  if (pl?.state === 'continue' && g.world.gameMode !== 1 && (g.world.credits?.left ?? 1) >= 1) {
     const put = (id: number, x: number, y: number) => {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);

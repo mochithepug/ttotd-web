@@ -209,6 +209,8 @@ export interface RunStats {
   endScore?: number;
   /** DAT_00a3e760: 0 Arcade, 1 Original. */
   mode?: number;
+  /** DAT_00a143c4 (Original mode): a continue was taken in the run (FUN_00483690; cleared at its start). */
+  continued?: boolean;
 }
 
 export function newRun(): RunStats {

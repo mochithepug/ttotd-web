@@ -127,10 +127,11 @@ export function tickPlayers(w: World) {
     s.grace = Math.max(0, s.grace - 1);
     const state = s.state ?? 'playing';
     if (state === 'playing' && s.lives <= 0) {
-      // FUN_00483770: no lives → state 4 (FUN_004838f0: countdown 0x9fff)
+      // FUN_00483770: no lives → state 4 (FUN_004838f0: countdown 0x9fff); FUN_00483970: no continue to pay for
+      // (FUN_00411600) → the countdown is 1, so it ends at once
       s.lives = 0;
       s.state = 'continue';
-      s.countdown = 0x9fff;
+      s.countdown = (w.credits?.left ?? 1) >= 1 ? 0x9fff : 1;
     } else if (state === 'continue') {
       if (s.lives < 0) s.lives = 0; // FUN_00483770: a hit during the countdown
       // FUN_00483970
@@ -138,9 +139,12 @@ export function tickPlayers(w: World) {
       if (w.key !== undefined && c < 0x8000) c = (c & ~0xfff) + 1;
       c -= 0x2d;
       s.countdown = c;
-      if (w.enter) {
-        // FUN_00484350 → state 1 (FUN_00483690): rank −1, lives refilled (FUN_00483e50(p, 1) — and −150 points for
-        // continuing), then play
+      if (w.enter && (w.credits?.left ?? 1) >= 1) {
+        // FUN_00484350 → FUN_004114f0: a continue paid (DAT_00a3b820 − DAT_00a3b838 = 1; never with Free Play) → state 1
+        // (FUN_00483690): rank −1, lives refilled (FUN_00483e50(p, 1) — and −150 points for continuing), Original mode's
+        // DAT_00a143c4 = 1, then play
+        if (w.credits) w.credits.left -= 1;
+        if (w.run) w.run.continued = true;
         if (w.words) w.words.rank = Math.max(0, w.words.rank - 1);
         s.lives = s.startLives ?? 3;
         addPoints(statsOf(w, 0), -0x96);

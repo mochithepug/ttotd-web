@@ -4,7 +4,7 @@
  * a chapter, bits of DAT_00a3e5cc[chapter], saved):
  *   0 the clear; 1 the chapter's result value (its entry's +2) ≥ @005e9b10[chapter]; 2 the accuracy (FUN_00484dc0)
  *   ≥ @005e9b1c[chapter]; 3 the rank-A words (+0x138) ≥ @005e9b24[chapter]; 4 no continue in the run (+0x4: FUN_00483690
- *   sets it — continues are not ported, so it is always earned).
+ *   sets it at a continue, FUN_00495430 clears it at the run's start — RunStats.continued).
  * None new → straight on (FUN_004a0b80: the select, or the ending after chapter 6). Else every five pieces held passes
  * a step (DAT_00839441 = the new total / 5 when it went up) and the screen (state 0x12, task `FUN_004a07e0`, voice
  * 0x2000013c) shows:

@@ -252,6 +252,8 @@ export interface ArcadeSelect {
   cleared: number[];
   /** Player 1's lives (DAT_00a143c6): kept from chapter to chapter (a clear does not run the game set-up). */
   lives?: number;
+  /** DAT_00a3b820: the continues left in the run (core/object.ts World.credits). */
+  credits?: { left: number };
   /** The run's statistics across its chapters (core/stats.ts; FUN_00483e50 clears them at the run's start). */
   run?: import('../core/stats.ts').RunStats;
   result?: SelectResult;
