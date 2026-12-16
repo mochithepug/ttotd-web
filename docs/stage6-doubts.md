@@ -28,10 +28,14 @@
 
 - The final boss: the 0x7f9 charge variants of its draw hook, the pattern-2 beams' look, variant 2's charge
   flipbooks.
-- The final evaluation after the ending (mode 0xb, FUN_0047e450 / FUN_0047ea30: grades from the run's statistics, the
-  card FUN_004a2860, the ranking name entry) and the Rankings screen (0x11) — see below if ported later.
+- The Rankings screen of the mode select (screen 0x11, FUN_0047e240 / FUN_0047e310 / FUN_004a2590 — its own tables
+  @00a3c8c8 / @00a3cdc8) and two players' evaluation (FUN_004a2a10).
 (Since ported: the second light set, props 55 (62 draws nothing: DAT_00a12ccc is never set), the boss's fade, light,
 hit flash, the parts' hits and trails, the death burst, the phase-two projectiles as the exe moves them.)
+
+- **The final evaluation** (objects/final-evaluation.ts; re/notes/final-evaluation.md): after the ending and on
+  Arcade's game over — the run's statistics (core/stats.ts RunStats, kept across Arcade's chapters), the five grades
+  and the total, the card with its radar on the book, the name entry into ranking table 4 (kept in this browser).
 
 ## Doubts
 
@@ -46,3 +50,6 @@ hit flash, the parts' hits and trails, the death burst, the phase-two projectile
 5. The ending always starts at block 0 (one player, player 1's side); block 1 (player 2's side) and 2 (two players) are
    not reachable.
 6. Types 0x54 / 0x55 / 0x56 in the ending are spawned but their set-up is the empty FUN_00403090 — nothing to port.
+7. The final evaluation outside Arcade (Story's Stage 6, the dev URL) only knows the last stage played: its chapters
+   before are empty. The exe adds each stage's reaction times and the civilians as they happen; the port adds them at
+   the stage's results (the same sums by the evaluation).
