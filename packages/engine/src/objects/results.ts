@@ -95,7 +95,7 @@ export class Results implements GameObject {
     const st = statsOf(w, 0);
     const h = w.resultHistory?.load(stage) ?? { best: 0, values: [], count: 0, index: 0 };
     if (h.count === 0) this.seed(h);
-    this.value = resultValue(st, w.rescues ?? 0);
+    this.value = resultValue(st, w.rescues ?? 0, w.settings?.difficulty ?? 2);
     if (h.best < this.value) h.best = this.value;
     let place = 1;
     for (let k = 0; k < 100; k++) if (this.value < (h.values[k] ?? 0)) place++;

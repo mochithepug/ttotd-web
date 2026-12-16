@@ -60,7 +60,8 @@ export function startLives(pe?: PeImage, setting = 2): number {
 export function restartAttackTimer(w: World) {
   const pe = w.pe;
   const rank = w.words?.effectiveRank ?? 0;
-  w.attackTimer = pe ? pe.i32(pe.u32(0x005ea674 + 2 * 4) + rank * 4) : 390;
+  // @005ea674[the difficulty, DAT_00a3c1e0]
+  w.attackTimer = pe ? pe.i32(pe.u32(0x005ea674 + (w.settings?.difficulty ?? 2) * 4) + rank * 4) : 390;
 }
 
 /**

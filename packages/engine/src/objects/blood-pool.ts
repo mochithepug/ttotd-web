@@ -35,6 +35,12 @@ export class BloodPool implements GameObject {
   }
 
   update(w: World) {
+    // FUN_00412a70 / FUN_00413050: only with the blood effects fully on (DAT_00a3c1e3 < 1) in the game screen
+    if ((w.settings?.blood ?? 0) >= 1) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
     const frame = w.animFrame ?? 0, s = this.scale;
     const base = rotateYLocal(translateLocal(identity(), ...this.pos), this.yaw & 0xffff);
     const put = (model: number, m: Mat4) => this.items.push(this.alpha < 1 ? { model, world: m, alpha: this.alpha } : { model, world: m });

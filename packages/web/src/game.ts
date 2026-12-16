@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -456,7 +456,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     hitPlayer: (p, hit, damage) => void hurtPlayer(world, p, hit, damage), // FUN_004846d0: a life, rank −2 (core/player.ts)
     nowMs: realTime, // GetTickCount
     // the ending (FUN_0041ea20): every player in state 7
-    players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined }],
+    players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe, gameSettings(a.pe).life), grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined }],
+    settings: gameSettings(a.pe),
     civilians: 0,
     // the run's statistics: Arcade's across its chapters, else this stage's (the ending keeps the last game's)
     run: (currentRun = arcade?.run ?? (scene?.evt === 'endevtbl.bin' && currentRun ? currentRun : newRun())),
@@ -1186,6 +1187,11 @@ function menuFrame(now: number) {
       void startDrillMode(m.fs);
       return;
     }
+    // Options (7 → screen 0xc)
+    if (mode === 7) {
+      void startOptions(m.fs);
+      return;
+    }
     // Rankings (6 → screen 0x11, DAT_005e9bd0 = 1: the menu)
     if (mode === 6) {
       void startRankings(m.fs);
@@ -1221,7 +1227,7 @@ function drawModeSelect(m: MenuRun) {
   // the ring: each item under its own light (FUN_004c2b30(v, v, v)); port only: the modes not ported yet (all but
   // Arcade, Tutorial and Drill) dimmed further
   for (const it of m.menu.draw()) {
-    const v = [0, 1, 2, 3, 6].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
+    const v = [0, 1, 2, 3, 6, 7].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
     const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
     drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
   }
@@ -1359,6 +1365,93 @@ function drawRankings(rr: RankRun) {
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
 }
 
+// --- the Options screen (engine objects/options.ts) ------------------------------------------------------------------
+
+/** The save's settings (DAT_00a3c1e0 …) — kept in this browser. */
+let settings: GameSettings | undefined;
+function gameSettings(pe: PeImage): GameSettings {
+  if (settings) return settings;
+  let v: Partial<GameSettings> = {};
+  try {
+    v = JSON.parse(localStorage.getItem('ttotd.options') ?? '{}') as Partial<GameSettings>;
+  } catch {
+    /* none yet */
+  }
+  return (settings = { ...defaultSettings(pe), ...v });
+}
+
+interface OptionsRun {
+  fs: GameFS;
+  screen: OptionsScreen;
+  world: World;
+  input: OptionsInput;
+  acc: number;
+  last: number;
+}
+let options: OptionsRun | undefined;
+
+/** Mode select → Options (screen 0xc, FUN_0047b930). */
+export async function startOptions(fs: GameFS) {
+  playMode = true;
+  quitGame();
+  const my = ++token;
+  $('game').hidden = false;
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const a = assets.assets;
+  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  if (my !== token) return;
+  gameSound?.stopAll();
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
+  const world = { frame: 0, sound: (id: number) => gameSound?.play(id) } as unknown as World;
+  options = { fs, screen: new OptionsScreen(a.pe, gameSettings(a.pe), pieceStore().unlocks), world, input: {}, acc: 0, last: performance.now() };
+  setStatus('');
+  $('game-help').textContent = '↑ ↓: choose · ← →: change · Enter: play a sound / Default / EXIT (save) · Esc: back without saving';
+  raf = requestAnimationFrame(optionsFrame);
+}
+
+function optionsFrame(now: number) {
+  raf = requestAnimationFrame(optionsFrame);
+  const op = options;
+  if (!op) return;
+  op.acc += Math.min(now - op.last, 250) * 0.06;
+  op.last = now;
+  for (let n = 0; op.acc >= 1 && n < 8; n++) {
+    op.acc -= 1;
+    const input = op.input;
+    op.input = {};
+    (op.world as { frame: number }).frame++;
+    op.screen.step(op.world, input);
+    if (op.screen.done) {
+      // FUN_0047c600: EXIT writes the copy back (and the save); Esc drops it — then the mode select
+      if (op.screen.done === 'save') {
+        settings = { ...op.screen.settings };
+        try {
+          localStorage.setItem('ttotd.options', JSON.stringify(settings));
+        } catch {
+          /* storage full / off */
+        }
+      }
+      void startModeSelect(op.fs);
+      return;
+    }
+  }
+  drawRankingsLike(op.world);
+}
+
+/** The 2D screens' draw (the Rankings and Options): the depth sprites and the view-space models. */
+function drawRankingsLike(world: World) {
+  drawRankings({ world } as RankRun);
+}
+
+export function quitOptions() {
+  if (!options) return;
+  options = undefined;
+  cancelAnimationFrame(raf);
+}
+
 export function quitRankings() {
   if (!rankings) return;
   rankings = undefined;
@@ -1388,6 +1481,7 @@ export function quitGame(keepMusic = false) {
   quitTitle();
   quitMenu();
   quitRankings();
+  quitOptions();
   gameSound?.stopAll(keepMusic);
   gameSound = undefined;
   token++;
@@ -1510,7 +1604,7 @@ function stepFrame(g: Game, enter: boolean) {
       run.chapters[g.stage - 1]!.status = 2;
       run.civiliansSaved = g.world.civiliansSaved ?? 0;
       run.civiliansSeen = g.world.civiliansSeen ?? 0;
-      startEvaluation(g, run, resultValue(statsOf(g.world, 0), g.world.rescues ?? 0));
+      startEvaluation(g, run, resultValue(statsOf(g.world, 0), g.world.rescues ?? 0, gameSettings(assets!.assets.pe).difficulty));
       return;
     }
     endGame();
@@ -1553,7 +1647,7 @@ function stepFrame(g: Game, enter: boolean) {
     if (g.stage >= 6) {
       // FUN_00451ac0 after chapter 6: the ending (mode 7) — Stage 6's points carry into it (FUN_00484ed0 there)
       arcade = undefined;
-      if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0);
+      if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0, gameSettings(assets!.assets.pe).difficulty);
       void startEnding(assets!.fs, 0);
     } else if (arcade.cleared.every((c) => c !== 0)) endGame();
     else {
@@ -1604,7 +1698,7 @@ function stepFrame(g: Game, enter: boolean) {
   if (playMode && p.done) {
     // Stage 6's last block: the ending (mode 7)
     if (g.stage === 6) {
-      if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0);
+      if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0, gameSettings(assets!.assets.pe).difficulty);
       void startEnding(assets!.fs, 0);
     } else endGame();
     return;
@@ -2379,6 +2473,19 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowDown') menu.down = true;
     else if (e.key === 'Enter' && !e.repeat) menu.enter = true;
     else if (e.key === 'Escape') void startTitle(menu.fs);
+    else return;
+    e.preventDefault();
+    return;
+  }
+  // the Options screen: the arrows, Enter, Esc
+  if (options) {
+    const k = options.input;
+    if (e.key === 'ArrowUp') k.up = true;
+    else if (e.key === 'ArrowDown') k.down = true;
+    else if (e.key === 'ArrowLeft') k.left = true;
+    else if (e.key === 'ArrowRight') k.right = true;
+    else if (e.key === 'Enter' && !e.repeat) k.enter = true;
+    else if (e.key === 'Escape' && !e.repeat) k.esc = true;
     else return;
     e.preventDefault();
     return;

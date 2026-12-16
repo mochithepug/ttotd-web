@@ -2611,6 +2611,8 @@ export function impactFlashes(
   out: DrawItem[],
 ): { part: number; frame: number; scale?: number }[] {
   if (!flashes.length) return flashes;
+  // FUN_00411ab0 / FUN_00411bc0: no flash with the blood effects off (DAT_00a3c1e3 ≥ 2)
+  if ((w.settings?.blood ?? 0) >= 2) return [];
   const inv = invert(w.view);
   for (const s of flashes) {
     const j = joints[s.part]?.matrix;

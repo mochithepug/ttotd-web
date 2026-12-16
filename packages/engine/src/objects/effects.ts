@@ -331,6 +331,12 @@ export class ViewFlash implements GameObject {
   }
 
   update(w: World) {
+    // FUN_0041e0a0: made only with the blood effects on (DAT_00a3c1e3 < 2)
+    if ((w.settings?.blood ?? 0) >= 2) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
     if (this.model > 0x52) {
       this.dead = true;
       this.items = [];
@@ -361,6 +367,12 @@ export class WaterSplash implements GameObject {
   }
 
   update(w: World) {
+    // FUN_0042bf90: made only with the blood effects on (DAT_00a3c1e3 < 2)
+    if ((w.settings?.blood ?? 0) >= 2) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
     const s = this.s, RAD = 9.587379924285257e-5;
     if (this.phase === 1) {
       if (--this.t === 0) this.phase = 2;
