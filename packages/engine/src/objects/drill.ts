@@ -131,7 +131,7 @@ function pad(w: World): number {
   return b;
 }
 
-function put(w: World, id: number, x: number, y: number, z: number, sx = 1, sy = 1, alpha = 1, anchor = 0, tint?: [number, number, number]) {
+export function put(w: World, id: number, x: number, y: number, z: number, sx = 1, sy = 1, alpha = 1, anchor = 0, tint?: [number, number, number]) {
   if (id <= 0) return;
   const s: Sprite2D = { id, x, y, z, sx, sy, alpha, anchor };
   if (tint) s.tint = tint;
@@ -1246,46 +1246,17 @@ export class DrillTask implements GameObject {
     this.graph(w, rec, a);
   }
 
-  /** FUN_004a3320: a time in 1/60 s as minutes, seconds and hundredths (two digits each, three elements apart). */
   private time(addr: number, e: number, table: number, v: number) {
-    const L = this.layouts!;
-    L.setNumber(addr, e, 2, false, table, Math.trunc(v / 3600));
-    L.setNumber(addr, e + 3, 2, true, table, Math.trunc((v % 3600) / 60));
-    L.setNumber(addr, e + 6, 2, true, table, Math.trunc((((v % 3600) % 60) * 100) / 60));
+    layoutTime(this.layouts!, addr, e, table, v);
   }
 
-  /** FUN_004a33e0: q = v · 0.001; trunc(q / 60) in two digits, trunc((q − that) · 16.667 + 0.5) in three (zeros kept). */
   private time6(addr: number, e: number, table: number, v: number) {
-    const L = this.layouts!, q = f32(v * f32(0.001)), x = Math.trunc(f32(q * f32(1 / 60)));
-    L.setNumber(addr, e, 2, false, table, x);
-    L.setNumber(addr, e + 3, 3, true, table, Math.trunc(f32(f32(f32(q - x) * f32(16.666666)) + 0.5)));
+    layoutTime6(this.layouts!, addr, e, table, v);
   }
 
-  /**
-   * FUN_004a3a20(record, 1): the last plays' grades (at most 30, the newest at the right): points 0x4b0 (0x4b1 past 8
-   * plays) at x = 226 − (226i / n + 113 / n) + 365, y = @005e9cb4[grade % 5], turned half round; joined by lines
-   * (FUN_004a3b70: sprite 0x4ad from the point before, rotated, 1/8 of its length and of the width 8 — 4 past 8 plays —
-   * times the alpha, under the light (0.25, 0.58, 0.21)).
-   */
+  /** FUN_004a3a20(record, 1). */
   private graph(w: World, rec: DrillRecord, a: number) {
-    const pe = this.pe, plays = rec.plays, n = Math.min(plays, 30, rec.history.length);
-    const width = plays > 8 ? 4 : 8, id = plays !== 8 && plays > 7 ? 0x4b1 : 0x4b0;
-    let px = 0, py = 0;
-    for (let i = 0; i < n; i++) {
-      const x = f32(f32(226 - f32(Math.trunc((i * 0xe2) / n) + f32(113 / n))) + 365);
-      const y = pe.i16(0x005e9cb4 + (rec.history[i]! % 5) * 2);
-      put(w, id, x, y, f32(30.2), -1, -1, a, 10);
-      if (i > 0) {
-        const dx = f32(x - px), dy = f32(py - y);
-        const rot = (Math.trunc(Math.atan2(dy, dx) * 10430.378350470453) << 16) >> 16;
-        (w.sprites2d ??= []).push({
-          id: 0x4ad, x: px, y: py, z: f32(30.21), sx: f32(Math.hypot(dx, dy) * 0.125), sy: f32(width * a * 0.125), alpha: 1, anchor: 9,
-          rot, tint: [f32(0.2509804), f32(0.5803922), f32(0.21176471)],
-        });
-      }
-      px = x;
-      py = y;
-    }
+    gradeGraph(w, this.pe, rec, 1, a);
   }
 
   /**
@@ -1355,4 +1326,45 @@ function axesLeft(w: World): number {
     else if (o instanceof ThrownItem && o.behaviour !== 3 && o.model > 0x270 && o.model < 0x279) n++;
   }
   return n;
+}
+
+/** FUN_004a3320: a time in 1/60 s as minutes, seconds and hundredths (two digits each, three elements apart). */
+export function layoutTime(L: LayoutPainter, addr: number, e: number, table: number, v: number) {
+  L.setNumber(addr, e, 2, false, table, Math.trunc(v / 3600));
+  L.setNumber(addr, e + 3, 2, true, table, Math.trunc((v % 3600) / 60));
+  L.setNumber(addr, e + 6, 2, true, table, Math.trunc((((v % 3600) % 60) * 100) / 60));
+}
+
+/** FUN_004a33e0: q = v · 0.001; trunc(q / 60) in two digits, trunc((q − that) · 16.667 + 0.5) in three (zeros kept). */
+export function layoutTime6(L: LayoutPainter, addr: number, e: number, table: number, v: number) {
+  const q = f32(v * f32(0.001)), x = Math.trunc(f32(q * f32(1 / 60)));
+  L.setNumber(addr, e, 2, false, table, x);
+  L.setNumber(addr, e + 3, 3, true, table, Math.trunc(f32(f32(f32(q - x) * f32(16.666666)) + 0.5)));
+}
+
+/**
+ * FUN_004a3a20(record, side): the last plays' grades (at most 30, the newest at the right): points 0x4b0 (0x4b1 past 8
+ * plays) at x = 226 − (226i / n + 113 / n) + (side ? 365 : 64), y = @005e9cb4[grade % 5], turned half round; joined by
+ * lines (FUN_004a3b70: sprite 0x4ad from the point before, rotated, 1/8 of its length and of the width 8 — 4 past 8
+ * plays — times the alpha, under the light (0.25, 0.58, 0.21)).
+ */
+export function gradeGraph(w: World, pe: PeImage, rec: DrillRecord, side: number, a: number) {
+  const plays = rec.plays, n = Math.min(plays, 30, rec.history.length);
+  const width = plays > 8 ? 4 : 8, id = plays !== 8 && plays > 7 ? 0x4b1 : 0x4b0;
+  let px = 0, py = 0;
+  for (let i = 0; i < n; i++) {
+    const x = f32(f32(226 - f32(Math.trunc((i * 0xe2) / n) + f32(113 / n))) + (side ? 365 : 64));
+    const y = pe.i16(0x005e9cb4 + (rec.history[i]! % 5) * 2);
+    put(w, id, x, y, f32(30.2), -1, -1, a, 10);
+    if (i > 0) {
+      const dx = f32(x - px), dy = f32(py - y);
+      const rot = (Math.trunc(Math.atan2(dy, dx) * 10430.378350470453) << 16) >> 16;
+      (w.sprites2d ??= []).push({
+        id: 0x4ad, x: px, y: py, z: f32(30.21), sx: f32(Math.hypot(dx, dy) * 0.125), sy: f32(width * a * 0.125), alpha: 1, anchor: 9,
+        rot, tint: [f32(0.2509804), f32(0.5803922), f32(0.21176471)],
+      });
+    }
+    px = x;
+    py = y;
+  }
 }

@@ -118,81 +118,106 @@ export class FinalEvaluation implements GameObject {
 
   /** FUN_004a2860(pos, …, 0, record, −1). */
   private card(w: World, pos: number) {
-    const pe = this.pe, L = this.L, r = this.record;
-    const flags = (r.mode === 0 ? 2 : 1) | (r.player === 0 ? 0x10 : 0x40);
-    const a = drawBook(w, pe, BOOK, pos, flags, L);
-    if (a === 0 || r.total <= 0) return;
-    // FUN_004a3450(2 + p, 0, a, 0)
-    const x = 0x10c;
-    (w.sprites2d ??= []).push({ id: 0xe2a, x: x - 24, y: 40, z: f32(0.1), sx: f32(0.3), sy: f32(0.3), alpha: a, anchor: 10 });
-    (w.sprites2d ??= []).push({ id: r.player + 2, x, y: 76, z: f32(0.1), sx: f32(0.288), sy: f32(0.36), alpha: a, anchor: 10 });
-    L.use(0xe29, CARD, a);
-    this.grades(w, 0x54);
-    // FUN_004a38b0: the radar
-    const m = new Float32Array([a, 0, 0, 0, 0, a, 0, 0, 0, 0, a, 0, f32(-23040 * f32(1e-4)), f32(480 * f32(1e-4)), -10, 1]);
-    const items: DrawItem[] = [{ model: 0x156c + r.player, world: m, alpha: a, radar: [...r.grades] }];
-    if (w.viewItems) w.viewItems.items.push(...items);
-    for (let i = 0; i < 6; i++) {
-      const c = r.chapters[i]!;
-      if (c.status === 1) this.chapter(w, i * 0xe, c.value, c.place);
-      else L.element(w, 0xe29, c.status === 2 ? 0x005d6bc8 : 0x005d6f30, i + 0x11, a);
-    }
-    void pe;
-  }
-
-  /** FUN_004a3570(layout, record, base). */
-  private grades(w: World, base: number) {
-    const L = this.L, r = this.record, pe = this.pe;
-    for (let i = 0; i < 5; i++) L.setDigit(CARD, base + i, 0x005d4810, r.grades[i]!);
-    L.draw(w, base, 5);
-    let v = r.total * 100;
-    const cls = speedClass(r.speed), low = cls & 0xf;
-    for (let e = base + 6; e < base + 0x10; e++) L.show(CARD, e, false);
-    const T = 0x005d41f0;
-    if (v < 1000000) {
-      if (v > 999) {
-        L.setNumber(CARD, base + 10, 3, false, T, Math.trunc(v / 1000));
-        L.show(CARD, base + 0xd, true);
-        L.setNumber(CARD, base + 0xe, 3, true, T, v % 1000);
-      } else L.setNumber(CARD, base + 0xe, 3, false, T, v);
-    } else {
-      L.setNumber(CARD, base + 6, 3, false, T, Math.trunc(v / 1000000));
-      L.show(CARD, base + 9, true);
-      L.setNumber(CARD, base + 10, 3, true, T, Math.trunc((v % 1000000) / 1000));
-      L.show(CARD, base + 0xd, true);
-      v = (v % 1000000) % 1000;
-      L.setNumber(CARD, base + 0xe, 3, true, T, v);
-    }
-    // the sign before the first shown digit
-    let first = base + 6;
-    for (let e = base + 6; e < base + 0x10; e++)
-      if (L.isShown(CARD, e)) {
-        first = e;
-        break;
-      }
-    L.setX(CARD, base + 5, Math.trunc(L.x(CARD, first) - 19));
-    L.draw(w, base + 5, 0xd);
-    L.setDigit(CARD, base + 0x13, 0x005da880, ((cls >> 4) & 0xf) + 1);
-    if (low) L.setDigit(CARD, base + 0x14, 0x005da880, low + 6);
-    L.show(CARD, base + 0x14, low !== 0);
-    L.setNumber(CARD, base + 0x16, 3, false, 0x005e92a0, r.speed);
-    L.draw(w, base + 0x12, 7);
-    void pe;
-  }
-
-  /** FUN_004a37d0(layout, record, base, i, 0): the chapter's value (4 digits, at most 9999) and place. */
-  private chapter(w: World, base: number, value: number, place: number) {
-    const L = this.L, T = 0x005daf70;
-    const x0 = L.x(CARD, base + 5);
-    for (let k = 0; k < 5; k++) L.setX(CARD, base + k, x0 + 12 * k);
-    L.setNumber(CARD, base, 4, false, T, Math.min(9999, value));
-    L.draw(w, base, 5);
-    L.setNumber(CARD, base + 10, 3, false, T, place);
-    L.setDigit(CARD, base + 0xd, T, place < 4 ? place + 0xc : 0x10);
-    L.draw(w, base + 10, 4);
+    evaluationCard(w, this.pe, this.L, pos, 0, this.record, -1);
   }
 
   draw(): DrawItem[] {
     return [];
   }
+}
+
+/** FUN_004a3450(id, side, alpha, mirror): a player's portrait (2 / 3: under the frame 0xe2a) or a picture, on a page. */
+export function pagePortrait(w: World, id: number, side: number, a: number, mirror = false) {
+  const s = (w.sprites2d ??= []);
+  if (id === 2 || id === 3) {
+    const x = side * 300 + 0x10c;
+    s.push({ id: 0xe2a, x: x - 24, y: 40, z: f32(0.1), sx: f32(0.3), sy: f32(0.3), alpha: a, anchor: 10 });
+    s.push({ id, x, y: 76, z: f32(0.2), sx: mirror ? -f32(0.288) : f32(0.288), sy: f32(0.36), alpha: a, anchor: 10 });
+  } else s.push({ id, x: side * 300 + 0xd4, y: 31, z: f32(0.2), sx: mirror ? -0.75 : 0.75, sy: 0.75, alpha: a, anchor: mirror ? 7 : 5 });
+}
+
+/**
+ * FUN_004a2860(pos, …, flags, record, place): the evaluation card on the book @005e9be8 — flags | 1 (record +0 ≠ 0:
+ * Original) or 2; place −1 → | 0x10 / 0x40 by the player, else with a total | 0x20 / 0x80. With a place (the ranking
+ * book): layout @005e8a78 — the place + 1 (element 1, table @005db200), its suffix (2: place + 10 below 3, else 13),
+ * the name (3, five characters), elements 1 … 7 drawn. With a total: the portrait, layout @005d6860 (FUN_004a3570 from
+ * 0x54), the radar (FUN_004a38b0) and the six chapters. Returns the contents' alpha.
+ */
+export function evaluationCard(w: World, pe: PeImage, L: LayoutPainter, pos: number, extra: number, r: EvaluationRecord, place: number): number {
+  let flags = extra | (r.mode === 0 ? 2 : 1);
+  if (place === -1) flags |= r.player === 0 ? 0x10 : 0x40;
+  else if (r.total > 0) flags |= r.player === 0 ? 0x20 : 0x80;
+  const a = drawBook(w, pe, BOOK, pos, flags, L);
+  if (a === 0) return 0;
+  if (place !== -1) {
+    L.use(0xe29, 0x005e8a78, a);
+    L.setNumber(0x005e8a78, 1, 1, false, 0x005db200, place + 1);
+    L.setDigit(0x005e8a78, 2, 0x005db200, place < 3 ? place + 10 : 13);
+    L.text(0x005e8a78, 3, r.name ? r.name : '     ', 5);
+    L.draw(w, 1, 7);
+  }
+  if (r.total <= 0) return a;
+  pagePortrait(w, r.player + 2, 0, a);
+  L.use(0xe29, CARD, a);
+  grades(w, L, r, 0x54);
+  // FUN_004a38b0: the radar
+  const m = new Float32Array([a, 0, 0, 0, 0, a, 0, 0, 0, 0, a, 0, f32(-23040 * f32(1e-4)), f32(480 * f32(1e-4)), -10, 1]);
+  const items: DrawItem[] = [{ model: 0x156c + r.player, world: m, alpha: a, radar: [...r.grades] }];
+  if (w.viewItems) w.viewItems.items.push(...items);
+  for (let i = 0; i < 6; i++) {
+    const c = r.chapters[i]!;
+    if (c.status === 1) chapter(w, L, i * 0xe, c.value, c.place);
+    else L.element(w, 0xe29, c.status === 2 ? 0x005d6bc8 : 0x005d6f30, i + 0x11, a);
+  }
+  return a;
+}
+
+/** FUN_004a3570(layout, record, base). */
+function grades(w: World, L: LayoutPainter, r: EvaluationRecord, base: number) {
+  for (let i = 0; i < 5; i++) L.setDigit(CARD, base + i, 0x005d4810, r.grades[i]!);
+  L.draw(w, base, 5);
+  let v = r.total * 100;
+  const cls = speedClass(r.speed), low = cls & 0xf;
+  for (let e = base + 6; e < base + 0x10; e++) L.show(CARD, e, false);
+  const T = 0x005d41f0;
+  if (v < 1000000) {
+    if (v > 999) {
+      L.setNumber(CARD, base + 10, 3, false, T, Math.trunc(v / 1000));
+      L.show(CARD, base + 0xd, true);
+      L.setNumber(CARD, base + 0xe, 3, true, T, v % 1000);
+    } else L.setNumber(CARD, base + 0xe, 3, false, T, v);
+  } else {
+    L.setNumber(CARD, base + 6, 3, false, T, Math.trunc(v / 1000000));
+    L.show(CARD, base + 9, true);
+    L.setNumber(CARD, base + 10, 3, true, T, Math.trunc((v % 1000000) / 1000));
+    L.show(CARD, base + 0xd, true);
+    v = (v % 1000000) % 1000;
+    L.setNumber(CARD, base + 0xe, 3, true, T, v);
+  }
+  // the sign before the first shown digit
+  let first = base + 6;
+  for (let e = base + 6; e < base + 0x10; e++)
+    if (L.isShown(CARD, e)) {
+      first = e;
+      break;
+    }
+  L.setX(CARD, base + 5, Math.trunc(L.x(CARD, first) - 19));
+  L.draw(w, base + 5, 0xd);
+  L.setDigit(CARD, base + 0x13, 0x005da880, ((cls >> 4) & 0xf) + 1);
+  if (low) L.setDigit(CARD, base + 0x14, 0x005da880, low + 6);
+  L.show(CARD, base + 0x14, low !== 0);
+  L.setNumber(CARD, base + 0x16, 3, false, 0x005e92a0, r.speed);
+  L.draw(w, base + 0x12, 7);
+}
+
+/** FUN_004a37d0(layout, record, base, i, 0): the chapter's value (4 digits, at most 9999) and place. */
+function chapter(w: World, L: LayoutPainter, base: number, value: number, place: number) {
+  const T = 0x005daf70;
+  const x0 = L.x(CARD, base + 5);
+  for (let k = 0; k < 5; k++) L.setX(CARD, base + k, x0 + 12 * k);
+  L.setNumber(CARD, base, 4, false, T, Math.min(9999, value));
+  L.draw(w, base, 5);
+  L.setNumber(CARD, base + 10, 3, false, T, place);
+  L.setDigit(CARD, base + 0xd, T, place < 4 ? place + 0xc : 0x10);
+  L.draw(w, base + 10, 4);
 }

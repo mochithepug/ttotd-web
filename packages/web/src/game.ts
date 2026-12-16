@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -1171,6 +1171,11 @@ function menuFrame(now: number) {
       void startDrillMode(m.fs);
       return;
     }
+    // Rankings (6 → screen 0x11, DAT_005e9bd0 = 1: the menu)
+    if (mode === 6) {
+      void startRankings(m.fs);
+      return;
+    }
   }
   drawModeSelect(m);
 }
@@ -1201,13 +1206,116 @@ function drawModeSelect(m: MenuRun) {
   // the ring: each item under its own light (FUN_004c2b30(v, v, v)); port only: the modes not ported yet (all but
   // Arcade, Tutorial and Drill) dimmed further
   for (const it of m.menu.draw()) {
-    const v = [0, 2, 3].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
+    const v = [0, 2, 3, 6].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
     const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
     drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
   }
   const ov = $('game-overlay');
   const rect = canvas.getBoundingClientRect();
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+}
+
+// --- the Rankings screen (engine objects/rankings.ts) ----------------------------------------------------------------
+
+interface RankRun {
+  fs: GameFS;
+  screen: RankingsScreen;
+  world: World;
+  input: RankingsInput;
+  acc: number;
+  last: number;
+}
+let rankings: RankRun | undefined;
+
+/** The save's tables as the books read them (local storage). */
+const rankingData: RankingData = {
+  scores: (original) => {
+    try {
+      return JSON.parse(localStorage.getItem(original ? 'ttotd.scores.original' : 'ttotd.scores.arcade') ?? '[]') as ScoreRecord[];
+    } catch {
+      return [];
+    }
+  },
+  evaluations: () => evaluationRanking.load(),
+  stageTop: (st) => {
+    try {
+      return JSON.parse(localStorage.getItem(`ttotd.highscores.${st}`) ?? '[]') as HighScore[];
+    } catch {
+      return [];
+    }
+  },
+  bossTimes: () => [], // Boss mode is not ported: its table stays empty
+  drills: () => drillState().records,
+};
+
+/** Mode select → Rankings (screen 0x11, FUN_004a1f40 → the menu). */
+export async function startRankings(fs: GameFS) {
+  playMode = true;
+  quitGame();
+  const my = ++token;
+  $('game').hidden = false;
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const a = assets.assets;
+  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  if (my !== token) return;
+  gameSound?.stopAll();
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? a.file(path) : undefined));
+  gameSound.play(0x10000006);
+  const world = { frame: 0, sound: (id: number) => gameSound?.play(id) } as unknown as World;
+  rankings = { fs, screen: new RankingsScreen(a.pe, rankingData), world, input: {}, acc: 0, last: performance.now() };
+  setStatus('');
+  $('game-help').textContent = '↑ ↓: choose · Enter: open · ← →: turn the page · Esc: back';
+  raf = requestAnimationFrame(rankFrame);
+}
+
+function rankFrame(now: number) {
+  raf = requestAnimationFrame(rankFrame);
+  const rr = rankings;
+  if (!rr) return;
+  rr.acc += Math.min(now - rr.last, 250) * 0.06;
+  rr.last = now;
+  for (let n = 0; rr.acc >= 1 && n < 8; n++) {
+    rr.acc -= 1;
+    const input = rr.input;
+    rr.input = {};
+    (rr.world as { frame: number }).frame++;
+    rr.screen.step(rr.world, input);
+    // leaving (FUN_00472210): back to the mode select
+    if (rr.screen.done) {
+      void startModeSelect(rr.fs);
+      return;
+    }
+  }
+  drawRankings(rr);
+}
+
+function drawRankings(rr: RankRun) {
+  const r = renderer!, canvas = r.canvas;
+  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  canvas.style.width = `${cw}px`;
+  canvas.style.height = `${ch}px`;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  r.clear(0, 0, 0);
+  const P = 240 * cameraProjection(0x1d3b, 4 / 3)[5]!;
+  const base = { world: identity(), view: D3D_VIEW_FLIP, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, eye: [0, 0, 0] as [number, number, number], fog: false as const };
+  const v = rr.world.viewItems?.light ?? 1;
+  const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
+  if (rr.world.viewItems) drawScene3D(r, { ...base, lighting }, lighting, [rr.world.viewItems.items]);
+  drawSprites3D(r, { ...base, lighting }, { sprites: rr.world.sprites2d ?? [], P }, identity());
+  const ov = $('game-overlay');
+  const rect = canvas.getBoundingClientRect();
+  Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+}
+
+export function quitRankings() {
+  if (!rankings) return;
+  rankings = undefined;
+  cancelAnimationFrame(raf);
 }
 
 export function quitMenu() {
@@ -1232,6 +1340,7 @@ export function quitGame(keepMusic = false) {
   quitTutorial();
   quitTitle();
   quitMenu();
+  quitRankings();
   gameSound?.stopAll(keepMusic);
   gameSound = undefined;
   token++;
@@ -1530,10 +1639,11 @@ function spriteRect(o: Sprite2D, iw: number, ih: number) {
  * them and farther ones behind (alpha blended, no depth written). A texture rectangle (`uv`, a layout element) is
  * drawn its share of the texture; a rotation turns the quad about its anchor point.
  */
-function drawSprites3D(r: Renderer, opts: SceneOpts, g: Game, gameView: Mat4) {
-  const list = (g.world.sprites2d ?? []).filter((o) => o.z !== undefined && o.alpha > 0 && (o.sy ?? 1) !== 0);
+function drawSprites3D(r: Renderer, opts: SceneOpts, g: Game | { sprites: Sprite2D[]; P: number }, gameView: Mat4) {
+  const all = 'sprites' in g ? g.sprites : (g.world.sprites2d ?? []);
+  const list = all.filter((o) => o.z !== undefined && o.alpha > 0 && (o.sy ?? 1) !== 0);
   if (!list.length) return;
-  const P = g.world.projScale, inv = invert(gameView);
+  const P = 'P' in g ? g.P : g.world.projScale, inv = invert(gameView);
   const near = 0.5, far = 8000, qz = far / (far - near);
   list.sort((a, b) => b.z! - a.z!);
   for (const o of list) {
@@ -2160,6 +2270,19 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowDown') menu.down = true;
     else if (e.key === 'Enter' && !e.repeat) menu.enter = true;
     else if (e.key === 'Escape') void startTitle(menu.fs);
+    else return;
+    e.preventDefault();
+    return;
+  }
+  // the Rankings screen: the arrows, Enter, Esc
+  if (rankings) {
+    const k = rankings.input;
+    if (e.key === 'ArrowUp') k.up = true;
+    else if (e.key === 'ArrowDown') k.down = true;
+    else if (e.key === 'ArrowLeft') k.left = true;
+    else if (e.key === 'ArrowRight') k.right = true;
+    else if (e.key === 'Enter' && !e.repeat) k.enter = true;
+    else if (e.key === 'Escape' && !e.repeat) k.esc = true;
     else return;
     e.preventDefault();
     return;

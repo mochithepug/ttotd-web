@@ -55,3 +55,4 @@ export * from './objects/training.ts';
 export * from './objects/lesson.ts';
 export * from './objects/drill.ts';
 export * from './objects/final-evaluation.ts';
+export * from './objects/rankings.ts';
