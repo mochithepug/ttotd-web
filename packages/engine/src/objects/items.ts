@@ -67,11 +67,13 @@ export function setUpItem(w: World, pe: PeImage, item: number, angleX: number, s
 }
 
 /** A broken box of item group `group`: counts down, and at 0 releases the item at `pos`. */
-export function boxBroken(w: World, pe: PeImage, group: number, pos: Vec3, lifetime: LifeTime) {
-  if (group <= 0) return;
+/** True when the group's item came out (its counter reached 0). */
+export function boxBroken(w: World, pe: PeImage, group: number, pos: Vec3, lifetime: LifeTime): boolean {
+  if (group <= 0) return false;
   const s = itemState(w);
-  if (--s.counts[group]! !== 0) return;
+  if (--s.counts[group]! !== 0) return false;
   release(w, pe, group, pos, lifetime);
+  return true;
 }
 
 /** FUN_00458220. */

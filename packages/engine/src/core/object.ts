@@ -215,6 +215,8 @@ export interface World {
   playerSide?: number;
   /** Player camera pitch (DAT_00a149ec), Sega units. */
   camPitch?: number;
+  /** DAT_00a3e760: the mode select's game mode — 0 Arcade, 1 Original (the port plays these two as game modes). */
+  gameMode?: number;
   /** The scene light (set 0) set this frame (the title card: FUN_0046d810 / FUN_00451410) — applied after the updates. */
   sceneLightSet?: { pitch: number; yaw: number; intensity: number };
   /** Live enemies (DAT_00a39546): +1 at set-up, −1 when the death motion ends. */

@@ -26,8 +26,10 @@
 
 ## Not ported yet
 
-- The Rankings screen of the mode select (screen 0x11, FUN_0047e240 / FUN_0047e310 / FUN_004a2590 — its own tables
-  @00a3c8c8 / @00a3cdc8) and two players' evaluation (FUN_004a2a10).
+- Two players' evaluation (FUN_004a2a10); Boss mode (its Rankings book stays empty); the Options screen (Original
+  mode's unlocks are saved but change nothing yet); continues.
+(Since ported: the Rankings screen (screen 0x11) with its six books, the score table entry after the ending and screen
+8, Original mode — re/notes/rankings-original.md.)
 (Since ported: the final boss's charge look (0x7f9 → 0x786 + n with the stretched flipbook 0x1a67, growing while a
 part is out in pattern 3, shrinking after) and the orb's second flipbook 0x7c3 in the last phase; the pattern-2 beams lit
 by their own white light along the camera (and their last frame 0x787); the projectiles shown only as a glow flipbook

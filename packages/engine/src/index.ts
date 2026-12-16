@@ -57,3 +57,4 @@ export * from './objects/drill.ts';
 export * from './objects/final-evaluation.ts';
 export * from './objects/rankings.ts';
 export * from './objects/score-entry.ts';
+export * from './objects/puzzle-pieces.ts';

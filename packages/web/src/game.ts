@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -97,6 +97,9 @@ interface Game {
   stage: number;
   /** The final evaluation on screen (mode 0xb / 0xc), after the ending or Arcade's game over. */
   evaluation?: FinalEvaluation;
+  /** Original mode: the puzzle pieces between chapters (game states 0x11 / 0x12), then on as Arcade. */
+  puzzle?: PuzzleScreen;
+  puzzleDone?: boolean;
   /** After the ending's evaluation: the score table entry (states 0xd / 0xe), then the table (screen 8). */
   scoreEntry?: ScoreEntry;
   scoreShow?: ScoreTableShow;
@@ -457,6 +460,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     civilians: 0,
     // the run's statistics: Arcade's across its chapters, else this stage's (the ending keeps the last game's)
     run: (currentRun = arcade?.run ?? (scene?.evt === 'endevtbl.bin' && currentRun ? currentRun : newRun())),
+    gameMode: arcade?.run?.mode ?? 0,
     civiliansSaved: currentRun.civiliansSaved,
     civiliansSeen: currentRun.civiliansSeen,
     stage,
@@ -566,6 +570,13 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // debug: the running game for inspection from the console / test scripts
   if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSound: () => gameSound, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
   // dev: `results` opens the results screen at once with sample statistics (objects/results.ts)
+  // dev: `pieces=C` shows Original mode's puzzle pieces for chapter C (index 0…5) at once, every condition met
+  const devPieces = new URLSearchParams(location.search).get('pieces');
+  if (new URLSearchParams(location.search).has('dev') && devPieces !== null) {
+    const pz = new PuzzleScreen(a.pe, world, pieceStore(), { chapter: Number(devPieces) || 0, value: 9999, accuracy: 100, wordsA: 99, continued: false });
+    game.puzzle = pz;
+    game.stepper.objects.push({ obj: pz, type: -1 });
+  }
   if (new URLSearchParams(location.search).has('dev') && new URLSearchParams(location.search).has('results')) {
     const st = statsOf(world, 0);
     addPoints(st, 1834);
@@ -1094,8 +1105,8 @@ let currentRun: RunStats | undefined;
 let arcadeSelect = false;
 
 /** Arcade from its chapter select (the mode select's Arcade); `cleared` per chapter as DAT_00a11a20 (dev). */
-export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number) {
-  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0), run: newRun() };
+export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number, mode = 0) {
+  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0), run: { ...newRun(), mode } };
   // dev: straight into a stage / block of the run (no select)
   if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
@@ -1162,8 +1173,9 @@ function menuFrame(now: number) {
     const mode = m.menu.step(input, (id) => gameSound?.play(id));
     // Arcade (0, the mode the port plays: DAT_00a3e760 = 0) → Stage 1; Tutorial (2) → its menu; Drill (3) → its select;
     // the others are not ported yet
-    if (mode === 0) {
-      void startArcade(m.fs);
+    if (mode === 0 || mode === 1) {
+      // Arcade (0) / Original (1, DAT_00a3e760 = 1: the same run with the puzzle pieces and its own score table)
+      void startArcade(m.fs, [], undefined, undefined, mode);
       return;
     }
     if (mode === 2) {
@@ -1209,7 +1221,7 @@ function drawModeSelect(m: MenuRun) {
   // the ring: each item under its own light (FUN_004c2b30(v, v, v)); port only: the modes not ported yet (all but
   // Arcade, Tutorial and Drill) dimmed further
   for (const it of m.menu.draw()) {
-    const v = [0, 2, 3, 6].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
+    const v = [0, 1, 2, 3, 6].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
     const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
     drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
   }
@@ -1250,6 +1262,30 @@ const rankingData: RankingData = {
   bossTimes: () => [], // Boss mode is not ported: its table stays empty
   drills: () => drillState().records,
 };
+
+/** Original mode's pieces (DAT_00a3e5cc[6]) and the unlocks (DAT_00a3e5c8) — kept in this browser. */
+let pieces: PieceStore | undefined;
+function pieceStore(): PieceStore {
+  if (pieces) return pieces;
+  let v: { pieces?: number[]; unlocks?: number } = {};
+  try {
+    v = JSON.parse(localStorage.getItem('ttotd.pieces') ?? '{}') as typeof v;
+  } catch {
+    /* none yet */
+  }
+  const st: PieceStore = {
+    pieces: Array.from({ length: 6 }, (_, i) => v.pieces?.[i] ?? 0),
+    unlocks: v.unlocks ?? 0,
+    save: () => {
+      try {
+        localStorage.setItem('ttotd.pieces', JSON.stringify({ pieces: st.pieces, unlocks: st.unlocks }));
+      } catch {
+        /* storage full / off */
+      }
+    },
+  };
+  return (pieces = st);
+}
 
 function saveScores(original: boolean, list: (ScoreRecord | undefined)[]) {
   try {
@@ -1439,10 +1475,11 @@ function stepFrame(g: Game, enter: boolean) {
   if (g.scoreEntry) {
     if (g.scoreEntry.dead) {
       // FUN_00489d20: the record into the mode's table; FUN_00489b70 → screen 8 (DAT_005e9bd0 = 2: Arcade)
-      const rec = g.scoreEntry.record!, list = rankingData.scores(false), place = scorePlace(list, rec.score);
-      if (place >= 0) saveScores(false, insertScore(list, place, rec));
+      const original = currentRun?.mode === 1;
+      const rec = g.scoreEntry.record!, list = rankingData.scores(original), place = scorePlace(list, rec.score);
+      if (place >= 0) saveScores(original, insertScore(list, place, rec));
       g.scoreEntry = undefined;
-      const show = new ScoreTableShow(assets!.assets.pe, rankingData, false);
+      const show = new ScoreTableShow(assets!.assets.pe, rankingData, original);
       g.scoreShow = show;
       g.stepper.objects.push({ obj: { update: (w: World) => { w.sceneOff = true; show.step(w, w.enter || w.key !== undefined); }, draw: () => [] }, type: -1 });
     }
@@ -1454,7 +1491,7 @@ function stepFrame(g: Game, enter: boolean) {
       // (dev: `&score=N` stands in for Stage 6's points when the ending is started on its own)
       const devScore = new URLSearchParams(location.search).has('dev') ? Number(new URLSearchParams(location.search).get('score') ?? 0) : 0;
       const score = currentRun?.endScore ?? devScore;
-      if (g.scene?.evt === 'endevtbl.bin' && scorePlace(rankingData.scores(false), score) >= 0) {
+      if (g.scene?.evt === 'endevtbl.bin' && scorePlace(rankingData.scores(currentRun?.mode === 1), score) >= 0) {
         const d = new Date(), rec = g.evaluation.record;
         g.scoreEntry = new ScoreEntry(0, score, speedClass(rec.speed), [d.getFullYear(), d.getMonth() + 1, d.getDate()]);
         g.stepper.objects.push({ obj: g.scoreEntry, type: -1 });
@@ -1493,8 +1530,23 @@ function stepFrame(g: Game, enter: boolean) {
   // Arcade's stage cleared (FUN_00451a30): the chapters before it not cleared count as cleared before (2), this one
   // just now (1); then FUN_00451ac0: back to the select (Stage 1 block 0, entry 0) while a chapter is left and this
   // was not chapter 6 (the ending, not ported: the title)
+  if (g.puzzle) {
+    if (!g.puzzle.dead) return;
+    g.puzzle = undefined;
+    g.puzzleDone = true;
+  }
   if (arcade && ar === arcade && !g.scene && p.done && g.stage !== TRAINING_STAGE) {
     const i = g.stage - 1;
+    // Original mode (FUN_00451ac0 → game state 0x11): the chapter's puzzle pieces first
+    if (arcade.run?.mode === 1 && !g.puzzleDone && g.stage <= 6) {
+      const st = statsOf(g.world, 0);
+      const pz = new PuzzleScreen(assets!.assets.pe, g.world, pieceStore(), { chapter: i, value: arcade.run.chapters[i]?.value ?? 0, accuracy: accuracy(st), wordsA: st.counts[1] ?? 0, continued: false });
+      if (!pz.empty) {
+        g.puzzle = pz;
+        g.stepper.objects.push({ obj: pz, type: -1 });
+        return;
+      }
+    }
     arcade.lives = g.world.players?.[0]?.lives ?? arcade.lives;
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
@@ -1855,7 +1907,7 @@ const evaluationRanking = {
 
 /** FUN_0047e450: the run's record (one player) and its screen. */
 function startEvaluation(g: Game, run: RunStats, liveValue: number) {
-  const rec = evaluate(run, 0, liveValue, 0);
+  const rec = evaluate(run, 0, liveValue, run.mode ?? 0);
   g.evaluation = new FinalEvaluation(assets!.assets.pe, rec, evaluationRanking);
   g.stepper.objects.push({ obj: g.evaluation, type: -1 });
 }

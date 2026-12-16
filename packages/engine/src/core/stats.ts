@@ -207,6 +207,8 @@ export interface RunStats {
   chapters: ChapterEntry[];
   /** FUN_00484ed0 at the ending: Stage 6's points carry into it (the ending's state 7 resets nothing). */
   endScore?: number;
+  /** DAT_00a3e760: 0 Arcade, 1 Original. */
+  mode?: number;
 }
 
 export function newRun(): RunStats {

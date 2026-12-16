@@ -80,7 +80,8 @@ export class FinalEvaluation implements GameObject {
         this.hold--;
         pos = (this.count >> 1) + 1;
         if (key) this.hold = 0;
-        if (this.hold === 0 && this.page === 2) {
+        // the table-4 entry only in Arcade (FUN_0047ea30: DAT_00a3e760 == 0)
+        if (this.hold === 0 && this.page === 2 && this.record.mode === 0) {
           const list = this.ranking?.load() ?? [];
           this.place = evaluationPlace(list, this.record.total);
           if (this.place !== -1) {

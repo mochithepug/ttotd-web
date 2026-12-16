@@ -78,11 +78,11 @@ async function load(fs: GameFS) {
     if (params.get('play') === 'lessons') startTutorialMode(fs, Number(params.get('block') ?? 0) || 0).catch(showError);
     // Drill mode (the mode select's Drill): its select, or a drill's block
     if (params.get('play') === 'drill') startDrillMode(fs, Number(params.get('block') ?? 0) || 0).catch(showError);
-    // ?play=arcade&cleared=100000: Arcade's chapter select with those chapters cleared
+    // ?play=arcade&cleared=100000: Arcade's chapter select with those chapters cleared (&mode=1: Original mode)
     // (&stage=S[&block=B]: straight into that stage of the run, no select)
     if (params.get('play') === 'arcade') {
       const st = params.get('stage');
-      startArcade(fs, (params.get('cleared') ?? '').split('').map(Number), st ? Number(st) : undefined, Number(params.get('block') ?? 0) || 0).catch(showError);
+      startArcade(fs, (params.get('cleared') ?? '').split('').map(Number), st ? Number(st) : undefined, Number(params.get('block') ?? 0) || 0, Number(params.get('mode') ?? 0) || 0).catch(showError);
     }
     // ?play=rankings: the mode select's Rankings (screen 0x11)
     if (params.get('play') === 'rankings') startRankings(fs).catch(showError);

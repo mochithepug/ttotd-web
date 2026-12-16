@@ -76,7 +76,12 @@ export class Breakable implements GameObject, WordOwner {
     this.life = { hp: rec.hp, scene: w.scene ?? 0, count: -1 };
     // the item counter (FUN_00456070: item 0x10 → a random item, counter 1)
     this.group = item > 0 ? setUpItem(w, pe, item, ang[0]) : 0;
+    // Original mode (FUN_00456070): sub-type 0xb shows its item's model (@00597ad4[item]) instead of a box
+    if (w.gameMode === 1 && this.sub === 0xb && item > 0) this.itemModel = pe.u16(0x00597ad4 + item * 4) & 0x7fff;
   }
+
+  /** Original mode's sub-type 0xb: the item model drawn instead (FUN_004590c0). */
+  private itemModel?: number;
 
   update(w: World) {
     this.life.hp = this.hp;
@@ -87,7 +92,9 @@ export class Breakable implements GameObject, WordOwner {
       hitBurst(w, this.flags, this.pos, 1.5); // FUN_00459600(obj, …, 1.5)
       this.flags &= ~8;
       w.sound?.(this.pe.u32(0x005b5b14 + this.sub * 12)); // FUN_004590c0: @005b5b10[sub] +4, the break
-      boxBroken(w, this.pe, this.group, this.pos, { hp: this.hp, scene: this.life.scene, count: this.life.count });
+      const out = boxBroken(w, this.pe, this.group, this.pos, { hp: this.hp, scene: this.life.scene, count: this.life.count });
+      // FUN_004590c0: in Original mode a sub-type 0xb goes once its item is out
+      if (out && this.itemModel !== undefined) return this.remove();
     }
     this.flags = (this.flags & 0xfffffff1) >>> 0;
     const frames = w.motions.frames(this.spec.motion);
@@ -106,6 +113,17 @@ export class Breakable implements GameObject, WordOwner {
   private pose(w: World) {
     const [x, y, z] = this.pos;
     this.items = [];
+    if (this.itemModel !== undefined) {
+      // at (x, y + @005b6dc0[group · 3], z) × @005b6dbc[group · 3]
+      const e = 0x005b6dbc + this.group * 12, k = this.pe.f32(e);
+      this.items.push({ model: this.itemModel, world: scaleLocal(translateLocal(identity(), x, f32(this.pe.f32(e + 4) + y), z), k, k, k) });
+      if (this.frame === 0) {
+        const a: Vec3 = [x, f32(this.spec.height + y), z];
+        this.worldAnchor = a;
+        this.anchor = transformPoint(w.view, a) as Vec3;
+      }
+      return;
+    }
     const base = rotateYLocal(translateLocal(identity(), x, y, z), this.yaw);
     const m = w.motions.prop?.(this.spec.motion, this.spec.type);
     if (m) {
