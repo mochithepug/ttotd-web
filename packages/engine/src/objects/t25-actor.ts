@@ -12,15 +12,17 @@
  *   5 turn by b over a frames (sub 0 left, 1 right); 6 sub 0 stop turning, 1 keep facing the player;
  *   7 face point (f, f); 8 sub 1 y = f, else x, z = (f, f); 9 joint 5's model @00518338[(a·3 + sub)] (not with
  *   items 0x40 / 0x80); 10 sub = which player's part (DAT_00a39540) — other players skip to the entry with sub −2;
- *   11 follow an object path (not in Stage 1); 12 head look (not in Stage 1); 13 sound; 14 head mode (0, 1 blink,
- *   2 talk); 15 jump; 16 hit effect; 17 special tasks (other stages); 18 end; −1 → idle until the cue
+ *   11 follow an object path at the camera's time (sub 1 place and angles, 2 place; b a seat @005b8e50 — Stage 5's
+ *   car riders on its path 0x19c); 12 head look (not in Stage 1); 13 sound; 14 head mode (0, 1 blink, 2 talk); 15
+ *   jump to a command (a DC pointer); 16 hit effect; 17 special tasks (other stages); 18 end; −1 → idle until the cue
  *   (`FUN_0047a360`).
  * Every frame (when waiting): the turn, then the draw `FUN_0047aaf0` (rig + node hook `LAB_0047ad60`): joint 2 by
  * the head mode — 2 talking: skeleton's talk heads + @005b8fbc[n % 13] (n + 1 a frame), 1 blinking: the blink heads
  * while (frame + 20·idx) % 150 < 13; big heads ×2. Skeleton 62 with motion 0x16f: model 0x81e at joint 8 for its
  * frames 0–0x6b. Removed at once when a scene is skipped (DAT_00a1112c).
  */
-import { rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { anglesXZY } from './t30-zombie.ts';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -43,6 +45,12 @@ export class Actor implements GameObject {
   readonly skel: number;
   private readonly cue: [number, number];
   private readonly cmds?: DataView;
+  /** The command block's address (extra +0xc), for op 15's jumps. */
+  private readonly cmdPtr: number;
+  /** Op 11 (+0x135c / +0x1360 / +0x1364): follow mode (1 place and angles, 2 place only), object path, seat. */
+  private follow = 0;
+  private followPath = 0;
+  private seat = 0;
   private pc = 8;
   /** +0x1324 frames since the last command, +0x1328 motion frozen. */
   private waited = 0;
@@ -73,6 +81,7 @@ export class Actor implements GameObject {
     this.idx = 0;
     const c = rec.lists?.[1];
     this.cmds = c ? new DataView(c.buffer, c.byteOffset, c.byteLength) : undefined;
+    this.cmdPtr = t.byteLength >= 0x10 ? v.getUint32(0xc, true) : 0;
     const motion = this.cmds?.getInt16(4, true) ?? 0;
     this.place = { pos: [...rec.pos!] as Vec3, angles: [...(rec.angles ?? [0, 0, 0])] as Vec3 };
     this.last = [...this.place.pos] as Vec3;
@@ -214,8 +223,29 @@ export class Actor implements GameObject {
         next();
         continue;
       }
-      if (op === 0xd || op === 0xb || op === 0xc || op === 0x10 || op === 0x11) {
-        // sound / object paths / head look / hit effects / special tasks: none of these happen in Stage 1's scripts
+      if (op === 0xb) {
+        // follow an object path at the camera's time: sub 1 its place and angles, 2 its place, 0 stop; y the seat
+        this.follow = s16 === 1 || s16 === 2 ? s16 : 0;
+        if (this.follow) {
+          this.followPath = x;
+          this.seat = y;
+        }
+        next();
+        continue;
+      }
+      if (op === 0xf) {
+        // a jump to another command (a DC pointer); outside this block's copy the actor stops here
+        const off = (((y & 0xffff) << 16) | (x & 0xffff)) - this.cmdPtr;
+        if (off >= 0 && off + 8 <= (this.cmds?.byteLength ?? 0)) {
+          this.waited = 0;
+          this.pc = off;
+          continue;
+        }
+        this.idle = true;
+        return;
+      }
+      if (op === 0xd || op === 0xc || op === 0x10 || op === 0x11) {
+        // sound / head look / hit effects / special tasks: none of these happen in Stage 1's scripts
         next();
         continue;
       }
@@ -238,6 +268,30 @@ export class Actor implements GameObject {
         this.turnMode = 0;
       }
     } else if (this.turnMode === 2) a[1] = heading(p[0] - w.eye[0], p[2] - w.eye[2]) & 0xffff;
+    if (this.follow) {
+      // op 11: on the path at the camera's time; a seat's offset @005b8e50 + seat · 0x18 turned by the path's angles
+      // (rotZ · rotY · rotX), its yaw + @005b8e60 (the angles read back X, Z, Y first). (The y lift on paths
+      // 0x178–0x17e is not ported: no such path follows here.)
+      const sp = w.path(this.followPath, w.camTime);
+      if (sp) {
+        [p[0], p[1], p[2]] = sp.pos;
+        if (this.follow === 1) [a[0], a[1], a[2]] = [sp.angles[0], sp.angles[1], sp.angles[2]];
+        if (this.seat) {
+          const e = 0x005b8e50 + this.seat * 0x18;
+          const r = rotateXLocal(rotateYLocal(rotateZLocal(identity(), sp.angles[2]), sp.angles[1]), sp.angles[0]);
+          const d = transformPoint(r, [this.pe.f32(e), this.pe.f32(e + 4), this.pe.f32(e + 8)]);
+          p[0] = f32(p[0] + d[0]!);
+          p[1] = f32(p[1] + d[1]!);
+          p[2] = f32(p[2] + d[2]!);
+          const dy = this.pe.i32(e + 0x10);
+          if (dy) {
+            const m = rotateXLocal(rotateYLocal(rotateZLocal(identity(), a[2]), a[1]), a[0]);
+            const [ax, ay, az] = anglesXZY(m);
+            [a[0], a[1], a[2]] = [ax, (ay + dy) & 0xffff, az];
+          }
+        }
+      }
+    }
     this.last = [p[0], p[1], p[2]];
   }
 

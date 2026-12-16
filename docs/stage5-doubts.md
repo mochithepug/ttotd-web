@@ -28,3 +28,7 @@
 2. The boss's facing: its yaw is look_angles(pos − player) each frame (FUN_0040bd10 into +0x68), as read.
 3. The rematch's body: placed at (584, −70.9, −1170) — kind 1's set place; its walk afterwards is kind 0's.
 4. The daemon's death camera (FUN_004b5f60's later states) is Stage 1's, relative to the daemon's place.
+5. (Fixed) The car's riders (block 1, "Let's hurry"): the cut-scene actors (type 0x25, skeletons 0x39 / 0x3a) follow the
+   car's object path 0x19c in their seats (actor op 11 with the seat table @005b8e50) after a jump (op 15); before,
+   ops 11 / 15 were not ported and the actor stood at the origin. With one player only player 1's actor rides (the
+   other ends at op 18, as in the exe), so the passenger seat stays empty.
