@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -134,8 +134,6 @@ let assets: { fs: GameFS; assets: Assets; motions: ReturnType<typeof motionLibra
 let token = 0;
 let raf = 0;
 let skipSign: HTMLCanvasElement | undefined;
-/** Chapter title textures (scr_chapter_stN, 2D palettes) by stage. */
-const titleImages = new Map<number, (HTMLCanvasElement | undefined)[]>();
 /** 2D sprites by exe sprite id (g_sprite_set @005c1258 / g_sprite_tex @005c5028, 4-byte entries). */
 const spriteImages = new Map<number, HTMLCanvasElement | undefined>();
 
@@ -1259,14 +1257,10 @@ async function loadSkipSign(a: Assets) {
   if (t) skipSign = textureCanvas(t, $<HTMLCanvasElement>('game-skip'));
 }
 
-/** Chapter title sprites 0x210–0x217 (Stage 1) = scr_chapter_stN textures 0–7. */
+/** The chapter title card's sprites (TITLE_SPRITES, FUN_00422c00) and Stage 6's backdrop model 0x17e4. */
 async function loadTitle(a: Assets, stage: number) {
-  if (titleImages.has(stage)) return;
-  const set = await a.textures(`scr_chapter_st${stage}.bin`, false);
-  titleImages.set(stage, Array.from({ length: 8 }, (_, k) => {
-    const t = set?.get(k);
-    return t ? textureCanvas(t) : undefined;
-  }));
+  for (const id of TITLE_SPRITES[titleIndex(stage)]!) await loadSprite(a, id);
+  if (titleIndex(stage) === 5) await loadModel(a, TITLE_BACKDROP);
 }
 
 // Fixed 60 Hz steps, like the game's frame pacer; input is read once per step.
@@ -2132,10 +2126,9 @@ function drawTitle(g: Game, rect: DOMRect) {
     if (img) blit(ctx, img, 160 * s, 334 * s, img.width * s, img.height * s);
   }
   const card = g.objects.find((o): o is TitleCard => o instanceof TitleCard);
-  const images = titleImages.get(g.stage);
-  if (!card || !images) return;
+  if (!card) return;
   for (const l of card.layers) {
-    const img = images[l.k];
+    const img = spriteImages.get(l.id);
     if (!img || l.alpha <= 0) continue;
     const lw = img.width * l.sx * s, lh = img.height * l.sy * s;
     ctx.globalAlpha = Math.min(1, l.alpha);

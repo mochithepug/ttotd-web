@@ -2,18 +2,53 @@
  * Chapter title card: object type 0x60 (`FUN_00422c00`), spawned at the end of the opening scene.
  * It sets DAT_00a14048 bit 0x20 (objects such as the opening car hide) for 0xB4 frames, or until Enter once
  * fewer than 0xA0 frames are left; then it clears the bit, sets TITLE_CARD_FLAG and ends.
- * Each frame it animates the title (`FUN_004241b0`): 2D sprites 0x210–0x217 for Stage 1 (= scr_chapter_st1
- * textures 0–7), drawn centred on (x, y) in 640×480 (`FUN_004ac0e0`, anchor flags 10), size = texture × scale.
- * Not ported: the extra sprite 0x498 shown when DAT_00a3bb40 (high word) = 1; stages 2–6 (other sprites/points).
+ * Each frame it animates the title (`FUN_004241b0(p1, p2, p3, p4)`): eight 2D sprites per stage (DAT_00a10c08; table
+ * below — scr_chapter_stN's textures, Stage 2's slot 3 its texture 7), drawn centred on (x, y) in 640×480
+ * (`FUN_004ac0e0`, anchor flags 10), size = texture × scale; the points per stage (Stage 1: 190, 80, 400, 350).
+ * At its set-up the scene light (set 0) turns to the camera's pitch / yaw (FUN_0046d810(&DAT_00a11ac0, DAT_00a149ec,
+ * DAT_00a149f0)) at intensity 0.7 (FUN_00451410) — and stays so. Stage 6 (5) also draws model 0x17e4 behind the
+ * title each frame: in view space at (0, 0, −30), rotY(0x8000), × 2 (FUN_004c2690 / FUN_004c2600 / FUN_004c2360 /
+ * FUN_004c2540 → FUN_00488300); it is freed at the end (FUN_00496110).
+ * Not ported: the extra sprite 0x498 + stage at (610, 86) when DAT_00a3bb40's high word is 1 (it is only ever set to 2).
  */
+import { invert, mul, rotateYLocal, scaleLocal, translateLocal, identity } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 
 /** Flag the card sets when it ends (DAT_00a397b8 = DAT_00a396c0[248]); event op 0x45 248 waits for it. */
 export const TITLE_CARD_FLAG = 248;
 
-/** One title sprite this frame: texture k of scr_chapter_stN, centred at (x, y) in 640×480. */
+/** FUN_00422c00's sprites per DAT_00a10c08 (0…5; 6, the training stage, takes Stage 2's). */
+export const TITLE_SPRITES: readonly (readonly number[])[] = [
+  [0x210, 0x211, 0x212, 0x213, 0x214, 0x215, 0x216, 0x217],
+  [0x218, 0x219, 0x21a, 0x23f, 0x21b, 0x21c, 0x21d, 0x21e],
+  [0x21f, 0x220, 0x221, 0x222, 0x223, 0x224, 0x225, 0x226],
+  [0x227, 0x228, 0x229, 0x22a, 0x22b, 0x22c, 0x22d, 0x22e],
+  [0x22f, 0x230, 0x231, 0x232, 0x233, 0x234, 0x235, 0x236],
+  [0x237, 0x238, 0x239, 0x23a, 0x23b, 0x23c, 0x23d, 0x23e],
+];
+/** FUN_004241b0's (p1, p2, p3, p4) per DAT_00a10c08. */
+const TITLE_POINTS: readonly (readonly [number, number, number, number])[] = [
+  [190, 80, 400, 350],
+  [320, 80, 320, 350],
+  [350, 80, 190, 350],
+  [190, 80, 400, 350],
+  [320, 80, 320, 350],
+  [350, 80, 222, 350],
+];
+/** Stage 6's backdrop model (etc_2.bin). */
+export const TITLE_BACKDROP = 0x17e4;
+
+/** DAT_00a10c08 for a stage number (1…6; 7, the training stage, is 6 → Stage 2's card). */
+export function titleIndex(stage: number): number {
+  const i = stage - 1;
+  return i === 6 ? 1 : i >= 0 && i < 6 ? i : 0;
+}
+
+/** One title sprite this frame: the stage's slot k (TITLE_SPRITES), centred at (x, y) in 640×480. */
 export interface TitleLayer {
   k: number;
+  /** The sprite id. */
+  id: number;
   x: number;
   y: number;
   sx: number;
@@ -45,9 +80,21 @@ export class TitleCard implements GameObject {
   private a5 = 0; // @005fa548
   private a6 = 0; // @005fa568
   private a = 1; // @005fa4c8
+  /** DAT_00a10c08. */
+  readonly index: number;
+  private started = false;
+
+  constructor(stage = 1) {
+    this.index = titleIndex(stage);
+  }
 
   /** As a game object: sets DAT_00a14048 bit 0x20 while up and the flag when over. */
-  update(w: Pick<World, 'enter' | 'titleUp' | 'flags'>) {
+  update(w: Pick<World, 'enter' | 'titleUp' | 'flags'> & Partial<Pick<World, 'camPitch' | 'camYaw' | 'sceneLightSet'>>) {
+    if (!this.started) {
+      this.started = true;
+      // FUN_0046d810 / FUN_00451410(0.7)
+      w.sceneLightSet = { pitch: w.camPitch ?? 0, yaw: w.camYaw ?? 0, intensity: Math.fround(0.7) };
+    }
     w.titleUp = this.tick(w.enter);
     if (this.done) {
       w.flags[TITLE_CARD_FLAG] = 1;
@@ -55,8 +102,11 @@ export class TitleCard implements GameObject {
     }
   }
 
-  draw(): DrawItem[] {
-    return [];
+  draw(w?: Pick<World, 'view'>): DrawItem[] {
+    if (this.done || this.index !== 5 || !w?.view) return [];
+    // Stage 6: model 0x17e4 in view space at (0, 0, −30), rotY(0x8000), × 2
+    const local = scaleLocal(rotateYLocal(translateLocal(identity(), 0, 0, -30), 0x8000), 2, 2, 2);
+    return [{ model: TITLE_BACKDROP, world: mul(local, invert(w.view)) }];
   }
 
   /** One frame; `enter` = Enter pressed this frame (input bits 0x80008). Returns whether the card is up. */
@@ -66,7 +116,8 @@ export class TitleCard implements GameObject {
       return false;
     }
     this.count ??= 0xb4;
-    this.layers = this.animate(190, 80, 400, 350);
+    const [p1, p2, p3, p4] = TITLE_POINTS[this.index]!;
+    this.layers = this.animate(p1, p2, p3, p4);
     if (this.count < 0xa0 && enter) this.count = 1;
     this.count--;
     if (this.count < 1) this.done = true;
@@ -76,7 +127,8 @@ export class TitleCard implements GameObject {
   /** FUN_004241b0(p1, p2, p3, p4): one frame of the title animation (Stage 1: 190, 80, 400, 350). */
   private animate(p1: number, p2: number, p3: number, p4: number): TitleLayer[] {
     const L: TitleLayer[] = [];
-    const d = (k: number, x: number, y: number, sx: number, sy: number, alpha: number) => L.push({ k, x, y, sx, sy, alpha });
+    const ids = TITLE_SPRITES[this.index]!;
+    const d = (k: number, x: number, y: number, sx: number, sy: number, alpha: number) => L.push({ k, id: ids[k]!, x, y, sx, sy, alpha });
     const t = this.t;
     switch (this.st) {
       case 0:

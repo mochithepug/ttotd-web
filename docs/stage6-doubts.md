@@ -37,6 +37,14 @@ hit flash, the parts' hits and trails, the death burst, the phase-two projectile
   Arcade's game over — the run's statistics (core/stats.ts RunStats, kept across Arcade's chapters), the five grades
   and the total, the card with its radar on the book, the name entry into ranking table 4 (kept in this browser).
 
+- **The chapter title card per stage** (objects/t60-titlecard.ts, FUN_00422c00): each stage's eight sprites (Stage 2's
+  slot 3 is its texture 7) and FUN_004241b0's points (Stage 1 / 4: 190, 80, 400, 350; 2 / 5: 320, 80, 320, 350; 3:
+  350, 80, 190, 350; 6: 350, 80, 222, 350) — the port drew every stage with Stage 1's; the scene light turned to the
+  camera at intensity 0.7 (FUN_0046d810 / FUN_00451410); Stage 6's white plate (model 0x17e4 in view space at z −30,
+  × 2) behind its dark title.
+- **The name entry's second label** on the evaluation: 0xbbc, as on a stage's results (((~0xb & 8) | 0x2ef0) >> 2 —
+  the comment's 0xbbe was a slip).
+
 ## Doubts
 
 1. Phase-two projectiles: variants 2 / 3 ease towards the player by a fixed 1 / (1 + n) a frame (the exe never advances
@@ -50,6 +58,7 @@ hit flash, the parts' hits and trails, the death burst, the phase-two projectile
 5. The ending always starts at block 0 (one player, player 1's side); block 1 (player 2's side) and 2 (two players) are
    not reachable.
 6. Types 0x54 / 0x55 / 0x56 in the ending are spawned but their set-up is the empty FUN_00403090 — nothing to port.
-7. The final evaluation outside Arcade (Story's Stage 6, the dev URL) only knows the last stage played: its chapters
-   before are empty. The exe adds each stage's reaction times and the civilians as they happen; the port adds them at
+7. The final evaluation outside an Arcade run (only the dev URLs `?dev&play=game&stage=6` / `?dev&play=ending` reach
+   it: the mode select's other mode with an evaluation, Original — DAT_00a3e760 = 1 — is not ported) only knows the
+   last stage played: its chapters before are empty. The exe adds each stage's reaction times and the civilians as they happen; the port adds them at
    the stage's results (the same sums by the evaluation).

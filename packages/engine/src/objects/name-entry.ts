@@ -55,7 +55,8 @@ export interface NameEntryView {
   cursor: number;
   /**
    * DAT_00839318's low byte (FUN_00498fb0's panel): 0xd a stage's results — "CHAPTER RANKING" 0xbbd, "AC MODE" 0xbbc —,
-   * 0xb the final evaluation — 0xbcb, 0xbbe (bit 2: label + 0xe; bit 8 clear: ((~v & 8) | 0x2ef0) >> 2).
+   * 0xb the final evaluation — 0xbcb and the same 0xbbc (bit 2: label + 0xe; ((~v & 8) | 0x2ef0) >> 2 is 0xbbe only with
+   * bit 8 clear, which neither panel has: the exe's evaluation entry only runs in Arcade, DAT_00a3e760 = 0).
    */
   panel: number;
   /** The cursor's alpha this frame (FUN_00498c30: a triangle wave on the frame counter). */
