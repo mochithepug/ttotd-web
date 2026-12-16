@@ -112,7 +112,7 @@ export class EventPlayer {
    * (`FUN_0040ca70`: 1 also runs it in the same frame, 2 from the next).
    */
   private release = 0;
-  /** DAT_00a39473 (camera mode 0x15): the fight eye glides 1/16 a frame (FUN_0040cfe0) — not used by the camera yet. */
+  /** DAT_00a39473 (camera mode 0x15): the fight eye glides 1/16 a frame to its base (FUN_0040cfe0 → FUN_0040d640). */
   fightEyeGlide = false;
   /** Path stored by a flag-2 shot, for a moving fight (6 / 7) to follow. */
   resume?: { pathId: number; from: number; to: number };
@@ -590,6 +590,7 @@ export class EventPlayer {
           this.timer = 0;
           this.bodyHidden++; // FUN_0044eab0: DAT_00a145c4 &= ~1
           this.fightBase = undefined; // FUN_0044eab0: DAT_00a39518 = 0
+          this.fightEyeGlide = false; // FUN_0044eab0: DAT_00a39473 = 0
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
           this.segmentStarts++; // FUN_0044eab0 also resets DAT_00a143b0 (the animation counter)
@@ -860,6 +861,7 @@ export class EventPlayer {
           // FUN_0044f390: camera back to path mode (camera mode 1) — the fight is over for the camera queue
           // (0x32 = FUN_0044f420: the same once a player is in play — the boss block)
           this.fightBase = undefined; // DAT_00a39518 = 0
+          this.fightEyeGlide = false; // DAT_00a39473 = 0
           if (w(1) === 3) this.cameraHeld = true; // FUN_0040cb40: hold the camera as it is
           this.bodyHidden++; // DAT_00a145c4 &= ~1; the players' body routine back to the eye (FUN_0040e2a0(1, n))
           if (this.shot?.fight !== undefined) {

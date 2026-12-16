@@ -305,8 +305,9 @@ class ItemPickup implements GameObject {
     this.items = [];
     let m = translateLocal(identity(), x, y, z); // rotY(+0x1d8): never set for these (0)
     if (this.item === 3) m = rotateXLocal(m, 0x4000); // FUN_004c2270
-    // the model for 25 frames, then fading out (1 − t·0.02) — drawn without alpha until then
+    // the model for 25 frames, then fading out (FUN_00488360: alpha 1 − t · 0.02)
     if (this.t < 0x19) this.items.push({ model: this.model, world: scaleLocal(m, s, s, s) });
+    else this.items.push({ model: this.model, world: scaleLocal(m, s, s, s), alpha: f32(1 - f32(this.t * f32(0.02))) });
     this.items.push({ model: SPARKLE - 1 + this.t, world: translateLocal(identity(), x, f32(y - 2.5), z) });
   }
 

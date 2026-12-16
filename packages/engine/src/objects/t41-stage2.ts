@@ -24,7 +24,7 @@
  *                                     at 0xe5 untyped the word goes); typed → route 1, it jumps (0.45, −0.02722)
  *                                     spinning and topples. Counts in DAT_00a3ba4a while up.
  *   16  FUN_00456320 / FUN_0045b010   six floats 0xa81 at y −1.9 (@005b5a78 ×0.1, random yaw); shot → 0xa87 flies
- *                                     off (away from the camera) and floats, 0xa86 left at the spot.
+ *                                     off (along the camera's yaw + 0x8000) and floats, 0xa86 left at the spot.
  *   17  FUN_004563f0 / FUN_0045b680   three pieces 0x873 + i (×0.05) falling (−0.05444) to the floor.
  *   18  case 0x12 / FUN_0045b7b0      the prop skeleton type 1 motion 0x1ff, played with flag 0x5f (0x6b frames).
  *   19  case 0x13 / FUN_0045b860      a chest 0x1f6 and its lid 0x1110 with a word (flags 8): the lid opens at 30 /
@@ -66,7 +66,7 @@
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { Scenery } from './t41-scenery.ts';
-import { setUpItem, type LifeTime } from './items.ts';
+import { boxBroken, itemState, setUpItem, type LifeTime } from './items.ts';
 import type { WordOwner } from './wordbox.ts';
 import { Splash } from './water.ts';
 import { hitBurst } from './effects.ts';
@@ -674,8 +674,8 @@ function floats(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
         } else {
           w2.sound?.(0x1616a9);
           model = 0xa87;
-          // away from the camera
-          const yaw = Math.atan2(p[0] - w2.eye[0], p[2] - w2.eye[2]) / SEGA;
+          // FUN_0045b010: along the player's camera yaw + 0x8000 (DAT_00a149f0), 0.1 a frame
+          const yaw = w2.camYaw + 0x8000;
           vx = f32(sin(yaw) * 0.1);
           vz = f32(cos(yaw) * 0.1);
           vy = f32((w2.rand() & 3) * f32(0.1) + 0.5);
@@ -929,9 +929,17 @@ function lift(rec: SpawnRecord, w: World, pos: Vec3): Scenery {
 function crates(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): GameObject {
   const words = kindWords(pe, 37);
   const item = rec.skeleton;
-  // FUN_00456610: the item in one crate (DAT_00a39560[group] = 1, or rand % (angle x) + 1 for a count ≥ 2)
-  const group = item > 0 ? setUpItem(w, pe, item, ang[0]) : 0;
-  const which = item > 0 ? (ang[0] < 2 ? 0 : w.rand() % ang[0]) : -1;
+  // FUN_00456610, per crate k (0, 1): its group +0x19a = the item (16: FUN_004674c0's random item, counter 1), the
+  // counter DAT_00a39560[group] = 1, or rand % (angle x) + 1 for a count ≥ 2 — set again by each crate, so the second
+  // one's stands; the word goes on crate k when the counter just set is k + 1. Each crate's break counts its group
+  // down; the one that takes it to 0 lets the item out (FUN_00458220) at the crates' rest height.
+  const groups = [0, 0];
+  let which = -1;
+  for (let k = 0; k < 2 && item > 0; k++) {
+    groups[k] = setUpItem(w, pe, item, ang[0]);
+    if (which < 0 && itemState(w).counts[groups[k]!] === k + 1) which = k;
+  }
+  const group = groups[0]!;
   const boxes: WordProp[] = [];
   const rest = pos[1];
   const hull = Array.from({ length: 8 }, (_, i) => [0, 2, 4].map((k) => f32(pe.i16(0x005b5ba0 + i * 6 + k) * f32(0.001))) as Vec3);
@@ -950,9 +958,7 @@ function crates(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): 
         w2.sound?.(0x1d16a9);
         hitBurst(w2, s.flags, p, 1.5); // FUN_0045e250
         if (k === 0 && boxes[1] && !boxes[1].dead) boxes[1].tip?.(w2);
-        if (k === which) {
-          void group; // the item (objects/items.ts) is not dropped from this crate yet
-        }
+        boxBroken(w2, pe, groups[k]!, [p[0], rest, p[2]], { hp: rec.hp, scene: w2.scene ?? 0, count: -1 });
       }
       if (st === 1) {
         vy = f32(vy - f32(0.02722));

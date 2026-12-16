@@ -143,6 +143,8 @@ export class FrameStepper {
   readonly keys: string[] = [];
   /** The camera of the last frame (undefined until the first shot). */
   camera?: GameCamera;
+  /** The fight eye while it glides (camera mode 0x15). */
+  private glideEye?: [number, number, number];
   private spawned = 0;
   private rankSaveSeq = 0;
   private fightEnds = 0;
@@ -508,6 +510,13 @@ export class FrameStepper {
         this.base = b;
       }
     }
+    // FUN_0040d640 (each fight frame, FUN_0040cfe0): the eye is the base's — or, with camera mode 0x15's flag
+    // (DAT_00a39473), eased there by 1/16 a frame from where it was ((base + 15 · eye) / 16)
+    if (mode === 'fight' && p.fightEyeGlide && this.camera) {
+      const e = this.glideEye ?? this.camera.eye, g = (a: number, b: number) => Math.fround((b + a * 15) / 16);
+      this.glideEye = [g(e[0], s.eye[0]), g(e[1], s.eye[1]), g(e[2], s.eye[2])];
+      s = { ...s, eye: this.glideEye };
+    } else this.glideEye = undefined;
     // the player's position DAT_00a396a0 (set before the fight camera moves the eye)
     const fightEye = s.eye;
     const r = this.fightCam.step(s, mode, this.aims);
