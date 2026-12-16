@@ -11,12 +11,14 @@ found / not ported. Each line: what, where to look in the game, what the port do
      model spheres (the exe's per-node radius +0x288 is assumed to be the model's bounding radius). *Check:* do props in front of a zombie react like this in the original?
    - Block 6's barrel: in the exe it breaks only when shot after it is let go (flag 8, `FUN_0042f970`); the port
      also breaks it when it reaches the floor (an earlier guess, kept so the ledge zombie never waits forever).
-     *Check:* does the barrel shatter on the ground when you don't type anything near it?
+     (2026-12-17: confirmed — the flight `FUN_004308d0` has no floor test; the exe's box falls through until it is
+     off the screen and gone. The port's floor break stays as a deliberate difference.)
    - Item boxes show **single letters** (word flags 0x400018 → category 0, as for frogs). *Check:* what an item
      box / urn / drum shows in the original.
    - Fields the exe never sets for these objects are taken as 0: the item's yaw (+0x1d8), the drum pieces' start
      velocity terms and frame counter, the books' y tilt. *Check:* the pickup sparkle's facing; the pieces' flight.
-   - The item model fades after 25 frames in the exe (alpha 1 − 0.02·t); here it just disappears at 25.
+   - ~~The item model fades after 25 frames in the exe (alpha 1 − 0.02·t); here it just disappears at 25.~~ Fixed
+     2026-12-17 (`FUN_00463eb0` → FUN_00488360 with 1 − t · 0.02).
    - Not ported: banners' wave, the screen (kind 3, the opening car's glass scrolling its texture, is ported)
      shake (DAT_00a3b84c — signs also swing when it starts).
    - Fields never set for the barrel stack's objects (+0x40..+0x48, read when a falling barrel checks the others)
@@ -25,7 +27,8 @@ found / not ported. Each line: what, where to look in the game, what the port do
 1. ~~**Aim point of zombies (+0x100).**~~ Resolved 2026-11-26: FUN_00475420 sets it from joint 1 (9 / 2 in some cases), +4 — now used by the fight camera too.
 2. **Props with collision** (`FUN_0040fc70`, objects flagged 0x10 | 0x40) are not ported — floors under objects
    (e.g. crates, platforms) fall back to the area meshes / default floor. *Check:* anything falling through an object.
-3. **Death effects** (blood, dust, water splash, the green pool) are not drawn. *Check:* only cosmetic.
+3. ~~**Death effects** (blood, dust, water splash, the green pool) are not drawn.~~ Done since (objects/effects.ts,
+   blood-pool.ts: GroundEffect, FlyingHead, BloodPool, WaterSplash).
 4. **Frog hop direction.** `FUN_004283a0` case 0 limits a hop's direction by where the camera looks (an exact
    transcription was not finished); the port picks towards the player ± 45° (wander) / up to 45° (approach), within
    ±45° of the heading. Frogs do not take part in the push between objects yet (`FUN_00427e70` → `FUN_00410230`; corrected: it is object against object, not walls). *Check:* block 3's frogs hop off
@@ -37,8 +40,8 @@ found / not ported. Each line: what, where to look in the game, what the port do
 6. **Agile zombie on walls.** It clings to walls and the ceiling via the area collision meshes; the exe's surface
    following (`FUN_0043b460`) is only ported for the ground, and props are not in the tests. *Check:* where it
    jumps to in block 4, and whether it floats off a wall.
-7. **The boss.** Ported from the exe, but much of what it shows is not drawn yet: the banners and the "3, 2, 1"
-   countdown of phase two (sprites), sounds / voices, the life bar's real look. *Check:* the order of events (intro,
+7. **The boss.** Ported from the exe; the banners (G's file, the boss card's scroll), the "3, 2, 1" countdown of phase
+   two (0xb8d…), sounds and the life bar (objects/life-bar.ts) are drawn since. *Check:* the order of events (intro,
    the body walking in, when the words appear, the phase-two runs and when they can be typed), and the death scene's
    camera. One oddity copied from the exe: if the body is made to flinch while turning around (its state 4), it
    walks on without swinging again until the next flinch.
@@ -68,7 +71,8 @@ found / not ported. Each line: what, where to look in the game, what the port do
 - **The daemon's wings and the shadow (2026-12-02).** `FUN_004b6d70` draws the body and then the wings, each through
   `FUN_00474ff0`, which ends with the shadow (`FUN_00437950`) of the object in DAT_00a115a0 — for the wings, the wing
   object at the body's joint 1, so its shadow would sit at that height in the air unless its flags (+0x34 & 0x80000,
-  +0x1fc & 1) rule it out; not traced. The port gives only the body a shadow.
+  +0x1fc & 1) rule it out. (2026-12-17: traced — the set-up `FUN_004b48d0` gives the wing object flags | 0x88000, so
+  FUN_00437950 skips its shadow: only the body has one, as the port draws.)
 
 - **The block 13 woman's gift** (civilian kind 40): the PC data gives her a random collectible from @00516e90 (shotgun
   12/16, kinds 2 / 6 otherwise) with a Japanese caption; a capture of the original (likely another release) shows her

@@ -12,7 +12,8 @@
  *   hp 8 `FUN_00464ca0` / `FUN_004662b0` (blocks 11, 18): the collapsing wall — world-space 0x17ef (blocks 0, 3, 11;
  *     0x17f0 once fallen) / 0x1a32 (block 18) until its flag (tail +0x10); then the prop skeleton 0x10 / 0x1fa (T(pos) ·
  *     rotY(yaw) · S(tail +0x14…)) to frame 0x24; its pieces (frames 0x22 → 0x23 give their speeds) fly on with gravity
- *     0.02722, bouncing on the floor (×−0.4 and a random turn ±0x200) at alpha 0.95 to frame 0x50. Lifetime tail +0x11.
+ *     0.02722, bouncing on the floor (in the wall's frame trunc((default floor − y) + scale y · 5), block 0x12 two lower; ×−0.9
+ *     and a random turn ±0x200) at alpha 0.95 to frame 0x50. Lifetime tail +0x11.
  *   hp 14 `FUN_00465110` / `FUN_00466f80` (block 26): a fixed model (tail +4) at T · rotZ · rotY · rotX · S(tail
  *     +8…), lifetime tail +0 (script changes).
  * All but 14 go with their remove flag (tail +0x11 / +0x21) and with flag 0x77. Not ported: their collision meshes
@@ -93,7 +94,9 @@ class SwingGate extends Base {
   private t = 0;
   private swing = 0;
   private spin = 0;
+  /** +0x1e4: the spin speed (tail +0xc at first), +0x34 0x40000000 once it was set to 0x100. */
   private spinV = 0;
+  private spun = false;
   private frame = 0;
   private frame2 = 0;
   private model: number;
@@ -101,6 +104,7 @@ class SwingGate extends Base {
   constructor(rec: SpawnRecord, w: World) {
     super(rec);
     this.model = this.i32(4) & 0xffff;
+    this.spinV = this.i32(0xc);
     w.flags[0x63] = 0;
   }
   update(w: World) {
@@ -110,8 +114,9 @@ class SwingGate extends Base {
     }
     const pe = w.pe!;
     if (this.flag(w, this.u8(0x10)) && w.flags[0x63] !== 1 && this.t < 0x3c) {
-      const tb = pe.u32(0x005b7ec8 + (this.d.getInt16(0, true) & 7) * 4);
-      const a = tb ? pe.i16(tb + this.t * 2) : 0;
+      // FUN_00465e60: trunc(u16 @(*0x005b7ecc)[t] · +0x2c8 (1.0)), its sign from +0x1e4 (tail +0xc)
+      const tb = pe.u32(0x005b7ecc);
+      const a = tb ? pe.u16(tb + this.t * 2) : 0;
       this.swing = this.i32(0xc) < 1 ? -a : a;
       this.t++;
     }
@@ -119,7 +124,8 @@ class SwingGate extends Base {
       if (!this.started) [this.started, this.model] = [true, 0x170];
       if (this.frame < w.motions.frames(0x1ee) - 2) {
         this.frame++;
-        if (this.spinV === 0) this.spinV = 0x100;
+        // +0x1e4 starts as tail +0xc: 0 (and not yet spun) → 0x100, else it spins from there
+        if (this.spinV === 0 && !this.spun) [this.spinV, this.spun] = [0x100, true];
         else {
           this.spin += this.spinV;
           this.spinV = Math.trunc(this.spinV * f32(0.85));
@@ -195,13 +201,18 @@ class CollapsingWall extends Base {
       return;
     }
     if (this.t >= 0x50) return;
-    const floor = w.defaultFloor ?? -1e9;
+    // FUN_004662b0: the floor in the wall's frame, trunc((DAT_00a3b80c − y) + scale y · 5) (block 0x12: 2 lower,
+    // truncated again) — here back in the world (the pieces fly in world space)
+    const sy = this.f(0x18);
+    let local = Math.trunc(f32(f32((w.defaultFloor ?? 0) - this.pos[1]) + f32(sy * 5)));
+    if ((w.block ?? 0) === 0x12) local = Math.trunc(local - 2);
+    const floor = f32(this.pos[1] + local * sy);
     for (const q of this.pieces) {
       q.v[1] = f32(q.v[1] - f32(0.02722));
       for (let k = 0; k < 3; k++) q.p[k] = f32(q.p[k]! + q.v[k]!);
       if (q.p[1] < floor) {
         q.p[1] = floor;
-        q.v[1] = f32(q.v[1] * f32(-0.4));
+        q.v[1] = f32(q.v[1] * f32(-0.9)); // @004f8180
         for (let k = 0; k < 3; k++) q.a[k] = q.a[k]! + (w.rand() % 0x401) - 0x200;
       }
       const t = new Float32Array(q.m) as Mat4;

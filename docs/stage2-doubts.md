@@ -16,13 +16,14 @@ found / not ported. Each line: what, where to look in the game, what the port do
 3. **Zombie behaviour 19** (blocks 24): it checks the camera time or the second view's (DAT_00a14d78), taken as 0
    with one player — a record time of 0 releases it at once. The attack cool-down (+0x1340) and +0x136c are not
    ported.
-4. **Camera mode 0x15** (block 23): its eye glide flag (DAT_00a39473 — the fight eye moves 1/16 a frame) is recorded but
-   the fight camera does not use it yet: the held fight that follows starts with the eye where it is.
+4. ~~**Camera mode 0x15** (block 23): its eye glide flag is recorded but not used.~~ Fixed 2026-12-17: each fight frame
+   (FUN_0040cfe0 → FUN_0040d640) the eye eases to its base by 1/16 while DAT_00a39473 is set (cleared at a segment's
+   start and by FUN_0044f390).
 5. **Event file holes.** Blocks after a −1 entry exist (Stage 2: 37, 39; Stage 1: 16). Route 28 → 37 is a separate
    ending; block 37's rule (next block) is a hole, so the stage ends after it. *Check:* what the original shows
    after block 28's fight (the canal route) — another boss, or the results.
-6. **Enemy counts.** After the canal route three enemies are left counted (no fight waits on it). Which object leaks
-   is not found yet.
+6. **Enemy counts.** (2026-12-17: traced through blocks 26 → 28 → 37 — not a leak: the ones still counted when block 28
+   ends are untyped flying creatures and the boss's own, and the count is 0 again by the results.)
 
 7. **The boss (type 0x14, block 35).**
    - Its legs keep the animation's pose: the exe bends them to the ground under each foot (FUN_00468dc0's two-bone
@@ -46,14 +47,15 @@ found / not ported. Each line: what, where to look in the game, what the port do
      camera file and cp_test's path 285 — the exe keeps several camera files loaded). Not ported there: the light
      dimmed at the end (FUN_004a4130). After its results (a clear) or the time-up, the title. *Check:* what the
      original shows after "Training Mode is now over!".
-   - The ending after chapter 6 (endevtbl.bin, cp_end) is not ported: the title.
+   - The ending after chapter 6 is ported since (endevtbl.bin, the final evaluation, the score entry).
 9. **Stage 2's placed props** (type 0x41, objects/t41-stage2.ts).
    - The lever in block 23 (kind 25) has a word: typing it sets route 1, so autotype now goes 23 → 26 → 27 → 28 → 37
      instead of 23 → 24. *Check:* that the lever's word shows in the original and that typing it changes the route.
    - The bottle in block 5 (kind 14) and the chest in block 7 (kind 19) also carry words that set route 1.
-   - Kind 37's crates: the item inside is set up, but no item comes out when the crate breaks. The upper crate's
-     fall onto the lower is approximated: it tips over and settles flat.
-   - Kind 16's floats fly away from the camera; the exe uses the player's facing.
+   - Kind 37's crates: (fixed 2026-12-17) each crate carries the group and counts it down; the item comes out of the
+     one that takes it to 0 (FUN_00456610 / FUN_0045e250). The upper crate's fall onto the lower is approximated: it
+     tips over and settles flat.
+   - ~~Kind 16's floats fly away from the camera.~~ Fixed 2026-12-17: along the camera's yaw + 0x8000, 0.1 a frame.
    - Kind 48's lamp light and the vertex waves of kinds 1 and 26 are not ported.
    - Kinds 70–72 (hidden items) remove themselves at their first frame in the exe, so the port makes nothing.
 10. **Civilian op 0x1e / 0x1f** (block 26's civilian): read as "go on at this segment once the current wait is over"
@@ -75,10 +77,10 @@ found / not ported. Each line: what, where to look in the game, what the port do
     would set route 2 when shot. Its set-up starts with FUN_00437090, which marks it unshootable (flag 0x8000), so the
     port can't shoot it either. *Check:* whether shooting the animal in block 8 changes the route in the original.
 14. **Door variants (type 0x44).**
-    - hp 6 (block 23's gate): the decompile hides its swing and spin factors. The port swings it by the hinged door
-      table @005b7ec8[kind] and slows the spin by ×0.85 a frame (the one constant found).
-    - hp 8 (block 11's window, block 18's wall): its pieces fall to the default floor. The exe's floor is a value the
-      decompile hides (per block).
+    - hp 6 (block 23's gate): (read from the disassembly 2026-12-17) the swing is trunc(u16 @(*0x005b7ecc)[t] · 1.0)
+      with the sign of tail +0xc; the spin starts at tail +0xc (0 → 0x100) and slows ×0.85 (@004e51cc) a frame.
+    - hp 8 (block 11's window, block 18's wall): (read from the disassembly) the pieces bounce on trunc((default floor
+      − y) + scale y · 5) in the wall's frame (block 0x12: 2 lower) at ×−0.9 (@004f8180; the port had −0.4).
     - The hp-2 doors' second half is added to the game outside the spawn; its collision mesh is registered the same way.
     - hp 15 makes nothing in Stage 2.
 15. **Type 0x42, the hopping blobs (blocks 21, 26).** A pack drops from the ceiling, lands, crawls and wobbles. One
