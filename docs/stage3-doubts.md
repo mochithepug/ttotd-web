@@ -48,17 +48,18 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 ## Doubts
 
 1. The boat's flag 0xe0 (DAT_00a397a0) read as the event flag array's entry 0xe0, as flag 0xf0 is DAT_00a397b0.
-2. The boat's flag 0x400000 (set at the burst) is not read by the port's collision; in the exe it is copied into the
-   collision list (`FUN_0040f8c0`) — its effect there unknown.
+2. (Answered) The boat's flag 0x400000 (set at the burst) is copied into the shot list (`FUN_0040f8c0`, entry +4),
+   but nothing reads that copy back (the shot tests FUN_0040ed70 … FUN_00410230 read the object's own flags) — no effect.
 3. A riding zombie's / citizen's angles when they leave the boat: FUN_0040c140's angles fitted numerically (anglesXZY).
 4. A rider's jump turn uses the boat's frame in the exe even on its take-off frame; here the turn stops then.
-5. The creatures' pose order: the exe sets rig order 5 (+0x200); the port poses them in its default order.
+5. (Answered) The creatures' pose order: the exe sets rig order 5 (+0x200) — the port's default order (core/rig.ts
+   `order = 5`: rotZ, rotY, rotX), so they are posed as in the exe.
 6. Two players are not ported: the creatures take one player (kind 0's hp > 4 skipped, kind 2 at most 4).
 7. A debug start at block 2 skips its entry 0, whose flag 0x15 entry 3 waits for — block 2 stalls when started there
    directly (not in play through the route).
 8. (Kind 43's burst — and every prop's shot burst, FUN_00459600 / FUN_00459e90 — is now ported: effects.ts
-   HitBurst.) Hp 11's collision mesh (record +8; its task registers nothing) are not
-   ported; hp 10's FUN_00454970 (called with its scale) is not read.
+   HitBurst.) Hp 11's collision mesh (record +8) is never registered by its task — nothing to port; hp 10's
+   FUN_00454970 passes the largest of its scales to the empty FUN_00403090 — nothing either.
 9. The boss's mode (DAT_005f1a01) is set only for blocks 0xb / 0xd; the retries 15 / 17 keep the last one — taken as
    0 / 1 (they replay 11 / 13's places).
 10. The voices @005976ec are taken for Stage 3 (DAT_00a10c08 == 2), @00597708 otherwise.

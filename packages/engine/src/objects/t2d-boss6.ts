@@ -13,10 +13,10 @@
  *   5  the last phase: along paths 0x1aa–0x1b1 by the camera, a question with three answers (group 8): an answer
  *      −22 hp (and −24 more as its hit), enough answers by the run's decision point → the next run, else it hits
  *   6  the death (+1500 points): on object path 0x1a8 at camera path 0xf5's time; 30 frames after 200, gone
- Its joints' fade (+0x1374: out over 60 frames into the last phase's runs, in again at the death), the parts' hits
- * (FUN_00419130) and trails (FUN_004191e0) and the death burst (FUN_00416990) are ported.
- Its light (FUN_00416040: (r, g, g) × 0.7, a hit turns it (1, 0.25, 0.5)) and hit flash (FUN_00416800) are ported.
- * Not ported: the phase-two projectiles' own effects (Boss6Shot).
+ * Its joints' fade (+0x1374: out over 60 frames into the last phase's runs, in again at the death), the parts' hits
+ * (FUN_00419130) and trails (FUN_004191e0), the death burst (FUN_00416990), its light (FUN_00416040: (r, g, g) × 0.7,
+ * a hit turns it (1, 0.25, 0.5)), hit flash (FUN_00416800), charge look (boss6Overlays) and the projectiles' effects
+ * (Boss6Shot) are ported.
  */
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -37,21 +37,48 @@ const at = (m: Mat4): Vec3 => [m[12]!, m[13]!, m[14]!];
 
 const OVERLAID = new Set([0x7e3, 0x7e4, 0x7ea, 0x7eb, 0x7ec, 0x7ed, 0x7ee, 0x7f1, 0x7f2, 0x7f3, 0x7f4, 0x7f8, 0x7f9, 0x7fa, 0x7fb]);
 
+/** The boss's (DAT_00a115a0) fields the draw hook reads: +0x1364 the charge (0 / 1 growing / 2 shrinking), +0x133c its
+ * frame, +0x1368 the orb's second flipbook; and DAT_00a143b0. */
+export interface Boss6Look {
+  charge: number;
+  chargeN: number;
+  orb2: boolean;
+  animFrame: number;
+}
+
 /**
  * The draw hook FUN_00416110 (skeleton 0x4c: this boss and Stage 5's figure): after a joint's model 0x7e3 … 0x7fb its
  * overlay (+0x1b, e.g. 0x7e3 → 0x7fe) — 0x7f4 also 0x817 and the orb 0x7c2 at (2.3121, 0.1097, 0) turned x 0x4000 and
- * z n·65536/60. (The alpha +0x1374 and 0x7f9's charge variants 0x786 + n are not ported.)
+ * z n·65536/60 (with +0x1368 inside it a second flipbook 0x7c3 + n % 30 turned x, y, z by the same angle). 0x7f9 with the
+ * charge on: 0x786 + k instead of it and its overlay — k + 1 a draw up to 0x3b (with the flipbook 0x1a67 − DAT_00a143b0
+ * % 24 × (0.5, k · 0.042373, 0.5) on it), or − 1 a draw down to 0 (then the charge is off). The alpha (+0x1374) is the
+ * caller's.
  */
-export function boss6Overlays(items: DrawItem[], frame: number): DrawItem[] {
+export function boss6Overlays(items: DrawItem[], frame: number, look?: Boss6Look): DrawItem[] {
   const out: DrawItem[] = [];
+  const spin = Math.trunc((frame << 16) / 0x3c) & 0xffff;
   for (const it of items) {
+    if (it.model === 0x7f9 && look && look.charge !== 0) {
+      if (look.charge === 1) {
+        if (look.chargeN < 0x3b) look.chargeN++;
+        out.push({ ...it, model: 0x786 + look.chargeN });
+        const k = f32(look.chargeN * f32(0.04237288236618042));
+        out.push({ ...it, model: 0x1a67 - (look.animFrame % 0x18), world: scaleLocal(it.world, 0.5, k, 0.5) });
+      } else {
+        if (look.chargeN < 1) [look.charge, look.chargeN] = [0, 0];
+        else look.chargeN--;
+        out.push({ ...it, model: 0x786 + look.chargeN });
+      }
+      continue;
+    }
     out.push(it);
     if (!OVERLAID.has(it.model)) continue;
     out.push({ ...it, model: it.model + 0x1b });
     if (it.model !== 0x7f4) continue;
     out.push({ ...it, model: 0x817 });
-    const orb = rotateZLocal(rotateXLocal(translateLocal(it.world, f32(2.3121), f32(0.1097), 0), 0x4000), Math.trunc((frame << 16) / 0x3c) & 0xffff);
+    const orb = rotateZLocal(rotateXLocal(translateLocal(it.world, f32(2.3121), f32(0.1097), 0), 0x4000), spin);
     out.push({ ...it, model: 0x7c2, world: orb });
+    if (look?.orb2) out.push({ ...it, model: 0x7c3 + (frame % 0x1e), world: rotateZLocal(rotateYLocal(rotateXLocal(orb, spin), spin), spin) });
   }
   return out;
 }
@@ -101,6 +128,8 @@ export class Stage6Boss implements GameObject, WordOwner {
   /** +0x1344: the run's time on its path. */
   runT = 0;
   private target: Vec3 = [0, 0, 0];
+  /** +0x1364 / +0x133c / +0x1368: the charge look and the orb's second flipbook (boss6Overlays). */
+  private readonly look: Boss6Look = { charge: 0, chargeN: 0, orb2: false, animFrame: 0 };
   /** +0x1374: the joints' fade (FUN_00416110 → FUN_00488360 / FUN_004c2de0). */
   private fade = 1;
   /** +0x1348 / +0x134c / +0x1350: its light's colour (FUN_00416040: (r, g, g) × 0.7), back to 1 by 0.01 a frame. */
@@ -228,7 +257,8 @@ export class Stage6Boss implements GameObject, WordOwner {
     // FUN_00416040: its light's colour creeps back to white (0.01 a frame); drawn under (r, g, g) × 0.7
     this.glow = this.glow.map((c) => (c < 1 ? f32(c + 0.01) : c)) as [number, number, number];
     const tint = { intensity: f32(0.7), color: [this.glow[0], this.glow[1], this.glow[1]] as [number, number, number] };
-    this.items = boss6Overlays(this.rig.draw(), w.frame).map((d) => ({ ...d, lightTint: tint }));
+    this.look.animFrame = w.animFrame ?? w.frame;
+    this.items = boss6Overlays(this.rig.draw(), w.frame, this.look).map((d) => ({ ...d, lightTint: tint }));
     if (this.fade < 1) this.items = this.fade <= 0 ? [] : this.items.map((d) => ({ ...d, alpha: f32((d.alpha ?? 1) * this.fade) }));
     this.flags = (this.flags & ~0xe) >>> 0;
     const p = this.place.pos;
@@ -451,6 +481,8 @@ export class Stage6Boss implements GameObject, WordOwner {
             w.sound?.(0x125a9);
             w.sound?.(0x1225a9);
           }
+          // FUN_00413ab0: the charge look once a part is active (+0x1364 = 1, +0x133c = 0)
+          if (this.signal === 2 && this.look.charge === 0 && this.anyActive()) [this.look.charge, this.look.chargeN] = [1, 0];
           if (rig.frame === 0x37) w.sound?.(0x1625a9);
           else if (rig.frame === w.motions.frames(0xac) - 1) {
             this.target = this.player(w);
@@ -513,6 +545,7 @@ export class Stage6Boss implements GameObject, WordOwner {
           this.t = 0;
           this.signal = 1;
           w.sound?.(0x25a9);
+          this.look.charge = 2; // the charge look shrinks away
           rig.blendTo(0xab, 0, 2);
           this.step = 4;
         }
@@ -694,6 +727,7 @@ export class Stage6Boss implements GameObject, WordOwner {
             this.t = 0;
             rig.blendTo(0xa0, 0, 2);
             w.sound?.(0x1925a9);
+            this.look.orb2 = true; // +0x1368 = 1
           }
         } else if (rig.motion === 0xa0) {
           this.fade = f32(this.fade - f32(0.016));
@@ -1148,7 +1182,8 @@ export class Boss6Part implements GameObject, WordOwner {
           this.mode = 1;
           const [pitch, yaw] = lookAngles(mate.save[0] - this.pos[0], mate.save[1] - this.pos[1], mate.save[2] - this.pos[2]);
           const m = translateLocal(rotateXLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...this.pos), pitch), yaw), 0x4000), 0, f32((0x28 - this.t) * 0.05), 0);
-          this.items.push({ model: Math.min(0x75e + this.t, 0x786), world: m });
+          // FUN_004af820(1, the camera's pitch / yaw, white) around it
+          this.items.push({ model: 0x75e + this.t, world: m, lightTint: { intensity: 1, color: [1, 1, 1], dir: [w.camPitch ?? 0, w.camYaw] } });
           if (this.t > 0x28) {
             e.active = e.pending = 1;
             this.t = 0;
@@ -1343,7 +1378,9 @@ class Boss6Flash implements GameObject {
  *     frame; within 130 it animates (sound 0x4125a9) and hits (1, 9) at motion frame 0x32.
  *   3 / 4 (0x51 / 0x7b, sound 0x4d17a9): animates, held at frame 0xd; after 30 frames eases by 1 / (1 + @004de404[rank]);
  *     within 50 it animates again and hits (1, 8) at frame 0x2c.
- * Their own effects (variant 2's charge flipbooks 0x9ab / 0x1a50) are not ported.
+ * Drawn (FUN_004199b0 / FUN_0041a590) as their joints — or, while waiting for the boss (their +0x1328 still 0), only a
+ * glow flipbook at joint 1 (0x16); variant 2's strike adds flipbooks 0x9ab / 0x1a50 at its joint 23. Their light
+ * (FUN_004af820(1, …)) points along the camera.
  */
 class Boss6Shot implements GameObject, WordOwner {
   dead?: boolean;
@@ -1588,17 +1625,34 @@ class Boss6Shot implements GameObject, WordOwner {
       }
     }
     this.items = [];
-    const tint = { intensity: 1, color: [1, 1, 1] as [number, number, number] };
+    const tint = { intensity: 1, color: [1, 1, 1] as [number, number, number], dir: [w.camPitch ?? 0, w.camYaw] as [number, number] };
     if (rig) {
       rig.pose(this.place);
       if (this.animate) rig.counter++;
-      this.items = rig.draw().map((d) => ({ ...d, lightTint: tint }));
-      // variant 0's rider at its joint 0 (FUN_00419880)
+      if (this.sub === 0) {
+        // the draw hook (FUN_004199b0; variant 2 FUN_0041a590) before its +0x1328 is set (it waits for the boss's
+        // signal 3): no joints — only at joint 1 (0x16) the flipbook 0x1a50 + DAT_00a143b0 % 24 facing the camera,
+        // turned z 0x8000, × 10
+        const j = rig.joints[this.kind === 2 ? 0x16 : 1]?.matrix;
+        if (j) {
+          const m = invert(w.view);
+          [m[12], m[13], m[14]] = [j[12]!, j[13]!, j[14]!];
+          this.items.push({ model: 0x1a50 + ((w.animFrame ?? w.frame) % 0x18), world: scaleLocal(rotateZLocal(m, 0x8000), 10, 10, 10), lightTint: tint });
+        }
+      } else this.items = rig.draw().map((d) => ({ ...d, lightTint: tint }));
+      // variant 2's strike (FUN_0041a050 sub 3, motion frame < 0x32): at joint 23 · T(7, −4.5, 0) · rotY 0x4000 · rotX
+      // 0x2000 × 1.5 the flipbooks 0x9ab + n % 39 and 0x1a50 + (n & 31)
+      const j23 = rig.joints[0x17]?.matrix;
+      if (this.kind === 2 && this.sub === 3 && rig.frame < 0x32 && j23) {
+        const m = scaleLocal(rotateXLocal(rotateYLocal(translateLocal(j23, 7, f32(-4.5), 0), 0x4000), 0x2000), 1.5, 1.5, 1.5);
+        this.items.push({ model: 0x9ab + (w.frame % 0x27), world: m, lightTint: tint }, { model: 0x1a50 + (w.frame & 0x1f), world: m, lightTint: tint });
+      }
+      // variant 0's rider at its joint 0 (FUN_00419880: drawn once its +0x1328 is set)
       const j0 = rig.joints[0]?.matrix;
       if (this.rider && j0) {
         this.rider.pose({ pos: [j0[12]!, j0[13]!, j0[14]!], angles: anglesFromMatrix(j0) });
         if (this.animate) this.rider.counter++;
-        this.items.push(...this.rider.draw().map((d) => ({ ...d, lightTint: tint })));
+        if (this.sub > 0) this.items.push(...this.rider.draw().map((d) => ({ ...d, lightTint: tint }))); // once +0x1328 is set
       }
     }
     this.flags = (this.flags & ~0xe) >>> 0;

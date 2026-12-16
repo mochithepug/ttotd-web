@@ -26,11 +26,13 @@
 
 ## Not ported yet
 
-- The final boss: the 0x7f9 charge variants of its draw hook, the pattern-2 beams' look, variant 2's charge
-  flipbooks.
 - The Rankings screen of the mode select (screen 0x11, FUN_0047e240 / FUN_0047e310 / FUN_004a2590 — its own tables
   @00a3c8c8 / @00a3cdc8) and two players' evaluation (FUN_004a2a10).
-(Since ported: the second light set, props 55 (62 draws nothing: DAT_00a12ccc is never set), the boss's fade, light,
+(Since ported: the final boss's charge look (0x7f9 → 0x786 + n with the stretched flipbook 0x1a67, growing while a
+part is out in pattern 3, shrinking after) and the orb's second flipbook 0x7c3 in the last phase; the pattern-2 beams lit
+by their own white light along the camera (and their last frame 0x787); the projectiles shown only as a glow flipbook
+0x1a50 × 10 until the boss sends them (their own +0x1328 — the rider too), variant 2's strike flipbooks 0x9ab / 0x1a50;
+the second light set, props 55 (62 draws nothing: DAT_00a12ccc is never set), the boss's fade, light,
 hit flash, the parts' hits and trails, the death burst, the phase-two projectiles as the exe moves them.)
 
 - **The final evaluation** (objects/final-evaluation.ts; re/notes/final-evaluation.md): after the ending and on

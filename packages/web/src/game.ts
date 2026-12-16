@@ -1460,7 +1460,7 @@ function draw(g: Game) {
       return light2 && o.secondLight ? items.map((d) => ({ ...d, lightSet: 2 as const })) : items;
     });
     // FUN_004af820: an object's own light — set 0's direction, its colour and intensity
-    const tinted = (t: NonNullable<DrawItem['lightTint']>) => d3dLighting({ ...sl, color: t.color, intensity: t.intensity });
+    const tinted = (t: NonNullable<DrawItem['lightTint']>) => d3dLighting({ ...sl, color: t.color, intensity: t.intensity, ...(t.dir ? { pitch: t.dir[0], yaw: t.dir[1] } : {}) });
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...objectItems], light2, tinted);
     drawCover(r, g, w, h);
     drawSprites3D(r, opts, g, g.view.game);

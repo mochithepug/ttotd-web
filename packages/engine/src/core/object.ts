@@ -34,8 +34,9 @@ export interface DrawItem {
   group?: number;
   /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */
   lightSet?: 1 | 2;
-  /** FUN_004af820(intensity, set 0's direction, r, g, b): its own light for this draw (e.g. a boss's hit flush). */
-  lightTint?: { intensity: number; color: [number, number, number] };
+  /** FUN_004af820(intensity, pitch, yaw, r, g, b): its own light for this draw (e.g. a boss's hit flush) — set 0's
+   * direction unless `dir` (pitch, yaw) is given. */
+  lightTint?: { intensity: number; color: [number, number, number]; dir?: [number, number] };
   /** FUN_004a38b0: the radar model's vertices pushed out by these five grades (0 best … 4) — the web layer rewrites them. */
   radar?: number[];
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
