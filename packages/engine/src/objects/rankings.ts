@@ -199,7 +199,7 @@ export class RankingsScreen {
     switch (this.state) {
       case 2:
       case 3:
-        return this.scorePages(w, pos, flags, this.state === 3);
+        return this.scorePages(w, pos, flags, this.state === 3, this.page);
       case 4: {
         const p = ((this.page % 16) + 16) % 16, list = this.data.evaluations(), i = p >> 1;
         const r = list[i] ?? emptyEvaluation();
@@ -214,12 +214,12 @@ export class RankingsScreen {
     }
   }
 
-  /** FUN_004a2590. */
-  private scorePages(w: World, pos: number, flags: number, original: boolean) {
+  /** FUN_004a2590(pos, page, flags, table). */
+  scorePages(w: World, pos: number, flags: number, original: boolean, page: number) {
     const L = this.L, LAY = 0x005da710, list = this.data.scores(original);
     const a = drawBook(w, this.pe, 0x005e9bd8, pos, flags | (original ? 0xd : 0xe), L);
     if (a === 0) return;
-    let place = ((this.page % 8) + 8) % 8;
+    let place = ((page % 8) + 8) % 8;
     for (let side = 0; side < 2; side++) {
       const r = list[place];
       pagePortrait(w, (r?.player ?? 0) + 2, side, a);
@@ -340,4 +340,52 @@ export class RankingsScreen {
 
 function emptyEvaluation(): EvaluationRecord {
   return { mode: 0, player: 0, speed: 0, grades: [4, 4, 4, 4, 4], name: '', total: 0, chapters: Array.from({ length: 6 }, () => ({ status: 0, place: 0, value: 0 })) };
+}
+
+/**
+ * Screen 8 (`FUN_0047d860`: set-up `FUN_0047e240` → task `FUN_0047e310`): the score table just written to (DAT_005e9bd0
+ * 2 Arcade / 3 Original) on its book — it opens over 60 frames (0x36a9), each spread is held 0xf0 frames (a key ends the
+ * hold), turned over 60 (0x136a9; the entries + 2 at frame 30) three times, then it closes (0x236a9, 0x336a9) and the
+ * next screen comes (FUN_00472210).
+ */
+export class ScoreTableShow {
+  done = false;
+  private t = 0;
+  private hold = 0;
+  private turns = 0;
+  private page = 0;
+  private readonly screen: RankingsScreen;
+  private readonly original: boolean;
+
+  constructor(pe: PeImage, data: RankingData, original: boolean) {
+    this.screen = new RankingsScreen(pe, data);
+    this.original = original;
+  }
+
+  step(w: World, key: boolean) {
+    w.sprites2d = [];
+    w.viewItems = { items: [], light: 1 };
+    let pos: number;
+    if (this.hold < 1) {
+      if (this.t === 0) w.sound?.(this.turns === 0 ? 0x36a9 : this.turns === 4 ? 0x236a9 : 0x136a9);
+      this.t++;
+      if (this.turns >= 1 && this.t === 0x1e) this.page += 2;
+      else if (this.t > 0x3c) {
+        this.t = 0;
+        this.turns++;
+        this.hold = 0xf0;
+      }
+      pos = f32(f32(this.t * f32(1 / 60)) + (this.turns === 0 ? 0 : this.turns < 4 ? 1 : 2));
+    } else {
+      this.hold--;
+      if (key) this.hold = 0;
+      pos = 1;
+    }
+    this.screen.scorePages(w, pos, 0, this.original, this.page);
+    if (this.turns === 5) {
+      this.turns = 6;
+      w.sound?.(0x336a9);
+      this.done = true;
+    }
+  }
 }

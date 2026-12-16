@@ -137,6 +137,13 @@ export function resultValue(s: PlayerStats, rescues: number, difficulty = 2): nu
   return Math.min(v, 9999);
 }
 
+/** FUN_00484ed0: the player's score — category 0 by the difficulty, the others, the rescues · 150, the accuracy bonus. */
+export function liveScore(s: PlayerStats, rescues: number, difficulty = 2): number {
+  let v = Math.trunc((DIFFICULTY_PERCENT[difficulty]! * s.points[0]!) / 100);
+  for (let c = 1; c < 6; c++) v += s.points[c]!;
+  return v + accuracyBonus(s) + rescues * 0x96;
+}
+
 /** Player p's statistics (made on first use). */
 export function statsOf(w: World, p = 0): PlayerStats {
   const all = (w.stats ??= []);
@@ -198,6 +205,8 @@ export interface RunStats {
   civiliansSaved: number;
   civiliansSeen: number;
   chapters: ChapterEntry[];
+  /** FUN_00484ed0 at the ending: Stage 6's points carry into it (the ending's state 7 resets nothing). */
+  endScore?: number;
 }
 
 export function newRun(): RunStats {

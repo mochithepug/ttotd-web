@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -97,6 +97,9 @@ interface Game {
   stage: number;
   /** The final evaluation on screen (mode 0xb / 0xc), after the ending or Arcade's game over. */
   evaluation?: FinalEvaluation;
+  /** After the ending's evaluation: the score table entry (states 0xd / 0xe), then the table (screen 8). */
+  scoreEntry?: ScoreEntry;
+  scoreShow?: ScoreTableShow;
   scene?: SceneSpec;
   /** Stage scenery by area (FUN_004031b0's tables); the event script picks the area (op 0x29). */
   areas: StageAreas;
@@ -1231,7 +1234,7 @@ let rankings: RankRun | undefined;
 const rankingData: RankingData = {
   scores: (original) => {
     try {
-      return JSON.parse(localStorage.getItem(original ? 'ttotd.scores.original' : 'ttotd.scores.arcade') ?? '[]') as ScoreRecord[];
+      return (JSON.parse(localStorage.getItem(original ? 'ttotd.scores.original' : 'ttotd.scores.arcade') ?? '[]') as (ScoreRecord | null)[]).map((r) => r ?? undefined);
     } catch {
       return [];
     }
@@ -1247,6 +1250,14 @@ const rankingData: RankingData = {
   bossTimes: () => [], // Boss mode is not ported: its table stays empty
   drills: () => drillState().records,
 };
+
+function saveScores(original: boolean, list: (ScoreRecord | undefined)[]) {
+  try {
+    localStorage.setItem(original ? 'ttotd.scores.original' : 'ttotd.scores.arcade', JSON.stringify(list.map((r) => r ?? null)));
+  } catch {
+    /* storage full / off */
+  }
+}
 
 /** Mode select → Rankings (screen 0x11, FUN_004a1f40 → the menu). */
 export async function startRankings(fs: GameFS) {
@@ -1421,8 +1432,38 @@ function stepFrame(g: Game, enter: boolean) {
   }
   // game over (player state 6): with one player nothing is drawn; FUN_00483c30 waits 0x78 frames, then the title
   // (here: back to the menu — the title / name entry flow is not ported)
+  if (g.scoreShow) {
+    if (g.scoreShow.done) endGame();
+    return;
+  }
+  if (g.scoreEntry) {
+    if (g.scoreEntry.dead) {
+      // FUN_00489d20: the record into the mode's table; FUN_00489b70 → screen 8 (DAT_005e9bd0 = 2: Arcade)
+      const rec = g.scoreEntry.record!, list = rankingData.scores(false), place = scorePlace(list, rec.score);
+      if (place >= 0) saveScores(false, insertScore(list, place, rec));
+      g.scoreEntry = undefined;
+      const show = new ScoreTableShow(assets!.assets.pe, rankingData, false);
+      g.scoreShow = show;
+      g.stepper.objects.push({ obj: { update: (w: World) => { w.sceneOff = true; show.step(w, w.enter || w.key !== undefined); }, draw: () => [] }, type: -1 });
+    }
+    return;
+  }
   if (g.evaluation) {
-    if (g.evaluation.dead) endGame();
+    if (g.evaluation.dead) {
+      // FUN_0047ea30's end: after the ending (DAT_00a10c08 = 0xb), a score beating a record of the table → the entry
+      // (dev: `&score=N` stands in for Stage 6's points when the ending is started on its own)
+      const devScore = new URLSearchParams(location.search).has('dev') ? Number(new URLSearchParams(location.search).get('score') ?? 0) : 0;
+      const score = currentRun?.endScore ?? devScore;
+      if (g.scene?.evt === 'endevtbl.bin' && scorePlace(rankingData.scores(false), score) >= 0) {
+        const d = new Date(), rec = g.evaluation.record;
+        g.scoreEntry = new ScoreEntry(0, score, speedClass(rec.speed), [d.getFullYear(), d.getMonth() + 1, d.getDate()]);
+        g.stepper.objects.push({ obj: g.scoreEntry, type: -1 });
+        g.evaluation = undefined;
+        gameSound?.play(0x10000006);
+        return;
+      }
+      endGame();
+    }
     return;
   }
   if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
@@ -1458,8 +1499,9 @@ function stepFrame(g: Game, enter: boolean) {
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
     if (g.stage >= 6) {
-      // FUN_00451ac0 after chapter 6: the ending (mode 7)
+      // FUN_00451ac0 after chapter 6: the ending (mode 7) — Stage 6's points carry into it (FUN_00484ed0 there)
       arcade = undefined;
+      if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0);
       void startEnding(assets!.fs, 0);
     } else if (arcade.cleared.every((c) => c !== 0)) endGame();
     else {
@@ -1509,8 +1551,10 @@ function stepFrame(g: Game, enter: boolean) {
   }
   if (playMode && p.done) {
     // Stage 6's last block: the ending (mode 7)
-    if (g.stage === 6) void startEnding(assets!.fs, 0);
-    else endGame();
+    if (g.stage === 6) {
+      if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0);
+      void startEnding(assets!.fs, 0);
+    } else endGame();
     return;
   }
   const c = g.stepper.camera;
@@ -2079,6 +2123,19 @@ function drawTitle(g: Game, rect: DOMRect) {
   const s = w / 640;
   if (g.world.results) drawResults(ctx, g.world.results, s);
   if (g.world.nameEntry) drawNameEntry(ctx, g.world.nameEntry, s); // Drill mode's records: "Is this name OK?"
+  const se = g.scoreEntry?.view;
+  if (se && nameFont) {
+    // the score entry's letters (glyph models, 32-pixel cells) and its cursor "＿"
+    const pe = nameFont.pe;
+    const cell = (cv: HTMLCanvasElement | undefined, x: number, y: number, alpha: number) => {
+      if (!cv) return;
+      ctx.globalAlpha = alpha;
+      blit(ctx, cv, (x - 16) * s, (y - 16) * s, 32 * s, 32 * s);
+      ctx.globalAlpha = 1;
+    };
+    for (const gl of se.glyphs) cell(glyphCanvas(asciiToSjis(pe, gl.ch.charCodeAt(0)), [1, 1, 1]), gl.x, gl.y, gl.alpha);
+    if (se.cursor) cell(glyphCanvas(0x8151, [1, 1, 1]), se.cursor.x, se.cursor.y, se.cursor.alpha);
+  }
   const sel = g.world.arcade?.live;
   if (sel) drawSelect(ctx, sel, s);
   // objects' 2D sprites (Training mode's messages and clock), centred or top-left, with their alpha
@@ -2312,8 +2369,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // the final evaluation (objects/final-evaluation.ts): Enter / Esc end its wait; in its name entry keys as typed
-  if (game?.evaluation) {
-    if (e.key === 'Enter') {
+  if (game?.evaluation || game?.scoreEntry || game?.scoreShow) {
+    if (e.key === 'Tab') game.stepper.keys.push(e.shiftKey ? 'BackTab' : 'Tab');
+    else if (e.key === 'Enter') {
       if (!e.repeat) game.enter = true;
     } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) game.stepper.keys.push(e.key);
     else if (['Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) game.stepper.keys.push(e.key);
