@@ -77,6 +77,22 @@ export class LayoutPainter {
     return l;
   }
 
+  /** Element e's shown flag (+0x22). */
+  isShown(addr: number, e: number): boolean {
+    return this.layout(addr).elements[e]?.shown ?? false;
+  }
+
+  /** Element e's x (+0). */
+  x(addr: number, e: number): number {
+    return this.layout(addr).elements[e]?.x ?? 0;
+  }
+
+  /** Element e's x written (FUN_004a3570 / FUN_004a37d0 move elements in place). */
+  setX(addr: number, e: number, x: number) {
+    const el = this.layout(addr).elements[e];
+    if (el) el.x = x;
+  }
+
   /** FUN_00495e60. */
   show(addr: number, e: number, on: boolean) {
     const els = this.layout(addr).elements;

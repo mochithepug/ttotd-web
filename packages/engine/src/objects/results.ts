@@ -29,7 +29,7 @@
 import { highScorePlace, insertHighScore, NAME_LENGTH, NameEntry, type NameEntryView } from './name-entry.ts';
 import { readLayout, type ScreenLayout, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
-import { accuracy, accuracyBonus, addLife, resultValue, statsOf } from '../core/stats.ts';
+import { accuracy, accuracyBonus, addLife, resultValue, rollUp, statsOf } from '../core/stats.ts';
 
 const f32 = Math.fround;
 const LAYOUT = 0x005bbeb0;
@@ -109,6 +109,16 @@ export class Results implements GameObject {
     if (++h.index > 99) h.index = 50;
     this.best = h.best;
     w.resultHistory?.save(stage, h);
+    // FUN_00493510: the run — this chapter's entry (status 1, the place, the value) and the stage's counters
+    // (FUN_00484f40); the civilians counted so far (run-wide in the exe)
+    const run = w.run;
+    if (run) {
+      const c = run.chapters[this.stage];
+      if (c) Object.assign(c, { status: 1, place: this.place, value: Math.min(0xffff, this.value) });
+      rollUp(run, st);
+      run.civiliansSaved = w.civiliansSaved ?? 0;
+      run.civiliansSeen = w.civiliansSeen ?? 0;
+    }
     this.setUp();
   }
 

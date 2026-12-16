@@ -405,7 +405,12 @@ export class FrameStepper {
     w.active = 0;
     w.aims = [];
     w.sprites2d = undefined;
-    for (const o of this.objects) if (!o.obj.dead) o.obj.update(w);
+    for (const o of this.objects)
+      if (!o.obj.dead) {
+        w.updating = o.obj;
+        o.obj.update(w);
+      }
+    w.updating = undefined;
     // FUN_0040ed70: last frame's shots against what registered this frame
     const shots = w.shots ?? [];
     w.shots = [];

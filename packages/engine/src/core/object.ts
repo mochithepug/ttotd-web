@@ -36,6 +36,8 @@ export interface DrawItem {
   lightSet?: 1 | 2;
   /** FUN_004af820(intensity, set 0's direction, r, g, b): its own light for this draw (e.g. a boss's hit flush). */
   lightTint?: { intensity: number; color: [number, number, number] };
+  /** FUN_004a38b0: the radar model's vertices pushed out by these five grades (0 best … 4) — the web layer rewrites them. */
+  radar?: number[];
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }
@@ -277,6 +279,10 @@ export interface World {
    * 5.5 − 13.475 (kept: the exe writes the model data) while `on`.
    */
   waterWake?: { model: number; at: [number, number]; on: boolean };
+  /** The run's statistics (core/stats.ts RunStats; Arcade keeps one across its chapters). */
+  run?: import('./stats.ts').RunStats;
+  /** The object being updated (the exe's current task, DAT_00a115a0 — FUN_004846d0 reads the attacker's flags). */
+  updating?: unknown;
   light2On?: boolean;
   spotLightsOn?: boolean;
   light2Ambient?: [number, number, number];

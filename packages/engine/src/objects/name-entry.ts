@@ -53,12 +53,19 @@ export interface NameEntryView {
   name: string;
   /** The cursor's column (FUN_004a1c80), shown below 5. */
   cursor: number;
+  /**
+   * DAT_00839318's low byte (FUN_00498fb0's panel): 0xd a stage's results — "CHAPTER RANKING" 0xbbd, "AC MODE" 0xbbc —,
+   * 0xb the final evaluation — 0xbcb, 0xbbe (bit 2: label + 0xe; bit 8 clear: ((~v & 8) | 0x2ef0) >> 2).
+   */
+  panel: number;
   /** The cursor's alpha this frame (FUN_00498c30: a triangle wave on the frame counter). */
   cursorAlpha: number;
 }
 
 export class NameEntry {
   name = '';
+  /** FUN_00498fb0's panel (NameEntryView.panel). */
+  panel = 0xd;
   private cursor = 0;
   private mode = 0;
   readonly place: number;
@@ -152,6 +159,6 @@ export class NameEntry {
   view(frame: number): NameEntryView {
     // FUN_00498c30: |20 − frame % 40| · 0.05 · 0.8 + 0.19
     const t = Math.abs(0x14 - (frame % 0x28));
-    return { mode: this.mode, place: this.place, name: this.name, cursor: this.cursor, cursorAlpha: t * 0.05 * 0.8 + 0.19 };
+    return { mode: this.mode, place: this.place, name: this.name, cursor: this.cursor, cursorAlpha: t * 0.05 * 0.8 + 0.19, panel: this.panel };
   }
 }

@@ -12,7 +12,7 @@
  * wrong → a miss. Targeted boxes get the spinning red brackets (FUN_004b07f0 → FUN_004b0530).
  * Not ported yet: player 2, misses' effects (sound, flash, stats), flags 0x200 / 0x100 draws, the box's finishing animation (FUN_004b3b30).
  */
-import { addKeyTime, statsOf, wordFinishedPoints } from '../core/stats.ts';
+import { addKeyTime, addRankTotals, statsOf, wordDifficulty, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
@@ -178,6 +178,7 @@ export class WordBox {
       // FUN_004b1ef0: no box shown yet this frame (DAT_008395fc) → the reaction clock starts (FUN_00484fb0)
       if (!w.boxesShown) statsOf(w, 0).reactStart = w.frame || 1;
       statsOf(w, 0).wordsPicked++; // DAT_00839c98
+      if (w.run && this.owner.wordFlags & 0x400000) w.run.sceneryShown++; // FUN_004b1ef0: +0x176
       restartAttackTimer(w); // FUN_004b1ef0 → FUN_004b1410(2)
       return;
     }
@@ -293,6 +294,7 @@ export class WordBox {
       this.hud?.miss();
       w.sound?.(0x5517a9); // FUN_004b32f0: MISINPUT1 (player 1)
       w.missFlag = true; // DAT_00a1450e
+      if (w.run) w.run.missed = true; // block +0x14e (kept for the run)
       if (!(this.owner.wordFlags & 0x200000)) this.missed = true;
       return;
     }
@@ -326,6 +328,12 @@ export class WordBox {
       const rank = this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge) ?? 5;
       // FUN_0040aa90 → FUN_00484d10: the word's points and its rank bonus (core/stats.ts)
       wordFinishedPoints(statsOf(w, 0), this.value, rank, this.owner.wordFlags);
+      // FUN_004b32f0: +0x178 a scenery word typed; FUN_0040aa90 → FUN_004850e0 (words without flag 0x8000000) with the
+      // word's difficulty (FUN_00485030)
+      if (w.run) {
+        if (this.owner.wordFlags & 0x400000) w.run.sceneryTyped++;
+        if (!(this.owner.wordFlags & 0x8000000)) addRankTotals(w.run, rank, wordDifficulty(t));
+      }
       this.hud?.shatter(w, [this.pos[0], this.pos[1], this.pos[2]], this.width, this.size); // FUN_0040a330: the glass
     }
   }

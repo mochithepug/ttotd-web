@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -95,6 +95,8 @@ export interface SceneSpec {
 
 interface Game {
   stage: number;
+  /** The final evaluation on screen (mode 0xb / 0xc), after the ending or Arcade's game over. */
+  evaluation?: FinalEvaluation;
   scene?: SceneSpec;
   /** Stage scenery by area (FUN_004031b0's tables); the event script picks the area (op 0x29). */
   areas: StageAreas;
@@ -260,7 +262,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   quitGame(scene?.keepMusic);
   const my = ++token;
   $('game').hidden = false;
-  $('game-help').textContent = scene ? 'Enter: to the title' : playMode ? 'Enter: skip scene · Esc: back to the title' : 'Enter: skip scene · Esc: quit';
+  $('game-help').textContent = scene && scene.screen !== 6 ? 'Enter: to the title' : playMode ? 'Enter: skip scene · Esc: back to the title' : 'Enter: skip scene · Esc: quit';
   (document.activeElement as HTMLElement | null)?.blur();
   setStatus('Loading…');
   if (assets?.fs !== fs) {
@@ -392,7 +394,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // the results screen (FUN_00492a60): the layout atlas 0x240, the gauge 0xdb5 / 0xdb6, the portraits 0 / 1
   for (const id of [0x240, 0xdb5, 0xdb6, 0, 1]) await loadSprite(a, id);
   // the name entry (FUN_00498fb0): the dimmer 0xe36, the notepaper 0xbc6 …, the places 0xbb2 … 0xbbb; the font
-  for (const id of [0xe36, 0xbc6, 0xbc7, 0xbc8, 0xbbd, 0xbbc, 0xbca, 0xbcd, 0xbc9, 0xbcc]) await loadSprite(a, id);
+  for (const id of [0xe36, 0xbc6, 0xbc7, 0xbc8, 0xbbd, 0xbbc, 0xbcb, 0xbbe, 0xbca, 0xbcd, 0xbc9, 0xbcc]) await loadSprite(a, id);
   for (let id = 0xbb2; id <= 0xbbb; id++) await loadSprite(a, id);
   if (!nameFont) {
     const bin = await a.file('word/font.bin').catch(() => undefined);
@@ -452,6 +454,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     // the ending (FUN_0041ea20): every player in state 7
     players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe), grace: 0, hits: 0, startLives: startLives(a.pe), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined }],
     civilians: 0,
+    // the run's statistics: Arcade's across its chapters, else this stage's (the ending keeps the last game's)
+    run: (currentRun = arcade?.run ?? (scene?.evt === 'endevtbl.bin' && currentRun ? currentRun : newRun())),
+    civiliansSaved: currentRun.civiliansSaved,
+    civiliansSeen: currentRun.civiliansSeen,
     stage,
     screen: scene?.screen,
     sound: (id) => sound.play(id),
@@ -1081,12 +1087,14 @@ export function startDrillMode(fs: GameFS, block = 0) {
 
 /** Arcade's run (DAT_00a11a20, kept across stages) — set by the mode select's Arcade. */
 let arcade: ArcadeSelect | undefined;
+/** The statistics of the run being played (kept into the ending for its evaluation). */
+let currentRun: RunStats | undefined;
 /** The next startGame runs the chapter select first (block 0 from entry 0). */
 let arcadeSelect = false;
 
 /** Arcade from its chapter select (the mode select's Arcade); `cleared` per chapter as DAT_00a11a20 (dev). */
 export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number) {
-  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0) };
+  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0), run: newRun() };
   // dev: straight into a stage / block of the run (no select)
   if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
@@ -1273,7 +1281,7 @@ function frame(now: number) {
     const enter = g.enter;
     g.enter = false;
     // FUN_0040eae0, screens 0xa / 0xb: Enter after frame 2 → sound 0x121a9, FUN_0044e6b0, DAT_005f2c88 = 1, the title
-    if (g.scene && enter && g.world.frame > 2) {
+    if (g.scene && (g.scene.screen === 0xa || g.scene.screen === 0xb) && enter && g.world.frame > 2) {
       const fs = g.scene.fs;
       void startTitle(fs).then(() => gameSound?.play(0x121a9));
       return;
@@ -1310,7 +1318,20 @@ function stepFrame(g: Game, enter: boolean) {
   }
   // game over (player state 6): with one player nothing is drawn; FUN_00483c30 waits 0x78 frames, then the title
   // (here: back to the menu — the title / name entry flow is not ported)
+  if (g.evaluation) {
+    if (g.evaluation.dead) endGame();
+    return;
+  }
   if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
+    // Arcade's game over (FUN_00451cc0): this chapter's entry ends with status 2, then the final evaluation (mode 0xb)
+    const run = arcade?.run;
+    if (run && g.stage >= 1 && g.stage <= 6) {
+      run.chapters[g.stage - 1]!.status = 2;
+      run.civiliansSaved = g.world.civiliansSaved ?? 0;
+      run.civiliansSeen = g.world.civiliansSeen ?? 0;
+      startEvaluation(g, run, resultValue(statsOf(g.world, 0), g.world.rescues ?? 0));
+      return;
+    }
     endGame();
     return;
   }
@@ -1375,6 +1396,11 @@ function stepFrame(g: Game, enter: boolean) {
   // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
   // mode goes back to the title
   if (g.scene && p.done) {
+    // the ending's script has run out (FUN_0041ea20 → mode 0xb): the final evaluation, then the next screen
+    if (g.scene.evt === 'endevtbl.bin' && currentRun) {
+      startEvaluation(g, currentRun, 0); // (its end → endGame: the title, as the ending's next)
+      return;
+    }
     g.scene.next();
     return;
   }
@@ -1641,6 +1667,52 @@ function wakeModel(r: Renderer, w: World, model: number): GpuModel | undefined {
 }
 
 /**
+ * FUN_004a38b0: the radar's vertices — per strip vertex k, axis @005e9c58[k], grade slot @005e9c68[axis] (0: none),
+ * x / y = @005e9c84 / 88[axis] · f · 1e-4 with f = 1 or (5 − grade) · 0.2.
+ */
+function radarModel(m: PolModel, grades: number[]): PolModel {
+  const pe = assets!.assets.pe;
+  return {
+    ...m,
+    meshes: m.meshes.map((me) => ({
+      ...me,
+      prims: me.prims.map((pr) => {
+        const v = new Float32Array(pr.vertices);
+        for (let k = 0; k * 8 < v.length; k++) {
+          const axis = (pe.u8(0x005e9c58 + k) << 24) >> 24;
+          const slot = (pe.u8(0x005e9c68 + axis) << 24) >> 24;
+          const f = slot === 0 ? 1 : Math.fround((5 - (grades[slot - 1] ?? 4)) * Math.fround(0.2));
+          v[k * 8] = Math.fround(pe.i32(0x005e9c84 + axis * 8) * f * Math.fround(1e-4));
+          v[k * 8 + 1] = Math.fround(pe.i32(0x005e9c88 + axis * 8) * f * Math.fround(1e-4));
+        }
+        return { ...pr, vertices: v };
+      }),
+    })),
+  };
+}
+
+/** Ranking table 4 (the final evaluation's eight best records) — kept in this browser. */
+const evaluationRanking = {
+  load(): EvaluationRecord[] {
+    try {
+      return JSON.parse(localStorage.getItem('ttotd.ranking4') ?? '[]') as EvaluationRecord[];
+    } catch {
+      return [];
+    }
+  },
+  save(list: EvaluationRecord[]) {
+    localStorage.setItem('ttotd.ranking4', JSON.stringify(list));
+  },
+};
+
+/** FUN_0047e450: the run's record (one player) and its screen. */
+function startEvaluation(g: Game, run: RunStats, liveValue: number) {
+  const rec = evaluate(run, 0, liveValue, 0);
+  g.evaluation = new FinalEvaluation(assets!.assets.pe, rec, evaluationRanking);
+  g.stepper.objects.push({ obj: g.evaluation, type: -1 });
+}
+
+/**
  * The second light set (FUN_004724a0 → light_setup_multi @004c3490): AMBIENT from event op 0x16's three floats × 255
  * (FUN_004c3330), no directional light, the enabled slots — 1 the player's spot light (FUN_00472670, event op 0x15:
  * from 1 unit in front of the eye at the shot cursor, away from the eye; diffuse 4, attenuation 0.5, range 65536) and
@@ -1692,6 +1764,7 @@ function drawScene3D(
         continue;
       }
       let gpu = (game && wakeModel(r, game.world, d.model)) || m.gpu;
+      if (d.radar) temp.push((gpu = r.upload([radarModel(m.model, d.radar)])));
       if (d.hiddenMeshes?.length) {
         const key = `${d.model}|${d.hiddenMeshes.join(',')}`;
         let v = meshVariants.get(key);
@@ -1869,8 +1942,8 @@ function drawNameEntry(ctx: CanvasRenderingContext2D, e: NameEntryView, s: numbe
   at(0xbc7, 192, 237);
   if (e.mode === 0) {
     at(0xbc8, 192, 178);
-    at(0xbbd, 192, 277);
-    at(0xbbc, 256, 254);
+    at(0xbbd + (e.panel & 2 ? 0xe : 0), 192, 277);
+    at(((~e.panel & 8) | 0x2ef0) >> 2, 256, 254);
     at(0xbb2 + e.place, 357, 261);
   } else {
     at(0xbca, 192, 187);
@@ -2118,6 +2191,16 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.repeat) title.enter = true;
     // the tool page's Game Menu: Esc back to the tools (the play page has nowhere to go back to)
     else if (e.key === 'Escape' && !document.body.classList.contains('play')) quitGame();
+    else return;
+    e.preventDefault();
+    return;
+  }
+  // the final evaluation (objects/final-evaluation.ts): Enter / Esc end its wait; in its name entry keys as typed
+  if (game?.evaluation) {
+    if (e.key === 'Enter') {
+      if (!e.repeat) game.enter = true;
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) game.stepper.keys.push(e.key);
+    else if (['Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].includes(e.key)) game.stepper.keys.push(e.key);
     else return;
     e.preventDefault();
     return;

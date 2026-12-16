@@ -92,6 +92,16 @@ export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
   // gameplay demo (screen 5)
   if (!s || s.grace > 0 || (s.state ?? 'playing') === 'over' || s.state === 'ending' || w.screen === 5) return false;
   s.lives--;
+  // the run's hit counters: +0x154; +0x174 by an attacker with word flag 0x10; +0x17a when the player's target is
+  // another box than the attacker's (FUN_00496850)
+  const run = w.run;
+  if (run) {
+    run.hits++;
+    const a = w.updating as { wordFlags?: number; boxSlot?: number } | undefined;
+    if (a && (a.wordFlags ?? 0) & 0x10) run.hitsFlagged++;
+    const t = w.targets[p];
+    if (t !== undefined && t !== -1 && t !== a?.boxSlot) run.hitsOther++;
+  }
   w.trainingHit = true; // DAT_00a3baa4 (Training mode's −5 seconds)
   w.clearChallenge?.(); // DAT_0087b95c = 0: a running challenge fails
   s.hits++;
