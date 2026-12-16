@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -97,6 +97,8 @@ interface Game {
   stage: number;
   /** The final evaluation on screen (mode 0xb / 0xc), after the ending or Arcade's game over. */
   evaluation?: FinalEvaluation;
+  /** Boss mode's result page (game states 0xf / 0x10). */
+  bossResult?: BossResult;
   /** Original mode: the puzzle pieces between chapters (game states 0x11 / 0x12), then on as Arcade. */
   puzzle?: PuzzleScreen;
   puzzleDone?: boolean;
@@ -462,7 +464,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     civilians: 0,
     // the run's statistics: Arcade's across its chapters, else this stage's (the ending keeps the last game's)
     run: (currentRun = arcade?.run ?? (scene?.evt === 'endevtbl.bin' && currentRun ? currentRun : newRun())),
-    gameMode: arcade?.run?.mode ?? 0,
+    gameMode: bossRun && !scene ? 4 : (arcade?.run?.mode ?? 0),
+    bossMode: bossRun && !scene ? bossRun : undefined,
     civiliansSaved: currentRun.civiliansSaved,
     civiliansSeen: currentRun.civiliansSeen,
     stage,
@@ -532,17 +535,23 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   world.words = deck;
   let note = '';
   // the demo (FUN_00411820 → FUN_0044e9c0) starts its block as it is: nothing of the blocks before
-  if (block > 0 && !scene?.demo && stage !== LESSON_STAGE && stage !== DRILL_STAGE && !player.prime(block).length) {
+  if (block > 0 && !scene?.demo && stage !== LESSON_STAGE && stage !== DRILL_STAGE && !(bossRun && !scene) && !player.prime(block).length) {
     note = `Stage ${stage} has no block ${block} reachable from the start — playing from the beginning.`;
     block = 0;
   }
   if (withSelect) await Promise.all(SELECT_SPRITES.map((id) => loadSprite(a, id)));
+  // Boss mode (FUN_00423250): the stage's picture @004dece4[stage] … (20 tiles), the clock's digits and marks
+  if (bossRun && !scene && stage >= 1 && stage <= 6) {
+    const pic = a.pe.u16(0x004dece4 + (stage - 1) * 2);
+    await Promise.all([...Array.from({ length: 20 }, (_, k) => pic + k), ...Array.from({ length: 10 }, (_, k) => 0xe72 + k), 0x6ad, 0x6b5].map((id) => loadSprite(a, id)));
+  }
   // Training mode's messages (@0058df84[1…17]), digits (0xb9e…) and "-5SEC"
   if (stage === TRAINING_STAGE)
     await Promise.all([...Array.from({ length: 18 }, (_, k) => a.pe.i16(0x0058df84 + k * 2)), ...Array.from({ length: 10 }, (_, k) => 0xb9e + k), 0xb7d].filter((id) => id > 0).map((id) => loadSprite(a, id)));
   if (my !== token) return;
   // (Drill mode: the select and a drill start their block at entry 0 — FUN_004a6830 leaves DAT_00a11850 0)
-  player.start(block, !!scene?.demo || withSelect || stage === LESSON_STAGE || stage === DRILL_STAGE);
+  // (Boss mode: the select and the bosses' blocks from entry 0 too — FUN_0044e780 with mode 4)
+  player.start(block, !!scene?.demo || withSelect || stage === LESSON_STAGE || stage === DRILL_STAGE || (!!bossRun && !scene));
   const boxes = new WordBoxes(a.pe, deck);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into (the drill's coliT). Drill mode's
   // set-up (FUN_004a6d20) loads coli 1 over it for blocks 0xb / 0xd and coli 2 for 3 / 0x17
@@ -1117,9 +1126,61 @@ export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, 
   return startGame(fs, 1);
 }
 
+/** Boss mode's run (DAT_00a11168 …) and its save — the levels and the bosses' top 10s kept in this browser. */
+let bossRun: BossModeState | undefined;
+
+function newBossRun(): BossModeState {
+  let levels: number[] = [];
+  try {
+    levels = (JSON.parse(localStorage.getItem('ttotd.bossmode') ?? '{}') as { levels?: number[] }).levels ?? [];
+  } catch {
+    /* none yet */
+  }
+  const st: BossModeState = {
+    levels: Array.from({ length: 12 }, (_, i) => levels[i] ?? 0),
+    boss: 0,
+    level: 0,
+    chain: false,
+    clockOn: false,
+    time: 0,
+    times: (b) => bossTimes(b),
+    saveTimes: (b, list) => {
+      try {
+        localStorage.setItem(`ttotd.bosstimes.${b}`, JSON.stringify(list));
+      } catch {
+        /* storage full / off */
+      }
+    },
+    save: () => {
+      try {
+        localStorage.setItem('ttotd.bossmode', JSON.stringify({ levels: st.levels }));
+      } catch {
+        /* storage full / off */
+      }
+    },
+  };
+  return st;
+}
+
+function bossTimes(b: number): BossTime[] {
+  try {
+    return JSON.parse(localStorage.getItem(`ttotd.bosstimes.${b}`) ?? '[]') as BossTime[];
+  } catch {
+    return [];
+  }
+}
+
+/** Mode select → Boss (DAT_00a3e760 = 4): Stage 1's table from block 0x10 — its entry 0 spawns the select (type 0x6c). */
+export function startBossMode(fs: GameFS) {
+  arcade = undefined;
+  bossRun = newBossRun();
+  return startGame(fs, 1, 0, 16);
+}
+
 /** A game is over (game over, Esc): in play mode back to the title, else back to the tools page. */
 function endGame() {
   arcade = undefined;
+  bossRun = undefined;
   const fs = assets?.fs;
   quitGame();
   if (playMode && fs) void startTitle(fs);
@@ -1190,6 +1251,11 @@ function menuFrame(now: number) {
       void startDrillMode(m.fs);
       return;
     }
+    // Boss (4: DAT_00a3e760 = 4 — Stage 1's table from block 0x10, the select)
+    if (mode === 4) {
+      void startBossMode(m.fs);
+      return;
+    }
     // Options (7 → screen 0xc)
     if (mode === 7) {
       void startOptions(m.fs);
@@ -1230,7 +1296,7 @@ function drawModeSelect(m: MenuRun) {
   // the ring: each item under its own light (FUN_004c2b30(v, v, v)); port only: the modes not ported yet (all but
   // Arcade, Tutorial and Drill) dimmed further
   for (const it of m.menu.draw()) {
-    const v = [0, 1, 2, 3, 6, 7].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
+    const v = [0, 1, 2, 3, 4, 6, 7].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
     const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
     drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
   }
@@ -1268,7 +1334,7 @@ const rankingData: RankingData = {
       return [];
     }
   },
-  bossTimes: () => [], // Boss mode is not ported: its table stays empty
+  bossTimes: (b) => bossTimes(b),
   drills: () => drillState().records,
 };
 
@@ -1600,6 +1666,48 @@ function stepFrame(g: Game, enter: boolean) {
     }
     return;
   }
+  // Boss mode (re/notes/boss-mode.md): the select's choice, a fight's end, the result page
+  const bm = g.world.bossMode;
+  if (bm && g.world.gameMode === 4) {
+    if (g.bossResult) {
+      if (g.bossResult.dead) void startGame(assets!.fs, 1, 0, 16); // back to the select (Stage 1, block 0x10)
+      return;
+    }
+    if (bm.result) {
+      const r = bm.result;
+      bm.result = undefined;
+      if (r.kind === 'menu') void startModeSelect(assets!.fs);
+      else if (r.kind === 'ending') void startEnding(assets!.fs, 0);
+      // (boss 0 is block 0x10 itself: its script goes on from the select's wait)
+      else if (r.stage !== 1 || r.block !== 16) void startGame(assets!.fs, r.stage, 0, r.block);
+      return;
+    }
+    const lost = g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78;
+    // FUN_004518e0: a game over in Boss mode → screen 7 (the game-over screen, not ported) and the title
+    if (lost) {
+      endGame();
+      return;
+    }
+    if (p.done) {
+      // FUN_00451ac0: cleared → the levels (FUN_0040a030); a run in a row goes on to the next boss (after boss 8,
+      // DAT_00a11168 = 9: the "all" card's table); else the result page (states 0xf / 0x10)
+      raiseLevel(bm);
+      if (bm.chain && bm.boss < 8) {
+        bm.boss++;
+        const nb = bossBlock(assets!.assets.pe, bm.boss);
+        void startGame(assets!.fs, nb.stage, 0, nb.block);
+        return;
+      }
+      if (bm.chain) bm.boss = 9;
+      const res = new BossResult(g.world, bm, (g.world.players?.[0]?.lives ?? 0) > 0);
+      g.bossResult = res;
+      // (the game screen is gone in states 0xf / 0x10: the fight's objects, its life bar and clock with it)
+      g.stepper.objects = [{ obj: res, type: -1 }];
+      g.world.bossBar = g.world.lifeBar = undefined;
+      g.world.enemies = g.world.attackers = 0;
+      return;
+    }
+  }
   if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
     // Arcade's game over (FUN_00451cc0): this chapter's entry ends with status 2, then the final evaluation (mode 0xb)
     const run = arcade?.run;
@@ -1690,6 +1798,11 @@ function stepFrame(g: Game, enter: boolean) {
   // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
   // mode goes back to the title
   if (g.scene && p.done) {
+    // Boss mode's ending (cards 10 / 11): FUN_0041ea20 goes back to the select (Stage 1 block 0x10)
+    if (g.scene.evt === 'endevtbl.bin' && bossRun) {
+      void startGame(assets!.fs, 1, 0, 16);
+      return;
+    }
     // the ending's script has run out (FUN_0041ea20 → mode 0xb): the final evaluation, then the next screen
     if (g.scene.evt === 'endevtbl.bin' && currentRun) {
       startEvaluation(g, currentRun, 0); // (its end → endGame: the title, as the ending's next)
@@ -2125,7 +2238,7 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   // the debug line (lives · rank · word level) only in the dev mode
   const dev = new URLSearchParams(location.search).has('dev');
   $('game-debug').textContent = dev && !g.scene && me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
-  if (p.done && !g.scene) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
+  if (p.done && !g.scene && !g.world.bossMode) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
   else setStatus(g.note ?? '');
 }
 
@@ -2531,8 +2644,16 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  // Boss mode's select: the arrows, Enter and Esc as the frame's keys
+  if (game?.world.bossMode?.selecting && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
+    if (e.key === 'Enter') {
+      if (!e.repeat) game.enter = true;
+    } else if (!e.repeat) game.stepper.keys.push(e.key);
+    e.preventDefault();
+    return;
+  }
   // the final evaluation (objects/final-evaluation.ts): Enter / Esc end its wait; in its name entry keys as typed
-  if (game?.evaluation || game?.scoreEntry || game?.scoreShow) {
+  if (game?.evaluation || game?.scoreEntry || game?.scoreShow || game?.bossResult) {
     if (e.key === 'Tab') game.stepper.keys.push(e.shiftKey ? 'BackTab' : 'Tab');
     else if (e.key === 'Enter') {
       if (!e.repeat) game.enter = true;

@@ -262,6 +262,7 @@ export class Boss3Serpent implements GameObject, WordOwner {
     this.place.angles[1] = -0x311c;
     this.bob = 0;
     this.amp = f32(1.25);
+    if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // Boss mode: DAT_00a3e7aa = 0, the clock stops
     w.enemies--;
     w.attackers--;
     w.cameraOverride = undefined; // DAT_00a3e768 = 0, DAT_00a3946d = 1

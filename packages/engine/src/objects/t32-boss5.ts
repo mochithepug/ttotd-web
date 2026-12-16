@@ -186,6 +186,7 @@ export class Stage5Boss implements GameObject, WordOwner {
       if (this.hp < 1) {
         this.flags = (this.flags | 0x4000000) >>> 0;
         addPoints(statsOf(w, 0), 1300); // FUN_00484c40(0 / 1, 0x514, 0)
+        if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // DAT_00a3e7aa = 0: Boss mode's clock stops
       }
     }
     if (this.flags & 0x100) {
@@ -234,6 +235,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     if (this.sub === 0) {
       this.flags = (this.flags | 0x100) >>> 0;
       w.addObject?.(new LifeBar(320, 35));
+      if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = true; // DAT_00a3e7aa = 1: Boss mode's clock starts
       this.flyTo([f32(580.75), -65, -8832], 0x91);
       this.sub = 1;
     }

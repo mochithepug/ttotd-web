@@ -64,7 +64,7 @@ function polModel(dir: string, pe: PeImage, id: number) {
   return polCache.get(ref.file)?.[ref.index];
 }
 
-export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false, files?: { evt: string; cam: string; op?: string }) {
+export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false, files?: { evt: string; cam: string; op?: string }, entry0 = false) {
   const pe = new PeImage(new Uint8Array(readFileSync(join(dir, 'Tod_e.exe'))));
   // `files`: another table on other cameras (the ending: stage 12, endevtbl.bin, cp_end.bin)
   const ef = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', files?.evt ?? STAGE_EVENT_FILES[stage - 1]!))));
@@ -184,7 +184,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
   })());
   // as PLAY does when starting part-way: the lasting state of the blocks on the way (EventPlayer.prime)
   if (block > 0) player.prime(block);
-  player.start(block);
+  player.start(block, entry0);
   return {
     pe,
     player,

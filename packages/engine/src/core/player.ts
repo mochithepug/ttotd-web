@@ -17,6 +17,7 @@
  * Not ported: the hit screen effect (DAT_00a14430), the hit statistics, score, credits, mode 5, the no-damage flag
  * DAT_00a3c22d.
  */
+import { clampBossRank } from '../objects/boss-mode.ts';
 import { addPoints, statsOf } from './stats.ts';
 import type { PeImage } from '@ttotd/formats';
 import type { World } from './object.ts';
@@ -60,8 +61,9 @@ export function startLives(pe?: PeImage, setting = 2): number {
 export function restartAttackTimer(w: World) {
   const pe = w.pe;
   const rank = w.words?.effectiveRank ?? 0;
-  // @005ea674[the difficulty, DAT_00a3c1e0]
-  w.attackTimer = pe ? pe.i32(pe.u32(0x005ea674 + (w.settings?.difficulty ?? 2) * 4) + rank * 4) : 390;
+  // @005ea674[the difficulty, DAT_00a3c1e0]; Boss mode (and Drill mode, 3) one table @005ea67c
+  const table = w.gameMode === 4 ? 0x005ea67c : 0x005ea674 + (w.settings?.difficulty ?? 2) * 4;
+  w.attackTimer = pe ? pe.i32(pe.u32(table) + rank * 4) : 390;
 }
 
 /**
@@ -121,6 +123,8 @@ export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
 /** FUN_00451f20, once a frame: the rank update (+2 every 0x708 frames instead of +1 with ≥ 4 lives), grace timers. */
 export function tickPlayers(w: World) {
   w.words?.tick(w.players?.[0]?.lives ?? 0);
+  // FUN_0040a0f0: Boss mode keeps the rank within its level's range
+  if (w.gameMode === 4 && w.bossMode && w.words) w.words.rank = clampBossRank(w.words.rank, w.bossMode.level);
   w.attackTimer = Math.max(0, (w.attackTimer ?? 0) - 1); // FUN_004b1410(1)
   for (const s of w.players ?? []) {
     if (w.minLives && s.lives < w.minLives) s.lives = w.minLives;

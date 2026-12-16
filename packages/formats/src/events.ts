@@ -199,7 +199,7 @@ export function readSpawnRecords(ef: EventFile, common: EventFile | undefined, c
   const positioned = op === 0x09 || op === 0x03 || op === 0x07 || op === 0x0b || op === 0x0c || op === 0x0d;
   const out: SpawnRecord[] = [];
   let k = 1;
-  while (true) {
+  while (cmdOffset + k * 4 + 4 <= ef.data.length) {
     const ptr = ef.word(cmdOffset + k * 4);
     if (ptr === -1) break;
     const uptr = ptr >>> 0;
@@ -211,12 +211,13 @@ export function readSpawnRecords(ef: EventFile, common: EventFile | undefined, c
       src = common;
       source = 'common';
     }
-    if (off === undefined || !src) { k++; continue; }
+    if (off === undefined || !src || off + 4 > src.data.length) { k++; continue; }
     if (positioned) {
       out.push(readPositionedRecord(src, off, source));
     } else {
+      // (Stage 1's Boss mode record — type 0x6c, the last thing in st1evtbl.bin — ends past the file: its param reads 0)
       out.push({
-        type: src.word(off), param: src.word(off + 4),
+        type: src.word(off), param: off + 8 <= src.data.length ? src.word(off + 4) : 0,
         hp: 0, kind: 0, skeleton: 0, source,
       });
     }

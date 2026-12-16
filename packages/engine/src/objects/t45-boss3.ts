@@ -461,6 +461,7 @@ export class Boss3Head implements GameObject, WordOwner {
         this.state = 4;
         this.flags = (this.flags & ~0x8000) >>> 0;
         if (this.idx === 0) {
+          if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = true; // Boss mode: DAT_00a3e7aa = 1, the clock starts
           w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
           w.bossBar = 1;
           clearAll(s);

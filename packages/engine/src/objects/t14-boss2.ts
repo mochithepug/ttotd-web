@@ -421,6 +421,7 @@ export class Stage2Boss implements GameObject, WordOwner {
       this.bflags &= ~1;
       if (flag10) w.flags[10] = 1; // DAT_00a396ca
       w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
+      if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = true; // Boss mode: DAT_00a3e7aa = 1, the clock starts
       w.bossBar = this.hp / this.maxHp;
     }
   }
@@ -1236,8 +1237,10 @@ export class Stage2Boss implements GameObject, WordOwner {
         if (s === 0x12) {
           this.playEntry(0x1c);
           [p[0], p[1], p[2]] = [f32(-1338.2), -23, f32(-1931.1)];
+          if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // Boss mode: DAT_00a3e7aa = 0, the clock stops
           this.t9c = 0x78;
         } else if (s === 0x13) {
+          if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // DAT_00a3e7aa = 0: Boss mode's clock stops
           this.rig.blendTo(0x3c, 0, 0);
           [p[0], p[1], p[2]] = [f32(227.3), 23, f32(-2121.9)];
           this.vel = [0, 0, 0];

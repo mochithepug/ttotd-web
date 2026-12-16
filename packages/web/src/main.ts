@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions } from './game';
+import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -86,6 +86,7 @@ async function load(fs: GameFS) {
     }
     // ?play=options: the mode select's Options (screen 0xc)
     if (params.get('play') === 'options') startOptions(fs).catch(showError);
+    if (params.get('play') === 'boss') startBossMode(fs).catch(showError);
     // ?play=rankings: the mode select's Rankings (screen 0x11)
     if (params.get('play') === 'rankings') startRankings(fs).catch(showError);
     if (params.get('play') === 'demo') startDemo(fs, Number(params.get('demo') ?? 0) || 0).catch(showError);

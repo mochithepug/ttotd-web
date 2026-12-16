@@ -324,6 +324,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.speedSet = 0;
         this.bar = true;
         w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
+        if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = true; // DAT_00a3e7aa = 1: Boss mode's clock starts
         w.enemies++;
         w.attackers++;
         b.blendTo(M.idle, 0, 3);
@@ -693,6 +694,7 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.flinch(w, this.hp < 1 ? 0x2818a9 : 0x2a18a9); // the killing word: 0x2818a9
     if (this.hp < 1) {
       addPoints(statsOf(w, 0), 500); // FUN_004b6ae0: +500 (both players' blocks; one player here)
+      if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // DAT_00a3e7aa = 0: Boss mode's clock stops
       this.behaviour = 3;
       this.state = 0;
       this.finish(w);

@@ -2,6 +2,7 @@
  * Spawn record type → ported object (the exe's task table @005a741c). Types not listed are not ported yet
  * and are skipped by the game loop.
  */
+import { BossClock, BossSelect } from './objects/boss-mode.ts';
 import type { SpawnRecord } from '@ttotd/formats';
 import type { GameObject, World } from './core/object.ts';
 import { Civilian } from './objects/t10-civilian.ts';
@@ -139,7 +140,12 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.skeletons[(rec.tail?.[0] ?? -1) << 24 >> 24] ? new Zombie(rec, w, parent) : undefined;
     case 0x60:
       // FUN_00422c00: on screen 0xb (the opening) FUN_004236d0's card
+      // (Boss mode: FUN_00423250, its card and clock)
+      if (w.gameMode === 4 && w.bossMode) return new BossClock(w.bossMode, w.stage ?? 1);
       return w.screen === 0xb ? new OpeningCard() : new TitleCard(w.stage ?? 1);
+    case 0x6c:
+      // FUN_004090a0: Boss mode's select (Stage 1 block 0x10's entry 0)
+      return w.gameMode === 4 && w.bossMode && w.pe ? new BossSelect(w, w.bossMode) : undefined;
     case 0x61:
       // FUN_00492a60: the stage results screen
       return w.pe ? new Results(w, w.pe, (w.stage ?? 1) - 1) : undefined;

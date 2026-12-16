@@ -1110,7 +1110,8 @@ export class EventPlayer {
             advance();
             break;
           }
-          const records = readSpawnRecords(this.file, this.opts.common, o);
+          // (a script in comevtbl — an entry 0 — points at records in the stage's file too)
+          const records = readSpawnRecords(this.file, this.file === this.ef ? this.opts.common : this.ef, o);
           for (const r of records) {
             this.spawns.push(r);
             const typeName = r.type === 0x41 ? `placed[${r.kind}]` : r.type === 0x63 ? 'skip_task' : r.type === 0x60 ? 'title_card' : `type_0x${r.type.toString(16)}`;

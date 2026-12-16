@@ -308,6 +308,7 @@ export class Stage4Boss implements GameObject {
         this.scene(this.phase);
         this.flags = (this.flags & ~0x8000) >>> 0;
         w.addObject?.(new LifeBar(320, 35)); // FUN_00423ca0(320, 35)
+        if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = true; // DAT_00a3e7aa = 1: Boss mode's clock starts
         w.bossBar = this.hp / this.maxHp;
         this.bf |= 0x12;
         this.state = 7;
@@ -577,6 +578,7 @@ export class Stage4Boss implements GameObject {
         this.place.angles[1] = 0x8000;
       }
       rig.blendTo(0x6b, 0, 10);
+      if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // DAT_00a3e7aa = 0: Boss mode's clock stops
       this.bf &= ~2;
       this.nextState = 0xf0;
       w.sound?.(0x241ba9);

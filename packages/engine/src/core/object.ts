@@ -220,6 +220,8 @@ export interface World {
   /** DAT_00a3b820: the continues left (the Options' Continue; Infinity with Free Play, DAT_00a3b830 = 1) — kept across
    * a run's chapters. */
   credits?: { left: number };
+  /** Boss mode's run (objects/boss-mode.ts), with gameMode 4. */
+  bossMode?: import('../objects/boss-mode.ts').BossModeState;
   /** The save's settings (the Options screen: DAT_00a3c1e0 …). */
   settings?: import('../objects/options.ts').GameSettings;
   /** The scene light (set 0) set this frame (the title card: FUN_0046d810 / FUN_00451410) — applied after the updates. */
