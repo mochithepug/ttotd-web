@@ -47,10 +47,12 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 
 ## Doubts
 
-1. The boat's flag 0xe0 (DAT_00a397a0) read as the event flag array's entry 0xe0, as flag 0xf0 is DAT_00a397b0.
+1. (Answered) The boat's flag 0xe0: DAT_00a397a0 = 0xa396c0 + 0xe0 — event flag 0xe0, as read.
 2. (Answered) The boat's flag 0x400000 (set at the burst) is copied into the shot list (`FUN_0040f8c0`, entry +4),
    but nothing reads that copy back (the shot tests FUN_0040ed70 … FUN_00410230 read the object's own flags) — no effect.
-3. A riding zombie's / citizen's angles when they leave the boat: FUN_0040c140's angles fitted numerically (anglesXZY).
+3. (Fixed 2026-12-17) A riding zombie's / citizen's angles when they leave the boat: FUN_0040c140 is now ported
+   exactly from the disassembly (anglesXZY: FUN_0040be60's x / z from the up vector, then y from the forward vector
+   turned back by rotZ(−z) · rotX(−x)) instead of a numerical fit.
 4. (Fixed) A rider's jump turn now runs on its take-off frame too, as in the exe: the target in the boat's frame,
    the rider already out of it.
 5. (Answered) The creatures' pose order: the exe sets rig order 5 (+0x200) — the port's default order (core/rig.ts
@@ -61,14 +63,15 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 8. (Kind 43's burst — and every prop's shot burst, FUN_00459600 / FUN_00459e90 — is now ported: effects.ts
    HitBurst.) Hp 11's collision mesh (record +8) is never registered by its task — nothing to port; hp 10's
    FUN_00454970 passes the largest of its scales to the empty FUN_00403090 — nothing either.
-9. The boss's mode (DAT_005f1a01) is set only for blocks 0xb / 0xd; the retries 15 / 17 keep the last one — taken as
-   0 / 1 (they replay 11 / 13's places).
-10. The voices @005976ec are taken for Stage 3 (DAT_00a10c08 == 2), @00597708 otherwise.
-11. A head's word box anchor: the last joint's origin (the exe: that joint record's +0x7c point in view space); the
-    attacking head's shared aim point eases to the head joint's origin.
-12. The last form's body: each joint's yaw = atan2(dx, dz)·65536/2π + 0x4000 less the parents' (the operand order is
-    read from the decompile, not checked); in a lunge joint 1 eases to −0x4000 − a (a sixth a frame) but is set to
-    a − 0x4000 on lunge 4 of mode 0, as written.
+9. (Answered) The boss's mode (DAT_005f1a01, FUN_004035e0) is set for blocks 2 / 0xb / 0xd only (Boss mode: block ≠
+   0xf); 15 / 17 keep the global from the block they retry — 11 → 0, 13 → 1, as the port takes them.
+10. (Answered) FUN_004041a0: Stage 3 (DAT_00a10c08 == 2) plays @005976ec, other stages @00597708 — as ported.
+11. (Fixed 2026-12-17) A head's word box anchor: the last joint record's +0x7c, its sphere centre — the offset
+    @004ef874[skeleton][joint − 1] in the joint's frame: (2.15, 0, 0) on the big head (skeleton 0x48), 0 on the small
+    ones. The attacking head's shared aim point eases to the head joint's origin.
+12. (Answered) The last form's body: each joint's yaw = atan2(dx, dz) · 65536/2π + 0x4000 less the parents' — the
+    disassembly's FPATAN (ST1 = dx, ST0 = dz @405ee0) confirms the order. In a lunge joint 1 eases to −0x4000 − a (a
+    sixth a frame) but is set to a − 0x4000 on lunge 4 of mode 0, as written.
 13. The last form drives the camera through cameraOverride (eye from its camera path, yaw / pitch its own) — the port
     shows it a frame later than the exe, whose fight camera state 6 does nothing that frame.
 14. (Answered) The question line's fit FUN_004b0ff0 sets the line's +0x18 / +0x1c, which its caller FUN_004b1030

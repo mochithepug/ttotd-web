@@ -383,7 +383,10 @@ export class Boss3Head implements GameObject, WordOwner {
     }
     // +0x100: its position, or (states 5 / 6) the shared point moving to its head
     this.worldAnchor = [...this.place.pos];
-    const last = this.jointWorld(this.nJ - 1);
+    // the box's anchor: the last joint record's +0x7c — its sphere centre, the offset @004ef874[0x48 / 0x49][joint − 1]
+    // in the joint's frame: (2.15, 0, 0) for the big head's last joints, 0 for the small heads'
+    const lm = this.rig.joints[this.nJ - 1]?.matrix;
+    const last = lm && this.big ? (transformPoint(lm, [f32(2.15), 0, 0]) as Vec3) : this.jointWorld(this.nJ - 1);
     if (this.extraOn) this.anchor = transformPoint(w.view, last) as Vec3;
     if (this.state === 5 || this.state === 6) {
       const hd = this.jointWorld(this.headJ), a = s.aim;

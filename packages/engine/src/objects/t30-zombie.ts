@@ -2655,20 +2655,20 @@ export function zombieVoice(w: World, skeleton: number, kind: number) {
   }
 }
 
-/** FUN_0040c140: the angles (x, y, z) that rebuild `m`'s rotation in the order rotX · rotZ · rotY (fitted). */
+/**
+ * FUN_0040c140: the angles (x, y, z) that rebuild `m`'s rotation in the order rotX · rotZ · rotY (read from the
+ * disassembly): up = m·(0, 1, 0) → FUN_0040be60: x = trunc(atan2(up.z, up.y) · 65536 / 2π) (16-bit), d = up.y / cos x
+ * (up.z / sin x when (x + 0x2000) & 0x4000), z = −trunc(atan2(up.x, d) · …); then the forward m·(0, 0, 1) turned by
+ * rotZ(−z) · rotX(−x): y = trunc(atan2(g.x, g.z) · …).
+ */
 export function anglesXZY(m: Mat4): [number, number, number] {
-  const S = 65536 / (2 * Math.PI);
-  const up = transformDir(m, [0, 1, 0]), fw = transformDir(m, [0, 0, 1]);
-  const build = (a: [number, number, number]) => rotateYLocal(rotateZLocal(rotateXLocal(identity(), a[0]), a[2]), a[1]);
-  let best: [number, number, number] = [0, 0, 0], err = Infinity;
-  for (const sx of [1, -1]) for (const sz of [1, -1]) for (const sy of [1, -1]) {
-    const ax = Math.round(Math.atan2(sx * up[2]!, up[1]!) * S), az = Math.round(Math.atan2(sz * up[0]!, Math.hypot(up[1]!, up[2]!)) * S);
-    const g = transformDir(invert(rotateZLocal(rotateXLocal(identity(), ax), az)), fw);
-    const ay = Math.round(Math.atan2(sy * g[0]!, g[2]!) * S);
-    const r = build([ax, ay, az]);
-    let e = 0;
-    for (let k = 0; k < 12; k++) if (k % 4 !== 3) e += Math.abs(r[k]! - m[k]!);
-    if (e < err) [err, best] = [e, [ax & 0xffff, ay & 0xffff, az & 0xffff]];
-  }
-  return best;
+  const C = 10430.378350470453, s16 = (v: number) => (Math.trunc(v) << 16) >> 16;
+  const up = transformDir(m, [0, 1, 0]).map(Math.fround), fw = transformDir(m, [0, 0, 1]).map(Math.fround);
+  const ax = s16(Math.atan2(up[2]!, up[1]!) * C);
+  const t = ax / C;
+  const d = (ax + 0x2000) & 0x4000 ? up[2]! / Math.sin(t) : up[1]! / Math.cos(t);
+  const az = -s16(Math.atan2(up[0]!, d) * C);
+  const g = transformDir(rotateXLocal(rotateZLocal(identity(), -az & 0xffff), -ax & 0xffff), fw);
+  const ay = s16(Math.atan2(g[0]!, g[2]!) * C);
+  return [ax & 0xffff, ay & 0xffff, az & 0xffff];
 }
