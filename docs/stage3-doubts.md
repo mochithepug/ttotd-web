@@ -51,7 +51,8 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 2. (Answered) The boat's flag 0x400000 (set at the burst) is copied into the shot list (`FUN_0040f8c0`, entry +4),
    but nothing reads that copy back (the shot tests FUN_0040ed70 … FUN_00410230 read the object's own flags) — no effect.
 3. A riding zombie's / citizen's angles when they leave the boat: FUN_0040c140's angles fitted numerically (anglesXZY).
-4. A rider's jump turn uses the boat's frame in the exe even on its take-off frame; here the turn stops then.
+4. (Fixed) A rider's jump turn now runs on its take-off frame too, as in the exe: the target in the boat's frame,
+   the rider already out of it.
 5. (Answered) The creatures' pose order: the exe sets rig order 5 (+0x200) — the port's default order (core/rig.ts
    `order = 5`: rotZ, rotY, rotX), so they are posed as in the exe.
 6. Two players are not ported: the creatures take one player (kind 0's hp > 4 skipped, kind 2 at most 4).

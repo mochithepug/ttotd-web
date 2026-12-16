@@ -1275,6 +1275,8 @@ export class Zombie implements GameObject, WordOwner {
         this.flags |= 0x2000;
         return;
       case 1: {
+        // the target in the ride's frame — the exe takes it so even on the take-off frame, after moving out of it
+        const e = this.ride ? this.toRide([d.x, (w.player ?? w.eye)[1]!, d.z]) : [d.x, 0, d.z];
         if (r.frame === d.off) {
           this.leaveRide();
           this.flags2 = ((this.flags2 & 0xdffeffff) | 0x4000) >>> 0;
@@ -1283,10 +1285,9 @@ export class Zombie implements GameObject, WordOwner {
           this.vel = [f32((d.x - this.place.pos[0]) / f32(t + t)), d.vy, f32((d.z - this.place.pos[2]) / f32(t + t))];
           this.acc = [0, d.g, 0];
           this.state = 2;
-          return;
         }
-        const e = this.ride ? this.toRide([d.x, (w.player ?? w.eye)[1]!, d.z]) : [d.x, 0, d.z];
-        this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - e[0]!, p[2] - e[2]!), 0x68);
+        const q = this.place.pos; // (out of the ride now on the take-off frame)
+        this.place.angles[1] = turnTowards(this.place.angles[1], heading(q[0]! - e[0]!, q[2]! - e[2]!), 0x68);
         return;
       }
       case 2: {
