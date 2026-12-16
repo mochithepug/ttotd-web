@@ -20,6 +20,9 @@
  *   frame; the exe ends past 0x94a but still draws that frame), at the player's cursor pushed to the prop's view depth
  *   (+0x78), facing the camera (FUN_004c27f0 clears the rotation of the view matrix), roll 0, scale 1. The exe then
  *   swaps in the prop's +0x1ac as the world z — not followed (its meaning in the port's props is not pinned down).
+ * HitBurst — `FUN_00459600(prop, (flags & 2) == 0, s)` → task `FUN_00459700`: a shot prop's burst, models 0xe63…0xe71
+ *   (one a frame; the exe ends past 0xe70 but still draws that frame), placed as PropDebris (the cursor at the prop's view depth, facing the
+ *   camera), roll 0, scale s · 1.5 (@004dd568). Eighteen prop kinds' shot reactions (with their hit sounds).
  * ViewFlash — `FUN_0041e0a0(obj + 0x40)` → task `FUN_0041e020`: the impact flash models 0x3a…0x52 (one a frame) at the
  *   object's view-space position (+0x70, taken when made — it stays put on the screen), scale 0.3 (0.15 with
  *   DAT_00a3bb42 = 1, not modelled). The water creatures when shot.
@@ -60,6 +63,7 @@ const DEFAULT_KIND: [number, number, number] = [0x935, 0x935, f32(0.1)];
 export function effectModels(kinds: readonly number[] = [0x46, 0x61, 0x62]): number[] {
   const out = new Set<number>([0xe60]);
   for (let m = 0x936; m <= 0x94b; m++) out.add(m); // PropDebris
+  for (let m = 0xe63; m <= 0xe71; m++) out.add(m); // HitBurst
   for (const k of kinds) {
     const [a, b] = KINDS[k] ?? DEFAULT_KIND;
     for (let m = a; m <= b; m++) out.add(m);
@@ -270,6 +274,50 @@ export class PropDebris implements GameObject {
   draw(): DrawItem[] {
     return this.items;
   }
+}
+
+export class HitBurst implements GameObject {
+  dead?: boolean;
+  private model = 0xe62;
+  private items: DrawItem[] = [];
+  private readonly world: Mat4;
+
+  /** `z`: the world z to put it at (FUN_00459600: the prop's own, +0x1ac), else the cursor ray's. */
+  constructor(w: World, cursor: { x: number; y: number }, depth: number, s: number, z?: number) {
+    const P = w.projScale, d = f32(depth);
+    const view: Vec3 = [-f32((cursor.x * d) / P), -f32((cursor.y * d) / P), d];
+    const inv = invert(w.view);
+    const p = transformPoint(inv, view);
+    const m = inv.slice() as Mat4;
+    m[12] = p[0]!;
+    m[13] = p[1]!;
+    m[14] = z ?? p[2]!;
+    const k = f32(s * 1.5);
+    this.world = scaleLocal(m, k, k, k);
+  }
+
+  update() {
+    if (this.model > 0xe70) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    this.items = [{ model: ++this.model, world: this.world }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_00459600(prop, (flags & 2) == 0, s): the burst at the shooting player's cursor, at the view depth of `at`, then
+ * moved to `at`'s world z (+0x1ac). `ownZ` false: FUN_00459e90's callers (kind 8's crates, kind 24's chain), whose z
+ * (+0x48 / +0x19c) is not pinned down — the cursor ray's is kept.
+ */
+export function hitBurst(w: World, flags: number, at: readonly number[], s: number, ownZ = true) {
+  const c = w.cursors?.[(flags & 2) === 0 ? 1 : 0] ?? w.cursors?.[0];
+  if (c) w.addObject?.(new HitBurst(w, c, transformPoint(w.view, at)[2]!, s, ownZ ? at[2] : undefined));
 }
 
 export class ViewFlash implements GameObject {

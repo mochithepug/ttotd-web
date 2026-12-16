@@ -60,8 +60,8 @@
  *   60  case 0x3c / FUN_00461d50      0x200 (×(0.25, 0.5, 0.25)); shot → it flies (0.3 up, x ±0.5) spinning.
  *   64  case 0x40 / FUN_004620c0      0x1cfd and 0xc5e 18 above it swinging about z (±0x3c a frame).
  *   70 / 71 / 72                      FUN_00459f80 / FUN_00462d90 remove themselves at their first frame.
- * Not ported: the hit statistics (FUN_004581a0), the break bursts (FUN_00459600 / FUN_00459e90), the lights some
- * of them turn.
+ * Shots burst (FUN_00459600 / FUN_00459e90: effects.ts HitBurst). Not ported: the hit statistics (FUN_004581a0),
+ * the lights some of them turn.
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -69,6 +69,7 @@ import { Scenery } from './t41-scenery.ts';
 import { setUpItem, type LifeTime } from './items.ts';
 import type { WordOwner } from './wordbox.ts';
 import { Splash } from './water.ts';
+import { hitBurst } from './effects.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -204,6 +205,7 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
         c.target = { at: p, radius: 2 };
         c.react = (w2) => {
           if (c.flags & 8) {
+            hitBurst(w2, c.flags, p, f32(1.2)); // FUN_0045b680
             c.flags &= ~8;
             w2.sound?.(0xe16a9);
             vy = f32(0.3);
@@ -243,6 +245,7 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
         if (s.flags & 8) {
           s.flags &= ~8;
           w2.sound?.(0xe16a9);
+          hitBurst(w2, s.flags, pos, 1); // FUN_0045bd10
           spinV += 0x400;
         }
         if (spinV > 0x180) spinV -= 0x20;
@@ -435,6 +438,7 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
       s.react = (w2) => {
         if (st === 0 && s.flags & 8) {
           w2.sound?.(0x1116a9);
+          hitBurst(w2, s.flags, p, 1); // FUN_00461d50
           [vy, vz, st] = [f32(0.3), 0.5, 1];
           vx = f32((w2.rand() % 0xb) * f32(0.1) - 0.5);
         } else if (st === 1) {
@@ -503,6 +507,7 @@ function raft(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): Sc
       if (c.flags & 8) {
         c.flags &= ~8;
         w2.sound?.(0x1d16a9);
+        hitBurst(w2, c.flags, c.target!.at, 1, false); // FUN_00459c70 → FUN_00459e90
         falling = true;
       }
       if (falling) {
@@ -614,6 +619,7 @@ function bottle(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): 
       g = f32(-0.02722);
       st = 1;
       sx = (w2.rand() % 0x81) + 0xc0;
+      hitBurst(w2, s.flags, p, f32(0.7)); // FUN_0045ab10
     }
     if (st > 0) {
       if (st === 1) {
@@ -675,6 +681,7 @@ function floats(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
           vy = f32((w2.rand() & 3) * f32(0.1) + 0.5);
         }
         sz = spin(w2);
+        hitBurst(w2, c.flags, p, 1.5); // FUN_0045b010
       }
       if (model === 0xa87 && up !== 0) {
         vy = f32(vy - f32(0.05444));
@@ -733,6 +740,7 @@ function chest(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): W
       w2.route?.(1 - s.hp);
       w2.sound?.(0xf16a9);
       s.flags |= 0x40000000;
+      hitBurst(w2, s.flags, s.at ?? pos, f32(0.75)); // FUN_0045b860
       w2.enemies--;
     }
     if (s.flags & 0x40000000) {
@@ -801,6 +809,7 @@ function chain(rec: SpawnRecord, w: World, pos: Vec3): Scenery {
       if (c.flags & 8) {
         c.flags &= ~8;
         w2.sound?.(0xf16a9);
+        hitBurst(w2, c.flags, c.target!.at, f32(1.25), false); // FUN_0045be90 → FUN_00459e90
         // FUN_0045be90: kicks R = rand % 0x51 − (rand & 1) · 0x180 + 0x98, scaled 1 − 0.25·(i − k) above the link
         // hit, 1 + 0.25·d − 0.09·d² from it down
         const kick = () => {
@@ -939,6 +948,7 @@ function crates(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): 
         s.flags &= ~8;
         st = 3;
         w2.sound?.(0x1d16a9);
+        hitBurst(w2, s.flags, p, 1.5); // FUN_0045e250
         if (k === 0 && boxes[1] && !boxes[1].dead) boxes[1].tip?.(w2);
         if (k === which) {
           void group; // the item (objects/items.ts) is not dropped from this crate yet
@@ -1062,6 +1072,7 @@ function pot(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): Sce
     if (s.flags & 8) {
       s.flags &= ~8;
       w2.sound?.(0x1516a9);
+      hitBurst(w2, s.flags, pos, 1); // FUN_00460c70
       vx = (1 - 2 * (w2.rand() & 1)) * ((w2.rand() % 0x101) + 0x100);
       vz = (1 - 2 * (w2.rand() & 1)) * ((w2.rand() % 0x101) + 0x100);
     }

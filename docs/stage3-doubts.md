@@ -56,7 +56,8 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
 6. Two players are not ported: the creatures take one player (kind 0's hp > 4 skipped, kind 2 at most 4).
 7. A debug start at block 2 skips its entry 0, whose flag 0x15 entry 3 waits for — block 2 stalls when started there
    directly (not in play through the route).
-8. Kind 43's burst (`FUN_00459600`) and hp 11's collision mesh (record +8; its task registers nothing) are not
+8. (Kind 43's burst — and every prop's shot burst, FUN_00459600 / FUN_00459e90 — is now ported: effects.ts
+   HitBurst.) Hp 11's collision mesh (record +8; its task registers nothing) are not
    ported; hp 10's FUN_00454970 (called with its scale) is not read.
 9. The boss's mode (DAT_005f1a01) is set only for blocks 0xb / 0xd; the retries 15 / 17 keep the last one — taken as
    0 / 1 (they replay 11 / 13's places).
@@ -68,4 +69,6 @@ Stage 3: `evt/st3evtbl.bin` (18 blocks), cameras `cp_st3` / `op_st3`. Dev start:
     a − 0x4000 on lunge 4 of mode 0, as written.
 13. The last form drives the camera through cameraOverride (eye from its camera path, yaw / pitch its own) — the port
     shows it a frame later than the exe, whose fight camera state 6 does nothing that frame.
-14. The question line's place: FUN_004b0ff0's fit is not read; the panel 0x97b is drawn centred at (320, 360) under it.
+14. (Answered) The question line's fit FUN_004b0ff0 sets the line's +0x18 / +0x1c, which its caller FUN_004b1030
+    overwrites with 1.0 at once — it has no effect. The panel is sprite 0x97b centred at (320, 360) (FUN_00493cb0, z
+    31), as drawn.

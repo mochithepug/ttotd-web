@@ -14,12 +14,12 @@
  *                                  after the first (+0x34 | 0x40000000).
  *   59  case 0x3b / FUN_00461c70   nothing drawn: a shot sphere of radius skeleton byte · 0.1 at its place; a shot on it
  *                                  plays 0xe16a9 (and the burst); gone after hp script changes.
- * Not ported: the burst (`FUN_00459600`).
+ * Shots burst (`FUN_00459600`, effects.ts HitBurst).
  */
 import { identity, poseProp, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { statsOf } from '../core/stats.ts';
-import { PropDebris } from './effects.ts';
+import { PropDebris, hitBurst } from './effects.ts';
 import { boxBroken, outlived, setUpItem, type LifeTime } from './items.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
@@ -138,6 +138,7 @@ export class FloatingBox implements GameObject, WordOwner {
       this.flags &= ~8;
       if (this.frame === 0) {
         w.sound?.(this.pe.u32(0x005b5b14 + this.sub * 12));
+        hitBurst(w, this.flags, this.pos, 1.5); // FUN_00459600(obj, …, 1.5)
         const st = statsOf(w, (this.flags & 2) === 0 ? 1 : 0);
         st.shots = Math.min(0x7fff, st.shots + 1); // FUN_004581a0
         if (this.type === 0 && this.model === 0x1a9c) {
@@ -224,6 +225,7 @@ export class ShotSphere implements GameObject {
     if (this.flags & 8) {
       this.flags &= ~8;
       w.sound?.(0xe16a9);
+      hitBurst(w, this.flags, this.pos, 1); // FUN_00461c70
     }
     this.flags = (this.flags & 0xfffffff9) >>> 0;
   }

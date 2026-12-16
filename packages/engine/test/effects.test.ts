@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { identity } from '@ttotd/formats';
 import { CrtRand } from '../src/core/rand.ts';
 import { BloodPool } from '../src/objects/blood-pool.ts';
-import { FlyingHead, GroundEffect, ViewFlash, WaterRing, WaterSplash } from '../src/objects/effects.ts';
+import { FlyingHead, GroundEffect, HitBurst, hitBurst, ViewFlash, WaterRing, WaterSplash } from '../src/objects/effects.ts';
 import type { GameObject, World } from '../src/core/object.ts';
 
 function fakeWorld(): { w: World; added: GameObject[] } {
@@ -29,6 +29,29 @@ describe('effects (objects/effects.ts)', () => {
     }
     expect(models).toEqual(Array.from({ length: 0xa2 - 0x94 + 1 }, (_, i) => 0x94 + i));
     expect(e.dead).toBe(true);
+  });
+
+  it('hit burst (FUN_00459600 → FUN_00459700): models 0xe63…0xe71 at the cursor, prop depth and z, scale s · 1.5', () => {
+    const { w, added } = fakeWorld();
+    Object.assign(w, { projScale: 100, cursors: [{ x: 10, y: -20 }] });
+    hitBurst(w, 0, [3, 4, -50], 0.75);
+    const b = added[0] as HitBurst;
+    expect(b).toBeInstanceOf(HitBurst);
+    const models: number[] = [];
+    let world: Float32Array | undefined;
+    for (let f = 0; f < 40 && !b.dead; f++) {
+      b.update();
+      for (const d of b.draw()) {
+        models.push(d.model);
+        world = d.world;
+      }
+    }
+    expect(models).toEqual(Array.from({ length: 0xe71 - 0xe63 + 1 }, (_, i) => 0xe63 + i));
+    // identity view: x = −cursor.x · d / P, y = −cursor.y · d / P at d = −50; z the prop's; scale 1.125
+    expect(world![12]).toBeCloseTo(5);
+    expect(world![13]).toBeCloseTo(-10);
+    expect(world![14]).toBeCloseTo(-50);
+    expect(world![0]).toBeCloseTo(1.125);
   });
 
   it('water ring (FUN_004458e0 → FUN_004459a0): model 0xe60 for 60 frames, fading', () => {

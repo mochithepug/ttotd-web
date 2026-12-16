@@ -36,6 +36,7 @@ import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transfo
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { outlived, type LifeTime } from './items.ts';
 import type { ShotTarget } from '../core/shot.ts';
+import { hitBurst } from './effects.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -174,6 +175,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         if (s.flags & 8) {
           s.flags &= ~8;
           w2.sound?.(0xe16a9);
+          hitBurst(w2, s.flags, pos, 1.5);
         }
       };
       return s;
@@ -202,6 +204,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         c.react = (w2) => {
           if (c.flags & 8 && st.state === 0) {
             w2.sound?.(0x1d16a9); // FUN_0045e8e0
+            hitBurst(w2, c.flags, pos, f32(0.7));
             st.model = 0x127f;
             st.state = 1;
             st.vy = 0.75;
@@ -287,6 +290,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
           }
           if (c.flags & 8 && st.state === 0) {
             w2.sound?.(0x1d16a9); // FUN_0045ee20
+            hitBurst(w2, c.flags, [v[0]!, v[1]!, v[2]!], 1);
             st.state = 1;
             st.t = 0;
           }
@@ -335,6 +339,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
           st.open = true;
           st.v1 = 0x200;
           w2.sound?.(0xe16a9); // FUN_0045f760: the shot
+          hitBurst(w2, s.flags, pos, f32(1.2));
         }
         if (st.open) {
           if (st.a1 < 0x3800) {
@@ -379,6 +384,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         c.react = (w2) => {
           if (c.breakFrame === 0 && c.flags & 8) {
             w2.sound?.(0x1a16a9); // FUN_0045fe90
+            hitBurst(w2, c.flags, p, 1.5);
             c.breakFrame = 1;
             c.flags &= ~8;
           }
@@ -468,6 +474,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
             if (c.flags & 8) {
               c.flags &= ~8;
               w2.sound?.(0x1116a9); // FUN_004622d0
+              hitBurst(w2, c.flags, p, 1);
               v = (w2.rand() % 0x201) + 0x600;
             }
             const k = w2.shake ?? 0;

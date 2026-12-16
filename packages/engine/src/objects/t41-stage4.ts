@@ -14,13 +14,14 @@
  *       running state +0x198, which would step the time 1 a frame — sound 0x371ba9 at 70, done at 105) · rotZ · rotY · rotX
  *       (the path's angles); registered for the shot (radius 12, FUN_00454d30 case 0x49) at y + 8; gone after the
  *       record's hp script entries (3) or in the demo.
- * Not ported: kind 56's burst (FUN_00459600).
+ * Kind 56's shot also bursts (FUN_00459600, effects.ts HitBurst).
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { statsOf } from '../core/stats.ts';
 import type { ShotTarget } from '../core/shot.ts';
 import { outlived, type LifeTime } from './items.ts';
+import { hitBurst } from './effects.ts';
 import type { WordOwner } from './wordbox.ts';
 
 type Vec3 = [number, number, number];
@@ -93,6 +94,7 @@ export class HangingProp implements GameObject, WordOwner {
       const st = statsOf(w, (this.flags & 2) === 0 ? 1 : 0);
       st.shots = Math.min(0x7fff, st.shots + 1); // FUN_004581a0
       w.sound?.(0xf16a9);
+      hitBurst(w, this.flags, this.pos, f32(0.75)); // FUN_004615f0
       this.flags = (this.flags | 0x40000000) >>> 0;
       this.swing = 0;
     }

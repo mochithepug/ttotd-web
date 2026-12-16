@@ -14,13 +14,13 @@
  * Draw: translate(pos), rotY(yaw); intact fixed model (+0.8 up unless 0x1a9c) or the prop skeleton; the round
  * shadow 0x110d (sub-types 0, 3, 6, 7, 10, 11: scale 10) / 0x110e (4, 5: scale 8) at the default floor + 0.2.
  * The word box anchor: the view position of (x, y + height, z) while intact.
- * Not ported: the break sound / burst effect (FUN_00459600: models 0xe62–0xe70), the shake (+0x2c8, never set for
+ * The break also bursts (FUN_00459600, effects.ts HitBurst). Not ported: the shake (+0x2c8, never set for
  * these), statistics, game modes other than 0.
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, transformPoint, poseProp, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { boxBroken, itemState, outlived, setUpItem, type LifeTime } from './items.ts';
-import { PropDebris } from './effects.ts';
+import { PropDebris, hitBurst } from './effects.ts';
 import { anglesFromMatrix } from '../core/angles.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
@@ -84,6 +84,7 @@ export class Breakable implements GameObject, WordOwner {
     if ((w.camPath === 0x39 && w.camTime === 0x14a) || (w.camPath === 0x3f && w.camTime === 0x96)) return this.remove();
     if (this.frame === 0 && this.flags & 8) {
       this.frame = 1;
+      hitBurst(w, this.flags, this.pos, 1.5); // FUN_00459600(obj, …, 1.5)
       this.flags &= ~8;
       w.sound?.(this.pe.u32(0x005b5b14 + this.sub * 12)); // FUN_004590c0: @005b5b10[sub] +4, the break
       boxBroken(w, this.pe, this.group, this.pos, { hp: this.hp, scene: this.life.scene, count: this.life.count });

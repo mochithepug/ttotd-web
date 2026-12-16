@@ -57,5 +57,5 @@ describe.skipIf(!dir)('sounds (formats/sound.ts, real data)', () => {
       return r?.kind !== 'stop' && r?.kind !== 'stopLoop' && !(r && have.has(r.path.toLowerCase()));
     });
     expect(bad.map((x) => x.toString(16))).toEqual([]);
-  });
+  }, 60000); // six blocks played: slow when the whole suite runs at once
 });
