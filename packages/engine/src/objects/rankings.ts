@@ -97,6 +97,12 @@ export class RankingsScreen {
     this.L = new LayoutPainter(pe);
   }
 
+  /** FUN_004a22b0(n, 1): open book n (2 … 7) at once, as Drill mode's exit card does with 7. */
+  openBook(n: number) {
+    this.state = n;
+    this.phase = this.n = this.page = 0;
+  }
+
   /** One frame: `w` takes the sprites (sprites2d) and the book (viewItems). */
   step(w: World, input: RankingsInput) {
     w.sprites2d = [];

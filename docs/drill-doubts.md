@@ -146,11 +146,14 @@ Blocks start at their entry 0. All thirteen drills are ported.
 
 ## Not ported yet
 
-- Type 0x2b (a flickering light, `FUN_004259f0` → `FUN_00425a40`, the Final Exam's block 3) — not drawn.
+- ~~Type 0x2b (a flickering light, `FUN_004259f0` → `FUN_00425a40`, the Final Exam's block 3)~~ — ported since
+  (objects/t2b-light.ts, hp 0: the second light set's flickering point light).
 - "DRILL IS OVER!"'s thrown item 0x207e (behaviour 6) — no such item met in the drills yet.
 - Holding Left / Right on the select (`FUN_004a6830`: a move every 60 frames held) — the browser's key repeat moves
   instead.
-- The exit card's fade (`FUN_004a22b0(7, 1)` / `FUN_004a2320`).
+- ~~The exit card's fade~~ — ported 2026-12-17: the exit card (`FUN_004a6c80`) opens the drills' ranking book
+  (`FUN_004a22b0(7, 1)` / `FUN_004a2320(7)`, objects/rankings.ts — Left / Right turn it, Esc closes it), then the mode
+  is left. (The stage behind it is not drawn while the book is up — the port draws books with the scene off.)
 - Zombies' hit callback in Drill mode (`FUN_00441d80`: +0x4bc = `FUN_00442ba0` instead of `FUN_00442bc0`) — not read.
 - `FUN_00445700` (a voice counter) in the ending.
 

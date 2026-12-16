@@ -56,6 +56,7 @@ import { restartAttackTimer } from '../core/player.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { statsOf, worstKeys } from '../core/stats.ts';
 import { drawBook } from './book.ts';
+import { RankingsScreen } from './rankings.ts';
 import { LayoutPainter } from './layout-painter.ts';
 import { NameEntry } from './name-entry.ts';
 import type { Sprite2D } from './training.ts';
@@ -295,8 +296,20 @@ export class DrillTask implements GameObject {
       w.sound?.(0x121a9);
       st.place = this.cursor;
       st.save?.();
-      // FUN_004a6c80: the exit card fades out (FUN_004a22b0(7, 1), not ported) and leaves the mode
-      if (chosen === EXIT) st.exit = 'modes';
+      // FUN_004a6c80: the exit card opens the drills' ranking book (FUN_004a22b0(7, 1) / FUN_004a2320(7)); once it
+      // is closed, the mode is left (FUN_004a22f0, DAT_00a3baa8 = 1)
+      if (chosen === EXIT) {
+        const book = new RankingsScreen(this.pe, { scores: () => [], evaluations: () => [], stageTop: () => [], bossTimes: () => [], drills: () => st.records });
+        book.openBook(7);
+        this.step = (w2) => {
+          w2.sceneOff = true;
+          book.step(w2, { left: w2.key === 'ArrowLeft', right: w2.key === 'ArrowRight', esc: w2.key === 'Escape', enter: w2.enter });
+          if (book.state === 1) {
+            w2.viewItems = undefined;
+            st.exit = 'modes';
+          }
+        };
+      }
       else {
         statsOf(w).shots = 0; // FUN_004aa910: the player's counters cleared
         st.startBlock = drillBlock(this.pe, chosen);
