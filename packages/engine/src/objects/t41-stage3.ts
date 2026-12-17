@@ -155,7 +155,7 @@ export class FloatingBox implements GameObject, WordOwner {
         }
       }
       this.flags = (this.flags | 0x40000000) >>> 0;
-      boxBroken(w, this.pe, this.group, [...this.pos], { ...this.life });
+      boxBroken(w, this.pe, this.group, [...this.pos], { ...this.life }, this.flags);
     }
     this.flags = (this.flags & 0xfffffff9) >>> 0;
     if (this.frame > 0 && ++this.frame > w.motions.frames(this.motion) - 2 && this.group === 0) return this.remove();

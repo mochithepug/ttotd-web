@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -369,10 +369,18 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     showVol();
     vol.blur(); // Enter skips scenes: keep the keys away from the button
   };
+  // (the world is made below; the script reads the players through it once it exists)
+  let worldRef: World | undefined;
   const player = new EventPlayer(ef, {
     sound: (id) => sound.play(id),
     rules: readBlockRules(a.pe, stage - 1, 64, ef.blocks().length),
-    dialogue: (id) => readDialogue(a.pe, id, 0) ?? readDialogue(a.pe, id, 2),
+    // FUN_004239a0: the variant by the players in (DAT_00a39540: 0 James, 1 Gary, 2 both)
+    dialogue: (id) => {
+      const v = worldRef ? Math.max(0, playersIn(worldRef)) : 0;
+      return readDialogue(a.pe, id, v) ?? readDialogue(a.pe, id, 0) ?? readDialogue(a.pe, id, 2);
+    },
+    players: () => (worldRef ? gameCount(worldRef) : 1),
+    playing: () => (worldRef ? playerCount(worldRef) : 1),
     common,
     holdFrames: Infinity, // the fight camera finishes by endFight() (FUN_0040cda0's rule)
     enemyCounts: () => ({ enemies: game?.world.enemies ?? 0, attackers: game?.world.attackers ?? 0, civilians: game?.world.civilians ?? 0, aims: game?.world.aims?.length ?? 0, camAimed: game?.world.fightCamAimed ?? false }),
@@ -528,6 +536,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     say: (id) => player.say(id, 'civilian: '),
     route: (n) => player.setRoute(n),
   };
+  worldRef = world;
+
   // Word files the stage's script can ask for (event op 0x61: groups 0 and 2), decoded up front — and the bosses' own:
   // Stage 3's quiz (group 3, FUN_00405190), Stage 4's chain (group 6, FUN_0048c1a0), Stage 6's last phase (group 8,
   // FUN_00415910)
@@ -1927,7 +1937,7 @@ function draw(g: Game) {
       };
       const sprite = pe.i32(0x00597a7c + msg.item * 4), model = pe.i32(0x00597ad4 + msg.item * 4);
       if (sprite) quad(sprite, 320, 362 + msg.y);
-      if (msg.extra) quad(msg.extra, 176, 362 + msg.y);
+      if (msg.extra) quad(msg.extra, msg.extra === 0xbea ? 464 : 176, 362 + msg.y); // (player 2's 0xbea at x 464)
       const m = model ? modelCache.get(model) : undefined;
       if (model && m === undefined) void loadModel(assets!.assets, model);
       if (m) {

@@ -5,6 +5,7 @@
  * and rank (core/player.ts), then FUN_0040cda0's fight-end rule. Drawing, the sky and the letterbox stay with the
  * caller.
  */
+import { playerCount } from './two-players.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, translateLocal, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
@@ -338,7 +339,8 @@ export class FrameStepper {
     p.holdWaits = !anyonePlaying(w);
     // FUN_00452a30 / FUN_00452b60: moving fights pause while the shake is on (DAT_00a3b84c), except on screens 5 / 9 / 10
     // / 11 (FUN_0047ed90)
-    p.shaking = this.shakeTimer > 0 && ![5, 9, 10, 11].includes(w.screen ?? 6);
+    // — and while nobody is playing (DAT_00a3b840 = 0: everyone at the continue countdown)
+    p.shaking = ![5, 9, 10, 11].includes(w.screen ?? 6) && (this.shakeTimer > 0 || playerCount(w) === 0);
     p.step();
     this.updateCamera();
     const b = this.body;

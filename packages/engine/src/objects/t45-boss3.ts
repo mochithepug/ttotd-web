@@ -496,7 +496,7 @@ export class Boss3Head implements GameObject, WordOwner {
       this.t = 0;
       s.phase = 2;
       w.bossBar = 0;
-      addPoints(statsOf(w, 0), 700); // FUN_00484c40(0 / 1, 700, 0)
+      for (const q of [0, 1]) if (w.players?.[q] || q === 0) addPoints(statsOf(w, q), 700); // both players' blocks // FUN_00484c40(0 / 1, 700, 0)
     } else {
       if (this.chosen >= 0) {
         if (s.attacking > 0) s.attacking--;

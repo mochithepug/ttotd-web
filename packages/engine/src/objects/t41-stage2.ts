@@ -958,7 +958,7 @@ function crates(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): 
         w2.sound?.(0x1d16a9);
         hitBurst(w2, s.flags, p, 1.5); // FUN_0045e250
         if (k === 0 && boxes[1] && !boxes[1].dead) boxes[1].tip?.(w2);
-        boxBroken(w2, pe, groups[k]!, [p[0], rest, p[2]], { hp: rec.hp, scene: w2.scene ?? 0, count: -1 });
+        boxBroken(w2, pe, groups[k]!, [p[0], rest, p[2]], { hp: rec.hp, scene: w2.scene ?? 0, count: -1 }, s.flags);
       }
       if (st === 1) {
         vy = f32(vy - f32(0.02722));

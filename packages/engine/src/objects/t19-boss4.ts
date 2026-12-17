@@ -245,7 +245,7 @@ export class Stage4Boss implements GameObject {
         w.bossBar = 0;
         this.flags = ((this.flags & ~0x2000) | 0x4000100) >>> 0;
         w.attackers--;
-        addPoints(statsOf(w, 0), 900); // FUN_00484c40(0 / 1, 900, 0)
+        for (const q of [0, 1]) if (w.players?.[q] || q === 0) addPoints(statsOf(w, q), 900); // both players' blocks // FUN_00484c40(0 / 1, 900, 0)
       } else {
         w.bossBar = this.hp / this.maxHp;
         if (this.hp <= this.threshold) this.flags = (this.flags & ~0x2000) >>> 0;

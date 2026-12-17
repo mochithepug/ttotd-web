@@ -68,23 +68,33 @@ export function setUpItem(w: World, pe: PeImage, item: number, angleX: number, s
 
 /** A broken box of item group `group`: counts down, and at 0 releases the item at `pos`. */
 /** True when the group's item came out (its counter reached 0). */
-export function boxBroken(w: World, pe: PeImage, group: number, pos: Vec3, lifetime: LifeTime): boolean {
+export function boxBroken(w: World, pe: PeImage, group: number, pos: Vec3, lifetime: LifeTime, hitFlags = 2): boolean {
   if (group <= 0) return false;
   const s = itemState(w);
   if (--s.counts[group]! !== 0) return false;
-  release(w, pe, group, pos, lifetime);
+  release(w, pe, group, pos, lifetime, hitFlags);
   return true;
 }
 
+/**
+ * FUN_00463bf0 / FUN_00463eb0: whose item it is, from the box's hit bits (+0x34, passed on to the item): 2 player 1,
+ * 4 player 2, both → one of them at random; none → player 1.
+ */
+export function itemPlayer(w: World, hitFlags: number): number {
+  const a = hitFlags & 2, b = hitFlags & 4;
+  if (a && b) return w.rand() & 1;
+  return b ? 1 : 0;
+}
+
 /** FUN_00458220. */
-function release(w: World, pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime) {
+function release(w: World, pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime, hitFlags = 2) {
   const s = itemState(w);
   const deck = w.words;
   s.savedRank = deck?.rank ?? 0;
   applyItem(w, item);
-  if (item === 1) w.addObject?.(new LifeUp(w, pos, lifetime));
+  if (item === 1) w.addObject?.(new LifeUp(w, pos, lifetime, hitFlags));
   else {
-    w.addObject?.(new ItemPickup(pe, item, pos, lifetime));
+    w.addObject?.(new ItemPickup(pe, item, pos, lifetime, hitFlags));
     w.itemMessages?.push(item); // FUN_0040b0b0: the item's message (mode 5 has none)
   }
   if (deck) deck.rank = Math.max(0, Math.min(15, deck.rank));
@@ -200,7 +210,10 @@ class LifeUp implements GameObject {
   private readonly life: LifeTime;
   private items: DrawItem[] = [];
 
-  constructor(w: World, pos: Vec3, lifetime: LifeTime) {
+  private readonly hitFlags: number;
+
+  constructor(w: World, pos: Vec3, lifetime: LifeTime, hitFlags = 2) {
+    this.hitFlags = hitFlags;
     this.pos = [pos[0], f32(pos[1] + 1), pos[2]];
     // faces the player (atan2 of the offset from the eye, + 0x8000)
     this.yaw = (toAngle(Math.atan2(pos[0] - w.eye[0], pos[2] - w.eye[2])) + 0x8000) & 0xffff;
@@ -214,8 +227,10 @@ class LifeUp implements GameObject {
     }
     if (this.t === 0) {
       // collected at once (flag 8): FUN_00484aa0 — a life up to DAT_00a11340 = 5 (else +150 points)
-      addLife(w, 0);
-      w.itemMessages?.push(1, 0, 0xbe9); // FUN_0040b270 (player 1: flags 2 → sprite 0xbe9 at (176, 362))
+      const p = itemPlayer(w, this.hitFlags);
+      addLife(w, p);
+      // FUN_0040b270: player 1 flags 2 → sprite 0xbe9 at (176, 362), player 2 flags 4 → 0xbea at (464, 362)
+      w.itemMessages?.push(1, 0, p === 0 ? 0xbe9 : 0xbea);
       this.t = 1;
     }
     if (this.t > 0 && ++this.t > 0x31) {
@@ -275,7 +290,10 @@ class ItemPickup implements GameObject {
   private readonly points: number;
   private items: DrawItem[] = [];
 
-  constructor(pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime) {
+  private readonly hitFlags: number;
+
+  constructor(pe: PeImage, item: number, pos: Vec3, lifetime: LifeTime, hitFlags = 2) {
+    this.hitFlags = hitFlags;
     const e = 0x005b6db8 + item * 12;
     this.item = item;
     this.points = pe.u8(0x005b6ec0 + item);
@@ -294,7 +312,7 @@ class ItemPickup implements GameObject {
     // collected at once (flag 8): its points @005b6ec0[item] (3 → 50, 4 → 100) to the shooter (FUN_00484c40)
     if (this.t === 0) {
       w.sound?.(0x3616a9); // ITEM_22
-      addPoints(statsOf(w, 0), this.points);
+      addPoints(statsOf(w, itemPlayer(w, this.hitFlags)), this.points);
       this.t = 1;
     }
     if (this.t > 0 && ++this.t > 0x31) {

@@ -683,7 +683,7 @@ export class Stage6Boss implements GameObject, WordOwner {
     const hit = this.typed(w);
     if (this.hp < 1) {
       if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // Boss mode: DAT_00a3e7aa = 0, the clock stops
-      addPoints(statsOf(w, 0), 1500); // FUN_00484c40(0 / 1, 0x5dc, 0)
+      for (const q of [0, 1]) if (w.players?.[q] || q === 0) addPoints(statsOf(w, q), 1500); // both players' blocks // FUN_00484c40(0 / 1, 0x5dc, 0)
       this.flags = (this.flags | 0x100) >>> 0;
       this.state = 6;
       this.sub = 0;

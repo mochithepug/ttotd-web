@@ -23,6 +23,7 @@
  * One-player rules only. Not ported: blood and score (FUN_00411df0), voices, groans and other sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
+import { gameCount, playerCount, playersIn, victimPlaying } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -1892,22 +1893,54 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /**
-   * FUN_00444e90, one player: take the player's attack slot if it is free — not while another attack that began off
-   * screen holds the lock (DAT_00a11a78); starting one off screen takes the lock (flags2 0x20000).
+   * FUN_00444e90: the victim — not while another attack that began off screen holds the lock (DAT_00a11a78). One
+   * player in the game (DAT_00a3b844 = 1): that player, if their attack slot is free. Two: with one of them playing
+   * (DAT_00a3b840 = 1) a random one whose slot is free; with this the only enemy (DAT_00a39546 = 1) a random one, none
+   * if their slot is taken; else by the side of the screen (FUN_00437020: the right → player 2) or, from the left,
+   * player 1 if free. The victim must be playing in a fight (FUN_00437180). Starting off screen takes the lock (flags2
+   * 0x20000).
    */
   private requestAttack(w: World): boolean {
     this.victim = -1;
     if ((w.attackTimer ?? 0) !== 0) return false; // FUN_004b14c0: the attack timer has not run out
     if (w.lesson) return false; // Tutorial mode: no player has joined (DAT_00a3b844 = 0) — no victim
     if (w.attackLock) return false;
-    if (w.attackSlots[0]) return false;
-    this.victim = 0; // FUN_00437180: the player is in the fight
+    const slots = w.attackSlots;
+    let v = -1;
+    const joined = gameCount(w);
+    if (joined === 1) {
+      const one = playersIn(w);
+      if (one === 0 && !slots[0]) v = 0;
+      else if (one === 1 && !slots[1]) v = 1;
+    } else if (joined === 2) {
+      if (playerCount(w) === 1) {
+        const r = w.rand() & 1;
+        if (!slots[r]) v = r;
+      } else if (w.enemies === 1) {
+        const r = w.rand() & 1;
+        v = slots[r] ? -1 : r;
+      } else if (this.screenSide(w) !== -1) {
+        if (!slots[1]) v = 1;
+      } else if (!slots[0]) v = 0;
+    }
+    // FUN_00437180: in a fight (camera mode 2), and the victim playing (state 5)
+    if (v !== -1 && !(w.inFight && victimPlaying(w, v))) v = -1;
+    if (v === -1) return false;
+    this.victim = v;
     if (!this.onScreen(w)) {
       this.flags2 |= 0x20000;
       w.attackLock = true;
     }
-    w.attackSlots[0] = 1;
+    slots[v] = 1;
     return true;
+  }
+
+  /** FUN_00437020: the aim point (+0x70 / +0x78, last frame) on the screen's right → 1, else −1. */
+  private screenSide(w: World): number {
+    const a = this.worldAnchor;
+    if (!a) return -1;
+    const v = transformPoint(w.view, [a[0], f32(a[1] - 4), a[2]]);
+    return 0 <= f32(f32(w.projScale * v[0]) / v[2]) ? -1 : 1;
   }
 
   /** FUN_00436fa0: the aim point's view position (+0x70, last frame) within |x| ≤ P/2, |y| ≤ 240 on screen. */

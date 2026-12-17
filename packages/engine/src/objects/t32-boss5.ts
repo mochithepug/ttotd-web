@@ -185,7 +185,7 @@ export class Stage5Boss implements GameObject, WordOwner {
       this.hp -= this.state < 10 ? 15 : 20;
       if (this.hp < 1) {
         this.flags = (this.flags | 0x4000000) >>> 0;
-        addPoints(statsOf(w, 0), 1300); // FUN_00484c40(0 / 1, 0x514, 0)
+        for (const q of [0, 1]) if (w.players?.[q] || q === 0) addPoints(statsOf(w, q), 1300); // both players' blocks // FUN_00484c40(0 / 1, 0x514, 0)
         if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // DAT_00a3e7aa = 0: Boss mode's clock stops
       }
     }

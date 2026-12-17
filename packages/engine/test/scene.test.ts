@@ -1185,7 +1185,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
         if (b) {
           s.type(b.word!.slice(0, 1));
           s.step();
-          typedDuringLock = s.boxes.boxes.some((x) => x.typed > 0);
+          typedDuringLock = s.boxes.boxes.some((x) => x.typed > 0 && x.finish === 0); // (a word finished just before is in its finish)
           continue;
         }
       }

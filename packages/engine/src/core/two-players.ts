@@ -43,17 +43,38 @@ export function typingInPlay(w: World, p: number): boolean {
   return st === 'playing' || st === 'ending';
 }
 
-/** DAT_00a3b840: the players in. */
+/** DAT_00a3b840: the players playing (state 5, or 7 in the ending). */
 export function playerCount(w: World): number {
-  return (w.players ?? []).filter((s) => s.state !== 'over' && s.state !== 'waiting').length;
+  if (!w.players) return 1; // (the tools: one player always)
+  // (FUN_00483770: a player out of lives — state 4, the countdown — is no longer counted)
+  return w.players.filter((s) => (s.state ?? 'playing') === 'playing' || s.state === 'ending').length;
 }
 
-/** DAT_00a39540 (FUN_004842d0): −1 none, 0 player 1 only, 1 player 2 only, 2 both. */
+/**
+ * DAT_00a39540 (FUN_004842d0, from DAT_00a3b840): −1 nobody playing, 0 player 1 only, 1 player 2 only, 2 both. (With
+ * one playing: 0 when player 1 is in state 5 or 7.)
+ */
 export function playersIn(w: World): number {
+  if (!w.players) return 0;
   const on = (p: number) => {
-    const s = w.players?.[p];
-    return !!s && s.state !== 'over' && s.state !== 'waiting';
+    const s = w.players![p];
+    return !!s && ((s.state ?? 'playing') === 'playing' || s.state === 'ending');
   };
-  const a = w.players ? on(0) : true, b = on(1);
-  return a && b ? 2 : a ? 0 : b ? 1 : -1;
+  const n = playerCount(w);
+  return n === 0 ? -1 : n === 2 ? 2 : on(0) ? 0 : 1;
+}
+
+/** DAT_00a3b844: the players in the game — playing or at the continue countdown. */
+export function gameCount(w: World): number {
+  const ps = w.players;
+  if (!ps) return 1;
+  return ps.filter((s) => (s.state ?? 'playing') === 'playing' || s.state === 'continue' || s.state === 'ending').length;
+}
+
+/** FUN_00437180's player test: player `p` playing (state 5; player 1 with no list, or on the demo, always). */
+export function victimPlaying(w: World, p: number): boolean {
+  if (w.screen === 5) return true;
+  const s = w.players?.[p];
+  if (!s) return p === 0 && !w.players;
+  return (s.state ?? 'playing') === 'playing';
 }

@@ -19,6 +19,7 @@
  * The clear (3) gives a bonus item at its frame 0x3c (objects/items.ts challengeBonus: FUN_00467570 / FUN_00454a90).
  * Not ported: sounds, the bonus's HUD message, the other stages' special picks.
  */
+import { playerCount, playersIn, setTypingFlags, typingFlagsOf } from '../core/two-players.ts';
 import type { SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { challengeBonus } from './items.ts';
@@ -93,8 +94,12 @@ export class Challenge implements GameObject {
         if (w.attackers === 0) this.end(w, 3);
       } else this.end(w, 2);
     } else if (this.state === 2 || this.state === 3) {
-      w.typingFlags = (w.typingFlags ?? 0) | 0x20; // FUN_004b2700(p, 0)
-      for (const p of w.players ?? []) p.grace = Math.max(p.grace, 10);
+      // FUN_004b2700(0 / 1, 0): both players' keys ignored; the grace (DAT_00a3b7c8[p] = 10) for the one playing, or both
+      for (const p of [0, 1]) setTypingFlags(w, p, typingFlagsOf(w, p) | 0x20);
+      const one = playerCount(w) === 1 ? playersIn(w) : -1;
+      (w.players ?? []).forEach((p, i) => {
+        if (one === -1 || one === i) p.grace = Math.max(p.grace, 10);
+      });
       ++this.t;
       if (this.state === 3 && this.t === 0x3c && w.pe) challengeBonus(w, w.pe); // stages before 7
       if (this.t === 0xb4) {
@@ -103,10 +108,12 @@ export class Challenge implements GameObject {
       }
     } else if (this.state === 6) {
       // FUN_004b27e0: frames with no target counted (DAT_00839d14); flags 4 | 8 | 0x40 (not 0x40 in mode 5)
-      if (w.targets[0] === -1) this.wait++;
-      w.typingFlags = (w.typingFlags ?? 0) | 0x4c;
+      // FUN_004975e0: for the one playing (DAT_00a3b840 = 1: DAT_00a39540), else player 1
+      const q = playerCount(w) === 1 ? Math.max(0, playersIn(w)) : 0;
+      if (w.targets[q] === -1) this.wait++;
+      setTypingFlags(w, q, typingFlagsOf(w, q) | 0x4c);
       if (this.wait >= 0x3d) {
-        w.typingFlags &= ~(0x4c | 0x20); // FUN_004b27c0, FUN_004b2700(p, 1)
+        for (const p of [0, 1]) setTypingFlags(w, p, typingFlagsOf(w, p) & ~(0x4c | 0x20)); // FUN_004b27c0, FUN_004b2700(p, 1)
         w.enemies--;
         w.challengeHud = undefined;
         this.dead = true;

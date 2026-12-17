@@ -92,7 +92,7 @@ export class Breakable implements GameObject, WordOwner {
       hitBurst(w, this.flags, this.pos, 1.5); // FUN_00459600(obj, …, 1.5)
       this.flags &= ~8;
       w.sound?.(this.pe.u32(0x005b5b14 + this.sub * 12)); // FUN_004590c0: @005b5b10[sub] +4, the break
-      const out = boxBroken(w, this.pe, this.group, this.pos, { hp: this.hp, scene: this.life.scene, count: this.life.count });
+      const out = boxBroken(w, this.pe, this.group, this.pos, { hp: this.hp, scene: this.life.scene, count: this.life.count }, this.flags);
       // FUN_004590c0: in Original mode a sub-type 0xb goes once its item is out
       if (out && this.itemModel !== undefined) return this.remove();
     }
@@ -218,7 +218,7 @@ export class OilDrum implements GameObject, WordOwner {
     if (this.flags & 8) {
       w.sound?.(w.rand() & 1 ? 0x1616a9 : 0x1716a9); // FUN_0045d3b0: the burst by rand & 1 (before the pieces)
       for (let i = 0, side = 1; side > -3; i++, side -= 2) w.addObject?.(new DrumPiece(w, this.pe, this, i, side));
-      boxBroken(w, this.pe, this.group, [this.pos[0], this.floor, this.pos[2]], { ...this.life });
+      boxBroken(w, this.pe, this.group, [this.pos[0], this.floor, this.pos[2]], { ...this.life }, this.flags);
       return this.remove();
     }
     this.flags &= ~6;
@@ -432,7 +432,7 @@ export class StackedBarrel implements GameObject, WordOwner {
       if (this.level === 0) this.breakFrame = 0; // the bottom row plays the break; the others burst
       else w.addObject?.(new BarrelDebris(w, this.pe, this.lastWorld ?? identity()));
       this.hp = this.life.hp;
-      if (this.group > 0) boxBroken(w, this.pe, this.group, [...this.pos], { ...this.life });
+      if (this.group > 0) boxBroken(w, this.pe, this.group, [...this.pos], { ...this.life }, this.flags);
       if (this.breakFrame === 0) return this.breaking(w);
     }
     this.flags = (this.flags & 0xfffffff1) >>> 0;

@@ -65,7 +65,9 @@ export interface EvtPlayerOptions {
   /** Game mode for 0x73 (DAT_00a3e760). */
   gameMode?: number;
   /** Player count (DAT_00a3b844) for the one-/two-player-only commands. */
-  players?: number;
+  players?: number | (() => number);
+  /** DAT_00a3b840 (the players playing), for op 0x12; default `players`. */
+  playing?: () => number;
   /** Continue into the next block when one ends. */
   followBlocks?: boolean;
   /** Op 0x74 (FUN_0044fdc0): whether sound channel n (DAT_00a3bab0[n]: 1 the voice) is still playing. */
@@ -88,7 +90,7 @@ const PRIMED_PROP_TYPES = new Set([0x26, 0x33, 0x41, 0x44]);
 
 export class EventPlayer {
   readonly ef: EventFile;
-  readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound' | 'channelBusy'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound' | 'channelBusy'>;
+  readonly opts: Required<Omit<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound' | 'channelBusy' | 'playing'>> & Pick<EvtPlayerOptions, 'common' | 'enemyCounts' | 'sound' | 'channelBusy' | 'playing'>;
   block = 0;
   scriptIndex = 0;
   /** File offset of the next command, or undefined when the block's scripts are done. */
@@ -371,7 +373,7 @@ export class EventPlayer {
           continue;
         }
         for (const c of cmds) {
-          if (![0x03, 0x09, 0x0a, 0x0b, 0x0c].includes(c.op) || (c.op === 0x03 && this.opts.players !== 1)) continue;
+          if (![0x03, 0x09, 0x0a, 0x0b, 0x0c].includes(c.op) || (c.op === 0x03 && this.playersN() !== 1)) continue;
           let records: SpawnRecord[];
           try {
             records = readSpawnRecords(this.ef, this.opts.common, c.offset);
@@ -390,6 +392,17 @@ export class EventPlayer {
 
   /** Sounds repeating (op 0x39 → task FUN_00423cf0). */
   private repeats: { id: number; left: number; every: number; t: number }[] = [];
+
+  /** DAT_00a3b844: the players in the game (`players`, a number or read each time; default 1). */
+  private playersN(): number {
+    const p = this.opts.players;
+    return typeof p === 'function' ? p() : (p ?? 1);
+  }
+
+  /** DAT_00a3b840: the players playing. */
+  private playingN(): number {
+    return this.opts.playing ? this.opts.playing() : this.playersN();
+  }
 
   /** Show dialogue `id` as a subtitle (event op 0x2D; a civilian's op 0x1D → FUN_004239a0) and play its voice. */
   say(id: number, who = '') {
@@ -900,7 +913,7 @@ export class EventPlayer {
         case 0x6c:
         case 0x6d: {
           // 0x6C / 0x6D queue only with one / two players (DAT_00a3b844)
-          const mine = op === 0x30 || (op === 0x6c && this.opts.players === 1) || (op === 0x6d && this.opts.players === 2);
+          const mine = op === 0x30 || (op === 0x6c && this.playersN() === 1) || (op === 0x6d && this.playersN() === 2);
           if (op === 0x30 && w(1) === 0x21) this.fightCommands++; // FUN_0044f310: DAT_00a11a78 = 0
           if (mine && !this.skipping) {
             const mode = w(1);
@@ -980,7 +993,7 @@ export class EventPlayer {
         case 0x12: {
           // FUN_004203c0 ("ZXAT2"): op 0x0F's attack counts, the first + 1 with two players
           for (let k = 1, i = 0; k < len / 4 && w(k) !== -1 && i < 3; k++, i++) this.attackCounts[i] = w(k);
-          if (this.opts.players === 2) this.attackCounts[0]!++;
+          if (this.playingN() === 2) this.attackCounts[0]!++;
           this.add('other', `attack counts ${this.attackCounts.join(' ')} (op 0x12)`);
           advance();
           break;
@@ -988,7 +1001,7 @@ export class EventPlayer {
         case 0x64:
         case 0x65:
           // FUN_0044fa90 / FUN_0044fab0: op 0x61's word setup only with one / two players (DAT_00a3b844)
-          if ((op === 0x64 ? 1 : 2) === (this.opts.players ?? 1)) {
+          if ((op === 0x64 ? 1 : 2) === this.playersN()) {
             this.words = { group: w(1), budget: w(2), count: this.words.count + 1 };
             this.add('other', `words: group ${w(1)}, time ${w(2)} (op 0x${op.toString(16)})`);
           }
@@ -1106,7 +1119,7 @@ export class EventPlayer {
         case 0x0d: {
           // 0x03 / 0x07 spawn only with one / two players (FUN_0041fdd0 / FUN_0041fe10, DAT_00a3b844); 0x0D
           // (FUN_004201f0) not while a scene is being skipped (DAT_00a11a14)
-          if ((op === 0x03 && this.opts.players !== 1) || (op === 0x07 && this.opts.players !== 2) || (op === 0x0d && this.skipping)) {
+          if ((op === 0x03 && this.playersN() !== 1) || (op === 0x07 && this.playersN() !== 2) || (op === 0x0d && this.skipping)) {
             advance();
             break;
           }
