@@ -723,3 +723,56 @@ lists each verdict). Fixed:
 - **Boss**: a half-typed word is dropped while the daemon waits after a swoop; the "3, 2, 1" sets the words up again;
   the eases end one frame later.
 - **Player**: hits during the continue countdown count (rank −2).
+
+## Since 2026-11-26 (catch-up, written 2026-12-18)
+
+This log stopped at the Stage 1 branch check; the work went on in the commits, `re/notes/` and the
+`docs/*-doubts.md` lists. A summary by area (commits in brackets), with what was learned on the way.
+
+**Stage 1 finished (12-02 … 12-03).** Cut scenes with the real letterbox and the subtitles in the game's font; the
+boss intro (the scroll, G's file `ef2521e`), its life bar from the exe's sprites, phase two's countdown; the results
+screen (`a97325c`), continue / game over (`444d838`), the high-score name entry (`244ac43`); sound in seven passes
+(`215f0ae` … `b87b510`) — the exe's sound tables resolve every request id to a WAV, the scripts' voices to subtitles.
+
+**Front end (12-03).** Play mode and the title (`26bf4d8`), the mode select (`61a7994`), the start-up logos, the
+opening's title card and script, the attract demo (`705164f`). The demo is the stage's script with an automatic typist
+— the same flags the challenge uses.
+
+**Stages 2–6 (12-04 … 12-13).** Each stage: its event blocks audited, the new spawn types ported, the boss decoded in
+`re/notes/` before porting. Stage 2's chase and canal boss (`92777cd`, `b2b9b05`); Stage 3's boats, riders, creatures
+and the quiz boss with its serpent (`96beef0` … `eda9ee7`); Stage 4's lift-riding boss (`47a1dfa`); Stage 5's circling
+boss (`ce8792b`); Stage 6's final boss with its parts and projectiles (`8fb2324`), then the ending (`a4dba54`).
+Learned: the decompiler hides values behind `__ftol` and byte writes through registers — `re/scripts/DisasmAt.java`
+reads the disassembly when a value or a writer seems missing.
+
+**Arcade and the other modes (12-04 … 12-17).** Arcade's chapter select (`5547cd3`), Training (`41effe8`), Tutorial
+(`48ec3c4` … `bb29375`), the 13 drills of Drill mode (`06661a5` … `8612f83`), the final evaluation (`464f587`), the
+chapter title cards per stage (`069317b`), Rankings (`439e452`), the score entry (`d97cbe4`), Original mode with its
+puzzle pieces (`59690dd`), Options (`a8091db`), continues as credits (`3c210ca`), Boss mode (`8bc32a7`).
+
+**Doubts passes (12-16 / 17).** The per-stage doubts lists worked through against the disassembly (`e34a5a2` …
+`9cec277`); `FUN_0040c140` (the Euler angles read back) ported exactly from the disassembly.
+
+**Two players (12-17).** The exe has no local second player — player 2's keys come over the network — but the whole
+game supports two: per-player keys, targets, typing buffers (each player types their own copy of a word; the first to
+finish completes it), lives, HUD sides, the join with Start, the player counts DAT_00a3b840 / DAT_00a3b844 /
+DAT_00a39540 that the objects test (`c3679a8`); victims and hits by the exe's rules for every enemy and boss, items to
+the player whose hit broke the box, the results for two (`4147126` … `711c7bc`). `?p2=bot` plays player 2 locally.
+Notes: `re/notes/two-players.md`.
+
+**The network mode (12-17 / 18).** The exe's DirectPlay lockstep carried over WebRTC with PeerJS's public broker
+(`ecb86a3`): only the inputs cross, both browsers run the game. Learned on the way:
+- anything outside the inputs that feeds the game parts the two copies — the voice wait read from the audio
+  (`5fd8e85`), each browser's own records deciding lives and the name entry (`af2bd44`);
+- a hidden tab gets no animation frames: a worker's timer steps the game there (`71ef6b4`), the animation frames
+  while shown (`da8433d`, smooth);
+- the exe's own network screen drawn from its bitmaps (`726479c`); one's own keys previewed at once (`37e6344`); the
+  input delay adapted to the measured round trip (`108e2fa`); `?fps=on` shows the pictures, steps, delay and round
+  trip (`4b04535`).
+
+**Also.** Stage 3's boat talk: the actors' extra model sets and the stage draw's special cases (`66bd666`); the README
+rewritten for developers (`1122cf6`); the repository published on GitHub (`mochithepug/ttotd-web`).
+
+**State.** Milestones M0–M14 and M16 done (goal.md); left: M15 (verification: input replays against the original,
+branch checks beyond Stage 1) and M17 (the remaining gaps — the final evaluation for player 2, the game-over screen,
+the display adjustment, network play across browser engines).

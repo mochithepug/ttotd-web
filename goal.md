@@ -97,45 +97,58 @@ Each milestone: **deliverable → how you verify**.
   animated prop types (boxes/`komono`, doors, glass, bridges, water…) decoded with their animations and
   a Props tab to watch each one; cars (`car_*`, plain models moved by code) traced.
   → Camera path matches the Stage 1 route; each prop animates like the original.
-- [ ] **M9 — Event tables** (done before M8, agreed 2026-11-23: fights and the enemies that carry the words
+- [x] **M9 — Event tables** (done before M8, agreed 2026-11-23: fights and the enemies that carry the words
   are started by the event script). Decode `evt/` (pointer rebasing) + Stage 1 event timeline viewer.
   9a ✅ decoder, Events tab, script player (camera, subtitles, skip sign, letterbox, light & fog).
-  9b: title card, spawn records (type, position, word box), props and cars placed and triggered.
+  9b ✅ title card, spawn records (type, position, word box), props and cars placed and triggered.
   → Spawns/events line up with Stage 1; props and cars appear and move in the Stage view during playback.
-- [ ] **M8 — Typing core.** Typing range: words appear, input matching, mistakes, scoring —
+- [x] **M8 — Typing core.** Typing range: words appear, input matching, mistakes, scoring —
   ported from the exe, on top of the real spawns from M9 (enemies with their word boxes in the fights).
+  ✅ Word decks by rank and word files, word boxes, the English matcher, ranks A–E, PERFECT, the gauge (2026-11).
   → Typing feel and score values match the original.
-- [ ] **M9b — Stage 1 story scenes.** Play Stage 1's scripted scenes as the game does: characters with
-  their motions, camera cuts (standalone camera paths), voices and subtitles in sync, driven by the event
-  tables. (No video files exist — all scenes are real-time.)
-  → Compare scenes with the real game (recording/screenshots): same shots, timing, lines.
-  Reference so far: Stage 1 opens path 0 → chapter title card (`scr_chapter_st1` layers) → path 1
-  (`gameplay/cutscene/1/1.png`), title ≈3 s; path 1 subtitle "We're meeting G over there." (voice 01_J /
-  01_GA); a cut scene between path 6 and path 7 (route resumes in place); cut scenes show the blinking "Press the Enter key to skip" sign top right (sprite 0x20F at (384,18); scenes marked by event opcode 0x2C, 5 in Stage 1).
-- [ ] **M10 — Stage 1 playable** (game screen, ▶ PLAY; agreed 2026-11-23: port the game logic step by step,
-  each step playable from the PLAY button). Event interpreter, Stage 1 enemies, damage, life, items,
-  SE/voice/BGM.
-  10a ✅ game screen: PLAY → Stage 1 from block 0 at a fixed 60 Hz (camera, subtitles, light & fog, skip
-  sign, letterbox), Enter skips a scene as the exe does, Esc quits; fights held 3 s.
-  10b: enemies in the fights — type 0x30/0x31 objects with their skeletons, start motion and behaviours
-  (walk, leap down), placed from the spawn records. Part 1 ✅ character rig (object motion system), daemon
-  (type 0x22), zombie type 0x30 behaviours 18 and 26; next: other behaviours/types, stage collision.
-  10c: word boxes and typing (M8 core) — words from the word lists, input matching, kill on completion.
-  10d: enemy attacks, damage and life; game over.
-  10e: placed objects — breakables (kind 4), props and cars; items.
-  10f: sounds — voices with the subtitles, SE, BGM; title card.
+- [x] **M9b — Stage 1 story scenes.** Stage 1's scripted scenes played as the game does: characters with their
+  motions, camera cuts, voices and subtitles in sync, driven by the event tables. ✅ (type 0x25 actors, op 0x2c
+  scenes, the skip sign; 2026-11 / 12-02).
+- [x] **M10 — Stage 1 playable** (game screen, ▶ PLAY). Event interpreter, Stage 1 enemies, damage, life, items,
+  SE/voice/BGM. ✅ 10a–10f: `b8d584a` (2026-11-25, gameplay complete), placed props / items / shots (2026-11-26),
+  sound passes 1–7, results, continue / game over (2026-12-03).
   → Play Stage 1 start to end.
-- [ ] **M11 — Stage 1 boss.**
-- [ ] **M12 — Stages 2–6 + bosses** (one milestone per stage).
-- [ ] **M13 — Front end.** Title, attract mode, menus, game over, ranking, ending.
-- [ ] **M14 — Other modes.** Original mode, tutorial (lesson), drills, boss mode.
+- [x] **M11 — Stage 1 boss.** ✅ Kuarl and Zeal (types 0x22 / 0x23), the intro with G's file, the life bar, phase
+  two's countdown (2026-11-25 … 12-03).
+- [x] **M12 — Stages 2–6 + bosses.** ✅ Stage 2 `92777cd` / `b2b9b05` (2026-12-04); Stage 3 `96beef0` … `eda9ee7`
+  (12-11 / 12); Stage 4 `47a1dfa` (12-12); Stage 5 `ce8792b` (12-12); Stage 6 and the final boss `8fb2324`
+  (12-12). Doubts per stage in `docs/stage*-doubts.md`.
+- [x] **M13 — Front end.** ✅ Start-up logos, the opening, title, attract demo, mode select (2026-12-03); Arcade's
+  chapter select (`5547cd3`); the ending (`a4dba54`); the final evaluation (`464f587`); Rankings (`439e452`); the
+  score entry (`d97cbe4`); Options and continues (`a8091db`, `3c210ca`). Missing: the game-over screen (screen 7).
+- [x] **M14 — Other modes.** ✅ Training (`41effe8`), Tutorial (`bb29375`), Drill (13 drills, up to `8612f83`),
+  Original mode (`59690dd`), Boss mode (`8bc32a7`).
+- [x] **M16 — Two players and the network mode** (added 2026-12-17: the user deploys the app as a static site, no
+  server of our own). ✅ The two-player game (`c3679a8` … `711c7bc`: typing for two, victims and hits, items, results
+  for two); the network mode over PeerJS / WebRTC with lockstep (`ecb86a3`), the exe's network screen (`726479c`),
+  session records, instant feedback for one's own keys (`37e6344`), the adaptive input delay (`108e2fa`).
+  Notes: `re/notes/two-players.md`.
+  → Two browsers play Arcade together; each one's typing as quick as alone.
 - [ ] **M15 — Verification + polish.** RNG-exact replays, timing audit, settings, saves.
+  Done: the CRT `rand()` and the 60 Hz step ported; Options and the saves (local storage); per-function audits and
+  branch checks of Stage 1 (`docs/stage1-branch-check.md`); the stages' doubts lists.
+  Left: recorded input replays compared against the original; the stages after 1 audited branch by branch.
+- [ ] **M17 — The remaining gaps.**
+  - The final evaluation for player 2 (`FUN_004a2a10` …) and the score entry for two.
+  - The game-over screen (screen 7, `FUN_004521d0`).
+  - The Options' display adjustment (`FUN_0047ccb0`).
+  - Two-player details left as doubts (`re/notes/two-players.md`: the start prompt by credit mode, the victim picked
+    at the attack's start, the civilians' rescuer).
+  - Network play across browser engines (Math.sin & co. may differ in the last bit: a deterministic maths module
+    if drifts show up).
 
 ## Open items
 
 - Original can't run on the Mac — reference comes from the user playing on Windows
   (screenshots/video on request) and from the decompiled code itself.
-- What `myth.acm` / `mythxpak.exe` are used for.
+- What `myth.acm` / `mythxpak.exe` are used for (never needed so far).
 - ~~Confirm simulation tick rate and RNG algorithm~~ → fixed 60 Hz, MSVC `rand()` (re/notes/overview.md).
-- Locate the loader for raw (sector-aligned) stage `pol/`/`tex/` files.
-- Look for existing format research on House of the Dead 2 (PC/Dreamcast) to speed up L1.
+- ~~Locate the loader for raw (sector-aligned) stage `pol/`/`tex/` files~~ → found and ported (M7).
+- ~~Look for existing format research on House of the Dead 2~~ → not needed: every format was decoded from the exe.
+- Where the work stands: [docs/progress.md](docs/progress.md) ("Since 2026-11-26"), the commits, `re/notes/`,
+  `docs/*-doubts.md`.
