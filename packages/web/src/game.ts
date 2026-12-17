@@ -49,6 +49,8 @@ import {
   readAttackTable,
   readSkyTable,
   readStageAreas,
+  areaModels,
+  allAreaModels,
   type StageAreas,
   readDialogue,
   readMotionTable,
@@ -292,7 +294,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
 
   const areas = readStageAreas(a.pe, stage);
-  await Promise.all([...new Set(areas.areas.flat().map((m) => m.model))].map((id) => loadModel(a, id)));
+  await Promise.all(allAreaModels(areas).map((id) => loadModel(a, id)));
   if (my !== token) return;
 
   // stage 7 = stage index 6, Arcade's Training mode (the select's left card): traevtbl.bin, cp_train / op_train;
@@ -2124,7 +2126,8 @@ function draw(g: Game) {
     const light2 = g.world.light2On ? secondLighting(g, sl) : undefined;
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0); type-1 models under the
     // second light set while it is on (FUN_004883c0)
-    const scenery = g.world.titleUp ? [] : (g.areas.areas[p.area] ?? []).map((m) => ({ model: m.model, world: identity(), lightSet: light2 && m.flags === 1 ? (2 as const) : undefined }));
+    // (FUN_004031b0: the area's list with its special cases — formats/stagedraw.ts areaModels)
+    const scenery = g.world.titleUp ? [] : areaModels(g.areas, p.area, g.scene?.evt === 'endevtbl.bin').map((m) => ({ model: m.model, world: m.y ? translateLocal(identity(), 0, m.y, 0) : identity(), lightSet: light2 && m.flags === 1 ? (2 as const) : undefined }));
     const objectItems = g.objects.map((o) => {
       const items = o.draw(g.world);
       return light2 && o.secondLight ? items.map((d) => ({ ...d, lightSet: 2 as const })) : items;

@@ -71,6 +71,8 @@ export class Actor implements GameObject {
   /** The record's own override of joint 2 (the hook draws it when no talk / blink head applies). */
   private baseHead?: number;
   private items: DrawItem[] = [];
+  /** Extra +6: the model set drawn with it (FUN_0047aaf0 — Stage 3's boat). */
+  private extraSet = 0;
 
   constructor(rec: SpawnRecord, w: World) {
     const t = rec.tail!;
@@ -78,6 +80,7 @@ export class Actor implements GameObject {
     this.pe = w.pe!;
     this.skel = v.getInt8(0);
     this.cue = [v.getInt16(2, true), v.getInt16(4, true)];
+    this.extraSet = t.byteLength >= 8 ? v.getInt16(6, true) : 0;
     this.flags = (rec.param | 1) >>> 0;
     this.idx = 0;
     const c = rec.lists?.[1];
@@ -327,7 +330,42 @@ export class Actor implements GameObject {
       m = rotateYLocal(rotateZLocal(m, 0x8000), 0x1000);
       this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
     }
+    this.extras(w);
     if (!this.frozen) this.rig.counter++;
+  }
+
+  /**
+   * FUN_0047aaf0, extra +6: 1 / 2 the boat 0x1aeb moored (T(−1367, −17, −1845.3) · rotY 0x8000, T(214, −17, −2172) ·
+   * rotY 0xaaaa); 3 the boat on the actor's object path (op 11's +0x1360) at the camera's time — T · rotZ · rotY · rotX
+   * by the path's angles — and its wake at the water (y −25, the yaw read back from those angles, FUN_0040c140): model
+   * 0x279 + frame % 22 at T(1.7, 0, 20), then T(−3.4, 0, 0) · S(−1, 1, 1) the mirrored one; 4 on camera path 0xa3 model
+   * 0x111c at T(−636, 43.35, −952) · rotX 0xc000.
+   */
+  private extras(w: World) {
+    const out = this.items;
+    switch (this.extraSet) {
+      case 1:
+        out.push({ model: 0x1aeb, world: rotateYLocal(translateLocal(identity(), -1367, -17, f32(-1845.3)), 0x8000) });
+        break;
+      case 2:
+        out.push({ model: 0x1aeb, world: rotateYLocal(translateLocal(identity(), 214, -17, -2172), 0xaaaa) });
+        break;
+      case 3: {
+        const sp = w.path(this.followPath, w.camTime);
+        if (!sp) break;
+        const [ax, ay, az] = sp.angles;
+        out.push({ model: 0x1aeb, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...sp.pos), az), ay), ax) });
+        const yaw = anglesXZY(rotateXLocal(rotateYLocal(rotateZLocal(identity(), az), ay), ax))[1];
+        const wake = 0x279 + (w.frame % 0x16);
+        const m = translateLocal(rotateYLocal(translateLocal(identity(), sp.pos[0], -25, sp.pos[2]), yaw), f32(1.7), 0, 20);
+        out.push({ model: wake, world: m });
+        out.push({ model: wake, world: scaleLocal(translateLocal(m, f32(-3.4), 0, 0), -1, 1, 1) });
+        break;
+      }
+      case 4:
+        if (w.camPath === 0xa3) out.push({ model: 0x111c, world: rotateXLocal(translateLocal(identity(), -636, f32(43.35), -952), 0xc000) });
+        break;
+    }
   }
 
   draw(): DrawItem[] {
