@@ -19,6 +19,7 @@
  */
 import { clampBossRank } from '../objects/boss-mode.ts';
 import { addPoints, statsOf } from './stats.ts';
+import { enterOf, keyOf, playerCount, playersIn } from './two-players.ts';
 import type { PeImage } from '@ttotd/formats';
 import type { World } from './object.ts';
 
@@ -31,13 +32,15 @@ export interface PlayerStatus {
   hits: number;
   /**
    * Player state DAT_00a143c2: 'playing' (5), 'continue' (4: the countdown), 'over' (6), 'ending' (7: the ending, mode
-   * 7 FUN_0041ea20 — no HUD, no hits). Undefined = playing.
+   * 7 FUN_0041ea20 — no HUD, no hits), 'waiting' (9: not in — Start joins, FUN_00483cf0). Undefined = playing.
    */
-  state?: 'playing' | 'continue' | 'over' | 'ending';
+  state?: 'playing' | 'continue' | 'over' | 'ending' | 'waiting';
   /** DAT_00a14428: the continue countdown (digit = countdown >> 12). */
   countdown?: number;
   /** DAT_00a11a5c: lives after a continue. */
   startLives?: number;
+  /** DAT_00a143e8: frames in state 6 (game over) before state 9. */
+  overT?: number;
 }
 
 /** Someone is playing (DAT_00816f7c): a player in play with lives left. */
@@ -122,15 +125,33 @@ export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
 
 /** FUN_00451f20, once a frame: the rank update (+2 every 0x708 frames instead of +1 with ≥ 4 lives), grace timers. */
 export function tickPlayers(w: World) {
-  w.words?.tick(w.players?.[0]?.lives ?? 0);
+  const ps = w.players ?? [];
+  const two = ps.length > 1 ? { set: playersIn(w), lives2: ps[1]!.lives, count: playerCount(w) } : undefined;
+  w.words?.tick(ps[0]?.lives ?? 0, two);
   // FUN_0040a0f0: Boss mode keeps the rank within its level's range
   if (w.gameMode === 4 && w.bossMode && w.words) w.words.rank = clampBossRank(w.words.rank, w.bossMode.level);
   w.attackTimer = Math.max(0, (w.attackTimer ?? 0) - 1); // FUN_004b1410(1)
-  for (const s of w.players ?? []) {
-    if (w.minLives && s.lives < w.minLives) s.lives = w.minLives;
+  ps.forEach((s, p) => {
+    if (w.minLives && s.lives < w.minLives && s.state !== 'waiting') s.lives = w.minLives;
     s.grace = Math.max(0, s.grace - 1);
     const state = s.state ?? 'playing';
-    if (state === 'playing' && s.lives <= 0) {
+    const key = keyOf(w, p), enter = enterOf(w, p);
+    if (state === 'waiting') {
+      // state 9 (FUN_00483cf0 → FUN_00484350(p, 3)): Start with a credit (FUN_004114f0) joins — state 3
+      // (FUN_00483730 → FUN_00483e50(p, 3)): the lives from the start, the player count + 1, then play
+      if (enter && (w.credits?.left ?? 1) >= 1) {
+        if (w.credits) w.credits.left -= 1;
+        s.lives = s.startLives ?? 3;
+        s.state = 'playing';
+        s.grace = 0;
+        s.countdown = 0;
+        w.sound?.(0x121a9);
+      }
+    } else if (state === 'over') {
+      // state 6 (FUN_00483b90 / FUN_00483c30): 0x78 frames, then state 9 — with a second player (the network game)
+      // the seat can be joined again
+      if (ps.length > 1 && ++s.overT! >= 0x78) s.state = 'waiting';
+    } else if (state === 'playing' && s.lives <= 0) {
       // FUN_00483770: no lives → state 4 (FUN_004838f0: countdown 0x9fff); FUN_00483970: no continue to pay for
       // (FUN_00411600) → the countdown is 1, so it ends at once
       s.lives = 0;
@@ -140,25 +161,26 @@ export function tickPlayers(w: World) {
       if (s.lives < 0) s.lives = 0; // FUN_00483770: a hit during the countdown
       // FUN_00483970
       let c = s.countdown ?? 0;
-      if (w.key !== undefined && c < 0x8000) c = (c & ~0xfff) + 1;
+      if (key !== undefined && c < 0x8000) c = (c & ~0xfff) + 1;
       c -= 0x2d;
       s.countdown = c;
-      if (w.enter && (w.credits?.left ?? 1) >= 1) {
+      if (enter && (w.credits?.left ?? 1) >= 1) {
         // FUN_00484350 → FUN_004114f0: a continue paid (DAT_00a3b820 − DAT_00a3b838 = 1; never with Free Play) → state 1
         // (FUN_00483690): rank −1, lives refilled (FUN_00483e50(p, 1) — and −150 points for continuing), Original mode's
         // DAT_00a143c4 = 1, then play
         if (w.credits) w.credits.left -= 1;
-        if (w.run) w.run.continued = true;
+        if (w.run && p === 0) w.run.continued = true;
         if (w.words) w.words.rank = Math.max(0, w.words.rank - 1);
         s.lives = s.startLives ?? 3;
-        addPoints(statsOf(w, 0), -0x96);
+        addPoints(statsOf(w, p), -0x96);
         s.state = 'playing';
         s.countdown = 0;
         s.grace = 0;
       } else if (c < 1) {
         s.countdown = 0;
         s.state = 'over'; // state 6
+        s.overT = 0;
       }
     }
-  }
+  });
 }

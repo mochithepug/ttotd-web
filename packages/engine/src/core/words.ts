@@ -108,11 +108,21 @@ export class WordDeck {
     this.rankPending += delta;
   }
 
-  /** FUN_00451ff0 (+ FUN_00451f20's timer), once a frame; `lives` = player 1's. */
-  tick(lives = 0) {
+  /** DAT_00a3b842: the player count at the last update. */
+  private lastCount = 0;
+
+  /**
+   * FUN_00451ff0 (+ FUN_00451f20's timer), once a frame; `lives` = player 1's. Two players (`two`): a change in the
+   * player count DAT_00a3b840 moves the rank by 4 a player; the +2 every 0x708 frames needs 4 lives of the one in
+   * (DAT_00a39540 0 / 1) or 6 of both together (2).
+   */
+  tick(lives = 0, two?: { set: number; lives2: number; count: number }) {
+    if (two && this.lastCount !== 0) this.rank += (two.count - this.lastCount) * 4;
     const before = this.rank;
     let r = this.rank;
-    if (this.rankTimer % 0x708 === 0) r += lives >= 4 ? 2 : 1;
+    const bonus = !two || two.set === 0 ? lives >= 4 : two.set === 1 ? two.lives2 >= 4 : two.set === 2 && lives + two.lives2 >= 6;
+    if (this.rankTimer % 0x708 === 0) r += bonus ? 2 : 1;
+    if (two) this.lastCount = two.count;
     r += this.rankPending;
     this.rankPending = 0;
     r = Math.max(0, Math.min(15, r));

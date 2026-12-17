@@ -127,6 +127,8 @@ interface Game {
   frozen?: boolean;
   /** Frames since every player's game ended (state 6). */
   overFrames: number;
+  /** Player 2 pressed Enter (Start) since the last frame (the bot's, or the other PC's over the network). */
+  enter2?: boolean;
   /** A status line to keep showing (e.g. a debug start that fell back). */
   note?: string;
   view?: { view: Mat4; eye: [number, number, number]; game: Mat4 };
@@ -383,6 +385,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // the lives (FUN_00487d40): "1P" 0x62B and the torch flames 0x736–0x73C
   for (let id = 0x62b; id <= 0x62b; id++) await loadSprite(a, id);
   for (let id = 0x736; id <= 0x73c; id++) await loadSprite(a, id);
+  // player 2's (0x62C, 0x73E–0x744) and the start prompt 0x971
+  for (const id of [0x62c, 0x971, ...Array.from({ length: 7 }, (_, k) => 0x73e + k)]) await loadSprite(a, id);
   // the subtitle font (FUN_00423ff0: @004decf0[char], '~' 0x69f)
   for (let c = 0x20; c < 0x80; c++) {
     const id = a.pe.i16(0x004decf0 + c * 2);
@@ -458,7 +462,11 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     hitPlayer: (p, hit, damage) => void hurtPlayer(world, p, hit, damage), // FUN_004846d0: a life, rank −2 (core/player.ts)
     nowMs: realTime, // GetTickCount
     // the ending (FUN_0041ea20): every player in state 7
-    players: [{ lives: (!scene && arcade?.lives) || startLives(a.pe, gameSettings(a.pe).life), grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined }],
+    players: [
+      { lives: (!scene && arcade?.lives) || startLives(a.pe, gameSettings(a.pe).life), grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined },
+      // two players (re/notes/two-players.md): player 2's seat, not in until Start (state 9)
+      ...(twoPlayers && !scene ? [{ lives: 0, grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: 'waiting' as const }] : []),
+    ],
     settings: gameSettings(a.pe),
     credits: arcade?.credits ?? { left: gameSettings(a.pe).continues === 0 ? Infinity : gameSettings(a.pe).continues },
     civilians: 0,
@@ -1115,6 +1123,23 @@ let currentRun: RunStats | undefined;
 /** The next startGame runs the chapter select first (block 0 from entry 0). */
 let arcadeSelect = false;
 
+/**
+ * Two players (re/notes/two-players.md): player 2's seat in the games started — 'bot' a dev typist (`?p2=bot`), 'net'
+ * the other PC (the network mode).
+ */
+let twoPlayers: { p2: 'bot' | 'net' } | undefined = new URLSearchParams(location.search).get('p2') === 'bot' ? { p2: 'bot' } : undefined;
+
+/** The dev bot for player 2: Start a second after its seat is free, then the typing flags 4 | 8 now and then (like the demo's typist). */
+function playerTwoBot(w: World): boolean {
+  const s = w.players?.[1];
+  if (!s) return false;
+  if (s.state === 'waiting') return w.frame % 120 === 60;
+  if (s.state === 'continue') return (s.countdown ?? 0) < 0x8000;
+  if (s.state !== 'playing') return false;
+  if ((w.typingFlags2 ?? 0) === 0 && w.frame % (w.targets[1] === -1 ? 40 : 9) === 0) w.typingFlags2 = 4 | 8;
+  return false;
+}
+
 /** Arcade from its chapter select (the mode select's Arcade); `cleared` per chapter as DAT_00a11a20 (dev). */
 export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number, mode = 0) {
   // FUN_00411690(FUN_00498500): the run's continues from the Options (Free Play: no limit)
@@ -1593,13 +1618,15 @@ function frame(now: number) {
     g.acc -= 1;
     const enter = g.enter;
     g.enter = false;
+    const enter2 = !!g.enter2;
+    g.enter2 = false;
     // FUN_0040eae0, screens 0xa / 0xb: Enter after frame 2 → sound 0x121a9, FUN_0044e6b0, DAT_005f2c88 = 1, the title
     if (g.scene && (g.scene.screen === 0xa || g.scene.screen === 0xb) && enter && g.world.frame > 2) {
       const fs = g.scene.fs;
       void startTitle(fs).then(() => gameSound?.play(0x121a9));
       return;
     }
-    stepFrame(g, enter);
+    stepFrame(g, enter, enter2);
     // the frame started another screen (quitGame): this game steps no more
     if (game !== g) return;
   }
@@ -1607,14 +1634,15 @@ function frame(now: number) {
 }
 
 /** One game frame (FrameStepper.step, shared with the tests), then what only PLAY needs: bars, sky, view. */
-function stepFrame(g: Game, enter: boolean) {
+function stepFrame(g: Game, enter: boolean, enter2 = false) {
   const p = g.player;
   // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
   // (Tutorial mode has none: its screens never spawn FUN_0047f470)
   g.bars = g.world.lesson ? 0 : (g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE)));
   // mode 4's bars are not drawn while DAT_00a14048 & 0x30 (Drill mode's screens)
   if (g.world.barsHidden && g.world.hud?.mode === 4) g.bars = 0;
-  g.stepper.step(enter);
+  if (twoPlayers?.p2 === 'bot') enter2 = playerTwoBot(g.world) || enter2;
+  g.stepper.step(enter, enter2);
   const demo = g.scene?.demo;
   if (demo && g.demoLeft !== undefined) {
     // FUN_00411820 at its frame 2: FUN_00495b90 — the music stopped, then the demo's own (the arcade table)
@@ -1682,7 +1710,7 @@ function stepFrame(g: Game, enter: boolean) {
       else if (r.stage !== 1 || r.block !== 16) void startGame(assets!.fs, r.stage, 0, r.block);
       return;
     }
-    const lost = g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78;
+    const lost = g.world.players?.every((s) => s.state === 'over' || s.state === 'waiting') && ++g.overFrames > 0x78;
     // FUN_004518e0: a game over in Boss mode → screen 7 (the game-over screen, not ported) and the title
     if (lost) {
       endGame();
@@ -1708,7 +1736,7 @@ function stepFrame(g: Game, enter: boolean) {
       return;
     }
   }
-  if (g.world.players?.every((s) => s.state === 'over') && ++g.overFrames > 0x78) {
+  if (g.world.players?.every((s) => s.state === 'over' || s.state === 'waiting') && ++g.overFrames > 0x78) {
     // Arcade's game over (FUN_00451cc0): this chapter's entry ends with status 2, then the final evaluation (mode 0xb)
     const run = arcade?.run;
     if (run && g.stage >= 1 && g.stage <= 6) {
@@ -2418,12 +2446,25 @@ function drawTitle(g: Game, rect: DOMRect) {
   // 0x242 at (128, 200) and the digit 0x5f + (countdown >> 12) at (482, 188). (FUN_00487620 / FUN_00487660's smaller
   // per-player pair at (48 / 368, 170) is the other modes'.) Game over with one player draws nothing for 0x78 frames.
   const pl = g.world.players?.[0];
+  const players = g.world.players ?? [];
+  // two players: while the other is still in play, a player's countdown is FUN_00487620 / FUN_00487660's small pair on
+  // their side (x @005b99d8[p] = 48 / 368, y 170, the digit 212 further right at y 160; scale 0.6 × 0.8); with nobody
+  // left in play the big one (FUN_00451cc0)
+  const inPlay = players.some((q) => (q.state ?? 'playing') === 'playing');
   // (FUN_00483970 draws it only outside modes 1–4 — not in Original mode — and with a continue to pay for)
-  if (pl?.state === 'continue' && g.world.gameMode !== 1 && (g.world.credits?.left ?? 1) >= 1) {
-    const put = (id: number, x: number, y: number) => {
-      const img = spriteImages.get(id);
-      if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
-    };
+  const canPay = g.world.gameMode !== 1 && (g.world.credits?.left ?? 1) >= 1;
+  const put = (id: number, x: number, y: number, sx = 1, sy = 1) => {
+    const img = spriteImages.get(id);
+    if (img) blit(ctx, img, x * s, y * s, img.width * sx * s, img.height * sy * s);
+  };
+  if (players.length > 1 && inPlay && canPay) {
+    players.forEach((q, p) => {
+      if (q.state !== 'continue') return;
+      const x = p === 0 ? 48 : 368;
+      put(0x242, x, 170, 0.6, 0.8);
+      put(0x5f + Math.max(0, Math.min(9, (q.countdown ?? 0) >> 12)), x + 212, 160, 0.6, 0.8);
+    });
+  } else if (pl?.state === 'continue' && canPay) {
     put(0x242, 128, 200);
     put(0x5f + Math.max(0, Math.min(9, (pl.countdown ?? 0) >> 12)), 482, 188);
   }
@@ -2440,6 +2481,19 @@ function drawTitle(g: Game, rect: DOMRect) {
     };
     topLeft(0x62b, 30, 412);
     for (let i = 0; i < me.lives; i++) topLeft(0x736 + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 60 + 32 * i, 412);
+    // player 2 (FUN_00487d40): "2P" 0x62c at (584, 412), the torches 0x73e … from x 548 leftwards
+    const p2 = players[1];
+    if (p2 && (p2.state === 'playing' || p2.state === 'continue')) {
+      topLeft(0x62c, 584, 412);
+      for (let i = 0; i < p2.lives; i++) topLeft(0x73e + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 548 - 32 * i, 412);
+    }
+    // a seat not in (state 9, FUN_00483cf0 → FUN_004113f0): the start prompt at @00598c58[p] (50 / 392, 412) — here
+    // sprite 0x971 (@004ddfe8: x − 8, scale 1.4), blinking (two thirds of each 96 frames)
+    players.forEach((q, p) => {
+      if (q.state !== 'waiting' || Math.trunc(g.world.frame / 32) % 3 === 2) return;
+      const img = spriteImages.get(0x971);
+      if (img) blit(ctx, img, ((p === 0 ? 50 : 392) - 8) * s, 412 * s, img.width * 1.4 * s, img.height * 1.4 * s);
+    });
   }
   // sprite draw with the exe's anchor (FUN_004c0320: corners (1,3)…(3,1) half-sizes minus (flags & 3, flags >> 2 & 3);
   // flags 0 → (1, 1), the top-left)

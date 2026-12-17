@@ -141,6 +141,8 @@ export class FrameStepper {
   objects: FrameObject[] = [];
   /** Keys typed and not yet read (one per frame, as `world.key`). */
   readonly keys: string[] = [];
+  /** Player 2's keys (the other PC's, over the network), one a frame as `world.key2`. */
+  readonly keys2: string[] = [];
   /** The camera of the last frame (undefined until the first shot). */
   camera?: GameCamera;
   /** The fight eye while it glides (camera mode 0x15). */
@@ -309,7 +311,7 @@ export class FrameStepper {
   }
 
   /** One frame. `enter`: Enter was pressed (skips a skippable scene, ends the title card early). */
-  step(enter = false) {
+  step(enter = false, enter2 = false) {
     const p = this.player, w = this.world;
     // Tutorial mode: the lesson task points the script at an entry of its block, or back to op 0x70's place
     const ls = w.lesson;
@@ -373,10 +375,12 @@ export class FrameStepper {
       itemTimerTick(w);
     }
     w.key = this.keys.shift();
+    w.key2 = this.keys2.shift();
     if (w.screen === 5) demoTypist(w);
     w.camPath = this.base ? this.base.path : (p.shot?.pathId ?? -1);
     w.camTime = this.base ? this.base.time : p.timer;
     w.enter = enter;
+    w.enter2 = enter2;
     w.defaultFloor = p.defaultFloor;
     w.fightCamDone = p.fightDone;
     // a debug start's props from the block before (EventPlayer.prime) — only those that take no word

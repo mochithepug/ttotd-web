@@ -125,6 +125,10 @@ export interface World {
   wordPickedFrame: number;
   /** Key typed this frame by player 1 (DAT_00818015, upper-cased as the English matcher does), if any. */
   key?: string;
+  /** Key typed this frame by player 2 (DAT_00818015 + 0x14: the other PC's, over the network). */
+  key2?: string;
+  /** Player 2 pressed Enter (Start) this frame. */
+  enter2?: boolean;
   /** Each player's target: the owner id (+0x3c) of the word being typed, −1 none (DAT_0083911c). */
   targets: number[];
   /**
@@ -133,6 +137,8 @@ export interface World {
    * a key, 0x40 … and that finishes the word (FUN_004b27e0); cleared by FUN_004b27c0 / FUN_004b2700(p, 1).
    */
   typingFlags?: number;
+  /** DAT_00839cac[player 2]. */
+  typingFlags2?: number;
   /** DAT_005fa664: Stage 2's water (objects/water.ts). */
   water?: import('../objects/water.ts').Water;
   /** Arcade's chapter select state (DAT_00a11a20, the choice): kept by the game across stages. */
@@ -383,6 +389,8 @@ export interface World {
   targetOwner?(): object | undefined;
   /** DAT_00a1450e (player 1): a wrong key on the target since it was last read (FUN_004b32f0 sets it). */
   missFlag?: boolean;
+  /** DAT_00a1450e + 0x208: player 2's. */
+  missFlag2?: boolean;
   /** DAT_00a1441c (player 1, +0x5c): zeroed at a drill's start; Accuracy 2 counts its riders in it. */
   drillCount?: number;
   /** DAT_00839558: the riders killed (Drill mode, FUN_004416a0). */

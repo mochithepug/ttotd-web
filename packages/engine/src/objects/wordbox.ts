@@ -10,7 +10,11 @@
  * the key (FUN_004b3080) and becomes the target, then each key goes to the target (FUN_004b31f0 → FUN_004b32f0):
  * correct → a letter hit on the owner, the last letter → the word is done (owner hp 0) and the target is free;
  * wrong → a miss. Targeted boxes get the spinning red brackets (FUN_004b07f0 → FUN_004b0530).
- * Not ported yet: player 2, misses' effects (sound, flash, stats), flags 0x200 / 0x100 draws, the box's finishing animation (FUN_004b3b30).
+ * Two players (re/notes/two-players.md): each has their own target, key, typing flags and progress (the buffer
+ * DAT_0087b5e0 + p · 0x150, set from the word's start when the player takes the box); player 2 is served first; the
+ * first to finish the word completes the box and both lose it as a target. With both in play the box shows both
+ * players' lines (FUN_004b0c90, DAT_00839cb4); brackets red for player 1, blue for player 2 alone.
+ * Not ported yet: flags 0x200 / 0x100 draws, the box's finishing animation (FUN_004b3b30).
  */
 import { addKeyTime, addRankTotals, statsOf, wordDifficulty, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
@@ -20,6 +24,7 @@ import { restartAttackTimer } from '../core/player.ts';
 import { itemWordSetup } from './items.ts';
 import { cursorAt } from '../core/shot.ts';
 import { TypingHud } from './typing-hud.ts';
+import { keyOf, setKeyOf, typingFlagsOf, setTypingFlags, typingInPlay } from '../core/two-players.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -77,8 +82,15 @@ export class WordBox {
    */
   entry = true;
   word?: string;
-  /** Characters typed (+0x99). */
-  typed = 0;
+  /** Characters typed by each player (their buffers DAT_0087b5e0 + p · 0x150; +0x99 as loaded). */
+  typedBy: [number, number] = [0, 0];
+  /** Player 1's characters typed. */
+  get typed(): number {
+    return this.typedBy[0];
+  }
+  set typed(v: number) {
+    this.typedBy[0] = v;
+  }
   /** Position (+0x34..+0x3c), size (+0x40), centre alpha (+0x44), danger (+0x48). */
   pos: Vec3 = [0, 0, 0];
   size = 1;
@@ -90,12 +102,28 @@ export class WordBox {
   shown = false;
   /** Player 1 targets this box (+0x4c & 0x20). */
   targeted = false;
+  /** Player 2 targets this box (+0x4c & 0x40). */
+  targeted2 = false;
   /** Wrong keys while targeted. */
   misses = 0;
-  /** +0x4c & 2: a wrong key since player 1 took it as the target (FUN_004b32f0; cleared by FUN_004b3080). */
-  missed = false;
-  /** +0xa0[0]: frames it has been player 1's target (0 at the start, + 1 a frame up to 0x708; the word's rank). */
-  timer = 0;
+  /** +0x4c & 2 / 4: a wrong key since player 1 / 2 took it as the target (FUN_004b32f0; cleared by FUN_004b3080). */
+  missedBy: [boolean, boolean] = [false, false];
+  get missed(): boolean {
+    return this.missedBy[0];
+  }
+  set missed(v: boolean) {
+    this.missedBy[0] = v;
+  }
+  /** +0xa0[p]: frames it has been player p's target (0 at the start, + 1 a frame up to 0x708; the word's rank). */
+  timers: [number, number] = [0, 0];
+  get timer(): number {
+    return this.timers[0];
+  }
+  set timer(v: number) {
+    this.timers[0] = v;
+  }
+  /** Both players in play (DAT_00839cb4, set by the draw's caller): two typing lines. */
+  twoLines = false;
   /** +0x9e: the word record's value (its low half; the rank's time base, FUN_0040aa90). */
   value = 0;
   /** The typing HUD (set by WordBoxes). */
@@ -127,7 +155,7 @@ export class WordBox {
       // (word flag 4: the agile zombie) gets a new word
       if (--this.finish === 0) {
         this.word = undefined;
-        this.typed = 0;
+        this.typedBy = [0, 0];
       }
       return;
     }
@@ -135,9 +163,9 @@ export class WordBox {
       // FUN_004b3cb0: targets on it dropped, the line cleared (a new word next time), its letter slot freed
       o.dropWord = false;
       if (this.word !== undefined) {
-        if (w.targets[0] === this.slot) w.targets[0] = -1;
+        for (const p of [0, 1]) if (w.targets[p] === this.slot) w.targets[p] = -1;
         this.word = undefined;
-        this.typed = 0;
+        this.typedBy = [0, 0];
         this.deck.release(this.slot);
       }
     }
@@ -202,8 +230,15 @@ export class WordBox {
       if (ad > 10) p = f32(f32(ad - 10) * (a[k] <= p ? -1 : 1) + p);
       this.pos[k] = f32(f32(f32(a[k] - p) * f32(1 / 30) + p) * scale);
     }
-    this.typing(w);
-    this.alpha = f32(this.targeted ? 0.85 : 0.45);
+    // FUN_004b2a30: player 2 first, then player 1 — each in play (state 5 / 7; player 1 also on screens 5 / 9); a word
+    // completed (DAT_00839d10) ends the loop
+    for (const p of [1, 0] as const) {
+      if (!typingInPlay(w, p)) continue;
+      if (this.typing(w, p)) break;
+    }
+    this.targeted = w.targets[0] === this.slot;
+    this.targeted2 = w.targets[1] === this.slot;
+    this.alpha = f32(this.targeted || this.targeted2 ? 0.85 : 0.45);
     this.size = 1;
     this.pos[2] = az;
     if (f & 0x4000) {
@@ -217,43 +252,44 @@ export class WordBox {
     if (this.shown) w.boxesShown = (w.boxesShown ?? 0) + 1; // FUN_004ae960: DAT_008395fc + 1
   }
 
-  /** FUN_004b3080 / FUN_004b31f0 for player 1 with this frame's key. */
-  private typing(w: World) {
+  /** FUN_004b3080 / FUN_004b31f0 for player `p` with this frame's key. Returns whether the word was completed. */
+  private typing(w: World, p: 0 | 1): boolean {
     // FUN_004b2a30: owner word flag 0x10000 — shown, but neither targeted nor typed (the Stage 2 boss's closed eye)
-    if (this.owner.wordFlags & 0x10000) {
-      this.targeted = w.targets[0] === this.slot;
-      return;
-    }
-    const key = w.key, f = w.typingFlags ?? 0;
+    if (this.owner.wordFlags & 0x10000) return false;
+    const key = keyOf(w, p), f = typingFlagsOf(w, p);
     if (f & 0xc) {
       // flags 4 / 8 (the challenge's end): FUN_004b3080 / FUN_004b4260 mode 1 — the word's own next letter, no key
-      // (the demo, screen 5: instead only not player 2's target — never set here)
-      if (w.targets[0] === -1 && f & 4 && (w.screen === 5 || !(this.owner.wordFlags & 0x800000))) {
-        w.targets[0] = this.slot;
-        w.typingFlags = (f & ~4) | 8;
+      // (the demo, screen 5: instead only not the other player's target)
+      const free = w.screen === 5 ? w.targets[1 - p] !== this.slot : !(this.owner.wordFlags & 0x800000);
+      if (w.targets[p] === -1 && f & 4 && free) {
+        w.targets[p] = this.slot;
+        this.typedBy[p] = 0;
+        setTypingFlags(w, p, (f & ~4) | 8);
       }
-      if (w.targets[0] === this.slot && this.timer < 0x708) this.timer++;
-      if (w.targets[0] === this.slot && (w.typingFlags ?? 0) & 8) {
-        const g = w.typingFlags ?? 0;
-        w.typingFlags = g & ~(g & 0x40 ? 0x48 : 8);
-        this.accept(w, g & 0x40 ? (this.word ?? '').length : undefined); // 0x40 → 0x80: the word is complete
+      if (w.targets[p] === this.slot && this.timers[p] < 0x708) this.timers[p]++;
+      if (w.targets[p] === this.slot && typingFlagsOf(w, p) & 8) {
+        const g = typingFlagsOf(w, p);
+        setTypingFlags(w, p, g & ~(g & 0x40 ? 0x48 : 8));
+        return this.accept(w, p, g & 0x40 ? (this.word ?? '').length : undefined); // 0x40 → 0x80: the word is complete
       }
     } else if (f & 0x20) {
       // FUN_004b3080 / FUN_004b32f0: no new target, keys ignored
     } else {
-      const st = statsOf(w, 0);
-      if (w.targets[0] === -1) {
+      const st = statsOf(w, p);
+      if (w.targets[p] === -1) {
         // FUN_004b3080 → FUN_004013b0 every frame no target is held: the word's next key waited on (FUN_00402220 + 1),
         // a key it doesn't take + 20
-        const c = (this.word ?? '')[this.typed];
+        const c = (this.word ?? '')[0];
         addKeyTime(st, c, 1);
-        if (key !== undefined && !this.nextKeyMatches(key)) addKeyTime(st, c, 0x14);
+        if (key !== undefined && !this.nextKeyMatches(key, 0)) addKeyTime(st, c, 0x14);
       }
-      if (w.targets[0] === -1 && key !== undefined && this.nextKeyMatches(key)) {
-        // FUN_004b3080: the target taken — its timer and wrong-key flag start again
-        w.targets[0] = this.slot;
-        this.timer = 0;
-        this.missed = false;
+      if (w.targets[p] === -1 && key !== undefined && this.nextKeyMatches(key, 0)) {
+        // FUN_004b3080: the target taken — the player's buffer from the word's start, its timer and wrong-key flag
+        // start again
+        w.targets[p] = this.slot;
+        this.typedBy[p] = 0;
+        this.timers[p] = 0;
+        this.missedBy[p] = false;
         // FUN_00484fe0: the frames from the word's appearance to this first key
         if (st.reactStart) {
           st.reactSum += w.frame - st.reactStart;
@@ -261,81 +297,86 @@ export class WordBox {
           st.reactStart = 0;
         }
       }
-      if (w.targets[0] === this.slot) {
+      if (w.targets[p] === this.slot) {
         // FUN_004b31f0 → FUN_004b32f0, every frame it is the target: the timer, then this frame's key
-        if (this.timer < 0x708) this.timer++;
-        addKeyTime(st, (this.word ?? '')[this.typed], 1); // FUN_004013b0: the next key waited on
+        if (this.timers[p] < 0x708) this.timers[p]++;
+        addKeyTime(st, (this.word ?? '')[this.typedBy[p]], 1); // FUN_004013b0: the next key waited on
         if (key !== undefined) {
-          this.type(w, key);
-          w.key = undefined; // one box takes the key (DAT_00839d10)
+          setKeyOf(w, p, undefined); // one box takes the key
+          return this.type(w, p, key);
         }
       }
     }
-    this.targeted = w.targets[0] === this.slot;
+    return false;
   }
 
-  private nextKeyMatches(key: string): boolean {
+  private nextKeyMatches(key: string, at: number): boolean {
     const t = this.word ?? '';
-    const c = t[this.typed];
+    const c = t[at];
     if (c === undefined) return false;
-    return c.toUpperCase() === key || (c === ' ' && (t[this.typed + 1] ?? '').toUpperCase() === key);
+    return c.toUpperCase() === key || (c === ' ' && (t[at + 1] ?? '').toUpperCase() === key);
   }
 
-  /** The English matcher: 0x40 correct (a letter hit), 0x80 complete, 0x10 miss. */
-  private type(w: World, key: string) {
+  /** The English matcher: 0x40 correct (a letter hit), 0x80 complete, 0x10 miss. Returns whether it completed. */
+  private type(w: World, p: 0 | 1, key: string): boolean {
     const t = this.word ?? '';
-    const st = statsOf(w, 0);
+    const st = statsOf(w, p);
     st.keys++; // FUN_00484d80: every key the target takes
-    if (!this.nextKeyMatches(key)) {
-      addKeyTime(st, t[this.typed], 0x14); // FUN_004013b0: a miss on the key waited for
+    const at = this.typedBy[p];
+    if (!this.nextKeyMatches(key, at)) {
+      addKeyTime(st, t[at], 0x14); // FUN_004013b0: a miss on the key waited for
       // FUN_004b32f0, a wrong key (outside mode 5): the PERFECT count is broken, the word is marked (not for word
       // flag 0x200000 owners, which FUN_004b3e50 handles — not ported)
       this.misses++;
-      this.hud?.miss();
-      w.sound?.(0x5517a9); // FUN_004b32f0: MISINPUT1 (player 1)
-      w.missFlag = true; // DAT_00a1450e
-      if (w.run) w.run.missed = true; // block +0x14e (kept for the run)
-      if (!(this.owner.wordFlags & 0x200000)) this.missed = true;
-      return;
+      this.hud?.miss(p);
+      w.sound?.(p === 0 ? 0x5517a9 : 0x5617a9); // FUN_004b32f0: MISINPUT1 / MISINPUT2
+      if (p === 0) w.missFlag = true; // DAT_00a1450e + p · 0x208
+      else w.missFlag2 = true;
+      if (w.run && p === 0) w.run.missed = true; // block +0x14e (kept for the run)
+      if (!(this.owner.wordFlags & 0x200000)) this.missedBy[p] = true;
+      return false;
     }
     st.correct++; // FUN_00484da0: a hit / the word complete
-    if (this.owner.wordFlags & 8) w.sound?.(0x3416a9); // FUN_004b32f0, owner word flag 8: GUN5 (player 1)
-    this.accept(w, this.typed + (t[this.typed] === ' ' && key !== ' ' ? 2 : 1)); // a skipped space
+    if (this.owner.wordFlags & 8) w.sound?.(p === 0 ? 0x3416a9 : 0x3316a9); // FUN_004b32f0, owner word flag 8: GUN5 / GUN4
+    return this.accept(w, p, at + (t[at] === ' ' && key !== ' ' ? 2 : 1)); // a skipped space
   }
 
   /** A correct letter (typed up to `to`, default the next one): the shot, the hit and, at the end, the word done. */
-  private accept(w: World, to = this.typed + 1) {
+  private accept(w: World, p: 0 | 1, to = this.typedBy[p] + 1): boolean {
     const t = this.word ?? '';
-    this.typed = to;
+    this.typedBy[p] = to;
     // FUN_004b31f0: the letter first (FUN_004b32f0 → the part hit), then the cursor — on that part (word flags
     // 0x20000000, not 0x10, a part set) or else on the owner's anchor; a correct letter pulls the trigger
     // (DAT_00839c70) — core/shot.ts
-    this.owner.letterHit?.(w, 0);
-    const f = this.owner.wordFlags, part = f & 0x20000000 && !(f & 0x10) ? this.owner.hitPartView?.(w, 0) : undefined;
+    this.owner.letterHit?.(w, p);
+    const f = this.owner.wordFlags, part = f & 0x20000000 && !(f & 0x10) ? this.owner.hitPartView?.(w, p) : undefined;
     const at = part ?? this.owner.anchor;
-    if (at) (w.shots ??= []).push({ player: 0, ...cursorAt(at, w.projScale) });
-    if (this.typed >= t.length) {
-      w.targets[0] = -1;
-      this.owner.wordDone?.(w, 0);
+    if (at) (w.shots ??= []).push({ player: p, ...cursorAt(at, w.projScale) });
+    if (this.typedBy[p] >= t.length) {
+      // FUN_004b32f0: both players lose the box as a target
+      for (const q of [0, 1]) if (w.targets[q] === this.slot) w.targets[q] = -1;
+      this.owner.wordDone?.(w, p);
       restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
       this.deck.release(this.slot); // FUN_004b23e0
       this.finish = 0x5b; // FUN_0040aef0(box, 3)
-      statsOf(w, 0).wordsDone++; // DAT_00839c9c
+      statsOf(w, p).wordsDone++; // DAT_00839c9c
       // FUN_004b3b30: the PERFECT count; FUN_0040aa90's first frame: the rank and its popup at the box
-      const challenge = ((w.typingFlags ?? 0) & 0x20) !== 0;
-      this.hud?.wordFinished(this.missed, challenge);
+      const challenge = (typingFlagsOf(w, p) & 0x20) !== 0;
+      this.hud?.wordFinished(this.missedBy[p], challenge, p);
       w.wordValueSum = (w.wordValueSum ?? 0) + (this.value & 0xff); // FUN_004b3b30: DAT_00839ca0 + box +0x9c (byte)
-      const rank = this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timer, (this.owner.wordFlags & 0x10) !== 0 || challenge) ?? 5;
+      const rank = this.hud?.rankWord(w, [this.pos[0], this.pos[1], this.pos[2]], t.length, this.value, this.timers[p], (this.owner.wordFlags & 0x10) !== 0 || challenge, p) ?? 5;
       // FUN_0040aa90 → FUN_00484d10: the word's points and its rank bonus (core/stats.ts)
-      wordFinishedPoints(statsOf(w, 0), this.value, rank, this.owner.wordFlags);
+      wordFinishedPoints(statsOf(w, p), this.value, rank, this.owner.wordFlags);
       // FUN_004b32f0: +0x178 a scenery word typed; FUN_0040aa90 → FUN_004850e0 (words without flag 0x8000000) with the
       // word's difficulty (FUN_00485030)
-      if (w.run) {
+      if (w.run && p === 0) {
         if (this.owner.wordFlags & 0x400000) w.run.sceneryTyped++;
         if (!(this.owner.wordFlags & 0x8000000)) addRankTotals(w.run, rank, wordDifficulty(t));
       }
       this.hud?.shatter(w, [this.pos[0], this.pos[1], this.pos[2]], this.width, this.size); // FUN_0040a330: the glass
+      return true;
     }
+    return false;
   }
 
   /** FUN_004b0c90 → items in game view space (`toWorld` turns them into world matrices). */
@@ -345,13 +386,21 @@ export class WordBox {
     const p = { x: this.pos[0], y: this.pos[1], z: this.pos[2], s: this.size };
     this.frame(p, items, toWorld);
     p.z = f32(p.z + 0.01);
-    if (this.targeted) this.brackets(p, items, toWorld);
+    if (this.targeted || this.targeted2) this.brackets(p, items, toWorld);
     const { centre } = lineMetrics(this.pe, this.word);
     const n = [...this.word].length;
     const x0 = p.x, y0 = p.y, s = p.s;
     if (n > 1) this.line(items, toWorld, this.word, f32(centre * s * 0.75 + x0), f32(s * f32(0.13) + y0), p.z, s, true, 0);
-    if (n === 1) this.line(items, toWorld, this.word, x0, f32(y0 - s * f32(0.65)), p.z, f32(s * f32(1.2)), false, this.typed);
-    else this.line(items, toWorld, this.word, f32(centre * s * 0.75 + x0), f32(y0 - s * f32(1.3)), p.z, s, false, this.typed);
+    // the typing line: the targeting player's buffer (player 1's first); with both players in play (DAT_00839cb4) a
+    // word of two or more letters shows both players' lines at 0.8 — player 1's at y − s · @0058f0bc, player 2's at
+    // y − s · 0.8 · @0058f0b8
+    const shown = this.targeted2 && !this.targeted ? this.typedBy[1] : this.typedBy[0];
+    if (n === 1) this.line(items, toWorld, this.word, x0, f32(y0 - s * f32(0.65)), p.z, f32(s * f32(1.2)), false, shown);
+    else if (this.twoLines) {
+      const s8 = f32(s * f32(0.8)), x = f32(centre * s8 * 0.75 + x0);
+      this.line(items, toWorld, this.word, x, f32(y0 - s * this.pe.f32(0x0058f0bc)), p.z, s8, false, this.typedBy[0]);
+      this.line(items, toWorld, this.word, x, f32(y0 - f32(s8 * this.pe.f32(0x0058f0b8))), p.z, s8, false, this.typedBy[1]);
+    } else this.line(items, toWorld, this.word, f32(centre * s * 0.75 + x0), f32(y0 - s * f32(1.3)), p.z, s, false, shown);
     return items;
   }
 
@@ -365,7 +414,9 @@ export class WordBox {
     const w = this.width, s = p.s;
     const span = f32((w - 2) * s), half = f32(span * 0.5);
     const left = f32(p.x - half), right = f32(left + span), mid = f32(half + left);
+    // (two players, DAT_00839cb4: the frame from 0.65 · s higher, its middle row 1.3 tall)
     let y = f32(p.y - s);
+    if (this.twoLines) y = f32(y - f32(s * this.pe.f32(0x0058f0ac)));
     const d = this.danger;
     const blink = (this.frameCounter & 4) !== 0 ? 1 : 0;
     const color: [number, number, number] = d === 0 ? [1, blink, 0] : d <= 0.5 ? [1, f32(d + d), 0] : [f32((1 - d) * 2), 1, 0];
@@ -374,7 +425,7 @@ export class WordBox {
       const local = scaleLocal(translateLocal(identity(), x * K, y * K, p.z * K), sx * s * K, sy * s * K, s * K);
       items.push({ model, world: toWorld(local), color: tint ? color : [0, 0, 0], overlay: true });
     };
-    const lh = 1;
+    const lh = this.twoLines ? f32(1.3) : 1;
     piece(FRAME.tl, left, y, 0.25, 0.25);
     piece(FRAME.t, mid, y, f32((w - 1) * 0.5 - 0.03), 0.25);
     piece(FRAME.tr, right, y, 0.25, 0.25);
@@ -391,12 +442,14 @@ export class WordBox {
 
   /** FUN_004b07f0 → FUN_004b0530: four bracket models 0x1ccb at the corners, spinning (frame × 1092), red. */
   private brackets(p: { x: number; y: number; z: number; s: number }, items: DrawItem[], toWorld: (m: Mat4) => Mat4) {
-    const hw = f32(f32(this.width + 0.2) * p.s * 0.5), h = f32(p.s * f32(2.1)), sc = f32(p.s * f32(0.075));
+    const hw = f32(f32(this.width + 0.2) * p.s * 0.5), sc = f32(p.s * f32(0.075));
+    const h = this.twoLines ? f32(f32(p.s * f32(2.1)) * this.pe.f32(0x004f1100)) : f32(p.s * f32(2.1)); // FUN_004b0530: × 1.3 with two players
     const spin = (this.frameCounter * 1092) | 0;
     for (const [sx, sy, rz] of [[-1, 1, 0xa000], [-1, -1, 0xe000], [1, 1, 0x6000], [1, -1, 0x2000]] as const) {
       let m = translateLocal(identity(), f32(p.x + sx * hw) * K, f32(p.y + sy * h) * K, p.z * K);
       m = scaleLocal(rotateYLocal(rotateZLocal(m, rz), spin), sc, sc, sc);
-      items.push({ model: 0x1ccb, world: toWorld(m), color: [1, 0, 0], overlay: true });
+      // FUN_004b0530: player 1's target red, player 2's alone blue
+      items.push({ model: 0x1ccb, world: toWorld(m), color: this.targeted ? [1, 0, 0] : [0, 0, 1], overlay: true });
     }
   }
 
@@ -530,9 +583,9 @@ export class WordBoxes {
   clearWords(w: World) {
     for (const b of this.boxes) {
       if (b.owner.dead || b.word === undefined || b.finish > 0) continue;
-      if (w.targets[0] === b.slot) w.targets[0] = -1;
+      for (const p of [0, 1]) if (w.targets[p] === b.slot) w.targets[p] = -1;
       b.word = undefined;
-      b.typed = 0;
+      b.typedBy = [0, 0];
       this.deck.release(b.slot);
     }
   }
@@ -573,21 +626,29 @@ export class WordBoxes {
     this.hud.update(w);
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
     // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).
-    if (w.key === CANCEL_KEY && !((w.typingFlags ?? 0) & ~0x102) && (!w.hud || w.hud.wordsOn)) {
-      const t = this.boxes.find((b) => b.slot === w.targets[0]);
-      if (t) t.typed = 0;
-      w.targets[0] = -1;
-      w.key = undefined;
-    }
-    // FUN_004b2a30: a targeted scenery box (flags 0x408000) loses the target once op 0x66 turned boxes off
-    if (w.sceneryWords !== 1) {
-      const t = this.boxes.find((b) => b.slot === w.targets[0]);
-      if (t && t.owner.wordFlags & 0x408000) {
-        t.typed = 0;
-        w.targets[0] = -1;
+    for (const p of [1, 0] as const) {
+      if (keyOf(w, p) === CANCEL_KEY && !(typingFlagsOf(w, p) & ~0x102) && (!w.hud || w.hud.wordsOn)) {
+        const t = this.boxes.find((b) => b.slot === w.targets[p]);
+        if (t) t.typedBy[p] = 0;
+        w.targets[p] = -1;
+        setKeyOf(w, p, undefined);
+      }
+      // FUN_004b2a30: a targeted scenery box (flags 0x408000) loses the target once op 0x66 turned boxes off
+      if (w.sceneryWords !== 1) {
+        const t = this.boxes.find((b) => b.slot === w.targets[p]);
+        if (t && t.owner.wordFlags & 0x408000) {
+          t.typedBy[p] = 0;
+          w.targets[p] = -1;
+        }
       }
     }
-    for (const b of this.boxes) b.update(w);
+    // FUN_004b0c90: DAT_00839cb4 — both players in play (states 5 / 4, or 7 / 4) or the demo
+    const st = (q: number) => (w.players?.[q] ? (w.players[q]!.state ?? 'playing') : undefined);
+    const two = (['playing', 'continue'].includes(st(0) ?? '') && ['playing', 'continue'].includes(st(1) ?? '')) || (['ending', 'continue'].includes(st(0) ?? '') && ['ending', 'continue'].includes(st(1) ?? ''));
+    for (const b of this.boxes) {
+      b.twoLines = two;
+      b.update(w);
+    }
     this.boxes = this.boxes.filter((b) => !b.dead);
   }
 

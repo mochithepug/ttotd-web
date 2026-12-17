@@ -200,6 +200,10 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     type: (text: string) => stepper.keys.push(...[...text].map((c) => c.toUpperCase())),
     /** Queue one named frame key as it is (e.g. CANCEL_KEY). */
     key: (k: string) => stepper.keys.push(k),
+    /** Queue keys for player 2 (upper-cased), one per frame. */
+    type2: (text: string) => stepper.keys2.push(...[...text].map((c) => c.toUpperCase())),
+    /** One frame with player 2's Enter. */
+    step2: (enter2 = false) => stepper.step(false, enter2),
     /** Word box draw items (world matrices). */
     boxItems: () => boxes.draw(world, (m) => mul(m, invert(world.view))),
     /** One 60 Hz frame — FrameStepper.step, exactly as PLAY runs it. */

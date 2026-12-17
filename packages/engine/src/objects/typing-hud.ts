@@ -112,27 +112,42 @@ interface Shard {
   model: number;
 }
 
+/** One player's PERFECT count and gauge (the arrays DAT_00839c78[p], DAT_008395a0[p] …, DAT_00839580[p] …). */
+class PlayerHud {
+  /** DAT_00839c78[p]: the PERFECT count. */
+  perfect = 0;
+  /** FUN_004ad520's state: the count last seen (DAT_008395a0), its timer (…a8), "broken" (…b0). */
+  seen = 0;
+  timer = 0;
+  broken = false;
+  /** FUN_004adb50's state: threshold (DAT_00839580), count seen (…588), shown sum (…590), sum (…598). */
+  threshold = 400;
+  gaugeSeen = 0;
+  shown = 0;
+  sum = 0;
+  /** "1UP" effects (FUN_004ad980): their frame. */
+  oneUps: number[] = [];
+  /** Shown this frame (FUN_004aeae0: the player in state 5 / 4). */
+  on = false;
+}
+
 export class TypingHud {
   /** The broken boxes' glass (FUN_0040a330). */
   private shards: Shard[] = [];
-  /** DAT_00839c78[0]: the PERFECT count. */
-  perfect = 0;
   /** DAT_005f1bec: the rank points of finished words (a byte). */
   private rankPoints = 0;
-  /** FUN_004ad520's state: the count last seen (DAT_008395a0), its timer (…a8), "broken" (…b0). */
-  private seen = 0;
-  private timer = 0;
-  private broken = false;
-  /** FUN_004adb50's state: threshold (DAT_00839580), count seen (…588), shown sum (…590), sum (…598). */
-  private threshold = 400;
-  private gaugeSeen = 0;
+  /** Each player's PERFECT and gauge. */
+  private readonly ps = [new PlayerHud(), new PlayerHud()] as const;
+  /** Player 1's PERFECT count. */
+  get perfect(): number {
+    return this.ps[0].perfect;
+  }
+  set perfect(v: number) {
+    this.ps[0].perfect = v;
+  }
   /** FUN_004aeae0's Drill-mode choice: PERFECT (FUN_004ad520) and the gauge (FUN_004adb50) shown and kept. */
   private perfectOn = true;
   private gaugeOn = true;
-  private shown = 0;
-  private sum = 0;
-  /** "1UP" effects (FUN_004ad980): their frame. */
-  private oneUps: number[] = [];
   popups: RankPopup[] = [];
   /** Shown this frame (FUN_004aeae0's conditions; the how-to-play screen 9 draws it always, FUN_004aefb0). */
   private on = false;
@@ -140,31 +155,32 @@ export class TypingHud {
   fill?: number;
 
   /** FUN_004ad980: the "1UP" effect. */
-  oneUp() {
-    this.oneUps.push(0);
+  oneUp(p = 0) {
+    this.ps[p === 0 ? 0 : 1].oneUps.push(0);
   }
 
-  /** FUN_004b3b30: a word finished — `missed` when a wrong key came while it was the target. */
-  wordFinished(missed: boolean, challenge: boolean) {
-    if (missed) this.perfect = 0;
-    else if (!challenge) this.perfect = Math.min(999, this.perfect + 1);
+  /** FUN_004b3b30: a word finished by player `p` — `missed` when a wrong key came while it was their target. */
+  wordFinished(missed: boolean, challenge: boolean, p = 0) {
+    const h = this.ps[p === 0 ? 0 : 1];
+    if (missed) h.perfect = 0;
+    else if (!challenge) h.perfect = Math.min(999, h.perfect + 1);
   }
 
-  /** FUN_004b32f0: a wrong key (outside mode 5). */
-  miss() {
-    this.perfect = 0;
+  /** FUN_004b32f0: a wrong key from player `p` (outside mode 5). */
+  miss(p = 0) {
+    this.ps[p === 0 ? 0 : 1].perfect = 0;
   }
 
   /** FUN_0040aa90's first frame: the rank, its points (FUN_0040aeb0) and the popup. */
   /** Returns the rank (0–4 = A–E, 5 none) — FUN_0040aa90's +0x48, also for the statistics. */
-  rankWord(w: World, pos: [number, number, number], chars: number, value: number, frames: number, noRank: boolean): number {
+  rankWord(w: World, pos: [number, number, number], chars: number, value: number, frames: number, noRank: boolean, p = 0): number {
     let rank = 5;
     if (chars >= 2 && !noRank) {
       const r = f32(frames / f32(value * f32(0.01)));
       rank = r < 200 ? 0 : r < 260 ? 1 : r < 320 ? 2 : r < 380 ? 3 : 4;
       this.rankPoints = (this.rankPoints + [40, 30, 20, 20, 20][rank]!) & 0xff;
       // DAT_005f1be4 / DAT_005f1bdc: the word's typing frames and its keys − 1 (words longer than one)
-      const st = statsOf(w, 0);
+      const st = statsOf(w, p);
       st.typeFrames += frames;
       st.typeKeys += chars - 1;
       if (this.rankPoints >= 100) {
@@ -225,51 +241,55 @@ export class TypingHud {
     this.shards = this.shards.filter((g) => g.t <= 0x3c);
     for (const p of this.popups) p.t++;
     this.popups = this.popups.filter((p) => p.t <= 0x5a);
-    this.oneUps = this.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
-    const state = w.players?.[0]?.state ?? 'playing';
+    for (const h of this.ps) h.oneUps = h.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
     // (not during Arcade's chapter select: the exe's player is not in play there — its player states not ported)
     // FUN_004aeae0: only with the letterbox gone (mode 2) and DAT_00a14048 & 0x18 clear (barsHidden: a drill's briefing,
-    // its end); in Drill mode PERFECT only in blocks 0xf / 0xd, the gauge only in 0xf
-    this.on = w.screen === 9 || (w.hud?.mode === 2 && !w.barsHidden && (state === 'playing' || state === 'continue') && !w.arcade?.live && !w.lesson);
+    // its end); in Drill mode PERFECT only in blocks 0xf / 0xd, the gauge only in 0xf; each player in state 5 / 4
+    this.on = w.screen === 9 || (w.hud?.mode === 2 && !w.barsHidden && !w.arcade?.live && !w.lesson);
     const drill = w.drill ? w.block ?? -1 : -1;
     this.perfectOn = drill < 0 || drill === 0xf || drill === 0xd;
     this.gaugeOn = drill < 0 || drill === 0xf;
     // FUN_004adaa0 (Drill mode's blocks 0xf / 0x11): the threshold set
     if (w.gaugeThreshold !== undefined) {
-      this.threshold = w.gaugeThreshold;
+      this.ps[0].threshold = w.gaugeThreshold;
       w.gaugeThreshold = undefined;
     }
-    if (!this.on || !this.perfectOn) return;
-    // FUN_004ad520
-    const n = this.perfect;
-    if (this.seen !== n) {
-      if (n === 0) {
-        this.broken = true;
-        this.timer = 0x50;
-      } else {
-        this.timer = 0x10; // sound 0x3616a9
-        this.broken = false;
+    this.ps.forEach((h, p) => {
+      const s = w.players?.[p];
+      const state = s ? (s.state ?? 'playing') : p === 0 ? 'playing' : 'waiting';
+      h.on = this.on && (w.screen === 9 ? p === 0 : state === 'playing' || state === 'continue');
+      if (!h.on || !this.perfectOn) return;
+      // FUN_004ad520
+      const n = h.perfect;
+      if (h.seen !== n) {
+        if (n === 0) {
+          h.broken = true;
+          h.timer = 0x50;
+        } else {
+          h.timer = 0x10; // sound 0x3616a9
+          h.broken = false;
+        }
+        h.seen = n;
       }
-      this.seen = n;
-    }
-    if (this.timer !== 0 && --this.timer === 0) this.broken = false;
-    if (!this.gaugeOn) return;
-    // FUN_004adb50
-    if (n !== this.gaugeSeen) {
-      this.gaugeSeen = n;
-      this.sum += n;
-      if (this.threshold < this.sum) {
-        this.shown = 0;
-        this.sum = 0;
-        this.threshold += 100;
-        addLife(w, 0); // FUN_00484aa0 (DAT_00a11340 = 5); else +150 points
-        this.oneUps.push(0);
+      if (h.timer !== 0 && --h.timer === 0) h.broken = false;
+      if (!this.gaugeOn) return;
+      // FUN_004adb50
+      if (n !== h.gaugeSeen) {
+        h.gaugeSeen = n;
+        h.sum += n;
+        if (h.threshold < h.sum) {
+          h.shown = 0;
+          h.sum = 0;
+          h.threshold += 100;
+          addLife(w, p); // FUN_00484aa0 (DAT_00a11340 = 5); else +150 points
+          h.oneUps.push(0);
+        }
       }
-    }
-    if (w.frame & 2) {
-      if (this.shown < this.sum) this.shown++;
-      else if (this.shown > this.sum) this.shown--;
-    }
+      if (w.frame & 2) {
+        if (h.shown < h.sum) h.shown++;
+        else if (h.shown > h.sum) h.shown--;
+      }
+    });
   }
 
   draw(w: World, toWorld: (m: Mat4) => Mat4): HudItem[] {
@@ -287,19 +307,27 @@ export class TypingHud {
       out.push({ model: g.model, world: toWorld(scaleLocal(m, s * k, s * k, s * k)), overlay: true, alpha: f32(1 - f * f) });
     }
     for (const p of this.popups) p.draw(w.projScale, toWorld, out);
-    for (const f of this.oneUps) {
-      // FUN_004ad9d0: view space, no 0.1 scale on the position but x
-      const m = scaleLocal(rotateZLocal(translateLocal(identity(), f32(f32(-18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
-      out.push({ model: 0x11b3 + f, world: toWorld(m), overlay: true });
-    }
-    if (!this.on || !this.perfectOn) return out;
+    this.ps.forEach((h, p) => {
+      for (const f of h.oneUps) {
+        // FUN_004ad9d0: view space, no 0.1 scale on the position but x; player 2's at +18.79 with models 0x11e5 …
+        const m = scaleLocal(rotateZLocal(translateLocal(identity(), f32(f32(p === 0 ? -18.79 : 18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
+        out.push({ model: (p === 0 ? 0x11b3 : 0x11e5) + f, world: toWorld(m), overlay: true });
+      }
+      if (h.on && this.perfectOn) this.drawPlayer(w, h, p, toWorld, out);
+    });
+    return out;
+  }
+
+  /** FUN_004ad520 / FUN_004adb50 for player `p` (player 2's 436 px to the left: x 0xe0 / 0x136 − 0x1b4). */
+  private drawPlayer(w: World, h: PlayerHud, pl: number, toWorld: (m: Mat4) => Mat4, out: HudItem[]) {
+    const dx = pl === 0 ? 0 : -0x1b4;
     // FUN_004ad520: PERFECT and two digits (n ≤ 99); Drill mode's block 0xd three (n ≤ 999: the hundreds on the tens'
     // models, the tens on the ones', the ones 1.15 (@0058e3e8) further right)
     const three = !!w.drill && w.block === 0xd;
-    const n = Math.min(three ? 999 : 99, this.perfect);
-    const p = screenAt(224, -132, w.projScale);
-    if (!this.broken) {
-      const t = this.timer;
+    const n = Math.min(three ? 999 : 99, h.perfect);
+    const p = screenAt(224 + dx, -132, w.projScale);
+    if (!h.broken) {
+      const t = h.timer;
       const shine = (d: number): [number, number] | undefined => (t === 0 ? undefined : [((t + d) * 0x400 - 0x2000) | 0, 0]);
       out.push(hudModel(p, 0x1cab, toWorld, shine(0)));
       if (three) {
@@ -310,18 +338,18 @@ export class TypingHud {
         out.push(hudModel(p, (n % 10) + 0x1cb6, toWorld, shine(8)));
         out.push(hudModel(p, Math.trunc(n / 10) + 0x1cac, toWorld, shine(4)));
       }
-    } else if (this.timer & 8) out.push(hudModel(p, 0x1ca5, toWorld));
+    } else if (h.timer & 8) out.push(hudModel(p, 0x1ca5, toWorld));
     // FUN_004adb50: the gauge
-    if (!this.gaugeOn) return out;
-    const g = screenAt(310, -154, w.projScale);
+    if (!this.gaugeOn) return;
+    const g = screenAt(310 + dx, -154, w.projScale);
     // render groups 8 / 9 / 10 (FUN_004c0260) put the three at one depth in that order: the shown sum (green) over
     // the sum (its yellow tip while the green catches up) over the bar. Here each later one a hair nearer the eye,
     // or they fight over the depth and flicker.
     out.push(hudModel(g, 0x1c28, toWorld));
-    g.sx = f32((this.sum - 1) / this.threshold);
+    g.sx = f32((h.sum - 1) / h.threshold);
     g.z = f32(-30 + 0.05);
     out.push(hudModel(g, 0x1c27, toWorld));
-    g.sx = f32(this.shown / this.threshold);
+    g.sx = f32(h.shown / h.threshold);
     g.z = f32(-30 + 0.1);
     out.push(hudModel(g, 0x1c26, toWorld));
     if (this.fill !== undefined) {
@@ -330,6 +358,5 @@ export class TypingHud {
       g.z = f32(-30 + 0.15);
       out.push(hudModel(g, 0x1c26, toWorld));
     }
-    return out;
   }
 }
