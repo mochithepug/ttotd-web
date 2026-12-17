@@ -6,7 +6,7 @@
 import { NET_VERSION, NetSession, cleanCode, type NetMsg, type NetSettings } from './net';
 
 const CSS = `
-#net-lobby{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);z-index:50;font:16px system-ui,sans-serif;color:#eee}
+#net-lobby{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);z-index:2000;font:16px system-ui,sans-serif;color:#eee}
 #net-lobby .box{background:#16161a;border:1px solid #444;border-radius:8px;padding:24px 28px;min-width:340px;max-width:440px;text-align:center}
 #net-lobby h2{margin:0 0 16px;font-size:20px;letter-spacing:.04em}
 #net-lobby button{font:inherit;padding:8px 16px;margin:6px;border-radius:6px;border:1px solid #666;background:#2a2a32;color:#eee;cursor:pointer}
@@ -42,16 +42,19 @@ export function openLobby(mine: NetSettings): Promise<LobbyResult | undefined> {
       closeLobby();
       resolve(r);
     };
+    // keys: Esc leaves; the rest reach the lobby's own fields but never the game behind it (the mode select)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         if (r && r.session) r.session.close();
         done(undefined);
+        return;
       }
-      e.stopPropagation();
+      if (!root.contains(e.target as Node)) e.stopPropagation();
     };
     window.addEventListener('keydown', onKey, true);
+    root.addEventListener('keydown', (e) => e.stopPropagation());
     let r: LobbyResult | undefined;
     const status = (t: string, err = false) => {
       const el = box.querySelector('.status');
@@ -159,7 +162,7 @@ export function closeLobby() {
 /** A network message over the game (the exe's "… has disconnected."), gone after a few seconds or a key. */
 export function showNetMessage(text: string) {
   const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#16161a;border:1px solid #555;border-radius:8px;padding:18px 26px;color:#eee;font:18px system-ui,sans-serif;z-index:60';
+  el.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#16161a;border:1px solid #555;border-radius:8px;padding:18px 26px;color:#eee;font:18px system-ui,sans-serif;z-index:2001';
   el.textContent = text;
   document.body.append(el);
   const gone = () => {

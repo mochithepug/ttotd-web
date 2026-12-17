@@ -52,7 +52,7 @@ for (const s of steps) {
   else if (k === 'key') {
     const code = v === 'Enter' ? 13 : v === 'Escape' ? 27 : 0;
     for (const type of ['keyDown', 'keyUp'])
-      await send('Input.dispatchKeyEvent', { type, key: v, code: v, windowsVirtualKeyCode: code, ...(v === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
+      await send('Input.dispatchKeyEvent', { type, key: v, code: v, windowsVirtualKeyCode: code, ...(v === 'Enter' && type === 'keyDown' ? { text: '\r' } : v.length === 1 && type === 'keyDown' ? { text: v } : {}) });
   } else if (k === 'shot') {
     const r = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(v, Buffer.from(r.result.data, 'base64'));

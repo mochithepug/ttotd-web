@@ -20,7 +20,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork } from './game';
+import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork, startModeSelect } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -87,6 +87,8 @@ async function load(fs: GameFS) {
     // ?play=options: the mode select's Options (screen 0xc)
     if (params.get('play') === 'options') startOptions(fs).catch(showError);
     if (params.get('play') === 'boss') startBossMode(fs).catch(showError);
+    // ?play=modes: the mode select
+    if (params.get('play') === 'modes') startModeSelect(fs).catch(showError);
     // ?play=net: the network lobby (?play=net&join=CODE: joining)
     if (params.get('play') === 'net') startNetwork(fs).catch(showError);
     // ?play=rankings: the mode select's Rankings (screen 0x11)
