@@ -92,8 +92,12 @@ Dev: `?p2=bot` — player 2 a bot (Start, then the typing flags 4 | 8 now and th
 - Mode select code 9 (or `?join=CODE`, dev `?dev&play=net`): the lobby — Create session (a six-letter code and a
   link, PeerJS id `ttotd-web-CODE` on the public broker) / Join session (the code). The host is player 1; it sends
   its settings (life, difficulty, continues, word size — FUN_00476ed0's four) and the protocol version.
-- Lockstep: each frame a side sends its input (one key, Enter) for the frame 5 ahead, tagged with the game number
-  (every startGame — a chapter, the next screen — counts from 0); a frame is stepped once both inputs are in. Every
+- Lockstep: each frame a side sends its input (one key, Enter) for the frame `delay` ahead, tagged with the game
+  number (every startGame — a chapter, the next screen — counts from 0); a frame is stepped once both inputs are in.
+  The delay adapts: pings every 0.5 s (and 5 while connecting) measure the round trip; at each new game the host
+  chooses ceil((second slowest of the last 10 rtt / 2 + 8 ms) / 16.7) + 1 (+1 if the last game waited), 2 … 20, and
+  announces it; the joiner holds its first frame until it has it. `?netdelay=N` on the host: fixed. The own keys are
+  shown at once (WordBox.preview) and their gunshot / miss sounds played when typed. Every
   120 frames a checksum (the counters, players, targets, the objects' types). Either player's Enter skips a scene.
 - Messages as the exe's: "Player1 / Player2 has disconnected." (closed / Esc), "Time Out Disconnected." (16 s with
   no frame), "Failed Disconnected." (an error).

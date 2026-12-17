@@ -5,8 +5,9 @@
  * broker only introduces the two browsers; the data then goes between them directly).
  *
  * The host is player 1, the joiner player 2. Each frame a side sends its input (one key and Enter) for the frame
- * `DELAY` ahead and simulates a frame only once both inputs for it are in — the delay hides the round trip (the exe
- * waits for every packet: fine on a LAN, too slow across the internet). Each started game (a chapter, the next screen)
+ * the delay ahead and simulates a frame only once both inputs for it are in — the delay hides the round trip (the exe
+ * waits for every packet: fine on a LAN, too slow across the internet). The delay adapts: pings every half second
+ * measure the round trip, and at each new game the host chooses the frames it needs (chooseDelay) and announces them. Each started game (a chapter, the next screen)
  * counts its frames from 0 again; the inputs carry the game's number. Every 120 frames a checksum of the world goes
  * across to catch a divergence. The exe's messages: "Player1 / Player2 has disconnected.", "Time Out Disconnected."
  * (no packet for 16 s, 3 tries: here 16 s once).
@@ -34,10 +35,35 @@ export type NetMsg =
   | { t: 'ready' }
   | { t: 'in'; g: number; f: number; i: FrameInput }
   | { t: 'sum'; g: number; f: number; h: number }
+  /** The round trip: a ping is answered at once with its own time. */
+  | { t: 'ping'; at: number }
+  | { t: 'pong'; at: number }
+  /** The host's input delay for game `g` (each new game may change it). */
+  | { t: 'delay'; g: number; d: number }
   | { t: 'bye' };
 
 /** Protocol version: both sides must run the same build's rules. */
-export const NET_VERSION = 1;
+export const NET_VERSION = 3;
+
+/** The host's `?netdelay=N` (1–600 frames): a fixed input delay for trying it out, else undefined (adaptive). */
+export function fixedDelay(): number | undefined {
+  const n = Number(new URLSearchParams(location.search).get('netdelay'));
+  return Number.isFinite(n) && n >= 1 ? Math.min(600, Math.trunc(n)) : undefined;
+}
+
+/**
+ * The adaptive delay: enough frames for a key to cross before its frame comes up — half the round trip (the slower
+ * of the recent ones: the second slowest, a single spike left out) plus 8 ms, in 1/60 s frames rounded up, plus one
+ * (the two sides' pictures are not drawn at the same moments), 2 … 20; `stalls` (the last game waited for inputs)
+ * adds one. No measurement yet: 5.
+ */
+export function chooseDelay(rtts: readonly number[], stalls = 0): number {
+  if (!rtts.length) return 5;
+  const sorted = [...rtts].sort((a, b) => b - a);
+  const slow = sorted[Math.min(1, sorted.length - 1)]!;
+  const d = Math.ceil((slow / 2 + 8) / (1000 / 60)) + 1 + (stalls > 0 ? 1 : 0);
+  return Math.max(2, Math.min(20, d));
+}
 const PREFIX = 'ttotd-web-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -155,8 +181,8 @@ function netError(type?: string): string {
 
 /** The frame exchange. */
 export class Lockstep {
-  /** Frames of input delay: each side's input goes out for the frame this far ahead. */
-  readonly delay: number;
+  /** Frames of input delay this game (the host's choice): each side's input goes out for the frame this far ahead. */
+  delay: number | undefined;
   /** The game being played (counted on both sides alike) and its next frame. */
   game = 0;
   frame = 0;
@@ -169,11 +195,23 @@ export class Lockstep {
   /** performance.now() of the last frame stepped (the time-out). */
   private lastStep = performance.now();
   private readonly sums = new Map<string, number>();
+  /** The host: the delays announced (the joiner: received) per game. */
+  private readonly delays = new Map<number, number>();
+  /** The host's `?netdelay`: fixed, no adapting. */
+  private readonly fixed?: number;
+  /** The last round trips (ms), newest last, at most 10; the last ping's time. */
+  readonly rtts: number[] = [];
+  private lastPing = 0;
+  /** Frames this game had to wait for the other side's input (the next game's delay). */
+  stalls = 0;
+  private waiting = false;
   onDesync?: (game: number, frame: number) => void;
 
-  constructor(session: NetSession, delay = 5) {
+  /** `rtts`: the round trips measured while connecting (the first game's delay). */
+  constructor(session: NetSession, rtts: number[] = [], fixed?: number) {
     this.session = session;
-    this.delay = delay;
+    this.rtts.push(...rtts.slice(-10));
+    this.fixed = fixed;
   }
 
   /** A message from the other side. */
@@ -183,16 +221,42 @@ export class Lockstep {
       const k = `${m.g}:${m.f}`, mine = this.sums.get(k);
       if (mine === undefined) this.sums.set(k, m.h);
       else if (mine !== m.h) this.onDesync?.(m.g, m.f);
+    } else if (m.t === 'ping') this.session.send({ t: 'pong', at: m.at });
+    else if (m.t === 'pong') {
+      this.rtts.push(performance.now() - m.at);
+      if (this.rtts.length > 10) this.rtts.shift();
+    } else if (m.t === 'delay') {
+      this.delays.set(m.g, m.d);
+      if (m.g === this.game) this.delay = m.d;
     }
   }
 
-  /** A new game starts (both sides call this at the same point of the same frame). */
+  /** A ping every half second (both sides measure; the host's choose the delay). */
+  tick(now: number) {
+    if (now - this.lastPing < 500) return;
+    this.lastPing = now;
+    this.session.send({ t: 'ping', at: now });
+  }
+
+  /**
+   * A new game starts (both sides call this at the same point of the same frame). The host chooses its delay from
+   * the round trips (and whether the last game had to wait) and announces it; the joiner holds its first frame until
+   * the announcement is in.
+   */
   newGame() {
     this.game++;
     this.frame = 0;
     this.mine.clear();
     for (const k of this.theirs.keys()) if (Number(k.split(':')[0]) < this.game) this.theirs.delete(k);
     this.lastStep = performance.now();
+    if (this.session.host) {
+      const d = this.fixed ?? chooseDelay(this.rtts, this.stalls);
+      this.delays.set(this.game, d);
+      this.session.send({ t: 'delay', g: this.game, d });
+    }
+    this.delay = this.delays.get(this.game);
+    this.stalls = 0;
+    this.waiting = false;
   }
 
   /** Local input waiting to go out. */
@@ -207,9 +271,11 @@ export class Lockstep {
     return [...sent.map(([, i]) => i.k!), ...this.keys];
   }
 
-  /** The two inputs of the next frame, or undefined while the other side's has not arrived. */
+  /** The two inputs of the next frame, or undefined while the other side's (or the joiner's delay) has not arrived. */
   next(): { mine: FrameInput; theirs: FrameInput } | undefined {
-    const ahead = this.frame + this.delay;
+    const delay = this.delay;
+    if (delay === undefined) return undefined;
+    const ahead = this.frame + delay;
     if (!this.mine.has(ahead)) {
       const i: FrameInput = {};
       const k = this.keys.shift();
@@ -219,9 +285,15 @@ export class Lockstep {
       this.mine.set(ahead, i);
       this.session.send({ t: 'in', g: this.game, f: ahead, i });
     }
-    const early = this.frame < this.delay;
+    const early = this.frame < delay;
     const theirs = early ? {} : this.theirs.get(`${this.game}:${this.frame}`);
-    if (!theirs) return undefined;
+    if (!theirs) {
+      // (one wait counted per frame held up)
+      if (!this.waiting) this.stalls++;
+      this.waiting = true;
+      return undefined;
+    }
+    this.waiting = false;
     const mine = early ? {} : (this.mine.get(this.frame) ?? {});
     this.mine.delete(this.frame);
     this.theirs.delete(`${this.game}:${this.frame}`);
@@ -233,6 +305,11 @@ export class Lockstep {
   /** Seconds since the last frame could be stepped. */
   stalled(): number {
     return (performance.now() - this.lastStep) / 1000;
+  }
+
+  /** The latest round trip (ms), if measured. */
+  rtt(): number | undefined {
+    return this.rtts[this.rtts.length - 1];
   }
 
   /** Every 120 frames: this side's checksum, compared with the other's. */

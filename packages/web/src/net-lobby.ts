@@ -50,6 +50,8 @@ const CSS = `
 export interface LobbyResult {
   session: NetSession;
   settings: NetSettings;
+  /** The round trips measured while connecting (ms; the host's — the first game's delay). */
+  rtts: number[];
 }
 
 /** What the screen needs from the game: the bitmaps (tex/scr_etc00N.bin) and the sound. */
@@ -156,17 +158,30 @@ export function openLobby(mine: NetSettings, host: LobbyHost): Promise<LobbyResu
     const handshake = (session: NetSession) => {
       session.onClose = (reason) => stop('failed', reason);
       if (session.host) {
-        session.send({ t: 'hello', v: NET_VERSION, settings: mine });
-        result = { session, settings: mine };
-        session.onMessage = (m: NetMsg) => {
-          if (m.t === 'ready') finish(result);
+        // a few pings first (the round trip: the first game's delay), then the settings
+        const rtts: number[] = [];
+        let sent = 0;
+        const ping = () => {
+          if (sent++ < 5) {
+            session.send({ t: 'ping', at: performance.now() });
+            setTimeout(ping, 60);
+          } else {
+            session.send({ t: 'hello', v: NET_VERSION, settings: mine });
+            result = { session, settings: mine, rtts };
+          }
         };
+        session.onMessage = (m: NetMsg) => {
+          if (m.t === 'pong') rtts.push(performance.now() - m.at);
+          else if (m.t === 'ready' && result) finish(result);
+        };
+        ping();
       } else {
         session.onMessage = (m: NetMsg) => {
+          if (m.t === 'ping') return session.send({ t: 'pong', at: m.at });
           if (m.t !== 'hello') return;
           if (m.v !== NET_VERSION) return stop('failed', 'The other player runs another version of the game.');
           session.send({ t: 'ready' });
-          finish({ session, settings: m.settings });
+          finish({ session, settings: m.settings, rtts: [] });
         };
       }
     };

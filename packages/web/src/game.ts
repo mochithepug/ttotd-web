@@ -4,7 +4,7 @@
  * the registry picks the class for a spawn record's type, unported types are skipped), then drawing.
  * Fights last until their enemies are dead (typing kills them; damage to the player is not ported yet).
  */
-import { Lockstep, type NetSession, type NetSettings } from './net';
+import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
 import {
@@ -1244,7 +1244,7 @@ export async function startNetwork(fs: GameFS) {
     void startModeSelect(fs);
     return;
   }
-  const lock = new Lockstep(r.session);
+  const lock = new Lockstep(r.session, r.rtts, r.session.host ? fixedDelay() : undefined);
   net = { session: r.session, lock, settings: r.settings, records: newSessionRecords() };
   if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdNet: () => net });
   twoPlayers = { p2: 'net' };
@@ -1310,6 +1310,7 @@ function stopNetTicker() {
 function netFrames(g: Game) {
   const n = net!;
   if (g.netDone) return;
+  n.lock.tick(performance.now()); // the round trip's pings
   // this side's input: what the key handler queued for player 1's slot, and Enter — its sounds at once (the preview)
   const typed = g.stepper.keys.splice(0);
   if (typed.length) previewSounds(g, n.lock.pendingKeys(), typed);
@@ -1442,6 +1443,13 @@ function worldSum(g: Game): number {
 /** The game's frame counter (the fps meter's steps a second), undefined outside a game. */
 export function gameFrame(): number | undefined {
   return game?.world.frame;
+}
+
+/** The fps meter's network line: the input delay this game and the latest round trip. */
+export function netStatus(): string | undefined {
+  if (!net) return undefined;
+  const d = net.lock.delay, rtt = net.lock.rtt();
+  return `delay ${d ?? '…'} frames${d !== undefined ? ` (${Math.round((d * 1000) / 60)} ms)` : ''}` + (rtt !== undefined ? ` · rtt ${Math.round(rtt)} ms` : '');
 }
 
 /** Boss mode's run (DAT_00a11168 …) and its save — the levels and the bosses' top 10s kept in this browser. */
