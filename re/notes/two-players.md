@@ -112,4 +112,6 @@ Dev: `?p2=bot` — player 2 a bot (Start, then the typing flags 4 | 8 now and th
   exe; here player 1's.
 - Determinism across browsers: the simulation uses the exe's rand and 32-bit floats, but Math.sin / cos may differ
   between engines (Chrome vs Safari) — the checksum reports a drift.
-- The network lobby is an HTML page (the exe's own screen uses textures scr_etc000…002 and a Win32 edit box).
+- The network screen: the exe's own (FUN_00477210 / FUN_00477060: the blits @005b8b28 from tex/scr_etc00N.bin, BMP
+  files; the edit box at (170, 224)); the host's code shown in the blank panel 11's box with a port-made label — the
+  exe's host typed and showed nothing (the joiner typed the host's IP address).

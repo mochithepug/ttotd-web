@@ -1,20 +1,49 @@
 /**
- * The network mode's lobby (the exe's network screen FUN_00477210 with its Win32 edit box for the host's address):
- * "Create session" — a code (and a link) to give the other player, waiting for them; "Join session" — the code typed
- * (or the link opened: ?join=CODE). Esc / Cancel goes back. Once connected the host sends its settings and version.
+ * The network screen (`FUN_00477210`, mode code 9) as the exe draws it: GDI blits from three bitmaps — tex/
+ * scr_etc000…002.bin, plain BMP files (`FUN_00476f70`) — by the table @005b8b28 (`FUN_00477060(0, n)`: {dst rect,
+ * src rect, bitmap}): 13 / 14 the background, 0 the title, the menu (`FUN_00477bb0`: JOIN SESSION 2 / 5, CREATE SESSION
+ * 1 / 4, EXIT 3 / 6 — plain / chosen; up / down 0x3e16a9, Enter 0x3416a9, Esc or EXIT 0x500a9), the panels at
+ * (160, 192): 9 the address to type (a Win32 edit box at (170, 224) 320 × 32, font "ＭＳ 明朝" 32), 7 "please wait",
+ * 8 "failed" and 10 "cancel" (each until a key, then the mode select — states 9 / 10), 11 a blank one.
+ * Here the address is the session's code (PeerJS); the host — who in the exe types nothing — is shown its code in the
+ * blank panel's box (a click copies the invitation link, …?join=CODE). Once connected the host sends its settings.
  */
 import { NET_VERSION, NetSession, cleanCode, type NetMsg, type NetSettings } from './net';
 
+/** @005b8b28: {dst l, t, r, b; src l, t, r, b; bitmap}. */
+const BLITS: [number, number, number, number, number, number, number, number, number][] = [
+  [64, 32, 576, 64, 0, 0, 512, 32, 0],
+  [176, 160, 464, 192, 128, 80, 416, 112, 1],
+  [176, 112, 400, 144, 0, 32, 224, 64, 0],
+  [272, 416, 368, 464, 0, 96, 96, 144, 0],
+  [176, 160, 464, 192, 128, 112, 416, 144, 1],
+  [176, 112, 400, 144, 224, 32, 448, 64, 0],
+  [272, 416, 368, 464, 96, 96, 192, 144, 0],
+  [160, 192, 496, 272, 0, 224, 336, 304, 0],
+  [160, 192, 496, 272, 0, 304, 336, 384, 0],
+  [160, 192, 496, 272, 0, 384, 336, 464, 0],
+  [160, 192, 496, 272, 128, 0, 464, 80, 1],
+  [160, 192, 496, 272, 0, 144, 336, 224, 0],
+  [0, 0, 0, 0, 192, 96, 528, 128, 0],
+  [0, 0, 512, 480, 0, 0, 512, 480, 2],
+  [511, 0, 640, 480, 0, 0, 128, 480, 1],
+];
+/** FUN_00477bb0: JOIN, CREATE, EXIT — [plain, chosen]. */
+const ITEMS: [number, number][] = [
+  [2, 5],
+  [1, 4],
+  [3, 6],
+];
+const PANEL = { wait: 7, failed: 8, address: 9, cancel: 10, blank: 11 } as const;
+
 const CSS = `
-#net-lobby{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);z-index:2000;font:16px system-ui,sans-serif;color:#eee}
-#net-lobby .box{background:#16161a;border:1px solid #444;border-radius:8px;padding:24px 28px;min-width:340px;max-width:440px;text-align:center}
-#net-lobby h2{margin:0 0 16px;font-size:20px;letter-spacing:.04em}
-#net-lobby button{font:inherit;padding:8px 16px;margin:6px;border-radius:6px;border:1px solid #666;background:#2a2a32;color:#eee;cursor:pointer}
-#net-lobby button:hover{background:#383844}
-#net-lobby input{font:24px ui-monospace,monospace;letter-spacing:.2em;text-transform:uppercase;width:10ch;text-align:center;padding:6px;border-radius:6px;border:1px solid #666;background:#0d0d10;color:#fff}
-#net-lobby .code{font:32px ui-monospace,monospace;letter-spacing:.25em;margin:8px 0}
-#net-lobby .status{min-height:1.4em;margin-top:12px;color:#bbb;font-size:14px}
-#net-lobby .err{color:#f88}
+#net-lobby{position:fixed;inset:0;background:#000;z-index:2000;overflow:hidden}
+#net-lobby .stage{position:absolute;left:50%;top:50%;width:640px;height:480px;transform-origin:0 0}
+#net-lobby canvas{position:absolute;left:0;top:0;width:640px;height:480px}
+#net-lobby input{position:absolute;left:170px;top:224px;width:320px;height:32px;box-sizing:border-box;border:0;padding:0 4px;margin:0;
+  font:32px "MS Mincho","ＭＳ 明朝","Hiragino Mincho ProN",serif;background:#fff;color:#000;outline:none;text-transform:uppercase;letter-spacing:.12em}
+#net-lobby input[readonly]{cursor:copy}
+#net-lobby .note{position:absolute;left:120px;width:400px;top:282px;text-align:center;font:13px system-ui,sans-serif;color:#ddd;background:rgba(0,0,0,.6);border-radius:4px;padding:3px 0}\n#net-lobby .note:empty{display:none}
 `;
 
 export interface LobbyResult {
@@ -22,135 +51,242 @@ export interface LobbyResult {
   settings: NetSettings;
 }
 
+/** What the screen needs from the game: the bitmaps (tex/scr_etc00N.bin) and the sound. */
+export interface LobbyHost {
+  bitmap(n: number): Promise<ImageBitmap | undefined>;
+  sound(id: number): void;
+}
+
 let shown: HTMLElement | undefined;
 
-/** The lobby; resolves with the connected session (and the host's settings), or undefined when left. */
-export function openLobby(mine: NetSettings): Promise<LobbyResult | undefined> {
+type Screen = 'menu' | 'address' | 'connecting' | 'hosting' | 'failed' | 'cancel';
+
+/** The screen; resolves with the connected session (and the host's settings), or undefined when left. */
+export function openLobby(mine: NetSettings, host: LobbyHost): Promise<LobbyResult | undefined> {
   return new Promise((resolve) => {
     closeLobby();
     const root = document.createElement('div');
     root.id = 'net-lobby';
-    root.innerHTML = `<style>${CSS}</style><div class="box"></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="stage"><canvas width="640" height="480"></canvas><div class="note"></div></div>`;
     document.body.append(root);
     shown = root;
-    const box = root.querySelector('.box') as HTMLElement;
-    let abort = new AbortController();
-    const done = (r: LobbyResult | undefined) => {
-      // (connected: the session lives on — only a cancel tears the attempt down)
-      if (!r) abort.abort();
+    const stage = root.querySelector('.stage') as HTMLElement;
+    const canvas = root.querySelector('canvas') as HTMLCanvasElement;
+    const note = root.querySelector('.note') as HTMLElement;
+    const ctx = canvas.getContext('2d')!;
+    const fit = () => {
+      const k = Math.min(window.innerWidth / 640, window.innerHeight / 480);
+      stage.style.transform = `scale(${k}) translate(-50%, -50%)`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+
+    const bitmaps: (ImageBitmap | undefined)[] = [];
+    let screen: Screen = 'menu', choice = 0;
+    let input: HTMLInputElement | undefined;
+    let attempt = new AbortController();
+    let result: LobbyResult | undefined;
+
+    const blit = (n: number) => {
+      const [dl, dt, dr, db, sl, st, sr, sb, b] = BLITS[n]!;
+      const img = bitmaps[b];
+      if (img && dr > dl) ctx.drawImage(img, sl, st, sr - sl, sb - st, dl, dt, dr - dl, db - dt);
+    };
+    const draw = () => {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 640, 480);
+      blit(13);
+      blit(14);
+      blit(0);
+      if (screen === 'menu') ITEMS.forEach((it, i) => blit(it[i === choice ? 1 : 0]));
+      else if (screen === 'address') blit(PANEL.address);
+      else if (screen === 'connecting') blit(PANEL.wait);
+      else if (screen === 'hosting') {
+        blit(PANEL.blank);
+        ctx.font = '22px "Times New Roman", serif';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.fillText('S E S S I O N   C O D E', 328, 216);
+      } else if (screen === 'failed') blit(PANEL.failed);
+      else if (screen === 'cancel') blit(PANEL.cancel);
+    };
+    const setNote = (t: string) => (note.textContent = t);
+    const field = (value: string, readonly: boolean) => {
+      input?.remove();
+      input = document.createElement('input');
+      input.maxLength = 12;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      input.value = value;
+      input.readOnly = readonly;
+      stage.append(input);
+      if (!readonly) input.focus();
+      return input;
+    };
+    const dropField = () => {
+      input?.remove();
+      input = undefined;
+    };
+    const go = (s: Screen) => {
+      screen = s;
+      if (s !== 'address' && s !== 'hosting') dropField();
+      draw();
+    };
+    const finish = (r: LobbyResult | undefined) => {
+      if (!r) attempt.abort(); // (connected: the session lives on)
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', fit);
       closeLobby();
       resolve(r);
     };
-    // keys: Esc leaves; the rest reach the lobby's own fields but never the game behind it (the mode select)
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (r && r.session) r.session.close();
-        done(undefined);
-        return;
-      }
-      if (!root.contains(e.target as Node)) e.stopPropagation();
+    /** FAILED!! / CANCEL!! — until a key, then the mode select (states 9 / 10 → 8). */
+    const stop = (s: 'failed' | 'cancel', why = '') => {
+      attempt.abort();
+      result?.session.close();
+      result = undefined;
+      setNote(why);
+      go(s);
     };
-    window.addEventListener('keydown', onKey, true);
-    root.addEventListener('keydown', (e) => e.stopPropagation());
-    let r: LobbyResult | undefined;
-    const status = (t: string, err = false) => {
-      const el = box.querySelector('.status');
-      if (el) {
-        el.textContent = t;
-        el.className = err ? 'status err' : 'status';
-      }
-    };
-    /** Connected: the host sends its settings; the joiner waits for them. */
+
+    /** Connected: the host sends its settings and version; the joiner takes them. */
     const handshake = (session: NetSession) => {
+      session.onClose = (reason) => stop('failed', reason);
       if (session.host) {
         session.send({ t: 'hello', v: NET_VERSION, settings: mine });
-        r = { session, settings: mine };
+        result = { session, settings: mine };
         session.onMessage = (m: NetMsg) => {
-          if (m.t === 'ready') done(r);
+          if (m.t === 'ready') finish(result);
         };
       } else {
         session.onMessage = (m: NetMsg) => {
           if (m.t !== 'hello') return;
-          if (m.v !== NET_VERSION) {
-            status('The other player runs a different version.', true);
-            session.close();
-            return;
-          }
+          if (m.v !== NET_VERSION) return stop('failed', 'The other player runs another version of the game.');
           session.send({ t: 'ready' });
-          r = { session, settings: m.settings };
-          done(r);
+          finish({ session, settings: m.settings });
         };
       }
-      session.onClose = (reason) => status(reason, true);
     };
-    const menu = () => {
-      abort.abort();
-      abort = new AbortController();
-      box.innerHTML = `<h2>NETWORK</h2>
-        <div><button data-a="create">Create session</button><button data-a="join">Join session</button></div>
-        <div><button data-a="back">Back</button></div><div class="status"></div>`;
-      box.querySelector('[data-a=create]')!.addEventListener('click', create);
-      box.querySelector('[data-a=join]')!.addEventListener('click', () => join());
-      box.querySelector('[data-a=back]')!.addEventListener('click', () => done(undefined));
+
+    const join = (code: string) => {
+      attempt = new AbortController();
+      const sig = attempt.signal;
+      go('connecting');
+      setNote('');
+      NetSession.join(code, sig)
+        .then((s) => (sig.aborted ? s.close() : handshake(s)))
+        .catch((e: Error) => !sig.aborted && stop('failed', e.message));
     };
+
     const create = () => {
-      abort.abort();
-      abort = new AbortController();
-      box.innerHTML = `<h2>CREATE SESSION</h2><div>Give this code to the other player:</div><div class="code">······</div>
-        <div><button data-a="copy" disabled>Copy link</button><button data-a="back">Cancel</button></div><div class="status">Connecting to the session server…</div>`;
-      box.querySelector('[data-a=back]')!.addEventListener('click', menu);
-      const sig = abort.signal;
+      attempt = new AbortController();
+      const sig = attempt.signal;
+      go('hosting');
+      const box = field('······', true);
+      setNote('Connecting to the session server…');
       NetSession.create((code) => {
         if (sig.aborted) return;
-        (box.querySelector('.code') as HTMLElement).textContent = code;
+        box.value = code;
         const link = `${location.origin}${location.pathname}?join=${code}`;
-        const copy = box.querySelector('[data-a=copy]') as HTMLButtonElement;
-        copy.disabled = false;
-        copy.onclick = () => void navigator.clipboard?.writeText(link).then(() => status('Link copied.'));
-        status('Waiting for the other player (Player 2)…');
+        box.title = 'Click to copy the invitation link';
+        box.onclick = () => void navigator.clipboard?.writeText(link).then(() => setNote('Link copied — send it to the other player.'));
+        setNote('Give this code (or a click: the link) to the other player.');
       }, sig)
-        .then((session) => {
-          if (sig.aborted) return session.close();
-          status('Connected.');
-          handshake(session);
+        .then((s) => {
+          if (sig.aborted) return s.close();
+          go('connecting');
+          setNote('');
+          handshake(s);
         })
-        .catch((e: Error) => !sig.aborted && status(e.message, true));
+        .catch((e: Error) => !sig.aborted && stop('failed', e.message));
     };
-    const join = (preset?: string) => {
-      abort.abort();
-      abort = new AbortController();
-      box.innerHTML = `<h2>JOIN SESSION</h2><div>Type the other player's code:</div>
-        <div style="margin:10px 0"><input maxlength="12" spellcheck="false" autocomplete="off"></div>
-        <div><button data-a="go">Join</button><button data-a="back">Cancel</button></div><div class="status"></div>`;
-      const input = box.querySelector('input') as HTMLInputElement;
-      if (preset) input.value = preset;
-      input.focus();
-      box.querySelector('[data-a=back]')!.addEventListener('click', menu);
-      const go = () => {
-        const code = cleanCode(input.value);
-        if (code.length < 4) return status('Type the six-letter code.', true);
-        const sig = abort.signal;
-        status('Connecting…');
-        NetSession.join(code, sig)
-          .then((session) => {
-            if (sig.aborted) return session.close();
-            status('Connected — waiting for the host…');
-            handshake(session);
-          })
-          .catch((e: Error) => !sig.aborted && status(e.message, true));
-      };
-      box.querySelector('[data-a=go]')!.addEventListener('click', go);
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') go();
+
+    const choose = () => {
+      if (choice === 0) {
+        host.sound(0x3416a9);
+        go('address');
+        field('', false);
+        setNote('');
+      } else if (choice === 1) {
+        host.sound(0x3416a9);
+        create();
+      } else {
+        host.sound(0x500a9);
+        finish(undefined);
+      }
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key;
+      // the keys stay on this screen (never the mode select behind it); typing goes to the code box
+      if (e.target !== input || k === 'Escape' || k === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        e.stopPropagation();
+        return;
+      }
+      if (screen === 'failed' || screen === 'cancel') return finish(undefined);
+      if (screen === 'menu') {
+        if (k === 'ArrowUp' && choice > 0) {
+          host.sound(0x3e16a9);
+          choice--;
+          draw();
+        } else if (k === 'ArrowDown' && choice < 2) {
+          host.sound(0x3e16a9);
+          choice++;
+          draw();
+        } else if (k === 'Enter') choose();
+        else if (k === 'Escape') {
+          host.sound(0x500a9);
+          finish(undefined);
+        }
+        return;
+      }
+      if (screen === 'address') {
+        if (k === 'Escape') {
+          // FUN_00477860: ')' — the box gone, back to the menu
+          host.sound(0x500a9);
+          go('menu');
+        } else if (k === 'Enter') {
+          const code = cleanCode(input?.value ?? '');
+          if (code.length < 4) host.sound(0x500a9);
+          else {
+            host.sound(0x3416a9);
+            join(code);
+          }
+        }
+        return;
+      }
+      // waiting (hosting / connecting): Esc → CANCEL!! (FUN_004775f0 → state 10)
+      if (k === 'Escape') stop('cancel');
+    };
+    window.addEventListener('keydown', onKey, true);
+    // clicks on the menu's items (the exe takes keys only)
+    canvas.addEventListener('click', (e) => {
+      if (screen !== 'menu') return;
+      const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 640, y = ((e.clientY - r.top) / r.height) * 480;
+      ITEMS.forEach((it, i) => {
+        const [l, t, rr, b] = BLITS[it[0]]!;
+        if (x >= l && x < rr && y >= t && y < b) {
+          choice = i;
+          choose();
+        }
       });
-      if (preset) go();
-    };
+    });
+
+    void Promise.all([0, 1, 2].map((n) => host.bitmap(n))).then((imgs) => {
+      imgs.forEach((b, i) => (bitmaps[i] = b));
+      draw();
+    });
+    draw();
+    // an invitation link (…?join=CODE): straight to joining with it
     const pre = new URLSearchParams(location.search).get('join');
-    if (pre) join(cleanCode(pre));
-    else menu();
+    if (pre) {
+      choice = 0;
+      go('address');
+      field(cleanCode(pre), false);
+      join(cleanCode(pre));
+    }
   });
 }
 

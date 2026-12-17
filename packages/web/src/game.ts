@@ -1216,9 +1216,25 @@ function leaveNetwork() {
 
 /** Mode select → Network (code 9): the lobby (create / join), then Arcade with two players over the connection. */
 export async function startNetwork(fs: GameFS) {
-  const pe = assets?.assets.pe;
-  const mine = pe ? loadSettings(pe) : undefined;
-  const r = await openLobby({ life: mine?.life ?? 2, difficulty: mine?.difficulty ?? 2, continues: mine?.continues ?? 5, wordSize: mine?.wordSize ?? 0 });
+  // (an invitation link opens this before anything else: the game's files first)
+  if (assets?.fs !== fs) {
+    const a = await Assets.open(fs);
+    assets = { fs, assets: a, motions: motionLibrary(a) };
+  }
+  const ga = assets.assets;
+  const mine = loadSettings(ga.pe);
+  const r = await openLobby({ life: mine.life, difficulty: mine.difficulty, continues: mine.continues, wordSize: mine.wordSize }, {
+    // tex/scr_etc00N.bin: plain BMP files (FUN_00476f70 loads them with LoadImageA)
+    bitmap: async (n) => {
+      try {
+        const bytes = await ga.file(`tex/scr_etc00${n}.bin`);
+        return await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/bmp' }));
+      } catch {
+        return undefined;
+      }
+    },
+    sound: (id) => gameSound?.play(id),
+  });
   if (!r) {
     void startModeSelect(fs);
     return;
