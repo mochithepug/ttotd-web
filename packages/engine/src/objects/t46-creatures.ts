@@ -20,6 +20,7 @@
  * Kind 1: waits its index · 2 frames, flies by (x speed × 1.05, y × 1.08 a frame, z 2), turning ⅛ to its travel; gone
  * past z −3500.
  */
+import { pickVictim } from '../core/two-players.ts';
 import { identity, rotateYLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -223,7 +224,7 @@ export class Creature implements GameObject, WordOwner {
       p[2] = f32(f32(m[2]! * sx) * this.amp * 3 + p[2]);
       if (this.kind === 2) this.angles[1] = turn(this.angles[1], ang(this.prev[0] - eye[0]!, this.prev[2] - eye[2]!), 4);
       if (this.f > 1) {
-        w.hitPlayer(0, 1, 9); // FUN_004846d0(p, 1, 9)
+        w.hitPlayer(pickVictim(w), 1, 9); // FUN_004846d0(p, 1, 9): p from FUN_0041b570 (two players: rand & 1)
         return this.leave(w);
       }
     } else if (this.state === 2) {

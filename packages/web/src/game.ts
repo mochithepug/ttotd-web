@@ -326,7 +326,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   const effects = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
   await Promise.all([...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)].map((id) => loadModel(a, id)));
   // the typing HUD's models (objects/typing-hud.ts): the glass, RANK, its letters, PERFECT, the digits, the gauge, 1UP
-  const hud = [0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
+  const hud = [0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x66 }, (_, i) => 0x11b3 + i));
   await Promise.all(hud.map((id) => loadModel(a, id)));
   // the item messages (FUN_0040af60): each item's window sprite and model
   for (let i = 1; i < 22; i++) {
@@ -943,7 +943,7 @@ export async function startTutorial(fs: GameFS) {
   const marks = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
   await Promise.all([...marks, 0x96a].map((id) => loadModel(a, id)));
   // the word boxes' frame and the typing HUD's models (as for play)
-  const hud = [0x129e, 0x1373, 0x170c, 0x12a3, 0x19d, 0x1738, 0x12c5, 0x13dd, 0x1769, 0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x33 }, (_, i) => 0x11b3 + i));
+  const hud = [0x129e, 0x1373, 0x170c, 0x12a3, 0x19d, 0x1738, 0x12c5, 0x13dd, 0x1769, 0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x66 }, (_, i) => 0x11b3 + i));
   await Promise.all(hud.map((id) => loadModel(a, id)));
   const panels = Array.from({ length: 10 }, (_, i) => a.pe.i32(0x005e9e88 + i * 0x14));
   for (const id of [...panels, ...TUTORIAL_HUD, 0x974]) await loadSprite(a, id);

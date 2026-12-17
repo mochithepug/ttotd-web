@@ -23,7 +23,7 @@
  * One-player rules only. Not ported: blood and score (FUN_00411df0), voices, groans and other sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
-import { gameCount, playerCount, playersIn, victimPlaying } from '../core/two-players.ts';
+import { victimPlaying, zombieVictim } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -1906,23 +1906,7 @@ export class Zombie implements GameObject, WordOwner {
     if (w.lesson) return false; // Tutorial mode: no player has joined (DAT_00a3b844 = 0) — no victim
     if (w.attackLock) return false;
     const slots = w.attackSlots;
-    let v = -1;
-    const joined = gameCount(w);
-    if (joined === 1) {
-      const one = playersIn(w);
-      if (one === 0 && !slots[0]) v = 0;
-      else if (one === 1 && !slots[1]) v = 1;
-    } else if (joined === 2) {
-      if (playerCount(w) === 1) {
-        const r = w.rand() & 1;
-        if (!slots[r]) v = r;
-      } else if (w.enemies === 1) {
-        const r = w.rand() & 1;
-        v = slots[r] ? -1 : r;
-      } else if (this.screenSide(w) !== -1) {
-        if (!slots[1]) v = 1;
-      } else if (!slots[0]) v = 0;
-    }
+    let v = zombieVictim(w, () => this.screenSide(w) !== -1);
     // FUN_00437180: in a fight (camera mode 2), and the victim playing (state 5)
     if (v !== -1 && !(w.inFight && victimPlaying(w, v))) v = -1;
     if (v === -1) return false;

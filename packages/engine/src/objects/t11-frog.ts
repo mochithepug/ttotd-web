@@ -17,6 +17,7 @@
  * The floor is the default floor (`FUN_00428320` = DAT_00a3b80c); gravity −0.0272 while above it.
  * Not ported: sounds, the score (+80), effects. The typed frog counts a hit (DAT_00a143e6, Drill mode's score).
  */
+import { playerCount, playersIn } from '../core/two-players.ts';
 import { BloodPool } from './blood-pool.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import { anglesFromMatrix, toAngle } from '../core/angles.ts';
@@ -218,11 +219,17 @@ export class Frog implements GameObject, WordOwner, Pushable {
       return;
     }
     if (this.dist < 50) {
-      // FUN_004b14c0 (attack timer) and the player's attack slot (one player: player 0)
+      // FUN_00428080: FUN_004b14c0 (attack timer), then the victim — one player playing: that one; two: player 1 when
+      // their slot is free (a random one when both are), else player 2 — and its attack slot must be free
       this.behaviour = 7;
-      if ((w.attackTimer ?? 0) === 0 && !w.attackSlots[0]) {
-        this.player = 0;
-        w.attackSlots[0] = 1;
+      if ((w.attackTimer ?? 0) !== 0) return;
+      const n = playerCount(w);
+      let v = -1;
+      if (n === 1) v = playersIn(w);
+      else if (n === 2) v = !w.attackSlots[0] ? (!w.attackSlots[1] ? w.rand() & 1 : 0) : 1;
+      if (v >= 0 && !w.attackSlots[v]) {
+        this.player = v;
+        w.attackSlots[v] = 1;
         this.behaviour = 6;
       }
       return;

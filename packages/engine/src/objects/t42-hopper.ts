@@ -23,6 +23,7 @@
  * Not ported: the halves (0x8a6 / 0x8a7, 0x8a8 along FUN_00476da0's motions 0xc1 / 0xc2) of one typed while still
  * falling — it splats as the others; sounds; score; player 2.
  */
+import { pickVictim } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -203,7 +204,7 @@ class Hopper implements GameObject, WordOwner {
         }
         for (let a = 0; a < 3; a++) this.scale[a] = f32(this.tbl(0x004de6e8 + a * 2, t * 3) * f32(0.0001));
         if (++this.t > 0x3b) {
-          hurtPlayer(w, 0, 1, 9);
+          hurtPlayer(w, pickVictim(w), 1, 9); // (p: FUN_0041cfd0's victim)
           this.v = [f32((p[0] - this.last[0]) * -5), f32((p[1] - this.last[1]) * 10), f32((p[2] - this.last[2]) * -5)];
           this.state = 6;
           this.passTurn();

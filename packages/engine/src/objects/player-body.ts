@@ -11,9 +11,13 @@
  *     driver's seat — y 0, yaw = the path's (0x31: + 0x8000); on path 0x32 it stays, and at time 0xc the get-out
  *     motion 0x342 (blend 5) starts and is held at its last frame (`FUN_00487100`).
  * Hidden (bit 0 cleared) by event ops 0x31 / 0x32 / 0x4D and when a fight starts; camera mode 0x10 sets the bit.
- * Not ported: player 2, the standing routine (camera mode 0x12 1, `FUN_00487140` — not used in Stage 1), the node
+ * Two players: player 2's body (skeleton 58) is drawn only while their player task is the playing one (state 5,
+ * FUN_00483770 runs FUN_004844d0); the seat x is @00518230[p + DAT_00a3b840 · 2]: one player −4.6755, two — player 1
+ * −4.6755 (the driver), player 2 +4.6755.
+ * Not ported: the standing routine (camera mode 0x12 1, `FUN_00487140` — not used in Stage 1), the node
  * extras of motions 0x353 / 0x37f (`FUN_004873d0`).
  */
+import { playerCount } from '../core/two-players.ts';
 import { identity, rotateYLocal, transformPoint, translateLocal } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -29,7 +33,11 @@ export class PlayerBody implements GameObject {
   readonly place: Placement = { pos: [0, 0, 0], angles: [0, 0, 0] };
   private items: DrawItem[] = [];
 
-  constructor(w: World, skeleton = 57, motion = 853) {
+  /** The player (DAT_00a14438[p]). */
+  readonly player: number;
+
+  constructor(w: World, skeleton = 57, motion = 853, player = 0) {
+    this.player = player;
     this.rig = new CharacterRig(w.skeletons[skeleton]!, skeleton, motion, w.motions, w.skins[skeleton]);
   }
 
@@ -48,7 +56,8 @@ export class PlayerBody implements GameObject {
     this.runRoutine(w);
     // FUN_004844d0: drawn while shown; the counter goes on regardless
     this.items = [];
-    if (this.shown && !w.titleUp) {
+    const playing = this.player === 0 || (w.players?.[this.player]?.state ?? 'waiting') === 'playing';
+    if (this.shown && !w.titleUp && playing) {
       this.rig.pose(this.place);
       this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos)];
     }
@@ -92,7 +101,9 @@ export class PlayerBody implements GameObject {
       const s = w.path(path, t);
       if (s) {
         const m = rotateYLocal(translateLocal(identity(), s.pos[0], s.pos[1], s.pos[2]), s.angles[1]);
-        const seat = transformPoint(m, [f32(-4.6755), 0, f32(0.239)]);
+        // @00518230[p + players · 2]
+        const x = w.pe ? w.pe.f32(0x00518230 + (this.player + Math.max(1, playerCount(w)) * 2) * 4) : f32(-4.6755);
+        const seat = transformPoint(m, [x, 0, f32(0.239)]);
         this.place.pos = [seat[0], 0, seat[2]];
         this.place.angles = [0, (s.angles[1] + flip) | 0, 0];
       }

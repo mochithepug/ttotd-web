@@ -19,6 +19,7 @@
  * Not ported: the per-part damage models and +0x131c (parts broken), hit effects and sounds,
  * the props in the collision tests (FUN_0040fad0 here only tests the area meshes).
  */
+import { zombieVictim } from '../core/two-players.ts';
 import { BloodPool } from './blood-pool.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { restartAttackTimer } from '../core/player.ts';
@@ -168,13 +169,20 @@ export class AgileZombie implements GameObject, WordOwner {
     }
   }
 
-  /** FUN_0043b860, one player: the attack timer has run out and the player's slot is free. */
+  /** FUN_0043b860 (as FUN_00444e90): the attack timer has run out and a victim's slot is free. */
   private requestAttack(w: World): boolean {
     this.victim = -1;
     if ((w.attackTimer ?? 0) !== 0) return false;
-    if (w.attackSlots[0]) return false;
-    this.victim = 0;
-    w.attackSlots[0] = 1;
+    const v = zombieVictim(w, () => {
+      // FUN_00437020: the aim point on the screen's right
+      const a = this.worldAnchor;
+      if (!a) return false;
+      const q = transformPoint(w.view, [a[0], a[1] - 4, a[2]]);
+      return Math.fround(Math.fround(w.projScale * q[0]) / q[2]) < 0;
+    });
+    if (v === -1) return false;
+    this.victim = v;
+    w.attackSlots[v] = 1;
     return true;
   }
 

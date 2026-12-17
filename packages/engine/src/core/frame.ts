@@ -153,6 +153,8 @@ export class FrameStepper {
   private fightEnds = 0;
   /** Player 1's body and the event player's body commands seen so far. */
   readonly body?: PlayerBody;
+  /** Player 2's body (two players). */
+  readonly body2?: PlayerBody;
   private bodySeq = { routine: 0, shown: 0, hidden: 0 };
   /** What the last shot hit (tests). */
   lastShot?: unknown;
@@ -233,6 +235,11 @@ export class FrameStepper {
     if (world.skeletons[57]) {
       this.body = new PlayerBody(world);
       this.objects.push({ obj: this.body, type: -1 });
+    }
+    // player 2's body (skeleton 58, @005b99c0[1]) with a second seat
+    if ((world.players?.length ?? 0) > 1 && world.skeletons[58]) {
+      this.body2 = new PlayerBody(world, 58, 853, 1);
+      this.objects.push({ obj: this.body2, type: -1 });
     }
     // FUN_00487aa0 / FUN_004876e0: the shot markers (drawn by the player task)
     this.objects.push({ obj: this.marks, type: -1 });
@@ -343,13 +350,13 @@ export class FrameStepper {
     p.shaking = ![5, 9, 10, 11].includes(w.screen ?? 6) && (this.shakeTimer > 0 || playerCount(w) === 0);
     p.step();
     this.updateCamera();
-    const b = this.body;
-    if (b) {
+    for (const b of [this.body, this.body2]) {
+      if (!b) continue;
       if (p.bodyHidden !== this.bodySeq.hidden) b.hide();
       if (p.bodyRoutine.seq !== this.bodySeq.routine) b.setRoutine(p.bodyRoutine.n);
       if (p.bodyShown.seq !== this.bodySeq.shown) b.shown = p.bodyShown.on;
-      this.bodySeq = { routine: p.bodyRoutine.seq, shown: p.bodyShown.seq, hidden: p.bodyHidden };
     }
+    this.bodySeq = { routine: p.bodyRoutine.seq, shown: p.bodyShown.seq, hidden: p.bodyHidden };
     w.clearChallenge = () => (p.challengeOn = 0); // FUN_004846d0: a hit clears DAT_0087b95c
     w.inFight = p.shot?.fight !== undefined;
     if (w.words) w.words.clamp = p.wordClamp; // event op 0x68

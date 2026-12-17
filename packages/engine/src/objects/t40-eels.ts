@@ -43,6 +43,7 @@
  * Not ported: voices, the score, the panel's hit
  * marker (`FUN_0042bea0`), lighting (vertex colours by depth); variant 2 and stage-specific cases (other stages).
  */
+import { pickVictim } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { ChainRig } from '../core/chain-rig.ts';
 import type { DrawItem, GameObject, VertexPatch, World } from '../core/object.ts';
@@ -352,7 +353,7 @@ export class Eel implements GameObject, WordOwner {
         this.leapDt = f32(this.leapDt - f32(0.0005));
         this.leapT = f32(this.leapDt + this.leapT);
         if (this.leapDt <= f32(0.01)) {
-          w.hitPlayer(0, 1, 10); // FUN_004846d0(p, 1, 10) when the player is in play
+          w.hitPlayer(pickVictim(w), 1, 10); // FUN_004846d0(p, 1, 10) when the player is in play
           if (!(this.flags & 0x8000000) && this.idx < 3) this.flags |= 0x8000000;
           this.state = 4;
           this.spin = -0x240;

@@ -25,6 +25,7 @@
  * under the water level: the reflection at the water + 0.07 (S(0.4, 0.01, 0.4)).
  * Not ported: the water splashes (FUN_00427810 / FUN_00427910 / FUN_00413050), the score, player 2's slots.
  */
+import { pickVictim } from '../core/two-players.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -186,7 +187,7 @@ export class FlyingCreature implements GameObject, WordOwner {
           const e = w.player ?? w.eye;
           const d = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]);
           if (d < 8) {
-            hurtPlayer(w, 0, 1, 9);
+            hurtPlayer(w, pickVictim(w), 1, 9); // (p: FUN_00426100's victim)
             this.retreat(w);
           } else if (d > 200) this.retreat(w);
         }

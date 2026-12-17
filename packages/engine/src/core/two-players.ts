@@ -78,3 +78,39 @@ export function victimPlaying(w: World, p: number): boolean {
   if (!s) return p === 0 && !w.players;
   return (s.state ?? 'playing') === 'playing';
 }
+
+/**
+ * The common victim choice (e.g. FUN_0041cfd0, FUN_0042afc0, FUN_00433530): two players playing → rand & 1, else the
+ * one playing (DAT_00a39540; player 1 when nobody is).
+ */
+export function pickVictim(w: World): number {
+  return playerCount(w) === 2 ? w.rand() & 1 : Math.max(0, playersIn(w));
+}
+
+/**
+ * FUN_00444e90 / FUN_0043b860 (the zombies'): one player in the game (DAT_00a3b844 = 1) — that player if their slot is
+ * free; two — with one playing a random one whose slot is free, with `onlyEnemy` (DAT_00a39546 = 1) a random one
+ * (none if taken), else by `rightSide` (FUN_00437020) player 2 if free, from the left player 1 if free. −1 none.
+ * (FUN_00437180 — in a fight, the victim playing — is the caller's.)
+ */
+export function zombieVictim(w: World, rightSide: () => boolean): number {
+  const slots = w.attackSlots;
+  const joined = gameCount(w);
+  if (joined === 1) {
+    const one = playersIn(w);
+    if (one === 0 && !slots[0]) return 0;
+    if (one === 1 && !slots[1]) return 1;
+    return -1;
+  }
+  if (joined !== 2) return -1;
+  if (playerCount(w) === 1) {
+    const r = w.rand() & 1;
+    return slots[r] ? -1 : r;
+  }
+  if (w.enemies === 1) {
+    const r = w.rand() & 1;
+    return slots[r] ? -1 : r;
+  }
+  if (rightSide()) return slots[1] ? -1 : 1;
+  return slots[0] ? -1 : 0;
+}
