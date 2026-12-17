@@ -501,6 +501,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     // each stage's top 10 (objects/name-entry.ts) — kept in this browser
     highScores: {
       load: (st) => {
+        if (net) return clone(net.records.highScores.get(st)); // (the network: the session's records)
         try {
           const v = localStorage.getItem(`ttotd.highscores.${st}`);
           return v ? (JSON.parse(v) as HighScore[]) : undefined;
@@ -509,6 +510,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
         }
       },
       save: (st, list) => {
+        if (net) return void net.records.highScores.set(st, clone(list)!);
         try {
           localStorage.setItem(`ttotd.highscores.${st}`, JSON.stringify(list));
         } catch {
@@ -519,6 +521,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     // the save's results history per stage (FUN_00492880) — kept in this browser
     resultHistory: {
       load: (st) => {
+        if (net) return clone(net.records.results.get(st));
         try {
           const v = localStorage.getItem(`ttotd.results.${st}`);
           return v ? (JSON.parse(v) as ResultHistory) : undefined;
@@ -527,6 +530,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
         }
       },
       save: (st, h) => {
+        if (net) return void net.records.results.set(st, clone(h)!);
         try {
           localStorage.setItem(`ttotd.results.${st}`, JSON.stringify(h));
         } catch {
@@ -1175,7 +1179,30 @@ export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, 
 // --- the network mode (net.ts) -------------------------------------------------------------------------------------
 
 /** The network session in play: the connection, the frame exchange, the host's settings. */
-let net: { session: NetSession; lock: Lockstep; settings: NetSettings; desync?: boolean; waiting?: boolean } | undefined;
+let net: { session: NetSession; lock: Lockstep; settings: NetSettings; records: SessionRecords; desync?: boolean; waiting?: boolean } | undefined;
+
+/**
+ * A network session's records — the stage histories and top 10s, the score tables, the evaluation ranking — fresh and
+ * alike on both sides and kept only for the session. Each browser's own saved records differ (what each player played
+ * before) and decide the game: a top-10 place gives a life, a high score opens the name entry; read from them, the two
+ * games would part (and one would wait in a name entry the other never shows). Each browser's records are left alone.
+ */
+interface SessionRecords {
+  results: Map<number, ResultHistory>;
+  highScores: Map<number, HighScore[]>;
+  /** [Arcade, Original]. */
+  scores: [(ScoreRecord | undefined)[], (ScoreRecord | undefined)[]];
+  evaluations: EvaluationRecord[];
+}
+
+function newSessionRecords(): SessionRecords {
+  return { results: new Map(), highScores: new Map(), scores: [[], []], evaluations: [] };
+}
+
+/** A copy (records loaded are changed in place by their readers). */
+function clone<T>(v: T | undefined): T | undefined {
+  return v === undefined ? undefined : structuredClone(v);
+}
 
 /** Leave the session (Esc, the game's end): the other side sees "has disconnected". */
 function leaveNetwork() {
@@ -1197,7 +1224,7 @@ export async function startNetwork(fs: GameFS) {
     return;
   }
   const lock = new Lockstep(r.session);
-  net = { session: r.session, lock, settings: r.settings };
+  net = { session: r.session, lock, settings: r.settings, records: newSessionRecords() };
   if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdNet: () => net });
   twoPlayers = { p2: 'net' };
   r.session.onMessage = (m) => {
@@ -1288,7 +1315,11 @@ function netFrames(g: Game) {
   if (wait > 16) n.session.onClose?.('Time Out Disconnected.');
 }
 
-/** A checksum of what both sides must agree on (the world's counters, the players, the live objects). */
+/**
+ * A checksum of what both sides must agree on (the world's counters, the players, the script's objects — not the
+ * effects objects add themselves, type −1: those may differ by this side's settings, e.g. the blood effects, without
+ * any effect on the game).
+ */
 function worldSum(g: Game): number {
   const w = g.world;
   let h = 0x811c9dc5;
@@ -1304,8 +1335,7 @@ function worldSum(g: Game): number {
     mix(['playing', 'continue', 'over', 'ending', 'waiting'].indexOf(p.state ?? 'playing'));
   }
   for (const t of w.targets) mix(t);
-  mix(g.stepper.objects.length);
-  for (const o of g.stepper.objects) mix(o.type);
+  for (const o of g.stepper.objects) if (o.type >= 0) mix(o.type);
   return h;
 }
 
@@ -1509,6 +1539,7 @@ let rankings: RankRun | undefined;
 /** The save's tables as the books read them (local storage). */
 const rankingData: RankingData = {
   scores: (original) => {
+    if (net) return [...net.records.scores[original ? 1 : 0]];
     try {
       return (JSON.parse(localStorage.getItem(original ? 'ttotd.scores.original' : 'ttotd.scores.arcade') ?? '[]') as (ScoreRecord | null)[]).map((r) => r ?? undefined);
     } catch {
@@ -1552,6 +1583,7 @@ function pieceStore(): PieceStore {
 }
 
 function saveScores(original: boolean, list: (ScoreRecord | undefined)[]) {
+  if (net) return void (net.records.scores[original ? 1 : 0] = [...list]);
   try {
     localStorage.setItem(original ? 'ttotd.scores.original' : 'ttotd.scores.arcade', JSON.stringify(list.map((r) => r ?? null)));
   } catch {
@@ -2311,6 +2343,7 @@ function radarModel(m: PolModel, grades: number[]): PolModel {
 /** Ranking table 4 (the final evaluation's eight best records) — kept in this browser. */
 const evaluationRanking = {
   load(): EvaluationRecord[] {
+    if (net) return clone(net.records.evaluations)!;
     try {
       return JSON.parse(localStorage.getItem('ttotd.ranking4') ?? '[]') as EvaluationRecord[];
     } catch {
@@ -2318,6 +2351,7 @@ const evaluationRanking = {
     }
   },
   save(list: EvaluationRecord[]) {
+    if (net) return void (net.records.evaluations = clone(list)!);
     localStorage.setItem('ttotd.ranking4', JSON.stringify(list));
   },
 };
