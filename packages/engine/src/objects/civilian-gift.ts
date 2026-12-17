@@ -13,6 +13,7 @@
  * One player (DAT_00a3b840 = 1): the item goes to that player — no rand call.
  * Not ported: the sounds, the second model of kinds 7–10 / 0xe–0x12 (drawn upright in view space).
  */
+import { pickVictim } from '../core/two-players.ts';
 import { rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { addLife } from '../core/stats.ts';
@@ -68,11 +69,14 @@ export class HeldItems {
   }
 
   private handOver(w: World, pe: PeImage, rec: number) {
-    const me = w.players?.[0];
+    // FUN_004832e0 / FUN_00483380: the player (civilian +0x6c) — one playing: that one; two: the one recorded, or at
+    // random (the port keeps no rescuer: at random)
+    const p = pickVictim(w);
+    const me = w.players?.[p];
     if (pe.u32(rec + 24) === LIFE_CALLBACK) {
       // FUN_00484aa0: a life up to 5 (else +150 points); only when one was added FUN_00483530 → FUN_0040b270: the
-      // "Life +1" message window (player 1: sprite 0xbe9, as the street's life box)
-      if (me && addLife(w, 0)) w.itemMessages?.push(1, 0, 0xbe9);
+      // "Life +1" message window (player 1: sprite 0xbe9, as the street's life box; player 2: 0xbea)
+      if (me && addLife(w, p)) w.itemMessages?.push(1, 0, p === 0 ? 0xbe9 : 0xbea);
       return;
     }
     // FUN_00483380: the collection count is save data (not kept); the caption

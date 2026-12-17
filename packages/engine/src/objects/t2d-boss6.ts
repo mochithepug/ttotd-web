@@ -18,6 +18,7 @@
  * a hit turns it (1, 0.25, 0.5)), hit flash (FUN_00416800), charge look (boss6Overlays) and the projectiles' effects
  * (Boss6Shot) are ported.
  */
+import { hitPlayersIn } from '../core/two-players.ts';
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -184,7 +185,7 @@ export class Stage6Boss implements GameObject, WordOwner {
 
   /** Hits on the player (FUN_004846d0(p, 1, n) for each player in play). */
   hitPlayer(w: World, n: number) {
-    w.hitPlayer(0, 1, n);
+    hitPlayersIn(w, 1, n); // (FUN_00413ab0 …: player 1 / 2 / both by DAT_00a39540)
   }
 
   private spotAt(i: number): Vec3 {

@@ -21,6 +21,7 @@
  * its draw hook's flickering models (FUN_00470bb0).
  * Not ported: states 6 / 7 (not reached by @005b8758), two players.
  */
+import { gameCount, hitPlaying, victimPlaying } from '../core/two-players.ts';
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -318,7 +319,7 @@ export class Stage5Boss implements GameObject, WordOwner {
       if (this.t > 0) return;
       this.stop();
       w.sound?.(0xd23a9);
-      w.hitPlayer(0, 1, 7); // FUN_004846d0(p, 1, 7)
+      hitPlaying(w, 1, 7); // FUN_0046e9a0: every player in play (no target DAT_005ea72c)
       this.rankAdd(-3);
       this.sub = 2;
     }
@@ -736,7 +737,13 @@ export class Boss5Minion implements GameObject, WordOwner {
       const sx = f32((v[0]! * 640) / v[2]!), sy = f32((v[1]! * 640) / v[2]!);
       const onScreen = this.state === 1 || (sx >= -280 && sx <= 280 && sy >= -210 && sy <= 210);
       if (onScreen) {
-        w.hitPlayer(0, 1, 7); // FUN_00470750
+        // FUN_00470750: one player in the game — each playing; two — by the side of the screen, player 2 on the left
+        // (x · P / z < 0) and player 1 on the right, if playing
+        if (gameCount(w) === 1) hitPlaying(w, 1, 7);
+        else {
+          const q = f32(f32(v[0]! * w.projScale) / v[2]!) < 0 ? 1 : 0;
+          if (w.inFight && victimPlaying(w, q)) w.hitPlayer(q, 1, 7);
+        }
         boss.rank = Math.max(0, boss.rank - 3);
       }
       this.state = 3;

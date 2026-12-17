@@ -26,6 +26,7 @@
  * 0x11–0x13 / 0x17 (not reached by the typing flow), two players. (The arena's walls, FUN_0048c970, act only with
  * state flag 0x20, which nothing sets.) The face model by damage (@00519088) is ported.
  */
+import { playerCount, playersIn } from '../core/two-players.ts';
 import { identity, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -83,6 +84,7 @@ export class Stage4Boss implements GameObject {
   private rank: number;
   private hits = 0;
   private livesSeen: number;
+  private livesSeen2 = 0;
   private victim = 0;
   /** The four boxes (DAT_0087b970…). */
   slots: ChainSlot[] = [];
@@ -454,19 +456,24 @@ export class Stage4Boss implements GameObject {
     }
   }
 
-  /** FUN_0048d600: its own rank (+1 every 2 hits, −3 a life lost). */
+  /** FUN_0048d600: its own rank (+1 every 2 hits — 3 with two players — and −3 a life lost, by each player). */
   private trackRank(w: World) {
-    if (this.hits > 1) {
+    const one = playerCount(w) === 1;
+    if (this.hits > (one ? 1 : 2)) {
       this.rank++;
       this.hits = 0;
     }
-    const lives = w.players?.[0]?.lives ?? 0;
-    if (lives !== this.livesSeen) {
-      if (lives < this.livesSeen) {
+    // (one player: only the one playing is watched; two: both)
+    for (const q of one ? [Math.max(0, playersIn(w))] : [0, 1]) {
+      const lives = w.players?.[q]?.lives ?? 0;
+      const seen = q === 0 ? this.livesSeen : this.livesSeen2;
+      if (lives === seen) continue;
+      if (lives < seen) {
         this.rank -= 3;
         this.hits = 0;
       }
-      this.livesSeen = lives;
+      if (q === 0) this.livesSeen = lives;
+      else this.livesSeen2 = lives;
     }
     this.rank = Math.max(0, Math.min(15, this.rank));
   }

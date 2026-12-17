@@ -114,3 +114,30 @@ export function zombieVictim(w: World, rightSide: () => boolean): number {
   if (rightSide()) return slots[1] ? -1 : 1;
   return slots[0] ? -1 : 0;
 }
+
+/** The bosses' hits by DAT_00a39540 (e.g. FUN_004b54f0, FUN_0048a200): 0 / 1 that player, 2 both (FUN_004846d0 each). */
+export function hitPlayersIn(w: World, hit: number, damage: number) {
+  const set = w.players ? playersIn(w) : 0;
+  if (set === 0 || set === 2) w.hitPlayer(0, hit, damage);
+  if (set === 1 || set === 2) w.hitPlayer(1, hit, damage);
+}
+
+/** Each player in a fight and playing (FUN_00437180) takes the hit (e.g. FUN_0046e9a0 with no target). */
+export function hitPlaying(w: World, hit: number, damage: number) {
+  for (const p of [0, 1]) if (w.inFight && victimPlaying(w, p) && (p === 0 || w.players?.[1])) w.hitPlayer(p, hit, damage);
+}
+
+/**
+ * FUN_0040a270 (the Stage 2 boss's victim): one playing → that one; two → the one not in their grace time
+ * (DAT_00a3b7c8[p]), else at random weighted to the one with more lives: rand % (more − fewer + 2) = 0 picks the one
+ * with fewer.
+ */
+export function livesWeightedVictim(w: World): number {
+  if (playerCount(w) !== 2) return Math.max(0, playersIn(w));
+  const [a, b] = [w.players![0]!, w.players![1]!];
+  if (b.grace !== 0) return 0;
+  if (a.grace !== 0) return 1;
+  const more = a.lives <= b.lives ? 1 : 0, fewer = 1 - more;
+  const r = w.rand() % (w.players![more]!.lives - w.players![fewer]!.lives + 2);
+  return r === 0 ? fewer : more;
+}

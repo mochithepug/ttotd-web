@@ -17,6 +17,7 @@
  * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
  * Not ported: sounds and voices, the death effect object (FUN_004b7480), the time display, score.
  */
+import { hitPlayersIn } from '../core/two-players.ts';
 import { identity, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -597,7 +598,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.camTarget(w, this.pathN + 0x162, this.i + this.runFrac);
         this.place.pos = [...this.target];
         if (this.i === (w.pe ? w.pe.i32(0x00598a90 + this.pathN * 4) : 130)) {
-          w.hitPlayer(0, 1, 7);
+          hitPlayersIn(w, 1, 7); // FUN_004b54f0: by DAT_00a39540, both with two
           this.i = 0;
           this.aggr += 4;
           newRun();
@@ -1006,7 +1007,7 @@ export class BossBody implements GameObject {
         if (pe && r.frame === pe.i16(0x00518ac0 + (this.speedSet + this.variant * 2) * 12 + 8) && !(this.flags & 0x40000000)) w.sound?.(0x18a9);
         if (r.frame === a.hit && !(this.flags & 0x40000000)) {
           if (dm) dm.bodyHits++;
-          w.hitPlayer(0, 1, a.damage);
+          hitPlayersIn(w, 1, a.damage); // FUN_0048a200: by DAT_00a39540, both with two
         }
         if (r.ended) {
           this.flags = (this.flags & ~0x10000000) >>> 0;

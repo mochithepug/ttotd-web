@@ -28,6 +28,7 @@
  * state 13 (never entered), the say 0x83 timing's subtitle. (State 14's per-joint sine in FUN_004058c0 reads a scratch
  * value that stays 0: no wave.)
  */
+import { hitPlayersIn } from '../core/two-players.ts';
 import { identity, lookAngles, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -197,7 +198,7 @@ export class Boss3Serpent implements GameObject, WordOwner {
           const last = w.words?.lastSetup;
           if (last) w.words!.setup(last[0], last[1]); // FUN_004b1970
           this.hold = 0x1e;
-          if (playerInPlay(w)) w.hitPlayer(0, 1, 9);
+          if (playerInPlay(w)) hitPlayersIn(w, 1, 9); // FUN_00406b90: both with two playing, else the one
           this.nextLunge();
           this.from = [p[0]!, p[2]!];
           this.state = 10;

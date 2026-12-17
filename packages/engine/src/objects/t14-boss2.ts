@@ -19,6 +19,7 @@
  * Not ported: the legs' ground solving (FUN_00468dc0 — the legs keep the animation's pose), the wading ripples
  * (DAT_00a11a80…), FUN_0044c630's position fix on motion 0x2e, sounds of the scenes, score.
  */
+import { livesWeightedVictim, playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -70,6 +71,7 @@ export class Stage2Boss implements GameObject, WordOwner {
   private rank: number;
   private hits = 0;
   private livesSeen: number;
+  private livesSeen2 = 0;
   private t9c = 0;
   private ta0 = 0;
   private ta4 = 0;
@@ -314,19 +316,22 @@ export class Stage2Boss implements GameObject, WordOwner {
     }
   }
 
-  /** FUN_00469210, one player: +1 per hit word, −3 per life lost; 0–15. */
+  /** FUN_00469210: +1 per hit word, −3 per life lost (one player: the one playing's; two: each player's); 0–15. */
   private trackRank(w: World) {
     if (this.hits > 0) {
       this.rank++;
       this.hits = 0;
     }
-    const lives = w.players?.[0]?.lives ?? 0;
-    if (lives !== this.livesSeen) {
-      if (lives < this.livesSeen) {
+    for (const q of playerCount(w) === 1 ? [Math.max(0, playersIn(w))] : [0, 1]) {
+      const lives = w.players?.[q]?.lives ?? 0;
+      const seen = q === 0 ? this.livesSeen : this.livesSeen2;
+      if (lives === seen) continue;
+      if (lives < seen) {
         this.rank -= 3;
         this.hits = 0;
       }
-      this.livesSeen = lives;
+      if (q === 0) this.livesSeen = lives;
+      else this.livesSeen2 = lives;
     }
     this.rank = Math.max(0, Math.min(15, this.rank));
   }
@@ -641,7 +646,7 @@ export class Stage2Boss implements GameObject, WordOwner {
         if (choice !== undefined) {
           this.state = choice === 8 ? 8 : choice;
           this.sub = 0;
-          this.victim = 0; // FUN_0040a270
+          this.victim = livesWeightedVictim(w); // FUN_0040a270
         }
         break;
       }
@@ -1060,7 +1065,7 @@ export class Stage2Boss implements GameObject, WordOwner {
           this.t9c = w.rand() & 1;
           this.state = 0xe;
           this.sub = 0;
-          this.victim = 0;
+          this.victim = livesWeightedVictim(w); // FUN_0040a270
           return;
         }
         // FUN_0040e8b0: the camera on path 0x7c / 0x7d at time +0xa0

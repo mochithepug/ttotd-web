@@ -21,6 +21,7 @@
  * while (frame + 20·idx) % 150 < 13; big heads ×2. Skeleton 62 with motion 0x16f: model 0x81e at joint 8 for its
  * frames 0–0x6b. Removed at once when a scene is skipped (DAT_00a1112c).
  */
+import { playersIn } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { anglesXZY } from './t30-zombie.ts';
 import { toAngle } from '../core/angles.ts';
@@ -209,7 +210,7 @@ export class Actor implements GameObject {
       }
       if (op === 10) {
         next();
-        if (s16 >= 0 && s16 <= 2 && (w.playerSide ?? 0) !== s16) {
+        if (s16 >= 0 && s16 <= 2 && (w.playerSide ?? playersIn(w)) !== s16) { // DAT_00a39540
           // another player's part: on to the entry whose sub is −2
           let q = o + 8;
           while (this.sh(q + 2) !== -2 && q < (this.cmds?.byteLength ?? 0)) q += 8;

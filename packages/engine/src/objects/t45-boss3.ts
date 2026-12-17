@@ -37,6 +37,7 @@
  * The fight's end gives +700 points (FUN_00484c40). Not ported: two players, mode 2 (block 2) and boss mode
  * (DAT_00a3e760 = 4), the shot queue, FUN_00406630's sway (mode 2), the question line's fit (FUN_004b0ff0).
  */
+import { playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, mul, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -533,7 +534,8 @@ export class Boss3Head implements GameObject, WordOwner {
           this.hitFrame = pe.i16(this.attackTab + k * 4 + 2);
           this.attackT = 0;
           hideWrong(w, s);
-          this.victim = 0;
+          // FUN_004042d0: two playing → FUN_00405160(1) (rand % 2), else the one playing
+          this.victim = playerCount(w) === 2 ? w.rand() % 2 : Math.max(0, playersIn(w));
         }
         break;
       }
