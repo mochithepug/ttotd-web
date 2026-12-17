@@ -1,3 +1,4 @@
+import { startFpsMeter } from './fps';
 import {
   canPickDirectory,
   hasReadPermission,
@@ -20,7 +21,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork, startModeSelect } from './game';
+import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork, startModeSelect, gameFrame } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -101,6 +102,8 @@ async function load(fs: GameFS) {
 }
 
 const params = new URLSearchParams(location.search);
+// ?fps=on: the pictures and the game's steps a second, top left (fps.ts)
+if (params.get('fps') === 'on') startFpsMeter(gameFrame);
 
 function showTab(name: string) {
   for (const t of document.querySelectorAll<HTMLButtonElement>('#tabs .tab')) t.classList.toggle('active', t.dataset.tab === name);

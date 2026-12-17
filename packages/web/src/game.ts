@@ -1439,6 +1439,11 @@ function worldSum(g: Game): number {
   return h;
 }
 
+/** The game's frame counter (the fps meter's steps a second), undefined outside a game. */
+export function gameFrame(): number | undefined {
+  return game?.world.frame;
+}
+
 /** Boss mode's run (DAT_00a11168 …) and its save — the levels and the bosses' top 10s kept in this browser. */
 let bossRun: BossModeState | undefined;
 
