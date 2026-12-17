@@ -3,10 +3,11 @@
  * scr_etc000…002.bin, plain BMP files (`FUN_00476f70`) — by the table @005b8b28 (`FUN_00477060(0, n)`: {dst rect,
  * src rect, bitmap}): 13 / 14 the background, 0 the title, the menu (`FUN_00477bb0`: JOIN SESSION 2 / 5, CREATE SESSION
  * 1 / 4, EXIT 3 / 6 — plain / chosen; up / down 0x3e16a9, Enter 0x3416a9, Esc or EXIT 0x500a9), the panels at
- * (160, 192): 9 the address to type (a Win32 edit box at (170, 224) 320 × 32, font "ＭＳ 明朝" 32), 7 "please wait",
+ * (160, 192): 9 the IP address to type (a Win32 edit box at (170, 224) 320 × 32, font "ＭＳ 明朝" 32), 7 "please wait",
  * 8 "failed" and 10 "cancel" (each until a key, then the mode select — states 9 / 10), 11 a blank one.
- * Here the address is the session's code (PeerJS); the host — who in the exe types nothing — is shown its code in the
- * blank panel's box (a click copies the invitation link, …?join=CODE). Once connected the host sends its settings.
+ * Here a session code (PeerJS) takes the address's place: the blank panel with a label of ours instead of panel 9 —
+ * to type it (joining), or to show it (the host, who in the exe types nothing; a click copies the invitation link,
+ * …?join=CODE). Once connected the host sends its settings.
  */
 import { NET_VERSION, NetSession, cleanCode, type NetMsg, type NetSettings } from './net';
 
@@ -34,7 +35,7 @@ const ITEMS: [number, number][] = [
   [1, 4],
   [3, 6],
 ];
-const PANEL = { wait: 7, failed: 8, address: 9, cancel: 10, blank: 11 } as const;
+const PANEL = { wait: 7, failed: 8, cancel: 10, blank: 11 } as const;
 
 const CSS = `
 #net-lobby{position:fixed;inset:0;background:#000;z-index:2000;overflow:hidden}
@@ -92,6 +93,14 @@ export function openLobby(mine: NetSettings, host: LobbyHost): Promise<LobbyResu
       const img = bitmaps[b];
       if (img && dr > dl) ctx.drawImage(img, sl, st, sr - sl, sb - st, dl, dt, dr - dl, db - dt);
     };
+    /** The blank panel 11 with a label where panel 9 has its "input IP address" (the players type a session code here). */
+    const label = (text: string) => {
+      blit(PANEL.blank);
+      ctx.font = '22px "Times New Roman", serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 328, 216);
+    };
     const draw = () => {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, 640, 480);
@@ -99,15 +108,10 @@ export function openLobby(mine: NetSettings, host: LobbyHost): Promise<LobbyResu
       blit(14);
       blit(0);
       if (screen === 'menu') ITEMS.forEach((it, i) => blit(it[i === choice ? 1 : 0]));
-      else if (screen === 'address') blit(PANEL.address);
+      else if (screen === 'address') label('I N P U T   S E S S I O N   C O D E');
       else if (screen === 'connecting') blit(PANEL.wait);
-      else if (screen === 'hosting') {
-        blit(PANEL.blank);
-        ctx.font = '22px "Times New Roman", serif';
-        ctx.fillStyle = '#fff';
-        ctx.textAlign = 'center';
-        ctx.fillText('S E S S I O N   C O D E', 328, 216);
-      } else if (screen === 'failed') blit(PANEL.failed);
+      else if (screen === 'hosting') label('S E S S I O N   C O D E');
+      else if (screen === 'failed') blit(PANEL.failed);
       else if (screen === 'cancel') blit(PANEL.cancel);
     };
     const setNote = (t: string) => (note.textContent = t);
