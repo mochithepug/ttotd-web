@@ -473,7 +473,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     players: [
       { lives: (!scene && arcade?.lives) || startLives(a.pe, gameSettings(a.pe).life), grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: scene?.evt === 'endevtbl.bin' ? 'ending' : undefined },
       // two players (re/notes/two-players.md): player 2's seat, not in until Start (state 9)
-      ...(twoPlayers && !scene ? [{ lives: 0, grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: 'waiting' as const }] : []),
+      ...(twoPlayers && !scene ? [{ lives: arcade?.player2?.lives ?? 0, grace: 0, hits: 0, startLives: startLives(a.pe, gameSettings(a.pe).life), state: arcade?.player2?.state ?? ('waiting' as const) }] : []),
     ],
     settings: gameSettings(a.pe),
     credits: arcade?.credits ?? { left: gameSettings(a.pe).continues === 0 ? Infinity : gameSettings(a.pe).continues },
@@ -1791,6 +1791,9 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
       }
     }
     arcade.lives = g.world.players?.[0]?.lives ?? arcade.lives;
+    const p2 = g.world.players?.[1];
+    // (out at the clear → their seat is free in the next chapter)
+    if (p2) arcade.player2 = { lives: p2.lives, state: p2.state === 'continue' || p2.state === 'over' ? 'waiting' : p2.state };
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
     if (g.stage >= 6) {

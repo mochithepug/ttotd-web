@@ -24,7 +24,7 @@ import { restartAttackTimer } from '../core/player.ts';
 import { itemWordSetup } from './items.ts';
 import { cursorAt } from '../core/shot.ts';
 import { TypingHud } from './typing-hud.ts';
-import { keyOf, setKeyOf, typingFlagsOf, setTypingFlags, typingInPlay } from '../core/two-players.ts';
+import { keyOf, playersIn, setKeyOf, typingFlagsOf, setTypingFlags, typingInPlay } from '../core/two-players.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -124,6 +124,8 @@ export class WordBox {
   }
   /** Both players in play (DAT_00839cb4, set by the draw's caller): two typing lines. */
   twoLines = false;
+  /** The one line's player (FUN_004b1100: the buffer of DAT_00a39540). */
+  solo: 0 | 1 = 0;
   /** +0x9e: the word record's value (its low half; the rank's time base, FUN_0040aa90). */
   value = 0;
   /** The typing HUD (set by WordBoxes). */
@@ -391,10 +393,10 @@ export class WordBox {
     const n = [...this.word].length;
     const x0 = p.x, y0 = p.y, s = p.s;
     if (n > 1) this.line(items, toWorld, this.word, f32(centre * s * 0.75 + x0), f32(s * f32(0.13) + y0), p.z, s, true, 0);
-    // the typing line: the targeting player's buffer (player 1's first); with both players in play (DAT_00839cb4) a
+    // the typing line: the buffer of the one playing (FUN_004b1100, DAT_00a39540); with both in play (DAT_00839cb4) a
     // word of two or more letters shows both players' lines at 0.8 — player 1's at y − s · @0058f0bc, player 2's at
     // y − s · 0.8 · @0058f0b8
-    const shown = this.targeted2 && !this.targeted ? this.typedBy[1] : this.typedBy[0];
+    const shown = this.typedBy[this.solo];
     if (n === 1) this.line(items, toWorld, this.word, x0, f32(y0 - s * f32(0.65)), p.z, f32(s * f32(1.2)), false, shown);
     else if (this.twoLines) {
       const s8 = f32(s * f32(0.8)), x = f32(centre * s8 * 0.75 + x0);
@@ -645,8 +647,10 @@ export class WordBoxes {
     // FUN_004b0c90: DAT_00839cb4 — both players in play (states 5 / 4, or 7 / 4) or the demo
     const st = (q: number) => (w.players?.[q] ? (w.players[q]!.state ?? 'playing') : undefined);
     const two = (['playing', 'continue'].includes(st(0) ?? '') && ['playing', 'continue'].includes(st(1) ?? '')) || (['ending', 'continue'].includes(st(0) ?? '') && ['ending', 'continue'].includes(st(1) ?? ''));
+    const solo = playersIn(w) === 1 ? 1 : 0;
     for (const b of this.boxes) {
       b.twoLines = two;
+      b.solo = solo;
       b.update(w);
     }
     this.boxes = this.boxes.filter((b) => !b.dead);

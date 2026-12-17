@@ -150,7 +150,8 @@ export function tickPlayers(w: World) {
     } else if (state === 'over') {
       // state 6 (FUN_00483b90 / FUN_00483c30): 0x78 frames, then state 9 — with a second player (the network game)
       // the seat can be joined again
-      if (ps.length > 1 && ++s.overT! >= 0x78) s.state = 'waiting';
+      s.overT = (s.overT ?? 0) + 1;
+      if (ps.length > 1 && s.overT >= 0x78) s.state = 'waiting';
     } else if (state === 'playing' && s.lives <= 0) {
       // FUN_00483770: no lives → state 4 (FUN_004838f0: countdown 0x9fff); FUN_00483970: no continue to pay for
       // (FUN_00411600) → the countdown is 1, so it ends at once

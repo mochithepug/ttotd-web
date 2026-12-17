@@ -18,6 +18,7 @@
  *   0x6b `FUN_00494370` — nothing in Arcade.
  * Keys (FUN_00453e10's table): Enter 8, Esc 2, left 0x40, right 0x80.
  */
+import { playersIn } from '../core/two-players.ts';
 import type { Mat4 } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { hudModel } from './typing-hud.ts';
@@ -252,6 +253,8 @@ export interface ArcadeSelect {
   cleared: number[];
   /** Player 1's lives (DAT_00a143c6): kept from chapter to chapter (a clear does not run the game set-up). */
   lives?: number;
+  /** Player 2's lives and state (two players), kept the same way. */
+  player2?: { lives: number; state?: import('../core/player.ts').PlayerStatus['state'] };
   /** DAT_00a3b820: the continues left in the run (core/object.ts World.credits). */
   credits?: { left: number };
   /** The run's statistics across its chapters (core/stats.ts; FUN_00483e50 clears them at the run's start). */
@@ -280,8 +283,11 @@ export class SelectTask implements GameObject {
   }
 
   update(w: World) {
-    const k = w.key;
-    const input: SelectInput = { left: k === 'ArrowLeft', right: k === 'ArrowRight', enter: k === 'Enter', esc: k === 'Escape' };
+    // FUN_00494430 / FUN_00494ea0: the pad of each player in (DAT_00a39540 0 / 2 player 1's, 1 / 2 player 2's)
+    const set = w.players && w.players.length > 1 ? playersIn(w) : 0;
+    const keys = [set === 0 || set === 2 ? w.key : undefined, set === 1 || set === 2 ? w.key2 : undefined];
+    const has = (k: string) => keys.includes(k);
+    const input: SelectInput = { left: has('ArrowLeft'), right: has('ArrowRight'), enter: has('Enter') || (set >= 1 && !!w.enter2), esc: keys[0] === 'Escape' };
     const r = this.sel.step(input, (id) => w.sound?.(id));
     if (!r) return;
     this.dead = true;
