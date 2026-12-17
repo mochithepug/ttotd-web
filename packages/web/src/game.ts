@@ -1173,7 +1173,7 @@ export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, 
 // --- the network mode (net.ts) -------------------------------------------------------------------------------------
 
 /** The network session in play: the connection, the frame exchange, the host's settings. */
-let net: { session: NetSession; lock: Lockstep; settings: NetSettings; desync?: boolean } | undefined;
+let net: { session: NetSession; lock: Lockstep; settings: NetSettings; desync?: boolean; waiting?: boolean } | undefined;
 
 /** Leave the session (Esc, the game's end): the other side sees "has disconnected". */
 function leaveNetwork() {
@@ -1181,6 +1181,8 @@ function leaveNetwork() {
   net.session.close();
   net = undefined;
   twoPlayers = undefined;
+  stopNetTicker();
+  setStatus('');
 }
 
 /** Mode select → Network (code 9): the lobby (create / join), then Arcade with two players over the connection. */
@@ -1204,6 +1206,8 @@ export async function startNetwork(fs: GameFS) {
     if (!net) return;
     net = undefined;
     twoPlayers = undefined;
+    stopNetTicker();
+    setStatus('');
     showNetMessage(reason);
     arcade = undefined;
     quitGame();
@@ -1216,8 +1220,39 @@ export async function startNetwork(fs: GameFS) {
       setStatus('The two games have drifted apart (desync).');
     }
   };
+  startNetTicker();
   // FUN_00477210 state 7: Arcade (mode 0), the credits from the continues
   void startArcade(fs);
+}
+
+/**
+ * The network's ticker: a worker's timer (60 a second), not the page's animation frames — a tab in the background
+ * gets none of those, and the other side would wait for its inputs for ever (two players in one browser).
+ */
+let netTicker: Worker | undefined;
+let netLast = 0;
+
+function startNetTicker() {
+  stopNetTicker();
+  const src = 'setInterval(() => postMessage(0), 1000 / 120);';
+  netTicker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  netLast = performance.now();
+  netTicker.onmessage = () => {
+    const now = performance.now(), g = game;
+    if (!net || !g || g.scene) {
+      netLast = now;
+      return;
+    }
+    g.acc += Math.min(now - netLast, 250) * 0.06;
+    netLast = now;
+    g.last = now;
+    netFrames(g);
+  };
+}
+
+function stopNetTicker() {
+  netTicker?.terminate();
+  netTicker = undefined;
 }
 
 /** The network's frame loop: step only the frames both inputs are in for; the host is player 1. */
@@ -1239,7 +1274,16 @@ function netFrames(g: Game) {
     if (game !== g || g.netDone) return;
     n.lock.checksum(worldSum(g));
   }
-  if (n.lock.stalled() > 16) n.session.onClose?.('Time Out Disconnected.');
+  // waiting on the other side: say so (the game holds still meanwhile)
+  const wait = n.lock.stalled();
+  if (wait > 0.5 && !n.waiting) {
+    n.waiting = true;
+    setStatus('Waiting for the other player…');
+  } else if (wait <= 0.5 && n.waiting) {
+    n.waiting = false;
+    setStatus('');
+  }
+  if (wait > 16) n.session.onClose?.('Time Out Disconnected.');
 }
 
 /** A checksum of what both sides must agree on (the world's counters, the players, the live objects). */
@@ -1740,8 +1784,8 @@ function frame(now: number) {
   g.acc += Math.min(now - g.last, 250) * 0.06;
   g.last = now;
   if (net && !g.scene) {
-    netFrames(g);
-    if (game === g) draw(g);
+    // (the network's frames are stepped by its own ticker — netTick — which runs on in a hidden tab too)
+    draw(g);
     return;
   }
   for (let n = 0; g.acc >= 1 && n < 8 && !g.frozen; n++) {
