@@ -1289,7 +1289,8 @@ function startNetTicker() {
   netLast = performance.now();
   netTicker.onmessage = () => {
     const now = performance.now(), g = game;
-    if (!net || !g || g.scene) {
+    // (shown: the animation frames step the game — frame())
+    if (!net || !g || g.scene || !document.hidden) {
       netLast = now;
       return;
     }
@@ -1917,8 +1918,13 @@ function frame(now: number) {
   g.acc += Math.min(now - g.last, 250) * 0.06;
   g.last = now;
   if (net && !g.scene) {
-    // (the network's frames are stepped by its own ticker — netTick — which runs on in a hidden tab too)
-    draw(g);
+    // the network's frames: here, with the drawing, while the tab is shown (one step a picture, as alone — smooth);
+    // by the ticker (startNetTicker) while it is hidden, where the page gets no animation frames
+    if (!document.hidden) {
+      netLast = now;
+      netFrames(g);
+    }
+    if (game === g) draw(g);
     return;
   }
   for (let n = 0; g.acc >= 1 && n < 8 && !g.frozen; n++) {
