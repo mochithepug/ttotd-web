@@ -59,7 +59,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -597,7 +597,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     acc: 0, last: performance.now(), enter: false, bars: 0, note, overFrames: 0, demoLeft: scene?.demo?.frames,
   };
   // debug: the running game for inspection from the console / test scripts
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdSound: () => gameSound, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdGame: game, ttotdResultsTwo: ResultsTwo, ttotdSound: () => gameSound, ttotdSprites: spriteImages, ttotdLoadSprite: (id: number) => loadSprite(a, id), ttotdTexture: async (set: string, k: number) => { const t = (await a.textures(set, false))?.get(k); return t ? textureCanvas(t) : undefined; } });
   // dev: `results` opens the results screen at once with sample statistics (objects/results.ts)
   // dev: `pieces=C` shows Original mode's puzzle pieces for chapter C (index 0…5) at once, every condition met
   const devPieces = new URLSearchParams(location.search).get('pieces');
@@ -2326,19 +2326,24 @@ function drawResults(ctx: CanvasRenderingContext2D, r: ResultsView, s: number) {
     blit(ctx, img, (x - (img.width * k) / 2) * s, (y - (img.height * k) / 2) * s, img.width * k * s, img.height * k * s);
     ctx.globalAlpha = 1;
   };
-  put(0xdb5, 61, 240, 1);
+  // FUN_00491560 per player: the panel 0xdb5 and the bar 0xdb6 at x 61 (player 2: 579)
   const bar = spriteImages.get(0xdb6);
-  if (bar && r.bar !== undefined) {
-    const W = bar.width, H = bar.height, top = r.bar;
+  const panel = (x: number, top: number | undefined) => {
+    put(0xdb5, x, 240, 1);
+    if (!bar || top === undefined) return;
+    const W = bar.width, H = bar.height;
     ctx.globalAlpha = Math.min(1, r.alpha);
     for (let k = 0, y = 496; k < top; k += 32, y -= 32) {
       const f = Math.min(k + 32, top), rows = ((f - k) / 512) * H;
-      ctx.drawImage(bar, 0, (k / 512) * H, W, rows, (61 - W / 2) * s, (y - rows) * s, W * s, rows * s);
+      ctx.drawImage(bar, 0, (k / 512) * H, W, rows, (x - W / 2) * s, (y - rows) * s, W * s, rows * s);
     }
     ctx.globalAlpha = 1;
-  }
+  };
+  panel(61, r.bar);
+  if (r.player2 !== undefined) panel(579, r.bar2);
   if (r.entry) drawNameEntry(ctx, r.entry, s);
-  put(r.player, 155, 115, 0.25);
+  if (r.player >= 0) put(r.player, 155, 115, 0.25);
+  if (r.player2 !== undefined && r.player2 >= 0) put(r.player2, 482, 115, 0.25);
 }
 
 /** The font for the name entry's letters (word/font.bin). */

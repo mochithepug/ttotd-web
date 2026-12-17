@@ -2,6 +2,7 @@
  * Spawn record type → ported object (the exe's task table @005a741c). Types not listed are not ported yet
  * and are skipped by the game loop.
  */
+import { ResultsTwo } from './objects/results-two.ts';
 import { BossClock, BossSelect } from './objects/boss-mode.ts';
 import type { SpawnRecord } from '@ttotd/formats';
 import type { GameObject, World } from './core/object.ts';
@@ -148,6 +149,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return w.gameMode === 4 && w.bossMode && w.pe ? new BossSelect(w, w.bossMode) : undefined;
     case 0x61:
       // FUN_00492a60: the stage results screen
+      // (both players have played — DAT_009e63a0 — : the two-player results, objects/results-two.ts)
+      if (w.pe && w.bothPlayed) return new ResultsTwo(w, w.pe, (w.stage ?? 1) - 1);
       return w.pe ? new Results(w, w.pe, (w.stage ?? 1) - 1) : undefined;
     case 0x2b:
       // FUN_004259f0: a light of the second light set (hp 0 / 1 / 2)

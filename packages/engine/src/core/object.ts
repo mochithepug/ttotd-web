@@ -391,6 +391,8 @@ export interface World {
   missFlag?: boolean;
   /** DAT_00a1450e + 0x208: player 2's. */
   missFlag2?: boolean;
+  /** DAT_009e63a0: both players have played (FUN_004842d0 with DAT_00a3b840 = 2) — the two-player results. */
+  bothPlayed?: boolean;
   /** DAT_00a1441c (player 1, +0x5c): zeroed at a drill's start; Accuracy 2 counts its riders in it. */
   drillCount?: number;
   /** DAT_00839558: the riders killed (Drill mode, FUN_004416a0). */

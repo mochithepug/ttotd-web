@@ -61,3 +61,4 @@ export * from './objects/score-entry.ts';
 export * from './objects/puzzle-pieces.ts';
 export * from './objects/options.ts';
 export * from './objects/boss-mode.ts';
+export * from './objects/results-two.ts';

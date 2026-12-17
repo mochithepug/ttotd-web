@@ -62,3 +62,21 @@ describe('two players (re/notes/two-players.md)', () => {
     expect(s.world.targets).toEqual([-1, -1]);
   }, 120000);
 });
+
+describe('the two-player results (FUN_00492a60, +0x36 = 2)', () => {
+  it.skipIf(!dir)('both rows, the values, WIN / LOSE and a life to the winner; no top 10', async () => {
+    const { ResultsTwo, statsOf } = await import('../src/index.ts');
+    const s = loadScene(dir!, 1, 0);
+    const w = s.world;
+    w.players = [{ lives: 2, grace: 0, hits: 0 }, { lives: 2, grace: 0, hits: 0 }];
+    statsOf(w, 0).points[0] = 4000;
+    statsOf(w, 1).points[0] = 1000;
+    const r = new ResultsTwo(w, s.pe, 0);
+    expect(r.values[0]).toBeGreaterThan(r.values[1]);
+    let n = 0;
+    while (!r.dead && n++ < 5000) r.update(w);
+    expect(r.dead).toBe(true);
+    expect(w.players[0]!.lives).toBe(3);
+    expect(w.players[1]!.lives).toBe(2);
+  });
+});

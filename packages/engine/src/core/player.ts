@@ -128,6 +128,7 @@ export function tickPlayers(w: World) {
   const ps = w.players ?? [];
   const two = ps.length > 1 ? { set: playersIn(w), lives2: ps[1]!.lives, count: playerCount(w) } : undefined;
   w.words?.tick(ps[0]?.lives ?? 0, two);
+  if (two?.count === 2) w.bothPlayed = true; // FUN_004842d0: DAT_009e63a0 = 1
   // FUN_0040a0f0: Boss mode keeps the rank within its level's range
   if (w.gameMode === 4 && w.bossMode && w.words) w.words.rank = clampBossRank(w.words.rank, w.bossMode.level);
   w.attackTimer = Math.max(0, (w.attackTimer ?? 0) - 1); // FUN_004b1410(1)

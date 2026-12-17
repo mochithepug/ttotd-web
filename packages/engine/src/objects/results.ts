@@ -53,6 +53,9 @@ export interface ResultsView {
   /** The gauge: thousands K (its scale), the bar's top (56 … 456), shown once past state 0. */
   bar?: number;
   player: number;
+  /** Two players: player 2's bar (at x 579) and portrait (at (482, 115)). */
+  bar2?: number;
+  player2?: number;
   /** The high-score name entry, while it is up (results state 5). */
   entry?: NameEntryView;
 }
