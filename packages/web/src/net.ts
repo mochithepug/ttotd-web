@@ -1,0 +1,240 @@
+/**
+ * The network mode (mode code 9; re/notes/two-players.md): the exe's DirectPlay session — a host and one joiner, the
+ * host's settings, then Arcade with two players, the PCs exchanging only their inputs each frame (lockstep,
+ * `FUN_00477f40` / `FUN_00478130`) — here over WebRTC through PeerJS's public broker (no server of our own: the
+ * broker only introduces the two browsers; the data then goes between them directly).
+ *
+ * The host is player 1, the joiner player 2. Each frame a side sends its input (one key and Enter) for the frame
+ * `DELAY` ahead and simulates a frame only once both inputs for it are in — the delay hides the round trip (the exe
+ * waits for every packet: fine on a LAN, too slow across the internet). Each started game (a chapter, the next screen)
+ * counts its frames from 0 again; the inputs carry the game's number. Every 120 frames a checksum of the world goes
+ * across to catch a divergence. The exe's messages: "Player1 / Player2 has disconnected.", "Time Out Disconnected."
+ * (no packet for 16 s, 3 tries: here 16 s once).
+ */
+import { Peer, type DataConnection } from 'peerjs';
+
+/** What a player did in one frame. */
+export interface FrameInput {
+  /** The key typed (as the stepper takes it), if any. */
+  k?: string;
+  /** Enter (Start). */
+  e?: 1;
+}
+
+/** The host's settings that replace the joiner's for the session (FUN_00476ed0: life, difficulty, continues, …). */
+export interface NetSettings {
+  life: number;
+  difficulty: number;
+  continues: number;
+  wordSize: number;
+}
+
+export type NetMsg =
+  | { t: 'hello'; v: number; settings: NetSettings }
+  | { t: 'ready' }
+  | { t: 'in'; g: number; f: number; i: FrameInput }
+  | { t: 'sum'; g: number; f: number; h: number }
+  | { t: 'bye' };
+
+/** Protocol version: both sides must run the same build's rules. */
+export const NET_VERSION = 1;
+const PREFIX = 'ttotd-web-';
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function newCode(): string {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += LETTERS[Math.floor(Math.random() * LETTERS.length)];
+  return s;
+}
+
+/** Normalise a typed code (case, spaces, the link's ?join=…). */
+export function cleanCode(text: string): string {
+  const m = /join=([A-Za-z0-9]+)/.exec(text);
+  return (m ? m[1]! : text).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/** One connection to the other PC. */
+export class NetSession {
+  readonly host: boolean;
+  readonly code: string;
+  private readonly peer: Peer;
+  private conn?: DataConnection;
+  onMessage?: (m: NetMsg) => void;
+  onClose?: (reason: string) => void;
+  private closed = false;
+
+  private constructor(peer: Peer, code: string, host: boolean) {
+    this.peer = peer;
+    this.code = code;
+    this.host = host;
+  }
+
+  /** Create a session: a code the other player types (or a link). Resolves once the other player has connected. */
+  static create(onCode: (code: string) => void, signal: AbortSignal): Promise<NetSession> {
+    return new Promise((resolve, reject) => {
+      const tryCode = (left: number) => {
+        const code = newCode();
+        const peer = new Peer(PREFIX + code);
+        const s = new NetSession(peer, code, true);
+        signal.addEventListener('abort', () => peer.destroy(), { once: true });
+        peer.on('open', () => onCode(code));
+        peer.on('error', (e: { type?: string }) => {
+          if (e.type === 'unavailable-id' && left > 0) {
+            peer.destroy();
+            tryCode(left - 1);
+          } else reject(new Error(netError(e.type)));
+        });
+        peer.on('connection', (c) => {
+          if (s.conn) {
+            c.close(); // one joiner only
+            return;
+          }
+          s.attach(c);
+          c.on('open', () => resolve(s));
+        });
+      };
+      tryCode(3);
+    });
+  }
+
+  /** Join the session with this code. */
+  static join(code: string, signal: AbortSignal): Promise<NetSession> {
+    return new Promise((resolve, reject) => {
+      const peer = new Peer();
+      const s = new NetSession(peer, code, false);
+      signal.addEventListener('abort', () => peer.destroy(), { once: true });
+      peer.on('error', (e: { type?: string }) => reject(new Error(netError(e.type))));
+      peer.on('open', () => {
+        const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+        s.attach(c);
+        c.on('open', () => resolve(s));
+      });
+    });
+  }
+
+  private attach(c: DataConnection) {
+    this.conn = c;
+    c.on('data', (d) => this.onMessage?.(d as NetMsg));
+    c.on('close', () => this.lost(this.host ? 'Player2 has disconnected.' : 'Player1 has disconnected.'));
+    c.on('error', () => this.lost('Failed Disconnected.'));
+  }
+
+  private lost(reason: string) {
+    if (this.closed) return;
+    this.closed = true;
+    this.onClose?.(reason);
+  }
+
+  send(m: NetMsg) {
+    if (this.conn?.open) void this.conn.send(m);
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.send({ t: 'bye' });
+    setTimeout(() => this.peer.destroy(), 200);
+  }
+}
+
+function netError(type?: string): string {
+  switch (type) {
+    case 'peer-unavailable':
+      return 'No session with that code.';
+    case 'network':
+    case 'server-error':
+    case 'socket-error':
+    case 'socket-closed':
+      return 'The session server cannot be reached.';
+    case 'browser-incompatible':
+      return 'This browser cannot connect (WebRTC).';
+    default:
+      return 'Failed to connect.';
+  }
+}
+
+/** The frame exchange. */
+export class Lockstep {
+  /** Frames of input delay: each side's input goes out for the frame this far ahead. */
+  readonly delay: number;
+  /** The game being played (counted on both sides alike) and its next frame. */
+  game = 0;
+  frame = 0;
+  private readonly mine = new Map<number, FrameInput>();
+  private readonly theirs = new Map<string, FrameInput>();
+  private readonly session: NetSession;
+  /** Keys typed here and not yet sent (one goes out a frame), and Enter since the last frame. */
+  private readonly keys: string[] = [];
+  private enter = false;
+  /** performance.now() of the last frame stepped (the time-out). */
+  private lastStep = performance.now();
+  private readonly sums = new Map<string, number>();
+  onDesync?: (game: number, frame: number) => void;
+
+  constructor(session: NetSession, delay = 5) {
+    this.session = session;
+    this.delay = delay;
+  }
+
+  /** A message from the other side. */
+  receive(m: NetMsg) {
+    if (m.t === 'in') this.theirs.set(`${m.g}:${m.f}`, m.i);
+    else if (m.t === 'sum') {
+      const k = `${m.g}:${m.f}`, mine = this.sums.get(k);
+      if (mine === undefined) this.sums.set(k, m.h);
+      else if (mine !== m.h) this.onDesync?.(m.g, m.f);
+    }
+  }
+
+  /** A new game starts (both sides call this at the same point of the same frame). */
+  newGame() {
+    this.game++;
+    this.frame = 0;
+    this.mine.clear();
+    for (const k of this.theirs.keys()) if (Number(k.split(':')[0]) < this.game) this.theirs.delete(k);
+    this.lastStep = performance.now();
+  }
+
+  /** Local input waiting to go out. */
+  push(keys: string[], enter: boolean) {
+    this.keys.push(...keys);
+    if (enter) this.enter = true;
+  }
+
+  /** The two inputs of the next frame, or undefined while the other side's has not arrived. */
+  next(): { mine: FrameInput; theirs: FrameInput } | undefined {
+    const ahead = this.frame + this.delay;
+    if (!this.mine.has(ahead)) {
+      const i: FrameInput = {};
+      const k = this.keys.shift();
+      if (k !== undefined) i.k = k;
+      if (this.enter) i.e = 1;
+      this.enter = false;
+      this.mine.set(ahead, i);
+      this.session.send({ t: 'in', g: this.game, f: ahead, i });
+    }
+    const early = this.frame < this.delay;
+    const theirs = early ? {} : this.theirs.get(`${this.game}:${this.frame}`);
+    if (!theirs) return undefined;
+    const mine = early ? {} : (this.mine.get(this.frame) ?? {});
+    this.mine.delete(this.frame);
+    this.theirs.delete(`${this.game}:${this.frame}`);
+    this.frame++;
+    this.lastStep = performance.now();
+    return { mine, theirs };
+  }
+
+  /** Seconds since the last frame could be stepped. */
+  stalled(): number {
+    return (performance.now() - this.lastStep) / 1000;
+  }
+
+  /** Every 120 frames: this side's checksum, compared with the other's. */
+  checksum(h: number) {
+    if (this.frame % 120 !== 0) return;
+    const k = `${this.game}:${this.frame}`, theirs = this.sums.get(k);
+    if (theirs !== undefined && theirs !== h) this.onDesync?.(this.game, this.frame);
+    this.sums.set(k, h);
+    this.session.send({ t: 'sum', g: this.game, f: this.frame, h });
+  }
+}

@@ -86,11 +86,20 @@ Dev: `?p2=bot` — player 2 a bot (Start, then the typing flags 4 | 8 now and th
 - The chapter select steered by either player in; player 2's lives / state kept across chapters.
 - The single box line shows the buffer of the one playing (FUN_004b1100).
 
+- The stage results for two (objects/results-two.ts, 711c7bc).
+
+## The network (packages/web/src/net.ts, net-lobby.ts)
+- Mode select code 9 (or `?join=CODE`, dev `?dev&play=net`): the lobby — Create session (a six-letter code and a
+  link, PeerJS id `ttotd-web-CODE` on the public broker) / Join session (the code). The host is player 1; it sends
+  its settings (life, difficulty, continues, word size — FUN_00476ed0's four) and the protocol version.
+- Lockstep: each frame a side sends its input (one key, Enter) for the frame 5 ahead, tagged with the game number
+  (every startGame — a chapter, the next screen — counts from 0); a frame is stepped once both inputs are in. Every
+  120 frames a checksum (the counters, players, targets, the objects' types). Either player's Enter skips a scene.
+- Messages as the exe's: "Player1 / Player2 has disconnected." (closed / Esc), "Time Out Disconnected." (16 s with
+  no frame), "Failed Disconnected." (an error).
+
 ## Still to do
-- The stage results for two (FUN_00492a60 → +0x36 = 2: layout @005bded0, both panels FUN_00491560(p), FUN_00490b40 /
-  FUN_00491c60 / FUN_004921a0's two-player paths; no top 10 with DAT_009e63a0 set).
 - The final evaluation / score entry for two (FUN_004a2a10 …).
-- The network (PeerJS).
 
 ## Doubts
 - The start prompt: the exe picks one of four by the credit mode (`FUN_00411490`: @004ddfb8 {dx, dy, scale, sprite});
@@ -98,3 +107,9 @@ Dev: `?p2=bot` — player 2 a bot (Start, then the typing flags 4 | 8 now and th
 - The two typing lines' letter size (+0x1c = 0.8 read as the line's scale).
 - The shared countdown with two players down uses player 1's countdown.
 - Run statistics (w.run) and the hit effects stay player 1's.
+- Victims picked at the hit (creatures, hoppers, flies, bats, eels) rather than at the attack's start.
+- The rider / barrels' per-player counter DAT_00a1441c[DAT_00a39540] reads past the two blocks with two players in the
+  exe; here player 1's.
+- Determinism across browsers: the simulation uses the exe's rand and 32-bit floats, but Math.sin / cos may differ
+  between engines (Chrome vs Safari) — the checksum reports a drift.
+- The network lobby is an HTML page (the exe's own screen uses textures scr_etc000…002 and a Win32 edit box).

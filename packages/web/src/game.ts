@@ -4,6 +4,8 @@
  * the registry picks the class for a spawn record's type, unported types are skipped), then drawing.
  * Fights last until their enemies are dead (typing kills them; damage to the player is not ported yet).
  */
+import { Lockstep, type NetSession, type NetSettings } from './net';
+import { openLobby, showNetMessage } from './net-lobby';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
 import {
   CameraFile,
@@ -129,6 +131,8 @@ interface Game {
   overFrames: number;
   /** Player 2 pressed Enter (Start) since the last frame (the bot's, or the other PC's over the network). */
   enter2?: boolean;
+  /** The network: this game has handed over to the next (it steps no more). */
+  netDone?: boolean;
   /** A status line to keep showing (e.g. a debug start that fell back). */
   note?: string;
   view?: { view: Mat4; eye: [number, number, number]; game: Mat4 };
@@ -267,6 +271,11 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // Arcade: the run's chapter state goes on; the select (Stage 1 block 0's entry 0) when asked for
   const withSelect = arcadeSelect && !scene;
   arcadeSelect = false;
+  // the network: a new game (both sides reach this at the same frame) — its frames count from 0; the old one steps no more
+  if (net && !scene) {
+    if (game) game.netDone = true;
+    net.lock.newGame();
+  }
   quitGame(scene?.keepMusic);
   const my = ++token;
   $('game').hidden = false;
@@ -1161,6 +1170,99 @@ export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, 
   return startGame(fs, 1);
 }
 
+// --- the network mode (net.ts) -------------------------------------------------------------------------------------
+
+/** The network session in play: the connection, the frame exchange, the host's settings. */
+let net: { session: NetSession; lock: Lockstep; settings: NetSettings; desync?: boolean } | undefined;
+
+/** Leave the session (Esc, the game's end): the other side sees "has disconnected". */
+function leaveNetwork() {
+  if (!net) return;
+  net.session.close();
+  net = undefined;
+  twoPlayers = undefined;
+}
+
+/** Mode select → Network (code 9): the lobby (create / join), then Arcade with two players over the connection. */
+export async function startNetwork(fs: GameFS) {
+  const pe = assets?.assets.pe;
+  const mine = pe ? loadSettings(pe) : undefined;
+  const r = await openLobby({ life: mine?.life ?? 2, difficulty: mine?.difficulty ?? 2, continues: mine?.continues ?? 5, wordSize: mine?.wordSize ?? 0 });
+  if (!r) {
+    void startModeSelect(fs);
+    return;
+  }
+  const lock = new Lockstep(r.session);
+  net = { session: r.session, lock, settings: r.settings };
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { ttotdNet: () => net });
+  twoPlayers = { p2: 'net' };
+  r.session.onMessage = (m) => {
+    if (m.t === 'bye') r.session.onClose?.(r.session.host ? 'Player2 has disconnected.' : 'Player1 has disconnected.');
+    else lock.receive(m);
+  };
+  r.session.onClose = (reason) => {
+    if (!net) return;
+    net = undefined;
+    twoPlayers = undefined;
+    showNetMessage(reason);
+    arcade = undefined;
+    quitGame();
+    if (playMode) void startTitle(fs);
+  };
+  lock.onDesync = (g, f) => {
+    if (net && !net.desync) {
+      net.desync = true;
+      console.warn(`network: the two games differ (game ${g}, frame ${f})`);
+      setStatus('The two games have drifted apart (desync).');
+    }
+  };
+  // FUN_00477210 state 7: Arcade (mode 0), the credits from the continues
+  void startArcade(fs);
+}
+
+/** The network's frame loop: step only the frames both inputs are in for; the host is player 1. */
+function netFrames(g: Game) {
+  const n = net!;
+  if (g.netDone) return;
+  // this side's input: what the key handler queued for player 1's slot, and Enter
+  n.lock.push(g.stepper.keys.splice(0), g.enter);
+  g.enter = false;
+  g.acc = Math.min(g.acc, 8);
+  for (let k = 0; g.acc >= 1 && k < 8 && !g.frozen; k++) {
+    const io = n.lock.next();
+    if (!io) break;
+    g.acc -= 1;
+    const [p1, p2] = n.session.host ? [io.mine, io.theirs] : [io.theirs, io.mine];
+    if (p1.k !== undefined) g.stepper.keys.push(p1.k);
+    if (p2.k !== undefined) g.stepper.keys2.push(p2.k);
+    stepFrame(g, !!p1.e, !!p2.e);
+    if (game !== g || g.netDone) return;
+    n.lock.checksum(worldSum(g));
+  }
+  if (n.lock.stalled() > 16) n.session.onClose?.('Time Out Disconnected.');
+}
+
+/** A checksum of what both sides must agree on (the world's counters, the players, the live objects). */
+function worldSum(g: Game): number {
+  const w = g.world;
+  let h = 0x811c9dc5;
+  const mix = (v: number) => {
+    h = Math.imul(h ^ (v | 0), 0x01000193) >>> 0;
+  };
+  mix(w.frame);
+  mix(w.words?.rank ?? -1);
+  mix(w.enemies);
+  mix(w.attackers);
+  for (const p of w.players ?? []) {
+    mix(p.lives);
+    mix(['playing', 'continue', 'over', 'ending', 'waiting'].indexOf(p.state ?? 'playing'));
+  }
+  for (const t of w.targets) mix(t);
+  mix(g.stepper.objects.length);
+  for (const o of g.stepper.objects) mix(o.type);
+  return h;
+}
+
 /** Boss mode's run (DAT_00a11168 …) and its save — the levels and the bosses' top 10s kept in this browser. */
 let bossRun: BossModeState | undefined;
 
@@ -1216,6 +1318,7 @@ export function startBossMode(fs: GameFS) {
 function endGame() {
   arcade = undefined;
   bossRun = undefined;
+  leaveNetwork();
   const fs = assets?.fs;
   quitGame();
   if (playMode && fs) void startTitle(fs);
@@ -1286,6 +1389,11 @@ function menuFrame(now: number) {
       void startDrillMode(m.fs);
       return;
     }
+    // Network (9: FUN_00477210 — the session, then Arcade with two players)
+    if (mode === 9) {
+      void startNetwork(m.fs);
+      return;
+    }
     // Boss (4: DAT_00a3e760 = 4 — Stage 1's table from block 0x10, the select)
     if (mode === 4) {
       void startBossMode(m.fs);
@@ -1331,7 +1439,7 @@ function drawModeSelect(m: MenuRun) {
   // the ring: each item under its own light (FUN_004c2b30(v, v, v)); port only: the modes not ported yet (all but
   // Arcade, Tutorial and Drill) dimmed further
   for (const it of m.menu.draw()) {
-    const v = [0, 1, 2, 3, 4, 6, 7].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
+    const v = [0, 1, 2, 3, 4, 6, 7, 9].includes(it.model - MODE_MODEL) ? it.light : it.light * MODE_DIM;
     const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [v, v, v], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
     drawScene3D(r, { ...base, lighting }, lighting, [[{ model: it.model, world: it.view }]]);
   }
@@ -1474,6 +1582,13 @@ function drawRankings(rr: RankRun) {
 /** The save's settings (DAT_00a3c1e0 …) — kept in this browser. */
 let settings: GameSettings | undefined;
 function gameSettings(pe: PeImage): GameSettings {
+  // the network: the host's settings replace this side's for the session (FUN_00477210 / FUN_00476ed0)
+  if (net) return { ...loadSettings(pe), ...net.settings };
+  return loadSettings(pe);
+}
+
+/** This side's settings (the Options' save). */
+function loadSettings(pe: PeImage): GameSettings {
   if (settings) return settings;
   let v: Partial<GameSettings> = {};
   try {
@@ -1624,6 +1739,11 @@ function frame(now: number) {
   if (!g) return;
   g.acc += Math.min(now - g.last, 250) * 0.06;
   g.last = now;
+  if (net && !g.scene) {
+    netFrames(g);
+    if (game === g) draw(g);
+    return;
+  }
   for (let n = 0; g.acc >= 1 && n < 8 && !g.frozen; n++) {
     g.acc -= 1;
     const enter = g.enter;

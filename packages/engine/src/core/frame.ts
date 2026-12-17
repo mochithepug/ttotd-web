@@ -337,7 +337,7 @@ export class FrameStepper {
       p.jumpEntry(dr.jump);
       dr.jump = undefined;
     }
-    w.sceneSkipped = enter && p.skip(); // skip_task: DAT_00a1112c for one frame
+    w.sceneSkipped = (enter || enter2) && p.skip(); // skip_task: DAT_00a1112c for one frame (either player's Start)
     // the second light set (event ops 0x14–0x16) for the objects and the draw
     w.light2On = p.light2On === 1;
     w.spotLightsOn = p.spotLightsOn === 1;
