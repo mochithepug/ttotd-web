@@ -69,6 +69,29 @@ Per-player keys (World.key2 / enter2, FrameStepper.keys2), typing flags (typingF
 game over / waiting, the rank's player-count change, the two-line boxes, player 2's lives / continue / start prompt.
 Dev: `?p2=bot` — player 2 a bot (Start, then the typing flags 4 | 8 now and then).
 
+## Done (objects, commits 4147126 … de9ae04)
+- Victims: zombies / agile zombies (FUN_00444e90 / FUN_0043b860: core/two-players.ts zombieVictim), the frog
+  (FUN_00428080), creatures / hoppers / flies / bats / eels (pickVictim: rand & 1 with two playing), the Stage 2 boss
+  (FUN_0040a270: livesWeightedVictim), the Stage 3 boss (rand % 2).
+- Hits: the Stage 1 daemon and body, the serpent, the Stage 6 boss (hitPlayersIn: both with two), the Stage 5 boss
+  (FUN_0046e9a0 each playing; FUN_00470750 by the screen side).
+- The bosses' bonuses to both players' blocks; the Stage 2 / 4 bosses' rank by each player's lives (3 hits a step for
+  Stage 4 with two).
+- Items to the player whose hit broke the box (+0x34 bits 2 / 4; both → rand & 1); player 2's 1UP 0xbea at (464, 362).
+- The challenge's lock for both, its auto-finish for the one playing (player 1 with two).
+- The voice variant by DAT_00a39540; the script's player counts live (ops 0x12 / 0x64 / 0x65 / 0x6c / 0x6d / 0x03 /
+  0x07); moving fights stop with nobody playing (FUN_00452a30).
+- Player 2's body (skeleton 58, the passenger seat); the actors' player parts (DAT_00a39540).
+- The gifts by the players in (the rescuer not kept: at random with two).
+- The chapter select steered by either player in; player 2's lives / state kept across chapters.
+- The single box line shows the buffer of the one playing (FUN_004b1100).
+
+## Still to do
+- The stage results for two (FUN_00492a60 → +0x36 = 2: layout @005bded0, both panels FUN_00491560(p), FUN_00490b40 /
+  FUN_00491c60 / FUN_004921a0's two-player paths; no top 10 with DAT_009e63a0 set).
+- The final evaluation / score entry for two (FUN_004a2a10 …).
+- The network (PeerJS).
+
 ## Doubts
 - The start prompt: the exe picks one of four by the credit mode (`FUN_00411490`: @004ddfb8 {dx, dy, scale, sprite});
   here sprite 0x971 at x − 8, scale 1.4 always, and the credit count (`FUN_00411030`) is not drawn.
