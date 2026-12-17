@@ -126,6 +126,33 @@ export class WordBox {
   twoLines = false;
   /** The one line's player (FUN_004b1100: the buffer of DAT_00a39540). */
   solo: 0 | 1 = 0;
+  /**
+   * The network's instant feedback (drawing only): this side's player's keys not yet played by the game (they wait for
+   * the input delay) replayed on the boxes — this player's progress and target here as they will be. Set by the host
+   * each frame; the game itself never reads it.
+   */
+  preview?: { p: 0 | 1; typed: number; target: boolean };
+
+  /** Player `q`'s progress as drawn (the preview's for this side's player). */
+  shownTyped(q: 0 | 1): number {
+    return this.preview && this.preview.p === q ? this.preview.typed : this.typedBy[q];
+  }
+
+  /** Player `q` targets this box as drawn. */
+  shownTarget(q: 0 | 1): boolean {
+    if (this.preview && this.preview.p === q) return this.preview.target;
+    return q === 0 ? this.targeted : this.targeted2;
+  }
+
+  /**
+   * The English matcher on a typed position: how far `key` takes the word from `at` (1, or 2 over a skipped space),
+   * 0 when it is the wrong key. (For the preview; the game types through `type`.)
+   */
+  advanceFor(key: string, at: number): number {
+    if (!this.nextKeyMatches(key, at)) return 0;
+    const t = this.word ?? '';
+    return t[at] === ' ' && key !== ' ' ? 2 : 1;
+  }
   /** +0x9e: the word record's value (its low half; the rank's time base, FUN_0040aa90). */
   value = 0;
   /** The typing HUD (set by WordBoxes). */
@@ -388,7 +415,7 @@ export class WordBox {
     const p = { x: this.pos[0], y: this.pos[1], z: this.pos[2], s: this.size };
     this.frame(p, items, toWorld);
     p.z = f32(p.z + 0.01);
-    if (this.targeted || this.targeted2) this.brackets(p, items, toWorld);
+    if (this.shownTarget(0) || this.shownTarget(1)) this.brackets(p, items, toWorld);
     const { centre } = lineMetrics(this.pe, this.word);
     const n = [...this.word].length;
     const x0 = p.x, y0 = p.y, s = p.s;
@@ -396,12 +423,12 @@ export class WordBox {
     // the typing line: the buffer of the one playing (FUN_004b1100, DAT_00a39540); with both in play (DAT_00839cb4) a
     // word of two or more letters shows both players' lines at 0.8 — player 1's at y − s · @0058f0bc, player 2's at
     // y − s · 0.8 · @0058f0b8
-    const shown = this.typedBy[this.solo];
+    const shown = this.shownTyped(this.solo);
     if (n === 1) this.line(items, toWorld, this.word, x0, f32(y0 - s * f32(0.65)), p.z, f32(s * f32(1.2)), false, shown);
     else if (this.twoLines) {
       const s8 = f32(s * f32(0.8)), x = f32(centre * s8 * 0.75 + x0);
-      this.line(items, toWorld, this.word, x, f32(y0 - s * this.pe.f32(0x0058f0bc)), p.z, s8, false, this.typedBy[0]);
-      this.line(items, toWorld, this.word, x, f32(y0 - f32(s8 * this.pe.f32(0x0058f0b8))), p.z, s8, false, this.typedBy[1]);
+      this.line(items, toWorld, this.word, x, f32(y0 - s * this.pe.f32(0x0058f0bc)), p.z, s8, false, this.shownTyped(0));
+      this.line(items, toWorld, this.word, x, f32(y0 - f32(s8 * this.pe.f32(0x0058f0b8))), p.z, s8, false, this.shownTyped(1));
     } else this.line(items, toWorld, this.word, f32(centre * s * 0.75 + x0), f32(y0 - s * f32(1.3)), p.z, s, false, shown);
     return items;
   }
@@ -451,7 +478,7 @@ export class WordBox {
       let m = translateLocal(identity(), f32(p.x + sx * hw) * K, f32(p.y + sy * h) * K, p.z * K);
       m = scaleLocal(rotateYLocal(rotateZLocal(m, rz), spin), sc, sc, sc);
       // FUN_004b0530: player 1's target red, player 2's alone blue
-      items.push({ model: 0x1ccb, world: toWorld(m), color: this.targeted ? [1, 0, 0] : [0, 0, 1], overlay: true });
+      items.push({ model: 0x1ccb, world: toWorld(m), color: this.shownTarget(0) ? [1, 0, 0] : [0, 0, 1], overlay: true });
     }
   }
 

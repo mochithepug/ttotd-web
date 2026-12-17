@@ -63,7 +63,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -499,7 +499,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     civiliansSeen: currentRun.civiliansSeen,
     stage,
     screen: scene?.screen,
-    sound: (id) => sound.play(id),
+    // (the network: this side's gunshot / wrong key already played when the key was typed — previewSounds)
+    sound: (id) => {
+      if (!previewedSound(id)) sound.play(id);
+    },
     // each stage's top 10 (objects/name-entry.ts) — kept in this browser
     highScores: {
       load: (st) => {
@@ -1306,8 +1309,10 @@ function stopNetTicker() {
 function netFrames(g: Game) {
   const n = net!;
   if (g.netDone) return;
-  // this side's input: what the key handler queued for player 1's slot, and Enter
-  n.lock.push(g.stepper.keys.splice(0), g.enter);
+  // this side's input: what the key handler queued for player 1's slot, and Enter — its sounds at once (the preview)
+  const typed = g.stepper.keys.splice(0);
+  if (typed.length) previewSounds(g, n.lock.pendingKeys(), typed);
+  n.lock.push(typed, g.enter);
   g.enter = false;
   g.acc = Math.min(g.acc, 8);
   for (let k = 0; g.acc >= 1 && k < 8 && !g.frozen; k++) {
@@ -1331,6 +1336,82 @@ function netFrames(g: Game) {
     setStatus('');
   }
   if (wait > 16) n.session.onClose?.('Time Out Disconnected.');
+}
+
+/**
+ * The network's instant feedback (drawing and sound only — the game never sees it): this side's keys wait for the
+ * input delay before the game plays them, so they are replayed here on the boxes as they stand — the progress and
+ * target as they will be — and their gunshot / wrong-key sounds play at once (the game's own for this player are not
+ * played again when it gets to them). Typing rules as WordBox.typing: no target → the first shown box whose first
+ * letter it is; a target → its next letter, else a wrong key; the last letter frees the target; Esc cancels.
+ */
+function localPlayer(): 0 | 1 {
+  return net?.session.host === false ? 1 : 0;
+}
+
+/** Replays `keys` from the game's present state; `each` gets every key's outcome. */
+function replayKeys(g: Game, keys: string[], each?: (r: 'hit' | 'miss' | 'none') => void): Map<WordBox, { typed: number; target: boolean }> {
+  const w = g.world, p = localPlayer(), boxes = g.boxes.boxes;
+  const touched = new Map<WordBox, { typed: number; target: boolean }>();
+  // (the challenge's typing flags drive the typing themselves: no preview then)
+  const flags = p === 0 ? (w.typingFlags ?? 0) : (w.typingFlags2 ?? 0);
+  if (flags) return touched;
+  let target = boxes.find((b) => b.slot === w.targets[p] && b.word !== undefined && b.finish === 0);
+  let typed = target ? target.typedBy[p] : 0;
+  for (const k of keys) {
+    if (k === CANCEL_KEY) {
+      if (target) touched.set(target, { typed: 0, target: false });
+      target = undefined;
+      each?.('none');
+      continue;
+    }
+    if (!target) {
+      const b = boxes.find((x) => x.shown && x.word !== undefined && x.finish === 0 && !(x.owner.wordFlags & 0x10000) && x.advanceFor(k, 0) > 0);
+      if (!b) {
+        each?.('none'); // (no box takes it: the game ignores it too)
+        continue;
+      }
+      [target, typed] = [b, 0];
+    }
+    const step = target.advanceFor(k, typed);
+    if (!step) {
+      each?.('miss');
+      touched.set(target, { typed, target: true });
+      continue;
+    }
+    typed += step;
+    each?.('hit');
+    if (typed >= (target.word ?? '').length) {
+      touched.set(target, { typed, target: false });
+      target = undefined;
+    } else touched.set(target, { typed, target: true });
+  }
+  return touched;
+}
+
+/** The new keys' sounds, as the game would play them when it gets to them. */
+function previewSounds(g: Game, pending: string[], fresh: string[]) {
+  const p = localPlayer();
+  let i = 0;
+  replayKeys(g, [...pending, ...fresh], (r) => {
+    if (i++ < pending.length) return;
+    if (r === 'hit') gameSound?.play(p === 0 ? 0x3416a9 : 0x3316a9); // the gunshot (FUN_004840a0 / FUN_004b32f0)
+    else if (r === 'miss') gameSound?.play(p === 0 ? 0x5517a9 : 0x5617a9); // MISINPUT1 / 2
+  });
+}
+
+/** Before the boxes are drawn: this side's pending keys on them (or nothing outside the network). */
+function applyPreview(g: Game) {
+  for (const b of g.boxes.boxes) b.preview = undefined;
+  if (!net || g.scene) return;
+  const p = localPlayer();
+  for (const [b, v] of replayKeys(g, net.lock.pendingKeys())) b.preview = { p, ...v };
+}
+
+/** The game's sounds this side's preview has played already (its own player's gunshot and wrong key). */
+function previewedSound(id: number): boolean {
+  if (!net) return false;
+  return localPlayer() === 0 ? id === 0x3416a9 || id === 0x5517a9 : id === 0x3316a9 || id === 0x5617a9;
 }
 
 /**
@@ -2140,6 +2221,7 @@ function draw(g: Game) {
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const sel = g.world.arcade?.live;
+    applyPreview(g);
     const { toWorld, boxLight } = drawTypingLayer(r, opts, g.view.game, (tw) => [...g.boxes.draw(g.world, tw), ...(sel?.digitItems(g.world.projScale, tw) ?? [])]);
     // FUN_0040af60: the item message — its window, then the item's model over it (objects/items.ts ItemMessages)
     const msg = g.world.itemMessage, pe = assets!.assets.pe;

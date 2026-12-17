@@ -201,6 +201,12 @@ export class Lockstep {
     if (enter) this.enter = true;
   }
 
+  /** This side's keys the game has not played yet, oldest first: sent for the frames ahead, then those not yet sent. */
+  pendingKeys(): string[] {
+    const sent = [...this.mine.entries()].filter(([f, i]) => f >= this.frame && i.k !== undefined).sort((a, b) => a[0] - b[0]);
+    return [...sent.map(([, i]) => i.k!), ...this.keys];
+  }
+
   /** The two inputs of the next frame, or undefined while the other side's has not arrived. */
   next(): { mine: FrameInput; theirs: FrameInput } | undefined {
     const ahead = this.frame + this.delay;
