@@ -393,7 +393,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     common,
     holdFrames: Infinity, // the fight camera finishes by endFight() (FUN_0040cda0's rule)
     enemyCounts: () => ({ enemies: game?.world.enemies ?? 0, attackers: game?.world.attackers ?? 0, civilians: game?.world.civilians ?? 0, aims: game?.world.aims?.length ?? 0, camAimed: game?.world.fightCamAimed ?? false }),
-    channelBusy: (n) => n === 1 && (gameSound?.voiceBusy() ?? false),
+    // (the network: the voice's end must not depend on this machine's audio — loading, a blocked sound, the device —
+    // or the two games part: the line's subtitle time, from the data, stands in for it)
+    channelBusy: (n) => n === 1 && (net ? player.subtitle !== undefined : (gameSound?.voiceBusy() ?? false)),
   });
   await loadSkipSign(a);
   await loadTitle(a, stage);
