@@ -245,22 +245,23 @@ main.wide { max-width: none; padding: 0 20px 20px; }
   to { opacity: 0.35; }
 }
 
-/* On-screen keyboard for touch devices in portrait (iPhone): game on top, keys below (no physical keyboard). */
-#vkeyboard { display: none; }
-body.mobile-kbd #game { flex-direction: column; justify-content: flex-start; }
+/* Touch devices in portrait (iPhone): raise the device's own keyboard from a hidden field, fit the game above it, and
+   add a thin nav strip for the keys that keyboard lacks (arrows / Esc / Enter). Positions come from visualViewport. */
+#vkinput { position: fixed; bottom: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; margin: 0; z-index: -1; resize: none; }
+#vk-nav { display: none; }
+body.mobile-kbd #game { flex-direction: column; justify-content: center; align-items: center; }
 body.mobile-kbd #game-canvas { flex: 0 0 auto; }
-body.mobile-kbd #vkeyboard {
-  display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto;
-  width: 100%; box-sizing: border-box; padding: 5px 4px calc(5px + env(safe-area-inset-bottom));
-  background: #0a0a0c; justify-content: center; touch-action: manipulation;
+body.mobile-kbd #vk-nav {
+  display: flex; position: fixed; left: 0; right: 0; height: 52px; z-index: 150; gap: 4px;
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); box-sizing: content-box; background: #0a0a0c; touch-action: manipulation;
 }
-#vkeyboard .krow { display: flex; gap: 4px; justify-content: center; flex: 1; min-height: 0; }
-#vkeyboard .kmid { display: flex; flex-direction: column; gap: 5px; flex: 3; min-height: 0; }
-#vkeyboard button {
-  flex: 1 1 0; min-width: 0; padding: 0; color: #eee; background: #26262c;
-  border: 1px solid #3a3a42; border-radius: 6px; font: 600 clamp(13px, 4.6vw, 26px)/1 system-ui, sans-serif;
-  touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+#vk-nav button {
+  flex: 1; min-width: 0; color: #cdd; background: #1c2430; border: 1px solid #3a3a42; border-radius: 6px;
+  font: 600 clamp(16px, 5vw, 26px)/1 system-ui, sans-serif; touch-action: manipulation; -webkit-user-select: none;
+  user-select: none; -webkit-tap-highlight-color: transparent;
 }
-#vkeyboard button.wide { flex: 2.2 1 0; }
-#vkeyboard button.nav { background: #1c2430; color: #cdd; font-size: clamp(14px, 5vw, 28px); }
-#vkeyboard button:active { background: #c23b3b; color: #fff; }
+#vk-nav button:active { background: #c23b3b; color: #fff; }
+.vk-hint {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 151; background: #16161a; color: #eee;
+  border: 1px solid #555; border-radius: 20px; padding: 7px 16px; font: 600 14px/1 system-ui, sans-serif;
+}

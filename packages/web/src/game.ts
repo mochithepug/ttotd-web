@@ -706,7 +706,7 @@ function bootFrame(now: number) {
     }
   }
   const r = renderer!, canvas = r.canvas;
-  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   r.clear(0, 0, 0);
@@ -882,7 +882,7 @@ function titleFrame(now: number) {
 
 function drawTitleScreen(t: TitleRun) {
   const r = renderer!, canvas = r.canvas;
-  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = window.devicePixelRatio || 1;
@@ -1022,7 +1022,7 @@ function tutorialFrame(now: number) {
     }
   }
   const r = renderer!, canvas = r.canvas;
-  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = window.devicePixelRatio || 1;
@@ -1637,7 +1637,7 @@ const MODE_DIM = 0.35;
 
 function drawModeSelect(m: MenuRun) {
   const r = renderer!, canvas = r.canvas;
-  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = window.devicePixelRatio || 1;
@@ -1780,7 +1780,7 @@ function rankFrame(now: number) {
 
 function drawRankings(rr: RankRun) {
   const r = renderer!, canvas = r.canvas;
-  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = window.devicePixelRatio || 1;
@@ -2219,7 +2219,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
 function draw(g: Game) {
   const r = renderer!, canvas = r.canvas;
   // 640×480 picture, as large as fits the window.
-  const cw = Math.min(window.innerWidth, (window.innerHeight * 4) / 3), ch = (cw * 3) / 4;
+  const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = window.devicePixelRatio || 1;
@@ -3004,70 +3004,118 @@ window.addEventListener('keyup', (e) => {
   else if (e.code === 'ShiftRight') les.shiftR = false;
 });
 /**
- * On-screen keyboard for touch devices held in portrait (an iPhone has no physical keyboard): the game sits in the top
- * 4:3 area and the keys fill the space below. Each key fires the same synthetic `keydown` the physical keys use, so it
- * drives letters, navigation (arrows / Enter / Esc), Backspace and Space with no change to the game itself.
+ * Touch devices held in portrait (an iPhone has no physical keyboard): raise the device's OWN keyboard from a hidden
+ * field and fit the game above it, so typing (including every punctuation mark) uses the familiar native keyboard. The
+ * field's text is intercepted (`beforeinput`) and turned into the same synthetic `keydown` the physical keys use, then
+ * cleared, so nothing is shown or kept. The native keyboard has no arrows / Esc, so a thin nav strip supplies those.
  */
-function buildVKeyboard() {
-  if (document.getElementById('vkeyboard')) return;
-  const kb = document.createElement('div');
-  kb.id = 'vkeyboard';
-  const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-  const btn = (label: string, onTap: () => void, cls?: string) => {
+const VK_NAV_H = 52; // px, the nav strip's height (matches style.css)
+/** Canvas size (4:3) fitting the window, or the area above the device keyboard on mobile (visualViewport − nav strip). */
+function gameCanvasSize(): { cw: number; ch: number } {
+  const mob = document.body.classList.contains('mobile-kbd');
+  const vv = window.visualViewport;
+  const availW = mob && vv ? vv.width : window.innerWidth;
+  const availH = (mob ? (vv ? vv.height : window.innerHeight) - VK_NAV_H : window.innerHeight);
+  const cw = Math.min(availW, (availH * 4) / 3);
+  return { cw, ch: (cw * 3) / 4 };
+}
+let vkInput: HTMLTextAreaElement | undefined;
+const vkPress = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+function buildMobileInput() {
+  if (vkInput) return;
+
+  const input = document.createElement('textarea');
+  input.id = 'vkinput';
+  input.rows = 1;
+  input.autocapitalize = 'none';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.setAttribute('autocorrect', 'off');
+  input.setAttribute('enterkeyhint', 'enter');
+  input.setAttribute('aria-hidden', 'true');
+  // letters / digits / punctuation arrive here; turn each into a keydown and keep the field empty
+  input.addEventListener('beforeinput', (e) => {
+    const ie = e as InputEvent;
+    if (ie.inputType === 'insertText' && ie.data) for (const ch of ie.data) vkPress(ch);
+    else if (ie.inputType === 'insertLineBreak' || ie.inputType === 'insertParagraph') vkPress('Enter');
+    else if (ie.inputType.startsWith('deleteContent')) vkPress('Backspace');
+    ie.preventDefault();
+  });
+  // iOS sends Enter / Backspace reliably as keydown even when letters only come through beforeinput
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') (vkPress('Enter'), e.preventDefault());
+    else if (e.key === 'Backspace') (vkPress('Backspace'), e.preventDefault());
+  });
+  input.addEventListener('input', () => input.value && (input.value = ''));
+  input.addEventListener('blur', () => { if (document.body.classList.contains('mobile-kbd')) vkHint(true); });
+  input.addEventListener('focus', () => vkHint(false));
+  document.body.append(input);
+  vkInput = input;
+
+  const nav = document.createElement('div');
+  nav.id = 'vk-nav';
+  for (const [label, key] of [['Esc', 'Escape'], ['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight'], ['⏎', 'Enter']] as const) {
     const b = document.createElement('button');
     b.textContent = label;
-    if (cls) b.className = cls;
     b.tabIndex = -1;
-    // pointerdown (not click): fire at once and keep focus off the button, so the key isn't swallowed or repeated
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      onTap();
-    });
-    return b;
-  };
-  const key = (label: string, k: string, cls?: string) => btn(label, () => press(k), cls);
-  const row = (...kids: HTMLElement[]) => {
-    const r = document.createElement('div');
-    r.className = 'krow';
-    r.append(...kids);
-    return r;
-  };
-  const keys = (s: string, map: (c: string) => string = (c) => c) => [...s].map((c) => key(c, map(c)));
+    b.addEventListener('pointerdown', (e) => (e.preventDefault(), vkPress(key)));
+    nav.append(b);
+  }
+  document.body.append(nav);
 
-  // navigation (always shown): the sound gate, title, mode / chapter select
-  kb.append(row(key('Esc', 'Escape', 'nav'), key('←', 'ArrowLeft', 'nav'), key('↑', 'ArrowUp', 'nav'), key('↓', 'ArrowDown', 'nav'), key('→', 'ArrowRight', 'nav')));
-
-  // the middle three rows switch between letters and the digits + every punctuation mark the charset has
-  // (formats/words.ts PUNCT_CODES: ? ! % ' $ # @ . , - " & / ( ) : *), toggled by the #+= / ABC key
-  const mid = document.createElement('div');
-  mid.className = 'kmid';
-  const letters = [row(...keys('QWERTYUIOP', (c) => c.toLowerCase())), row(...keys('ASDFGHJKL', (c) => c.toLowerCase())), row(...keys('ZXCVBNM', (c) => c.toLowerCase()))];
-  const symbols = [row(...keys('1234567890')), row(...keys('.,\'"-:?!')), row(...keys('&/()@#$%*'))];
-  let sym = false;
-  const toggle = btn('#+=', () => {
-    sym = !sym;
-    mid.replaceChildren(...(sym ? symbols : letters));
-    toggle.textContent = sym ? 'ABC' : '#+=';
-  }, 'nav');
-  mid.replaceChildren(...letters);
-  kb.append(mid);
-
-  // backspace / space / enter (always shown)
-  kb.append(row(toggle, key('⌫', 'Backspace', 'nav'), key('space', ' ', 'wide'), key('Enter ↵', 'Enter', 'wide')));
-  $('game').append(kb);
+  // a tap in the game area raises the keyboard (iOS only shows it from a gesture); the nav strip keeps its own taps
+  document.getElementById('game')!.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('#vk-nav')) return;
+    if (window.matchMedia('(pointer: coarse)').matches) vkInput?.focus({ preventScroll: true });
+  });
+  window.visualViewport?.addEventListener('resize', layoutMobile);
+  window.visualViewport?.addEventListener('scroll', layoutMobile);
 }
 
-/** Show the on-screen keyboard only while playing on a touch device held in portrait. */
+/** Pin the nav strip just above the device keyboard (the visible area's bottom, from visualViewport). */
+function layoutMobile() {
+  const nav = document.getElementById('vk-nav');
+  if (!nav) return;
+  const vv = window.visualViewport;
+  const bottom = (vv ? vv.offsetTop + vv.height : window.innerHeight) - VK_NAV_H;
+  nav.style.top = `${bottom}px`;
+  // the game fills the visible area above the nav strip (which shrinks when the keyboard opens), centred in it
+  $('game').style.height = `${bottom}px`;
+  const hint = document.querySelector<HTMLElement>('.vk-hint');
+  if (hint) hint.style.top = `${bottom - 44}px`;
+}
+
+/** The "tap to type" hint, shown when the keyboard is dismissed (its text can't be re-raised without a tap). */
+function vkHint(show: boolean) {
+  let hint = document.querySelector<HTMLElement>('.vk-hint');
+  if (show && !hint && document.body.classList.contains('mobile-kbd')) {
+    hint = document.createElement('div');
+    hint.className = 'vk-hint';
+    hint.textContent = '⌨ tap to type';
+    hint.addEventListener('pointerdown', (e) => (e.preventDefault(), vkInput?.focus({ preventScroll: true })));
+    document.body.append(hint);
+    layoutMobile();
+  } else if (!show && hint) hint.remove();
+}
+
+/** Show the native-keyboard setup only while playing on a touch device held in portrait. */
 export function updateMobileKeyboard() {
   const touch = window.matchMedia('(pointer: coarse)').matches;
   const portrait = window.innerHeight >= window.innerWidth;
-  const force = new URLSearchParams(location.search).has('kbd'); // ?kbd: force it on (desktop testing / manual preference)
+  const force = new URLSearchParams(location.search).has('kbd'); // ?kbd: force it on (desktop testing)
   const on = document.body.classList.contains('play') && (force || (touch && portrait));
-  if (on) buildVKeyboard();
+  if (on) buildMobileInput();
   document.body.classList.toggle('mobile-kbd', on);
+  if (on) layoutMobile();
+  else {
+    vkInput?.blur();
+    vkHint(false);
+    $('game').style.height = '';
+  }
 }
-window.addEventListener('resize', updateMobileKeyboard);
-window.addEventListener('orientationchange', () => setTimeout(updateMobileKeyboard, 150));
+window.addEventListener('resize', () => (updateMobileKeyboard(), layoutMobile()));
+window.addEventListener('orientationchange', () => setTimeout(() => (updateMobileKeyboard(), layoutMobile()), 150));
 
 window.addEventListener('keydown', (e) => {
   unlockAudio();
