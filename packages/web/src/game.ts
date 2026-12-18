@@ -554,6 +554,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     active: 0,
     pe: a.pe,
     say: (id) => player.say(id, 'civilian: '),
+    prefetchModels: (ids) => { for (const id of ids) if (id > 0) void loadModel(a, id); },
     route: (n) => player.setRoute(n),
   };
   worldRef = world;

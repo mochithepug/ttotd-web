@@ -235,11 +235,13 @@ export class FrameStepper {
     if (world.skeletons[57]) {
       this.body = new PlayerBody(world);
       this.objects.push({ obj: this.body, type: -1 });
+      world.prefetchModels?.(this.body.rig.modelIds());
     }
     // player 2's body (skeleton 58, @005b99c0[1]) with a second seat
     if ((world.players?.length ?? 0) > 1 && world.skeletons[58]) {
       this.body2 = new PlayerBody(world, 58, 853, 1);
       this.objects.push({ obj: this.body2, type: -1 });
+      world.prefetchModels?.(this.body2.rig.modelIds());
     }
     // FUN_00487aa0 / FUN_004876e0: the shot markers (drawn by the player task)
     this.objects.push({ obj: this.marks, type: -1 });
@@ -264,6 +266,7 @@ export class FrameStepper {
     world.addObject = (obj) => {
       this.objects.push({ obj, type: -1 });
       this.boxes.attach(obj);
+      this.prefetchRig(obj);
     };
   }
 
@@ -283,8 +286,15 @@ export class FrameStepper {
     if (obj) {
       this.objects.push({ obj, type: rec.type });
       this.boxes.add(obj, rec.type);
+      this.prefetchRig(obj);
     }
     return obj;
+  }
+
+  /** A newly-added object with a character rig: load its models at once (its head would otherwise pop in a frame late). */
+  private prefetchRig(obj: GameObject) {
+    const rig = (obj as { rig?: { modelIds?: () => number[] } }).rig;
+    if (rig?.modelIds) this.world.prefetchModels?.(rig.modelIds());
   }
 
   /**

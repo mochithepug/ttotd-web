@@ -70,6 +70,7 @@ export class Actor implements GameObject {
   private readonly idx: number;
   /** The record's own override of joint 2 (the hook draws it when no talk / blink head applies). */
   private baseHead?: number;
+  private prefetched = false;
   private items: DrawItem[] = [];
   /** Extra +6: the model set drawn with it (FUN_0047aaf0 — Stage 3's boat). */
   private extraSet = 0;
@@ -126,6 +127,19 @@ export class Actor implements GameObject {
   }
 
   update(w: World) {
+    if (!this.prefetched) {
+      this.prefetched = true;
+      // FUN_004796a0 loads the rig's models; its head is swapped to talk / blink variants (joint 2) only when it talks
+      // or blinks — prefetch them so the head never goes missing for the frames one would take to load on first use.
+      const ids = [...this.rig.modelIds()];
+      if (this.baseHead !== undefined) ids.push(this.baseHead);
+      for (let k = 0; k < 13; k++) {
+        const off = i8(this.pe, 0x005b8fbc + k);
+        if (TALK[this.skel] !== undefined) ids.push(TALK[this.skel]! + off);
+        if (BLINK[this.skel] !== undefined) ids.push(BLINK[this.skel]! + off);
+      }
+      w.prefetchModels?.(ids);
+    }
     if (w.sceneSkipped || (this.flags & 0x2000000 ? w.flags[this.cue[0]] === 1 : w.camPath === this.cue[0] && this.cue[1] <= w.camTime)) {
       this.dead = true;
       this.items = [];

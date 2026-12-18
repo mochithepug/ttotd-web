@@ -369,6 +369,8 @@ export interface World {
   pe?: PeImage;
   /** spawn_record for objects that create others (a civilian's attackers): created, listed, given a word box. */
   spawn?(rec: SpawnRecord, parent?: GameObject): GameObject | undefined;
+  /** Start loading these models now (a character's, when it appears) so none pops in a frame late (web: loadModel). */
+  prefetchModels?(ids: number[]): void;
   /** DAT_00839c90 (event op 0x66): word boxes on scenery owners (breakable boxes) may show. */
   sceneryWords?: number;
   /** The event block (DAT_00a11874). */

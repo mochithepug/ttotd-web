@@ -534,6 +534,18 @@ export class CharacterRig {
   private nodeOrder?: CharNode[];
 
   /** Model of a joint's node, with any override (also before the first pose). */
+  /** Every model this rig can draw (joint defaults + skins): prefetched when it appears so no part pops in a frame late. */
+  modelIds(): number[] {
+    const ids = new Set<number>();
+    const walk = (n: CharNode) => {
+      if (n.model > 0) ids.add(n.model);
+      n.children.forEach(walk);
+    };
+    walk(this.type.root);
+    for (const sk of this.skins) if (sk.model > 0) ids.add(sk.model);
+    return [...ids];
+  }
+
   model(j: number): number {
     const o = this.modelOverride.get(j);
     if (o !== undefined) return o;
