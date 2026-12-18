@@ -137,6 +137,19 @@ async function play(fs: GameFS) {
 
 if (playMode) {
   (async () => {
+    // ?data_url=<zip>: load the game from a downloaded zip cached in OPFS (your own copy; see ingest/opfs.ts), so the
+    // folder need not be picked. Cached after the first visit.
+    const dataUrl = params.get('data_url');
+    if (dataUrl) {
+      $('play-gate').hidden = false;
+      try {
+        const { loadFromDataUrl } = await import('./ingest/opfs');
+        return play(await loadFromDataUrl(dataUrl, (m) => ($('play-busy').textContent = m)));
+      } catch (e) {
+        $('play-busy').textContent = `Could not load the game data: ${(e as Error).message}`;
+        return;
+      }
+    }
     $('play-busy').textContent = 'Looking for the game folder…';
     const dev = await fsFromDevServer().catch(() => undefined);
     if (dev) return play(dev);

@@ -49,6 +49,11 @@ class BaseFS implements GameFS {
   }
 }
 
+/** A GameFS from already-enumerated entries (e.g. files unpacked into OPFS). */
+export function fsFromEntries(name: string, entries: { path: string; size: number; open: () => Promise<File> }[]): GameFS {
+  return new BaseFS(name, entries);
+}
+
 const IGNORED = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
 const ignored = (name: string) => IGNORED.has(name.toLowerCase()) || name.startsWith('._');
 

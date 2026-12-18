@@ -149,6 +149,7 @@ drives a headless Chrome for screenshots and probes (`node tools/cdp.mjs "<url>"
 | `?dev&play=arcade` / `modes` / `options` / `rankings` / `tutorial` / `lessons` / `drill` / `boss` / `ending` / `demo` | a mode or screen directly |
 | `?dev&play=net` | the network screen |
 | `?join=CODE` | join a network session straight away |
+| `?data_url=URL` | load the game from a zip at URL (your own copy) into OPFS so the folder need not be picked; cached after the first visit |
 | `?p2=bot` | player 2 typed by a bot (two-player play on one machine) |
 | `?fps=on` | pictures and game steps a second; in network play the delay and round trip |
 | `?hq=on` | smoother textures: mipmaps + anisotropic filtering (off by default keeps the exact original look) |
