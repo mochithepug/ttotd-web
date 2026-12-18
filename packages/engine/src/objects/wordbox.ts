@@ -679,19 +679,18 @@ export class WordBoxes {
       b.twoLines = two;
       b.solo = solo;
       b.update(w);
-    }
-    this.boxes = this.boxes.filter((b) => !b.dead);
-  }
-
-  /** FUN_004aec20: separate, then draw each shown box. */
-  draw(w: World, toWorld: (m: Mat4) => Mat4): DrawItem[] {
-    const shown = this.boxes.filter((b) => b.shown);
-    separateBoxes(shown, w.projScale);
-    const items: DrawItem[] = shown.flatMap((b) => {
       b.frameCounter = w.frame;
       b.projScale = w.projScale;
-      return b.draw(toWorld);
-    });
+    }
+    this.boxes = this.boxes.filter((b) => !b.dead);
+    // FUN_004aec20: the overlap separation runs once a game frame — it moves each box's position, so doing it in the
+    // draw (once per displayed frame) made the boxes jitter against a still enemy at refresh rates above 60 Hz.
+    separateBoxes(this.boxes.filter((b) => b.shown), w.projScale);
+  }
+
+  /** FUN_004aec20: draw each shown box (its position already settled by update). */
+  draw(w: World, toWorld: (m: Mat4) => Mat4): DrawItem[] {
+    const items: DrawItem[] = this.boxes.filter((b) => b.shown).flatMap((b) => b.draw(toWorld));
     // FUN_004aeae0 after the boxes: the rank popups (their own tasks), PERFECT and the gauge
     return [...items, ...this.hud.draw(w, toWorld)];
   }
