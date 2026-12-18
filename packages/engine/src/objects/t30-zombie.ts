@@ -130,6 +130,8 @@ export class Zombie implements GameObject, WordOwner {
   dead?: boolean;
   /** Player being attacked (+0x121), −1 none. */
   victim = -1;
+  /** Behaviour 0x17 (FUN_00446cf0): the camera time it surfaces and attacks at (+0x1334). */
+  private surfaceCue = -1;
   /** Attack row in use (+0x131e). */
   private attackRow = 0;
   /** Damage state (+0x131c; low 3 bits: arms lost). */
@@ -1013,6 +1015,7 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 37) this.holdAndThrow(w);
     else if (this.behaviour === 38) this.walkOff(w);
     else if (this.behaviour === 17) this.waitFrames(w);
+    else if (this.behaviour === 23) this.surfaceAttack(w);
     else if (this.behaviour === 19) this.appearAt(w);
     else if (this.behaviour === 20) this.waitFlag(w);
     else if (this.behaviour === 21) this.playThenGo(w);
@@ -1890,6 +1893,55 @@ export class Zombie implements GameObject, WordOwner {
     if (this.flags2 & 0x400 && w.motions.frames(this.rig.motion) - 2 <= this.rig.frame) this.flags2 &= ~0x400;
     const target = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]);
     this.place.angles[1] = turnTowards(this.place.angles[1], target, 0x40); // FUN_00437250
+  }
+
+  /**
+   * Behaviour 0x17 (`FUN_00446cf0`): a zombie under the water that attacks as the boat passes (Stage 3's opening).
+   * State 0 plays the rise motion (record +8; 0xbc → motion 0xbd) and reads the camera-time cue (+4). When the camera
+   * reaches the cue (−1 = at once), it clears the attack timer, takes a victim, aims, splashes out of the water
+   * (`FUN_00445d80`) and, for a 0xbc rise, loops motion 0xbc; then it hits the player at the record's frame (+0xc;
+   * damage 9 unless the motion is 0xb3), and at the motion's end leaves a splash and removes itself (`FUN_004444e0`).
+   */
+  private surfaceAttack(w: World) {
+    const r = this.rig, motion = this.i32(8), hitFrame = this.i32(0xc);
+    if (this.state === 0) {
+      this.surfaceCue = this.i32(4);
+      if (motion === 0xbc) r.play(0xbd);
+      else {
+        r.play(motion);
+        this.flags = (this.flags | 0x4000) >>> 0;
+      }
+      this.flags2 |= 0x100000;
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      if (!(this.surfaceCue === -1 || w.camTime === this.surfaceCue)) return;
+      if (motion === 0xbc) r.play(0xbc);
+      w.attackTimer = 0; // FUN_004b1410(0): so the victim can be taken now
+      this.requestAttack(w); // FUN_00444e90
+      this.aim(w); // FUN_00445000
+      this.flags = (this.flags & 0xffffbeff) >>> 0;
+      this.waterSplash(w); // FUN_00445d80
+      this.state = 2;
+    }
+    if (this.state === 2) {
+      if (r.frame === hitFrame && (this.victim === 0 || this.victim === 1)) w.hitPlayer(this.victim, 1, motion !== 0xb3 ? 9 : 0);
+      if (r.frame >= hitFrame) this.state = 3;
+    }
+    if (this.state === 3 && r.frame >= w.motions.frames(r.motion) - 1) {
+      this.waterSplash(w);
+      this.dropEnemy(w);
+      this.dropAttacker(w);
+      this.releaseAttack(w);
+      this.dead = true; // FUN_004444e0 → FUN_00437090
+    }
+  }
+
+  /** FUN_00445d80: in a moving fight, the splash as it breaks the water — sound and a 0x62 ground effect at the floor. */
+  private waterSplash(w: World) {
+    const p = this.place.pos, fy = w.floorAt?.(p[0], f32(p[1] + 1), p[2]) ?? p[1];
+    w.sound?.(0x4116a9);
+    w.addObject?.(new GroundEffect(w, { pos: [p[0], fy, p[2]], kind: 0x62, facing: 1 }));
   }
 
   /**
