@@ -681,9 +681,14 @@ export class Boss3Head implements GameObject, WordOwner {
     for (const i of [0, 2, 4]) {
       const h = s.heads[i];
       if (!h) continue;
-      h.wordFlags = (h.wordFlags & ~0x400) >>> 0;
+      h.wordFlags = (h.wordFlags & ~0x400) >>> 0; // show the box, so it can pick its word
       if (h.wordFlags & 0x1000000) value = h.wordValue ?? 0;
     }
+    // FUN_00405240 reads the right answer's countdown from its box directly. Here the box sets the head's wordValue a
+    // frame late (boxes update after objects, one new word a frame), so on the first question it is still unset: wait
+    // for it, else the countdown keeps the 0x78 default and the first question times out the moment the boxes appear.
+    const right = [0, 2, 4].map((i) => s.heads[i]).find((h) => h && h.wordFlags & 0x1000000);
+    if (right && right.wordValue === undefined) return false;
     if (value) {
       const pct = this.pe.u8(0x00597974 + Math.max(0, Math.min(15, w.words?.effectiveRank ?? 0)));
       s.countdown = Math.trunc(f32(f32(pct * f32(0.01)) * f32(value * 3 + 60)));
