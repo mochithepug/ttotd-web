@@ -36,6 +36,8 @@ export interface BossModeState {
   /** DAT_00a3e7aa: the clock runs (set / cleared by the bosses), DAT_00a395c0 its time (frames), the base. */
   clockOn: boolean;
   time: number;
+  /** The boss title card has finished (the stage picture cleared): the fight may start (Stage 3 boss's boss-mode start). */
+  introDone?: boolean;
   /** The select is up (the host routes the arrows and Esc to it). */
   selecting?: boolean;
   /** The table and the save. */
@@ -268,6 +270,7 @@ export class BossClock implements GameObject {
         break;
       case 2:
         w.titleUp = false;
+        st.introDone = true; // the fight may now start (the Stage 3 boss has no cut-scene opening in boss mode)
         this.state = 3;
         break;
       case 3:

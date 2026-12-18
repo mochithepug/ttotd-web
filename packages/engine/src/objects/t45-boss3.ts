@@ -343,6 +343,24 @@ export class Boss3Head implements GameObject, WordOwner {
     }
     switch (s.phase) {
       case 0:
+        // Boss mode has no opening cut-scene (FUN_004042d0's DAT_00a3e760 == 4 branch): once the title card has cleared
+        // (BossClock → introDone), every head jumps straight to the fight (state 4) and phase 1 begins — otherwise the
+        // heads wait on cut-scene flags that never come, so no question / word boxes appear and the fight is stuck.
+        if (w.gameMode === 4 && w.bossMode) {
+          if (w.bossMode.introDone) {
+            this.state = 4;
+            this.flags = (this.flags & ~0x8000) >>> 0;
+            if (this.idx === 0) {
+              // once (the first head to reach here, while phase is still 0): the clock, the life bar, cleared words
+              w.bossMode.clockOn = true;
+              w.addObject?.(new LifeBar(320, 35));
+              w.bossBar = 1;
+              clearAll(s);
+            }
+            s.phase = 1;
+          } else this.rig.counter++;
+          break;
+        }
         if (this.idx === 0 || this.idx === 4) this.opening(w);
         else this.rig.counter++;
         if (this.big) {
