@@ -521,6 +521,11 @@ export class FrameStepper {
     // DAT_00a3946d = 1 while nothing is registered (slots 0–3 of DAT_00a147e0 empty)
     const unaimed = shot.fight !== undefined && shot.fightKind === 7;
     if (unaimed) p.fightDone = !this.aims.length;
+    // FUN_0040cda0: an aimed fight recomputes fightDone every frame, it is not sticky — while any enemy is registered
+    // (this.aims, which includes a thrown object in flight) or still attacking, the fight camera re-engages (state 3).
+    // Without this, after one enemy was cleared the camera stayed on the path and ignored a later one (Stage 3's gate:
+    // the camera sat on the gate instead of turning to the zombie throwing from above).
+    else if (shot.fight !== undefined && (this.aims.length > 0 || w.attackers > 0)) p.fightDone = false;
     const mode = unaimed ? 'path' : shot.fight !== undefined && !p.fightDone ? (this.over ? 'return' : 'fight') : 'path';
     // FUN_0040cfe0 (held fights: DAT_00a39468 < 0) / FUN_0040ce90 (the glide back): mode 0x60's route pair
     const b = p.fightBaseNow;
