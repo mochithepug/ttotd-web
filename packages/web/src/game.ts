@@ -1308,6 +1308,9 @@ function stopNetTicker() {
 }
 
 /** The network's frame loop: step only the frames both inputs are in for; the host is player 1. */
+/** Seconds a network game may wait for the other side before we call it a lost connection and offer Esc to leave. */
+const NET_LOST = 3;
+
 function netFrames(g: Game) {
   const n = net!;
   if (g.netDone) return;
@@ -1329,12 +1332,14 @@ function netFrames(g: Game) {
     if (game !== g || g.netDone) return;
     n.lock.checksum(worldSum(g));
   }
-  // waiting on the other side: say so (the game holds still meanwhile)
+  // waiting on the other side: say so (the game holds still meanwhile); after a few seconds, treat it as a drop and
+  // tell the player they can leave — the inputs may never arrive (the other browser closed without a clean 'bye')
   const wait = n.lock.stalled();
-  if (wait > 0.5 && !n.waiting) {
+  const msg = wait > NET_LOST ? 'Lost connection to the other player — press Esc to exit.' : wait > 0.5 ? 'Waiting for the other player…' : '';
+  if (msg) {
     n.waiting = true;
-    setStatus('Waiting for the other player…');
-  } else if (wait <= 0.5 && n.waiting) {
+    setStatus(msg);
+  } else if (n.waiting) {
     n.waiting = false;
     setStatus('');
   }
@@ -2977,6 +2982,13 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('keydown', (e) => {
   unlockAudio();
   if ($('game').hidden) return;
+  // Network play: once the other side has stopped responding, Esc leaves the session — the lockstep would otherwise
+  // wait for inputs that never arrive and the game would sit frozen (a silent drop sends no 'bye').
+  if (net && e.key === 'Escape' && !e.repeat && net.lock.stalled() > NET_LOST) {
+    e.preventDefault();
+    net.session.onClose?.('The other player disconnected.');
+    return;
+  }
   // the mode select: Up / Down, Enter; Esc back to the title (a port convenience)
   if (menu) {
     if (e.key === 'ArrowUp') menu.up = true;
