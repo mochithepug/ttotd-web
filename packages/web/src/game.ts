@@ -3019,22 +3019,23 @@ function gameCanvasSize(): { cw: number; ch: number } {
   const cw = Math.min(availW, (availH * 4) / 3);
   return { cw, ch: (cw * 3) / 4 };
 }
-let vkInput: HTMLTextAreaElement | undefined;
+let vkInput: HTMLElement | undefined;
 const vkPress = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 
 function buildMobileInput() {
   if (vkInput) return;
 
-  const input = document.createElement('textarea');
+  // a contenteditable element, not a textarea/input: iOS raises the keyboard for it the same way but does NOT add the
+  // form accessory bar (the ‹ › / Done strip, useless with one field) above the keyboard
+  const input = document.createElement('div');
   input.id = 'vkinput';
-  input.rows = 1;
+  input.contentEditable = 'true';
   input.autocapitalize = 'none';
-  input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('autocorrect', 'off');
   input.setAttribute('enterkeyhint', 'enter');
   input.setAttribute('aria-hidden', 'true');
-  // letters / digits / punctuation arrive here; turn each into a keydown and keep the field empty
+  // letters / digits / punctuation arrive here; turn each into a keydown and keep it empty
   input.addEventListener('beforeinput', (e) => {
     const ie = e as InputEvent;
     if (ie.inputType === 'insertText' && ie.data) for (const ch of ie.data) vkPress(ch);
@@ -3047,7 +3048,7 @@ function buildMobileInput() {
     if (e.key === 'Enter') (vkPress('Enter'), e.preventDefault());
     else if (e.key === 'Backspace') (vkPress('Backspace'), e.preventDefault());
   });
-  input.addEventListener('input', () => input.value && (input.value = ''));
+  input.addEventListener('input', () => input.textContent && (input.textContent = ''));
   input.addEventListener('blur', () => { if (document.body.classList.contains('mobile-kbd')) vkHint(true); });
   input.addEventListener('focus', () => vkHint(false));
   document.body.append(input);
