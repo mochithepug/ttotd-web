@@ -38,8 +38,9 @@ export function typingInPlay(w: World, p: number): boolean {
   if (p === 0 && !s) return true;
   if (!s) return false;
   if (w.screen === 5 || (p === 0 && w.screen === 9)) return true;
+  // in play = state 5 (playing) or 7 (ending) — FUN_004b2a30. Not the continue countdown (state 4): typing must not
+  // kill while "Continue?" is up (only Enter continues, Esc quits); nor 'over' / 'waiting'.
   const st = s.state ?? 'playing';
-  if (p === 0) return st !== 'over' && st !== 'waiting'; // (the port's player 1 keeps its single-player rules)
   return st === 'playing' || st === 'ending';
 }
 
