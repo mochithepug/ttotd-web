@@ -22,7 +22,7 @@ import { initProps, redraw as redrawProps } from './propsview';
 import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
-import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork, startModeSelect, gameFrame, netStatus } from './game';
+import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork, startModeSelect, gameFrame, netStatus, updateMobileKeyboard } from './game';
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -120,7 +120,10 @@ function showTab(name: string) {
 // Play mode — the page without ?dev / ?tools: only the game (the title screen, then play). The folder comes from the
 // dev server when it has one, else the remembered folder, else the player picks it.
 const playMode = !params.has('dev') && !params.has('tools');
-if (playMode) document.body.classList.add('play');
+if (playMode) {
+  document.body.classList.add('play');
+  updateMobileKeyboard();
+}
 
 async function play(fs: GameFS) {
   const exe = await checkExe(fs);

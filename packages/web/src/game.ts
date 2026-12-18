@@ -3003,6 +3003,60 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'ShiftLeft') les.shiftL = false;
   else if (e.code === 'ShiftRight') les.shiftR = false;
 });
+/**
+ * On-screen keyboard for touch devices held in portrait (an iPhone has no physical keyboard): the game sits in the top
+ * 4:3 area and the keys fill the space below. Each key fires the same synthetic `keydown` the physical keys use, so it
+ * drives letters, navigation (arrows / Enter / Esc), Backspace and Space with no change to the game itself.
+ */
+function buildVKeyboard() {
+  if (document.getElementById('vkeyboard')) return;
+  const kb = document.createElement('div');
+  kb.id = 'vkeyboard';
+  const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  const addRow = (keys: { label: string; key: string; cls?: string }[]) => {
+    const row = document.createElement('div');
+    row.className = 'krow';
+    for (const k of keys) {
+      const b = document.createElement('button');
+      b.textContent = k.label;
+      if (k.cls) b.className = k.cls;
+      b.tabIndex = -1;
+      // pointerdown (not click): fire at once and keep focus off the button, so the key isn't swallowed or repeated
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        press(k.key);
+      });
+      row.append(b);
+    }
+    kb.append(row);
+  };
+  const L = (s: string) => [...s].map((c) => ({ label: c, key: c.toLowerCase() }));
+  addRow([
+    { label: 'Esc', key: 'Escape', cls: 'nav' },
+    { label: '←', key: 'ArrowLeft', cls: 'nav' },
+    { label: '↑', key: 'ArrowUp', cls: 'nav' },
+    { label: '↓', key: 'ArrowDown', cls: 'nav' },
+    { label: '→', key: 'ArrowRight', cls: 'nav' },
+  ]);
+  addRow(L('QWERTYUIOP'));
+  addRow(L('ASDFGHJKL'));
+  addRow([{ label: '⌫', key: 'Backspace', cls: 'nav' }, ...L('ZXCVBNM'), { label: '-', key: '-' }]);
+  addRow([{ label: 'space', key: ' ', cls: 'wide' }, { label: "'", key: "'" }, { label: 'Enter ↵', key: 'Enter', cls: 'wide' }]);
+  $('game').append(kb);
+}
+
+/** Show the on-screen keyboard only while playing on a touch device held in portrait. */
+export function updateMobileKeyboard() {
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  const portrait = window.innerHeight >= window.innerWidth;
+  const force = new URLSearchParams(location.search).has('kbd'); // ?kbd: force it on (desktop testing / manual preference)
+  const on = document.body.classList.contains('play') && (force || (touch && portrait));
+  if (on) buildVKeyboard();
+  document.body.classList.toggle('mobile-kbd', on);
+}
+window.addEventListener('resize', updateMobileKeyboard);
+window.addEventListener('orientationchange', () => setTimeout(updateMobileKeyboard, 150));
+
 window.addEventListener('keydown', (e) => {
   unlockAudio();
   if ($('game').hidden) return;

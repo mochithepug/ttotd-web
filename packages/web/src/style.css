@@ -244,3 +244,22 @@ main.wide { max-width: none; padding: 0 20px 20px; }
   from { opacity: 1; }
   to { opacity: 0.35; }
 }
+
+/* On-screen keyboard for touch devices in portrait (iPhone): game on top, keys below (no physical keyboard). */
+#vkeyboard { display: none; }
+body.mobile-kbd #game { flex-direction: column; justify-content: flex-start; }
+body.mobile-kbd #game-canvas { flex: 0 0 auto; }
+body.mobile-kbd #vkeyboard {
+  display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto;
+  width: 100%; box-sizing: border-box; padding: 5px 4px calc(5px + env(safe-area-inset-bottom));
+  background: #0a0a0c; justify-content: center; touch-action: manipulation;
+}
+#vkeyboard .krow { display: flex; gap: 4px; justify-content: center; flex: 1; min-height: 0; }
+#vkeyboard button {
+  flex: 1 1 0; min-width: 0; padding: 0; color: #eee; background: #26262c;
+  border: 1px solid #3a3a42; border-radius: 6px; font: 600 clamp(13px, 4.6vw, 26px)/1 system-ui, sans-serif;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+#vkeyboard button.wide { flex: 2.2 1 0; }
+#vkeyboard button.nav { background: #1c2430; color: #cdd; font-size: clamp(14px, 5vw, 28px); }
+#vkeyboard button:active { background: #c23b3b; color: #fff; }
