@@ -71,6 +71,7 @@ export class Actor implements GameObject {
   /** The record's own override of joint 2 (the hook draws it when no talk / blink head applies). */
   private baseHead?: number;
   private prefetched = false;
+  private ran = false;
   private items: DrawItem[] = [];
   /** Extra +6: the model set drawn with it (FUN_0047aaf0 — Stage 3's boat). */
   private extraSet = 0;
@@ -127,6 +128,11 @@ export class Actor implements GameObject {
   }
 
   update(w: World) {
+    // The exe's actor task first runs the frame after it is created, so the one-frame skip pulse (DAT_00a1112c) that
+    // kills the skipped scene's actors has already cleared for one spawned during the skip (the next scene's). Here
+    // spawn and update share a frame, so skip the removal on the first frame — else skipping a scene empties the next.
+    const firstFrame = !this.ran;
+    this.ran = true;
     if (!this.prefetched) {
       this.prefetched = true;
       // FUN_004796a0 loads the rig's models; its head is swapped to talk / blink variants (joint 2) only when it talks
@@ -140,7 +146,7 @@ export class Actor implements GameObject {
       }
       w.prefetchModels?.(ids);
     }
-    if (w.sceneSkipped || (this.flags & 0x2000000 ? w.flags[this.cue[0]] === 1 : w.camPath === this.cue[0] && this.cue[1] <= w.camTime)) {
+    if ((w.sceneSkipped && !firstFrame) || (this.flags & 0x2000000 ? w.flags[this.cue[0]] === 1 : w.camPath === this.cue[0] && this.cue[1] <= w.camTime)) {
       this.dead = true;
       this.items = [];
       return;
