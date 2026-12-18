@@ -3013,35 +3013,47 @@ function buildVKeyboard() {
   const kb = document.createElement('div');
   kb.id = 'vkeyboard';
   const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-  const addRow = (keys: { label: string; key: string; cls?: string }[]) => {
-    const row = document.createElement('div');
-    row.className = 'krow';
-    for (const k of keys) {
-      const b = document.createElement('button');
-      b.textContent = k.label;
-      if (k.cls) b.className = k.cls;
-      b.tabIndex = -1;
-      // pointerdown (not click): fire at once and keep focus off the button, so the key isn't swallowed or repeated
-      b.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        press(k.key);
-      });
-      row.append(b);
-    }
-    kb.append(row);
+  const btn = (label: string, onTap: () => void, cls?: string) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.tabIndex = -1;
+    // pointerdown (not click): fire at once and keep focus off the button, so the key isn't swallowed or repeated
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      onTap();
+    });
+    return b;
   };
-  const L = (s: string) => [...s].map((c) => ({ label: c, key: c.toLowerCase() }));
-  addRow([
-    { label: 'Esc', key: 'Escape', cls: 'nav' },
-    { label: '←', key: 'ArrowLeft', cls: 'nav' },
-    { label: '↑', key: 'ArrowUp', cls: 'nav' },
-    { label: '↓', key: 'ArrowDown', cls: 'nav' },
-    { label: '→', key: 'ArrowRight', cls: 'nav' },
-  ]);
-  addRow(L('QWERTYUIOP'));
-  addRow(L('ASDFGHJKL'));
-  addRow([{ label: '⌫', key: 'Backspace', cls: 'nav' }, ...L('ZXCVBNM'), { label: '-', key: '-' }]);
-  addRow([{ label: 'space', key: ' ', cls: 'wide' }, { label: "'", key: "'" }, { label: 'Enter ↵', key: 'Enter', cls: 'wide' }]);
+  const key = (label: string, k: string, cls?: string) => btn(label, () => press(k), cls);
+  const row = (...kids: HTMLElement[]) => {
+    const r = document.createElement('div');
+    r.className = 'krow';
+    r.append(...kids);
+    return r;
+  };
+  const keys = (s: string, map: (c: string) => string = (c) => c) => [...s].map((c) => key(c, map(c)));
+
+  // navigation (always shown): the sound gate, title, mode / chapter select
+  kb.append(row(key('Esc', 'Escape', 'nav'), key('←', 'ArrowLeft', 'nav'), key('↑', 'ArrowUp', 'nav'), key('↓', 'ArrowDown', 'nav'), key('→', 'ArrowRight', 'nav')));
+
+  // the middle three rows switch between letters and the digits + every punctuation mark the charset has
+  // (formats/words.ts PUNCT_CODES: ? ! % ' $ # @ . , - " & / ( ) : *), toggled by the #+= / ABC key
+  const mid = document.createElement('div');
+  mid.className = 'kmid';
+  const letters = [row(...keys('QWERTYUIOP', (c) => c.toLowerCase())), row(...keys('ASDFGHJKL', (c) => c.toLowerCase())), row(...keys('ZXCVBNM', (c) => c.toLowerCase()))];
+  const symbols = [row(...keys('1234567890')), row(...keys('.,\'"-:?!')), row(...keys('&/()@#$%*'))];
+  let sym = false;
+  const toggle = btn('#+=', () => {
+    sym = !sym;
+    mid.replaceChildren(...(sym ? symbols : letters));
+    toggle.textContent = sym ? 'ABC' : '#+=';
+  }, 'nav');
+  mid.replaceChildren(...letters);
+  kb.append(mid);
+
+  // backspace / space / enter (always shown)
+  kb.append(row(toggle, key('⌫', 'Backspace', 'nav'), key('space', ' ', 'wide'), key('Enter ↵', 'Enter', 'wide')));
   $('game').append(kb);
 }
 

@@ -255,6 +255,7 @@ body.mobile-kbd #vkeyboard {
   background: #0a0a0c; justify-content: center; touch-action: manipulation;
 }
 #vkeyboard .krow { display: flex; gap: 4px; justify-content: center; flex: 1; min-height: 0; }
+#vkeyboard .kmid { display: flex; flex-direction: column; gap: 5px; flex: 3; min-height: 0; }
 #vkeyboard button {
   flex: 1 1 0; min-width: 0; padding: 0; color: #eee; background: #26262c;
   border: 1px solid #3a3a42; border-radius: 6px; font: 600 clamp(13px, 4.6vw, 26px)/1 system-ui, sans-serif;
