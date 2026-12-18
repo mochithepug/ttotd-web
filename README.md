@@ -151,6 +151,7 @@ drives a headless Chrome for screenshots and probes (`node tools/cdp.mjs "<url>"
 | `?join=CODE` | join a network session straight away |
 | `?p2=bot` | player 2 typed by a bot (two-player play on one machine) |
 | `?fps=on` | pictures and game steps a second; in network play the delay and round trip |
+| `?hq=on` | smoother textures: mipmaps + anisotropic filtering (off by default keeps the exact original look) |
 | `?netdelay=N` | (host) a fixed network input delay of N frames |
 
 ---

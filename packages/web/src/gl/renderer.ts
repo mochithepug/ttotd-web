@@ -195,6 +195,9 @@ export class Renderer {
   private u: Record<string, WebGLUniformLocation | null> = {};
   private textures = new Map<string, WebGLTexture | null>();
   private samplers = new Map<string, WebGLSampler>();
+  /** ?hq=on: mipmaps + anisotropic filtering on smoothly-sampled textures (off = the game's own point/bilinear look). */
+  private readonly hq = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hq') === 'on';
+  private aniso?: { ext: EXT_texture_filter_anisotropic; max: number };
   readonly canvas: HTMLCanvasElement;
   private markerProg?: WebGLProgram;
   private markerVao?: WebGLVertexArrayObject;
@@ -207,6 +210,10 @@ export class Renderer {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
+    if (this.hq) {
+      const ext = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
+    }
     this.prog = this.link(VS, FS);
     for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
       'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX']) {
@@ -315,6 +322,8 @@ export class Renderer {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       // Rows uploaded unchanged: v = 0 is the first row, exactly as in the D3D surface.
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.width, t.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, t.rgba);
+      // ?hq: the pre-shrunk copies the trilinear min-filter reads from (WebGL2 allows them on any size, any wrap)
+      if (this.hq) gl.generateMipmap(gl.TEXTURE_2D);
     }
     this.textures.set(key, tex);
     return tex;
@@ -329,9 +338,17 @@ export class Renderer {
       sm = gl.createSampler()!;
       gl.samplerParameteri(sm, gl.TEXTURE_WRAP_S, wrap(s.addressU));
       gl.samplerParameteri(sm, gl.TEXTURE_WRAP_T, wrap(s.addressV));
-      const f = s.linear ? gl.LINEAR : gl.NEAREST;
-      gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, f);
-      gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, f);
+      if (s.linear && this.hq) {
+        // ?hq: trilinear across mip levels + anisotropy for angled surfaces; the up-close look (mag) stays bilinear.
+        // Point-sampled textures (the word boxes, UI) keep NEAREST, so they stay crisp.
+        gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        if (this.aniso) gl.samplerParameterf(sm, this.aniso.ext.TEXTURE_MAX_ANISOTROPY_EXT, this.aniso.max);
+      } else {
+        const f = s.linear ? gl.LINEAR : gl.NEAREST;
+        gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, f);
+        gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, f);
+      }
       this.samplers.set(key, sm);
     }
     return sm;
