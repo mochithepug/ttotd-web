@@ -38,6 +38,9 @@ export interface BossModeState {
   time: number;
   /** The boss title card has finished (the stage picture cleared): the fight may start (Stage 3 boss's boss-mode start). */
   introDone?: boolean;
+  /** The Stage 3 boss's flipping-book intro has been spawned / has finished (boss mode: book plays, then the fight). */
+  bookShown?: boolean;
+  bookDone?: boolean;
   /** The select is up (the host routes the arrows and Esc to it). */
   selecting?: boolean;
   /** The table and the save. */

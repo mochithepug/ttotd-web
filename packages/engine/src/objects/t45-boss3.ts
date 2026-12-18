@@ -344,15 +344,20 @@ export class Boss3Head implements GameObject, WordOwner {
     switch (s.phase) {
       case 0:
         // Boss mode has no opening cut-scene (FUN_004042d0's DAT_00a3e760 == 4 branch): once the title card has cleared
-        // (BossClock → introDone), every head jumps straight to the fight (state 4) and phase 1 begins — otherwise the
-        // heads wait on cut-scene flags that never come, so no question / word boxes appear and the fight is stuck.
+        // (BossClock → introDone), head 0 plays the flipping-book intro (FUN_00408190); when it finishes the fight
+        // begins — every head jumps to state 4, phase 1, and the clock starts. Otherwise the heads wait on cut-scene
+        // flags that never come, so no question / word boxes appear and the fight is stuck.
         if (w.gameMode === 4 && w.bossMode) {
-          if (w.bossMode.introDone) {
+          const bm = w.bossMode;
+          if (bm.introDone && this.idx === 0 && !bm.bookShown) {
+            bm.bookShown = true;
+            w.addObject?.(new Boss3Book(this.pe));
+          }
+          if (bm.bookDone) {
             this.state = 4;
             this.flags = (this.flags & ~0x8000) >>> 0;
-            if (this.idx === 0) {
-              // once (the first head to reach here, while phase is still 0): the clock, the life bar, cleared words
-              w.bossMode.clockOn = true;
+            if (this.idx === 0 && !bm.clockOn) {
+              bm.clockOn = true; // the clock starts only now — after the book intro
               w.addObject?.(new LifeBar(320, 35));
               w.bossBar = 1;
               clearAll(s);
@@ -955,6 +960,7 @@ export class Boss3Book implements GameObject {
         w.bossCard = undefined;
         w.bossFile = undefined;
         this.dead = true;
+        if (w.gameMode === 4 && w.bossMode) w.bossMode.bookDone = true; // boss mode: the intro is over, start the fight
         return;
       }
     }
