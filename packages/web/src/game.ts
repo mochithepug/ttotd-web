@@ -1217,6 +1217,7 @@ function leaveNetwork() {
   net = undefined;
   twoPlayers = undefined;
   stopNetTicker();
+  setNetLost(false);
   setStatus('');
 }
 
@@ -1258,6 +1259,7 @@ export async function startNetwork(fs: GameFS) {
     net = undefined;
     twoPlayers = undefined;
     stopNetTicker();
+    setNetLost(false);
     setStatus('');
     showNetMessage(reason);
     arcade = undefined;
@@ -1333,17 +1335,39 @@ function netFrames(g: Game) {
     n.lock.checksum(worldSum(g));
   }
   // waiting on the other side: say so (the game holds still meanwhile); after a few seconds, treat it as a drop and
-  // tell the player they can leave — the inputs may never arrive (the other browser closed without a clean 'bye')
+  // put up a clear, central message that it can be left — the inputs may never arrive (the other browser closed
+  // without a clean 'bye'). A small status line is easy to miss over a frozen scene, so use a prominent overlay.
   const wait = n.lock.stalled();
-  const msg = wait > NET_LOST ? 'Lost connection to the other player — press Esc to exit.' : wait > 0.5 ? 'Waiting for the other player…' : '';
-  if (msg) {
+  if (wait > NET_LOST) {
     n.waiting = true;
-    setStatus(msg);
+    setStatus('');
+    setNetLost(true);
+  } else if (wait > 0.5) {
+    n.waiting = true;
+    setNetLost(false);
+    setStatus('Waiting for the other player…');
   } else if (n.waiting) {
     n.waiting = false;
+    setNetLost(false);
     setStatus('');
   }
-  if (wait > 16) n.session.onClose?.('Time Out Disconnected.');
+}
+
+/** The "lost connection" overlay (a silent drop gives no clean close): a central box the frozen scene can't hide. */
+let netLostEl: HTMLDivElement | undefined;
+function setNetLost(show: boolean) {
+  if (show === !!netLostEl) return;
+  if (show) {
+    const el = document.createElement('div');
+    el.style.cssText =
+      'position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#16161a;border:1px solid #a33;border-radius:8px;padding:20px 28px;color:#eee;font:18px/1.5 system-ui,sans-serif;z-index:2001;text-align:center;box-shadow:0 4px 24px #000a';
+    el.innerHTML = 'Lost connection to the other player.<br><span style="color:#9aa;font-size:15px">Press Esc to exit.</span>';
+    document.body.append(el);
+    netLostEl = el;
+  } else {
+    netLostEl?.remove();
+    netLostEl = undefined;
+  }
 }
 
 /**
