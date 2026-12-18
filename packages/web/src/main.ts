@@ -1,4 +1,5 @@
 import { startFpsMeter } from './fps';
+import { checkExe } from './ingest/checkexe';
 import {
   canPickDirectory,
   hasReadPermission,
@@ -57,6 +58,7 @@ async function load(fs: GameFS) {
   renderBrowser();
   $('tabs').hidden = false;
   if (fs.has('Tod_e.exe')) {
+    void checkExe(fs).then((r) => { if (!r.ok) $('busy').textContent = `Note: ${r.reason}`; });
     initTextures(fs).catch(showError);
     initModels(fs, params).catch(showError);
     initCharacters(fs, params).catch(showError);
@@ -121,9 +123,10 @@ const playMode = !params.has('dev') && !params.has('tools');
 if (playMode) document.body.classList.add('play');
 
 async function play(fs: GameFS) {
-  if (!fs.has('Tod_e.exe')) {
+  const exe = await checkExe(fs);
+  if (!exe.ok) {
     $('play-gate').hidden = false;
-    $('play-busy').textContent = 'That folder has no Tod_e.exe — choose the game folder itself.';
+    $('play-busy').textContent = exe.reason!;
     return;
   }
   $('play-gate').hidden = true;
