@@ -772,7 +772,7 @@ export async function startOpening(fs: GameFS) {
  * The ending (mode 7, FUN_0041ea20): DAT_00a10c08 = 0xb — endevtbl.bin (load_stage_evtbl's index @005b9130[11] = 3),
  * cameras cp_end.bin, stage areas @00597668[11] (Stage 6's model list) — from block DAT_00a11874: 0 one player (player
  * 1's side), 1 player 2's side, 2 two players. Its script picks the epilogue by the route (type 0x65 in block 3 → blocks
- * 4–6) and ends in block 7; then the title (mode 8 / 0xb: the name entry and credits not ported).
+ * 4–6) and ends in block 7; then the final evaluation (mode 0xb, startEvaluation) with its name entry, then the title.
  */
 export function startEnding(fs: GameFS, side = 0) {
   playMode = true;
@@ -2270,7 +2270,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
   const c = g.stepper.camera;
   if (c) {
     g.view = { view: mul(g.world.view, D3D_VIEW_FLIP), eye: c.eye, game: g.world.view };
-    g.sky.update(p.skyRow, p.skyMode, c.eye);
+    g.sky.update(p.skyRow, p.skyMode, c.eye, g.world.view, g.world.camYaw, (g.world.modelUV ??= new Map()));
   } else if (!g.view && g.world.drill) {
     // a drill's briefing comes before its script's first camera: the sprites only need the screen (no camera)
     g.view = { view: D3D_VIEW_FLIP, eye: [0, 0, 0], game: identity() };
