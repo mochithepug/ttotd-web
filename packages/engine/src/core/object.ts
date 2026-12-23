@@ -449,6 +449,10 @@ export interface World {
   shake?: number;
   /** Item state (objects/items.ts): DAT_00a3bac0 flags, DAT_00a3bac4 timer, DAT_00a3bac8 saved rank, counters. */
   items?: ItemState;
+  /** DAT_00a3e5c8 in Original mode: the coins' unlocks (objects/item-slots.ts). */
+  itemUnlocks?: number;
+  /** FUN_004ae560: both light sets' colour is k · color + (1 − k) · their own while a slot item shows. */
+  itemLight?: { color: [number, number, number]; k: number };
 }
 
 /** What released items left behind (FUN_00454b50) and the per-item counters (DAT_00a39560). */
@@ -461,8 +465,11 @@ export interface ItemState {
   savedRank: number;
   /** DAT_00a39560[item]: boxes left to break before the item comes out. */
   counts: Int8Array;
-  /** DAT_00a145b4 (+ p·0x208): the last four collected pieces (items 0x11–0x15). */
+  /** DAT_00a145b4 (+ p·0x208): the four slots of collected pieces (items 0x11–0x15; 0 empty) — objects/item-slots.ts. */
   collected: number[];
+  /** DAT_00a3bad0: the slot items running (0x400 any key, 0x800 all words, 0x2000 no hits); DAT_00a3bad8 frames left. */
+  used: number;
+  usedLeft: number;
 }
 
 export interface GameObject {

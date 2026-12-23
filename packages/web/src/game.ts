@@ -63,7 +63,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
+import { CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { morphedModel, patchedModel, rippledModel } from './gl/patch';
@@ -340,6 +340,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   await Promise.all([...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)].map((id) => loadModel(a, id)));
   // the typing HUD's models (objects/typing-hud.ts): the glass, RANK, its letters, PERFECT, the digits, the gauge, 1UP
   const hud = [0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x66 }, (_, i) => 0x11b3 + i));
+  if (arcade?.run?.mode === 1) hud.push(...ITEM_SLOT_MODELS);
   await Promise.all(hud.map((id) => loadModel(a, id)));
   // the item messages (FUN_0040af60): each item's window sprite and model
   for (let i = 1; i < 22; i++) {
@@ -583,6 +584,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   const deck = new WordDeck(a.pe, (name) => wordFiles.get(name), rng, stage - 1);
   world.words = deck;
   if (!scene && arcade?.rank) deck.putRank(arcade.rank);
+  if (!scene && arcade?.run?.mode === 1) startItemSlots(world, pieceStore().unlocks, arcade.slots);
   let note = '';
   // the demo (FUN_00411820 → FUN_0044e9c0) starts its block as it is: nothing of the blocks before
   if (block > 0 && !scene?.demo && stage !== LESSON_STAGE && stage !== DRILL_STAGE && !(bossRun && !scene) && !player.prime(block).length) {
@@ -1203,7 +1205,7 @@ function playerTwoBot(w: World): boolean {
 export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number, mode = 0) {
   // FUN_00411690(FUN_00498500): the run's continues from the Options (Free Play: no limit)
   const c = assets ? gameSettings(assets.assets.pe).continues : 5;
-  arcade = { cleared: Array.from({ length: 6 }, (_, i) => cleared[i] || 0), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c } };
+  arcade = { cleared: newChapters(mode, mode === 1 ? pieceStore().unlocks : 0).map((v, i) => cleared[i] ?? v), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c } };
   // dev: straight into a stage / block of the run (no select)
   if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
@@ -2233,6 +2235,8 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     if (p2) arcade.player2 = { lives: p2.lives, state: p2.state === 'continue' || p2.state === 'over' ? 'waiting' : p2.state };
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
+    if (i === 4) arcade.cleared[5] = 0; // FUN_00451a30: Chapter 6 opens
+    arcade.slots = g.world.items?.collected;
     if (g.stage >= 6) {
       // FUN_00451ac0 after chapter 6: the ending (mode 7) — Stage 6's points carry into it (FUN_00484ed0 there)
       arcade = undefined;
@@ -2331,7 +2335,10 @@ function draw(g: Game) {
   // the staff roll: its last picture's end takes both light sets down, and the picture's centre moves (FUN_00489310)
   const roll = g.world.staffRoll;
   const darker = (l: SceneLight): SceneLight => (roll?.dark ? { ...l, color: l.color.map((c) => Math.max(0, c - roll.dark)) as [number, number, number] } : l);
-  const sl = darker(dim ? { ...p.light, color: p.light.color.map((c) => c - (dim * (c - 0.4)) / 30) as [number, number, number] } : p.light);
+  // a slot item showing (FUN_004ae560): both sets in its colour
+  const tint = g.world.itemLight;
+  const itemLit = (l: SceneLight): SceneLight => (tint ? { ...l, color: l.color.map((c, i) => Math.max(0, tint.k * tint.color[i]! + (1 - tint.k) * c)) as [number, number, number] } : l);
+  const sl = darker(itemLit(dim ? { ...p.light, color: p.light.color.map((c) => c - (dim * (c - 0.4)) / 30) as [number, number, number] } : p.light));
   const fog = sl.fog ? { color: sl.fogColor } : (false as const);
   // The exe clears every frame to black (ID3DXContext SetClearColor(0, 0, 0, 1) once at start-up, Clear(3)
   // after BeginScene, FUN_004bf3c0) — not the fog colour: the title card shows on black.
@@ -2352,7 +2359,7 @@ function draw(g: Game) {
     const opts = { world: identity(), view: g.view.view, proj: roll && roll.centreY !== 240 ? mul(proj, translateLocal(identity(), 0, 1 - roll.centreY / 240, 0)) : proj, lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog };
     // light set 1 (the characters', FUN_004af880): its own colour / intensity / direction; fog stays set 0's. The boss
     // card's dimming (FUN_004251d0) touches set 0 only.
-    const charLighting = d3dLighting({ ...darker(p.light1), fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
+    const charLighting = d3dLighting({ ...darker(itemLit(p.light1)), fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
     // the second light set (event ops 0x14–0x16, light_setup_multi): its ambient and lights, no directional light
     const light2 = g.world.light2On ? secondLighting(g, sl) : undefined;
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0); type-1 models under the
@@ -3421,6 +3428,10 @@ window.addEventListener('keydown', (e) => {
   // Esc cancels the word being typed (the exe's key ')'); with nothing to cancel it leaves PLAY.
   if (e.key === 'Escape' && game && game.world.targets[0] !== -1) game.stepper.keys.push(CANCEL_KEY);
   else if (e.key === 'Escape') endGame();
+  // Original mode's item slots (objects/item-slots.ts)
+  else if (game?.world.gameMode === 1 && ITEM_KEYS.includes(e.key)) {
+    if (!e.repeat) game.stepper.keys.push(e.key);
+  }
   else if (e.key === 'Enter' && game && !e.repeat) game.enter = true;
   // Typing: printable keys, one per game frame (the exe reads one key per frame, DAT_00818015)
   else if (game && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) game.stepper.keys.push(e.key.toUpperCase());

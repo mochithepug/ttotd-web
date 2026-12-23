@@ -1548,7 +1548,7 @@ its distance)`; 0x400 toggled to hide the box).
   item slots **F1–F4**: `FUN_004adf70` draws DAT_00a145b4 + p·0x208 (4 items 0x11–0x15, filled by FUN_00454b50),
   `FUN_004ae220` reads key codes 0x3a–0x3d (scan codes F1–F4 via @008479f0) → `FUN_004ae370` uses one: 0x11 rank −6
   (DAT_00a3bac4 += 2), 0x12 / 0x15 900-frame effects (DAT_00a3bad0 0x400 / 0x2000), 0x13 / 0x14 FUN_004b27e0 /
-  FUN_004b2840 (all words finish). Not ported (mode 0 only).
+  FUN_004b2840 (all words / one word finish). Ported: engine objects/item-slots.ts.
 
 ## Item message window (ported 2026-12-02: engine objects/items.ts ItemMessages, web game.ts loadSpriteQuad)
 

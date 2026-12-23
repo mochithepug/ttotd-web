@@ -96,6 +96,7 @@ export function resolveSound(t: SoundTables, id: number, arcadeMusic = false): S
       return n ? { kind: 'voice', path: `sound/voice/${norm(n)}`, loop: false } : undefined;
     }
     case 8:
+      if (u === 0x80000001) return undefined;
       return { kind: 'stop', what: u === 0x80000000 ? 'music' : 'voice' }; // 0x80000002: slot 0x10, the voice
   }
   return undefined;

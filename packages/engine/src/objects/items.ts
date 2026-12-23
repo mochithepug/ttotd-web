@@ -7,8 +7,9 @@
  *   - the rank is remembered (DAT_00a3bac8 = DAT_00a3b856) and `FUN_00454b50(item)` applies the item:
  *       5 → flags | 2 (big heads: zombies draw node 2 ×2), 6 → | 4 (the next word set-up of group 0 uses the
  *       bonus lists ZE05, once), 7 / 8 / 9 → rank −2 / −4 / −6, 10 → +2 (each for two fights: timer += 2),
- *       11 → | 8 (word set-ups of group 0 use ZE03, for two fights), 12–15 → | 0x10 / 0x20 / 0x40 / 0x80 (other
- *       stages' effects), 0x11–0x15 → the player's list of collected pieces;
+ *       11 → | 8 (word set-ups of group 0 use ZE03, for two fights), 12 → | 0x10 (nothing reads it), 13 → | 0x20 (no
+ *       gunshots, core/frame.ts), 14 / 15 → | 0x40 / 0x80 (the two heroes as others in the cut scenes, `heroSwap`),
+ *       0x11–0x15 → the player's four slots (Original mode: objects/item-slots.ts);
  *   - item 1 → a life (`FUN_00463ad0` → task `FUN_00463bf0`: FUN_00484aa0 — +1 up to 5, else score), other items
  *     → `FUN_00463de0` → task `FUN_00463eb0` (score from @005b6dba / @005b6ec0[item]: 3 → +50, 4 → +100 — score
  *     not ported); both are collected at once (they start with flag 8) and show for 0x31 frames: the item model
@@ -32,7 +33,7 @@ type Vec3 = [number, number, number];
 const f32 = Math.fround;
 
 export function itemState(w: World): ItemState {
-  return (w.items ??= { flags: 0, timer: 0, savedRank: 0, counts: new Int8Array(32), collected: [] });
+  return (w.items ??= { flags: 0, timer: 0, savedRank: 0, counts: new Int8Array(32), collected: [0, 0, 0, 0], used: 0, usedLeft: 0 });
 }
 
 /** FUN_004674c0: a random item for record angle x `a` (from the stage's table, weighted by lives). */
@@ -55,7 +56,7 @@ export function randomItem(w: World, pe: PeImage, stage: number, a: number): num
 }
 
 /** The box's counter set-up (FUN_00456070 / FUN_00454d30 case 0x22): returns the item group (+0x19a). */
-export function setUpItem(w: World, pe: PeImage, item: number, angleX: number, stage = 0): number {
+export function setUpItem(w: World, pe: PeImage, item: number, angleX: number, stage = Math.max(0, Math.min(5, (w.stage ?? 1) - 1))): number {
   const s = itemState(w);
   if (item === 16) {
     const it = randomItem(w, pe, stage, angleX);
@@ -147,14 +148,26 @@ function applyItem(w: World, item: number) {
     case 10: rank(2); break;
     case 11: s.timer += 2; s.flags |= 8; break;
     case 12: s.flags |= 0x10; break;
-    case 13: s.flags |= 0x20; break; // FUN_004119c0(1) not ported (other stages)
+    case 13: s.flags |= 0x20; break; // (FUN_004119c0(1) clears DAT_005fa150 whatever it is given)
     case 14: s.flags = (s.flags & ~0x80) | 0x40; break;
     case 15: s.flags = (s.flags & ~0x40) | 0x80; break;
     case 0x11: case 0x12: case 0x13: case 0x14: case 0x15:
-      s.collected.push(item);
-      if (s.collected.length > 4) s.collected.shift();
+      // the first free slot; none: the oldest goes
+      if (s.collected.includes(0)) s.collected[s.collected.indexOf(0)] = item;
+      else s.collected = [...s.collected.slice(1), item];
       break;
   }
+}
+
+/**
+ * Items 14 / 15 (FUN_004782e0, FUN_004796a0 → FUN_004795f0): the heroes of the cut scenes (skeletons 0x39 / 0x3a) are
+ * others — 7 / 8 or 0x34 / 0x21 — each with a body model of its own at joint 1; 0x21 also with the part list @005b8fb8.
+ */
+export function heroSwap(w: World, skeleton: number): { skeleton: number; body?: number; parts?: number } {
+  const f = (w.items?.flags ?? 0) & 0xc0, k = skeleton - 0x39;
+  if (!f || (k !== 0 && k !== 1)) return { skeleton };
+  if (f & 0x40) return k === 0 ? { skeleton: 7, body: 0x1cfb } : { skeleton: 8, body: 0x1cfc };
+  return k === 0 ? { skeleton: 0x34, body: 0x1ba2 } : { skeleton: 0x21, body: 0x1ba1, parts: 0x005b8fb8 };
 }
 
 /** FUN_0040b2d0: an enemy wait ended with none left — the item timer ticks. */

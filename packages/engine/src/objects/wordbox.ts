@@ -24,6 +24,7 @@ import { restartAttackTimer } from '../core/player.ts';
 import { itemWordSetup } from './items.ts';
 import { cursorAt } from '../core/shot.ts';
 import { TypingHud, type HudItem } from './typing-hud.ts';
+import { anyKeyRight, ItemSlots } from './item-slots.ts';
 import { keyOf, playersIn, setKeyOf, typingFlagsOf, setTypingFlags, typingInPlay } from '../core/two-players.ts';
 
 type Vec3 = [number, number, number];
@@ -285,7 +286,14 @@ export class WordBox {
   private typing(w: World, p: 0 | 1): boolean {
     // FUN_004b2a30: owner word flag 0x10000 — shown, but neither targeted nor typed (the Stage 2 boss's closed eye)
     if (this.owner.wordFlags & 0x10000) return false;
-    const key = keyOf(w, p), f = typingFlagsOf(w, p);
+    let key = keyOf(w, p);
+    const f = typingFlagsOf(w, p);
+    if (key !== undefined && key.length === 1 && anyKeyRight(w)) {
+      // FUN_004b4260 mode 2 (Original mode's item 0x12): any typed key is the word's own next one
+      const held = w.targets[p] === this.slot;
+      if (!held && this.owner.wordFlags & 0x800000) return false; // FUN_004b3080: not a new target
+      key = (this.word ?? '')[held ? this.typedBy[p] : 0]?.toUpperCase();
+    }
     if (f & 0xc) {
       // flags 4 / 8 (the challenge's end): FUN_004b3080 / FUN_004b4260 mode 1 — the word's own next letter, no key
       // (the demo, screen 5: instead only not the other player's target)
@@ -573,6 +581,8 @@ export class WordBoxes {
   boxes: WordBox[] = [];
   /** The rank popups, PERFECT and its gauge (FUN_004aeae0). */
   readonly hud = new TypingHud();
+  /** Original mode's item slots (FUN_004aeae0). */
+  readonly slots: ItemSlots;
   private readonly pe: PeImage;
   readonly deck: WordDeck;
   /** Word setups applied (EventPlayer.words.count). */
@@ -581,6 +591,7 @@ export class WordBoxes {
   constructor(pe: PeImage, deck: WordDeck) {
     this.pe = pe;
     this.deck = deck;
+    this.slots = new ItemSlots(pe);
   }
 
   /** spawn_record: a box for `obj` if its type has word flags (@005a2848; typing mode assumed). */
@@ -664,6 +675,7 @@ export class WordBoxes {
   update(w: World) {
     w.boxesShown = 0; // DAT_008395fc: the boxes in this frame's draw list
     this.hud.update(w);
+    this.slots.takeKey(w);
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
     // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).
     for (const p of [1, 0] as const) {
@@ -697,13 +709,14 @@ export class WordBoxes {
     // FUN_004aec20: the overlap separation runs once a game frame — it moves each box's position, so doing it in the
     // draw (once per displayed frame) made the boxes jitter against a still enemy at refresh rates above 60 Hz.
     separateBoxes(this.boxes.filter((b) => b.shown), w.projScale);
+    this.slots.update(w, this.boxes.some((b) => b.shown && b.word !== undefined));
   }
 
   /** FUN_004aec20: draw each shown box (its position already settled by update). */
   draw(w: World, toWorld: (m: Mat4) => Mat4): DrawItem[] {
     const items: DrawItem[] = this.boxes.filter((b) => b.shown).flatMap((b) => b.draw(toWorld));
     // FUN_004aeae0 after the boxes: the rank popups (their own tasks), PERFECT and the gauge
-    return [...items, ...this.hud.draw(w, toWorld)];
+    return [...items, ...this.hud.draw(w, toWorld), ...this.slots.draw(w, toWorld)];
   }
 }
 

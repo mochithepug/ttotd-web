@@ -23,6 +23,7 @@ import { BloodPool } from './blood-pool.ts';
 import { transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { heroSwap } from './items.ts';
 import { circlingBats, figureBackdrop, figureEffectModels, figureExtras, FigureEnd, JointSpark, MeetingPictures } from './opening-effects.ts';
 import { partTargets, type ShotTarget } from '../core/shot.ts';
 
@@ -189,7 +190,7 @@ export class LyingBody implements GameObject {
   constructor(rec: SpawnRecord, w: World) {
     const t = rec.tail!;
     const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
-    const skel = v.getInt8(4);
+    const hero = heroSwap(w, v.getInt8(4)), skel = hero.skeleton; // items 14 / 15
     this.mode = v.getInt8(5);
     this.cue = [v.getInt16(6, true), v.getInt16(8, true)];
     // (+0xc … only in mode 0; in modes 1 / 2 +0xe … are camera cues)
@@ -208,8 +209,10 @@ export class LyingBody implements GameObject {
     this.body.rootMotion = true; // FUN_004742a0: rig flags 3 (root motion on)
     this.body.counter = rec.hp === -1 ? w.rand() : rec.hp;
     // FUN_00476360: model overrides; codes ≥ 0x24 drawn at their joints (FUN_004763d0)
+    if (hero.body !== undefined) this.body.modelOverride.set(1, hero.body);
     const list = rec.lists?.[0];
-    if (list && w.pe) {
+    if (hero.parts !== undefined && w.pe) this.body.setParts(w.pe, [w.pe.i16(hero.parts)]);
+    else if (list && w.pe) {
       const lv = new DataView(list.buffer, list.byteOffset, list.byteLength);
       this.body.setParts(w.pe, Array.from({ length: list.byteLength >> 1 }, (_, k) => lv.getInt16(k * 2, true)));
     }

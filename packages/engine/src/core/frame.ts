@@ -461,7 +461,8 @@ export class FrameStepper {
     w.shots = [];
     if (shots.length) {
       // FUN_004840a0: a player who fired this frame — the gunshot @005181dc[p] (GUN5 for player 1, GUN4 for 2)
-      for (const p of new Set(shots.map((s) => s.player))) w.sound?.(p === 0 ? 0x3416a9 : 0x3316a9);
+      // (item 13: 0x80000001 instead — a stop of channels the game does not use, so no shot is heard)
+      if (!((w.items?.flags ?? 0) & 0x20)) for (const p of new Set(shots.map((s) => s.player))) w.sound?.(p === 0 ? 0x3416a9 : 0x3316a9);
       const targets = collectTargets(this.objects.map((o) => o.obj), w);
       for (const s of shots) {
         (w.cursors ??= [])[s.player] = { x: s.x, y: s.y };

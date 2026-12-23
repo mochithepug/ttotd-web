@@ -248,8 +248,18 @@ export class ChapterSelect {
   }
 }
 
+/**
+ * FUN_004955b0: a new run's chapters (@005c8e0c) — the sixth counts as cleared (2) until the fifth is (FUN_00451a30),
+ * except in Original mode with the coin's unlock 0x20.
+ */
+export function newChapters(mode = 0, unlocks = 0): number[] {
+  return [0, 0, 0, 0, 0, mode === 1 && unlocks & 0x20 ? 0 : 2];
+}
+
 /** Arcade's chapter state, kept across stages (DAT_00a11a20) and the choice once made. */
 export interface ArcadeSelect {
+  /** The slots of Original mode (DAT_00a145b4), kept from chapter to chapter. */
+  slots?: number[];
   cleared: number[];
   /** Player 1's lives (DAT_00a143c6): kept from chapter to chapter (a clear does not run the game set-up). */
   lives?: number;
@@ -277,7 +287,7 @@ export class SelectTask implements GameObject {
   private readonly sel: ChapterSelect;
 
   constructor(w: World) {
-    w.arcade ??= { cleared: [0, 0, 0, 0, 0, 0] };
+    w.arcade ??= { cleared: newChapters() };
     this.sel = new ChapterSelect(w.arcade.cleared);
     w.arcade.live = this.sel;
     w.arcade.result = undefined;

@@ -981,7 +981,7 @@ export class Boss6Part implements GameObject, WordOwner {
     if (!(this.flags & 8)) return false;
     const b = this.boss;
     const pending = b.table.filter((e) => e.pending).length;
-    if ((b.sub === 1 && pending === 1) || (b.sub === 2 && pending === 1 && !(b.flags & 0x40000000))) b.wordDone(w, 0);
+    if ((b.sub === 1 && pending === 1) || (b.sub === 2 && (pending === 1 || (w.items?.used ?? 0) & 0x800) && !(b.flags & 0x40000000))) b.wordDone(w, 0);
     this.entry.pending = 0;
     w.addObject?.(new PartHit(transformPoint(w.view, this.pos) as Vec3)); // FUN_00419060 → FUN_00419130
     w.sound?.(0x1116a9);

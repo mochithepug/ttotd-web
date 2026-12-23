@@ -27,6 +27,7 @@ import { anglesXZY } from './t30-zombie.ts';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { heroSwap } from './items.ts';
 import { muzzleAlpha } from './opening-effects.ts';
 import { effectModels, GroundEffect } from './effects.ts';
 import { impactFlashes } from './t30-zombie.ts';
@@ -90,7 +91,8 @@ export class Actor implements GameObject {
     const t = rec.tail!;
     const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
     this.pe = w.pe!;
-    this.skel = v.getInt8(0);
+    const hero = heroSwap(w, v.getInt8(0)); // items 14 / 15
+    this.skel = hero.skeleton;
     this.cue = [v.getInt16(2, true), v.getInt16(4, true)];
     this.extraSet = t.byteLength >= 8 ? v.getInt16(6, true) : 0;
     this.flags = (rec.param | 1) >>> 0;
@@ -104,8 +106,10 @@ export class Actor implements GameObject {
     this.rig = new CharacterRig(w.skeletons[this.skel]!, this.skel, motion, w.motions, w.skins[this.skel]);
     this.rig.order = 1;
     this.rig.rootMotion = true; // FUN_004742a0: rig flags 3 (root motion on)
+    if (hero.body !== undefined) this.rig.modelOverride.set(1, hero.body);
     const o = rec.lists?.[0];
-    if (o) {
+    if (hero.parts !== undefined) this.rig.setParts(this.pe, [this.pe.i16(hero.parts)]);
+    else if (o) {
       const ov = new DataView(o.buffer, o.byteOffset, o.byteLength);
       const codes: number[] = [];
       for (let k = 0; k * 2 + 2 <= o.byteLength; k++) codes.push(ov.getInt16(k * 2, true));
