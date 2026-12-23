@@ -42,8 +42,11 @@ class ByteReader {
   private avail = 0;
   private done = false;
   private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
-  /** Bytes consumed so far (for progress). */
+  /** Bytes consumed so far. */
   consumed = 0;
+  /** Bytes received from the network so far, and a callback after each chunk (for progress). */
+  received = 0;
+  onChunk?: () => void;
 
   constructor(body: ReadableStream<Uint8Array>) {
     this.reader = body.getReader();
@@ -56,6 +59,8 @@ class ByteReader {
     else if (value && value.length) {
       this.chunks.push(value);
       this.avail += value.length;
+      this.received += value.length;
+      this.onChunk?.();
     }
   }
 
@@ -162,6 +167,16 @@ export async function loadFromDataUrl(url: string, onProgress: (msg: string) => 
   const z = new ByteReader(res.body);
   const td = new TextDecoder();
   let files = 0;
+  // progress by bytes received (a few times a second): download and unpack run together, and counting files left the
+  // text still for a long time inside the big music WAVs
+  let shown = 0;
+  z.onChunk = () => {
+    const now = performance.now();
+    if (now - shown < 200) return;
+    shown = now;
+    const mb = (z.received / 1048576).toFixed(0);
+    onProgress(total ? `Downloading game data… ${Math.round((z.received / total) * 100)}% (${mb} MB, ${files} files)` : `Downloading game data… ${mb} MB (${files} files)`);
+  };
   let sawExe = false;
   for (;;) {
     if (!(await z.ensure(4))) break;
@@ -190,7 +205,6 @@ export async function loadFromDataUrl(url: string, onProgress: (msg: string) => 
         await writeFile(name, data);
         if (/(^|\/)tod_e\.exe$/i.test(name)) sawExe = true;
         files++;
-        if (files % 25 === 0) onProgress(total ? `Unpacking game data… ${Math.round((z.consumed / total) * 100)}% (${files} files)` : `Unpacking game data… ${files} files`);
       }
     }
   }
