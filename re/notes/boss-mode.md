@@ -56,7 +56,6 @@
 - The level marks' screen direction (32k up from the centre line) is read from FUN_00409ec0's view-space placement.
 - The objects' other mode-4 checks below (intros skipped, boss card / G's file shortened, no subtitles' voices, the
   word files table @00505054) are not ported: the bosses play their full intros.
-- Screen 7 (the game-over screen) is not ported: a game over goes back to the title.
 - Held arrows (the pad tables repeat every 60 frames) turn the strip once a press here.
 
 ## The objects' mode-4 checks (triage)

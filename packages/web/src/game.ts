@@ -63,7 +63,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -1892,6 +1892,63 @@ export function quitOptions() {
   cancelAnimationFrame(raf);
 }
 
+// --- screen 7, the game-over screen (engine objects/game-over.ts) ---------------------------------------------------
+
+interface GameOverRun {
+  screen: GameOverScreen;
+  world: World;
+  enter: boolean;
+  /** Where it goes when over (Boss mode: the select). */
+  next: () => void;
+  acc: number;
+  last: number;
+}
+let gameOver: GameOverRun | undefined;
+
+/** Screen 7 (FUN_004521d0): Boss mode's game over — the picture over black, its music; then `next`. */
+function startGameOver(next: () => void) {
+  const a = assets!.assets, fs = assets!.fs;
+  quitGame();
+  $('game').hidden = false;
+  // the game's layers off: the letterbox bars, the skip sign, its 2D layer
+  for (const id of ['game-bar-top', 'game-bar-bottom', 'game-skip']) $(id).style.visibility = 'hidden';
+  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound.arcadeMusic = true; // FUN_00495660 off screen 6: the "_AR" music table
+  const world = { frame: 0, sound: (id: number) => gameSound?.play(id) } as unknown as World;
+  gameOver = { screen: new GameOverScreen(true), world, enter: false, next, acc: 0, last: performance.now() };
+  setStatus('');
+  $('game-help').textContent = 'Enter: skip';
+  raf = requestAnimationFrame(gameOverFrame);
+}
+
+function gameOverFrame(now: number) {
+  raf = requestAnimationFrame(gameOverFrame);
+  const go = gameOver;
+  if (!go) return;
+  go.acc += Math.min(now - go.last, 250) * 0.06;
+  go.last = now;
+  for (let n = 0; go.acc >= 1 && n < 8; n++) {
+    go.acc -= 1;
+    const enter = go.enter;
+    go.enter = false;
+    (go.world as { frame: number }).frame++;
+    go.screen.step(go.world, enter);
+    if (go.screen.done) {
+      quitGameOver();
+      go.next();
+      return;
+    }
+  }
+  drawRankingsLike(go.world);
+}
+
+export function quitGameOver() {
+  if (!gameOver) return;
+  gameOver = undefined;
+  cancelAnimationFrame(raf);
+}
+
 export function quitRankings() {
   if (!rankings) return;
   rankings = undefined;
@@ -1922,6 +1979,7 @@ export function quitGame(keepMusic = false) {
   quitMenu();
   quitRankings();
   quitOptions();
+  quitGameOver();
   gameSound?.stopAll(keepMusic);
   gameSound = undefined;
   token++;
@@ -2067,9 +2125,11 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
       return;
     }
     const lost = g.world.players?.every((s) => s.state === 'over' || s.state === 'waiting') && ++g.overFrames > 0x78;
-    // FUN_004518e0: a game over in Boss mode → screen 7 (the game-over screen, not ported) and the title
+    // FUN_004518e0: a game over in Boss mode → screen 7, the game-over screen, then back to the select (screen 6:
+    // Stage 1 block 0x10)
     if (lost) {
-      endGame();
+      const fs = assets!.fs;
+      startGameOver(() => void startGame(fs, 1, 0, 16));
       return;
     }
     if (p.done) {
@@ -3142,6 +3202,13 @@ window.addEventListener('keydown', (e) => {
   if (net && e.key === 'Escape' && !e.repeat && net.lock.stalled() > NET_LOST) {
     e.preventDefault();
     net.session.onClose?.('The other player disconnected.');
+    return;
+  }
+  // the game-over screen: Enter (or Start) skips it once it has been up a while (GameOverScreen)
+  if (gameOver) {
+    if (e.key === 'Enter' && !e.repeat) gameOver.enter = true;
+    else return;
+    e.preventDefault();
     return;
   }
   // the mode select: Up / Down, Enter; Esc back to the title (a port convenience)
