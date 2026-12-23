@@ -145,34 +145,8 @@ function errorBanner(msg: string) {
   el.textContent += `\n${msg}`;
 }
 
-/**
- * Play from a folder: at most 4 file reads at once (the loaders fire dozens in parallel, which stalls Android's
- * Storage Access Framework) and, once a burst of reads lasts over half a second, a small "Loading game files… N" note
- * — the canvas stays black while the game loads, so a slow phone otherwise looks frozen.
- */
-const bootReads: ReadOpts = { maxReads: 4, onRead: loadingNote };
-let burstStart = 0;
-let noteHide: ReturnType<typeof setTimeout> | undefined;
-function loadingNote(n: number) {
-  const now = performance.now();
-  if (!burstStart) burstStart = now;
-  let el = document.getElementById('loading-note');
-  if (now - burstStart > 500) {
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'loading-note';
-      el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2500;color:#ddd;background:#000b;border-radius:6px;padding:8px 14px;font:14px system-ui,sans-serif;pointer-events:none'; // centred: the bottom is the phone's keyboard / nav strip
-      document.body.append(el);
-    }
-    el.textContent = `Loading game files… ${n}`;
-    el.hidden = false;
-  }
-  clearTimeout(noteHide);
-  noteHide = setTimeout(() => {
-    burstStart = 0;
-    if (el) el.hidden = true;
-  }, 1500);
-}
+/** Play from a folder: at most 4 file reads at once (the loaders fire dozens in parallel, which stalls Android's Storage Access Framework). */
+const bootReads: ReadOpts = { maxReads: 4 };
 
 function glInfo(): string {
   const gl = document.createElement('canvas').getContext('webgl2');
