@@ -161,7 +161,7 @@ function loadingNote(n: number) {
     if (!el) {
       el = document.createElement('div');
       el.id = 'loading-note';
-      el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2500;color:#aaa;font:13px system-ui,sans-serif;pointer-events:none';
+      el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2500;color:#ddd;background:#000b;border-radius:6px;padding:8px 14px;font:14px system-ui,sans-serif;pointer-events:none'; // centred: the bottom is the phone's keyboard / nav strip
       document.body.append(el);
     }
     el.textContent = `Loading game files… ${n}`;
