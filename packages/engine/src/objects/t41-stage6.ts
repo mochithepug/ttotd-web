@@ -78,7 +78,7 @@ class StandingFigure implements GameObject {
     this.rig.pose(this.place);
     const v = transformDir(rotateYLocal(invert(w.view), 0x4000), [0, 0, 1]);
     const [pitch, yaw] = lookAngles(v[0]!, v[1]!, v[2]!);
-    this.items = this.rig.draw().map((d) => (d.lightSet === 1 ? { ...d, lightSet: undefined, lightTint: { set: 1 as const, dir: [pitch, yaw] as [number, number] } } : d));
+    this.items = this.rig.draw().map((d) => (d.lightSet === 1 ? { ...d, lightSet: undefined, lightTint: { set: 1 as const, dir: [pitch, yaw] as [number, number] } } : d)).concat(this.rig.shadow(this.place.pos));
   }
 
   draw(): DrawItem[] {

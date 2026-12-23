@@ -11,7 +11,7 @@
  * −n), moving by −n·depth·0.1 (×1.8 when the pusher has flags 0x18000000) on its next frame.
  * Movers: zombies with +0x1370 bit 0x40000000 (all from the set-up), the chair once flag 0x8000 is cleared, the agile
  * zombie on the ground (radius ×2/3; it only moves if the other has no flag 0x200000 or it is skeleton 0x18).
- * Not ported: the frog (`FUN_00427e70`), the wall tests (`FUN_0040ff10`, bit 0x20000000), props with meshes.
+ * The frog's own (`FUN_00427e70`): objects/t11-frog.ts; out of walls and props' meshes (`FUN_0040ff10`): World.pushOut.
  */
 import { transformPoint } from '@ttotd/formats';
 import type { World } from './object.ts';

@@ -8,6 +8,7 @@
  */
 import {
   identity,
+  lookAngles,
   rotateXLocal,
   rotateYLocal,
   rotateZLocal,
@@ -126,6 +127,50 @@ export class OpeningCar implements GameObject {
       }
     }
     return out;
+  }
+}
+
+/**
+ * hp 0 (`FUN_00485200`): the same car parked and burning in the opening's second part (advevtbl block 0), at a fixed
+ * place, part 0x8fd turned 0x4000, doors shut; the flames as type 0x27's: a counter c + 1 a frame, facing the
+ * eye at (x, y + 5, z) 0x1482 + c % 40 (c < 40), then 0x1d71 + c % 40, and at T(0, 0, 5) · S(5) the fire 0xb9e + (c & 7).
+ * Gone at flag 0xe0 (DAT_00a397a0).
+ */
+export class ParkedCar implements GameObject {
+  dead?: boolean;
+  private c = 0;
+  private items: DrawItem[] = [];
+  readonly pos: [number, number, number] = [F(0xc2801838), 0, F(0x43097b02)];
+
+  update(w: World) {
+    this.items = [];
+    if (w.flags[0xe0] === 1) {
+      this.dead = true;
+      return;
+    }
+    const [x, y, z] = this.pos;
+    const add = (model: number, world: Mat4, group?: number) => this.items.push(group === undefined ? { model, world } : { model, world, group });
+    const base = rotateYLocal(translateLocal(identity(), x, y, z), 0x4e81);
+    add(0x1603, base);
+    add(0x1608, base);
+    add(0x8fd, rotateXLocal(rotateZLocal(rotateXLocal(translateLocal(base, 0, F(0x412bd2f2), F(0x41366f00)), -0x1c00), 0x4000), 0x1c00));
+    const left = translateLocal(base, F(0xc1211f8a), F(0x40c5ac71), F(0x40db35a8));
+    add(0x1606, left, 0xc);
+    add(0x1607, left, 0xc);
+    const right = translateLocal(base, F(0x41213b64), F(0x40c6c083), F(0x40da9100));
+    add(0x1604, right);
+    add(0x1605, right);
+    add(0x1609, translateLocal(base, 0, F(0x4076617c), F(0x4181ca8c)));
+    add(0x160a, translateLocal(base, 0, F(0x4076617c), F(0xc14ac56d)));
+    const c = ++this.c;
+    const [, yaw] = lookAngles(w.eye[0] - x, 0, w.eye[2] - z);
+    const m = rotateYLocal(translateLocal(identity(), x, y + 5, z), yaw);
+    add((c % 0x28) + (c < 0x28 ? 0x1482 : 0x1d71), m);
+    add((c & 7) + 0xb9e, scaleLocal(translateLocal(m, 0, 0, 5), 5, 5, 5));
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
   }
 }
 

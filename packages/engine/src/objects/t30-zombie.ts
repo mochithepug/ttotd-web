@@ -20,8 +20,7 @@
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
  * frame for 120 frames, then gone); the live-enemy count (DAT_00a39546) drops when the death motion ends.
  * One-player rules only. No hit blood (FUN_00411df0 never runs on PC: DAT_005fa150 is never set — re/notes/overview.md,
- * effects pass). Voices: zombieVoice (FUN_00437ab0). Not ported: score, some sounds, kind-6 effects,
- * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
+ * effects pass). Voices: zombieVoice (FUN_00437ab0). Checked branch by branch: docs/stage1-branch-check.md.
  */
 import { playerCount, playersIn, victimPlaying, zombieVictim } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
@@ -29,7 +28,7 @@ import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
-import { BloodPool } from './blood-pool.ts';
+import { BloodPool, poolFloor } from './blood-pool.ts';
 import { Splash } from './water.ts';
 import { FlyingHead, GroundEffect, WaterRing } from './effects.ts';
 import { partView } from '../core/shot.ts';
@@ -55,6 +54,8 @@ export function turnTowards(cur: number, target: number, step: number): number {
   return abs <= up ? a - step : a + step;
 }
 
+/** FUN_00443be0's gravities (0xbda740da a crawling half's, 0xbe2740da). */
+const [DROP_HALF, DROP] = [...new Float32Array(new Uint32Array([0xbda740da, 0xbe2740da]).buffer)] as [number, number];
 /** @004f1038: the leaps' gravity. */
 const G = Math.fround(0.027222221717238426);
 
@@ -465,7 +466,7 @@ export class Zombie implements GameObject, WordOwner {
    * another model → 1, model m, n + 1 (part 1 only while levels remain). Flag 0x800 → 0; a dead zombie's 2 → 0. At
    * hp < 1: the head (part 2, hit fewer than twice, result ≠ 5, skeletons other than 3 / 0x12 / 0x18) blows off one time
    * in four (rand & 3 = 0: model 0, the burst FUN_00411ab0 and the flying head FUN_00437500). Each hit costs 0x23 hp
-   * unless flag 0x1000 (a letter sets it). Score, statistics not ported.
+   * unless flag 0x1000 (a letter sets it). 
    */
   private partDamage(w: World, part: number): number {
     const pe = w.pe;
@@ -955,6 +956,41 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /**
+   * Behaviour 11 (FUN_00443be0): a crawling half over a drop falls to the floor below — kind 4 with motion 0x456 at
+   * −0.08167 a frame each frame, bouncing at −0.25 while faster than 0.15 (sound 0x2a16a9 a bounce); others at −0.16333,
+   * landing in motion 0x3e6 when dead. Its motion done, it walks to the player again (1).
+   */
+  private dropToFloor(w: World) {
+    const r = this.rig, p = this.place.pos;
+    if (this.state === 0) {
+      this.flags = (this.flags | 0x22400) >>> 0;
+      this.flags2 = (this.flags2 | 0x100000) >>> 0;
+      if (this.kind === 4) r.blendTo(0x456, w.rand() % 5, 5);
+      this.fallGravity = this.kind === 4 ? DROP_HALF : DROP;
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      this.vel[1] = f32(this.fallGravity + this.vel[1]);
+      const floor = w.floorAt?.(p[0], f32(p[1] + 6), p[2]);
+      if (floor === undefined || !Number.isFinite(floor) || floor < p[1] + this.vel[1]) return;
+      p[1] = f32(floor);
+      if (this.kind === 4) {
+        this.vel[1] = f32(this.vel[1] * -0.25);
+        if (Math.abs(this.vel[1]) > f32(0.15)) {
+          w.sound?.(0x2a16a9);
+          return;
+        }
+      } else if (this.hp < 1) r.blendTo(0x3e6, 0xf, 1);
+      this.vel = [0, 0, 0]; // FUN_0043cf20
+      this.acc = [0, 0, 0];
+      this.state = 2;
+      this.flags = (this.flags & 0xfffddbff) >>> 0;
+      this.flags2 = (this.flags2 & ~0x100000) >>> 0;
+    }
+    if (r.frame >= w.motions.frames(r.motion) - 1) [this.behaviour, this.state] = [1, 0];
+  }
+
+  /**
    * Behaviour 12 (FUN_00445f20): falling off a ledge after death (flag 0x1000000, motion 0x432). The motion tips it
    * over until frame 60; then gravity −0.03675 a frame to the floor (FUN_00437100); on landing (not in water) the
    * lying motion 0x431, bounce ×−0.25; once slower than 0.15 the death ends (sinking). The landing effect (dust /
@@ -1086,7 +1122,7 @@ export class Zombie implements GameObject, WordOwner {
     if (this.state === 0) {
       // FUN_00412a70: the green pool at the aim point's x / z, its height + 0.05 (gore setting 0, typing mode)
       const a = this.worldAnchor ?? this.place.pos;
-      w.addObject?.(new BloodPool([a[0], f32(this.place.pos[1] + f32(0.05)), a[2]], this.place.angles[1]));
+      w.addObject?.(new BloodPool([a[0], f32(poolFloor(w, this.place.pos) + f32(0.05)), a[2]], this.place.angles[1]));
       this.flags2 &= ~0x20000200;
       this.flags = (this.flags | 0xa0000) >>> 0;
       this.sinkTimer = 0x78;
@@ -1182,7 +1218,7 @@ export class Zombie implements GameObject, WordOwner {
     }
     // FUN_00442bc0: with the big-heads item (DAT_00a3bac0 & 2) node 2 is drawn ×2 (skeleton 14: ×1.8, 1.8, 1)
     const big = !w.drill && w.items && w.items.flags & 2 ? { joint: 2, s: (this.skeleton === 14 ? [1.8, 1.8, 1] : [2, 2, 2]) as [number, number, number] } : undefined;
-    this.items = this.hidden ? [] : [...this.drawNodes(w, big), ...this.rig.shadow(this.place.pos, this.flags)];
+    this.items = this.hidden ? [] : [...this.drawNodes(w, big), ...this.rig.shadow(this.place.pos, this.flags, w)];
     this.afterPose(w);
   }
 
@@ -1310,6 +1346,7 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 6) this.die(w);
     else if (this.behaviour === 10) this.removeSelf(w);
     else if (this.behaviour === 9) this.knockedOff(w);
+    else if (this.behaviour === 11) this.dropToFloor(w);
     else if (this.behaviour === 12) this.fallOffLedge(w);
     else if (this.behaviour === 7) this.sink(w);
     else if (this.behaviour === 39) this.waitRelease(w);
@@ -1991,11 +2028,14 @@ export class Zombie implements GameObject, WordOwner {
       }
     }
     // FUN_00443b60 (unless +0x34 bit 0x20000): y = the floor below y + 6 — with +0x1370 bit 0x4000000 a drop of more
-    // than 10 starts behaviour 0xb (a fall; not in Stage 1)
+    // than 10 starts behaviour 0xb (a fall)
     if (!(this.flags & 0x20000) && !this.hidden) {
       const p = this.place.pos;
       const floor = w.floorAt?.(p[0], f32(p[1] + 6), p[2]);
-      if (floor !== undefined && Number.isFinite(floor) && (!(this.flags2 & 0x4000000) || p[1] <= floor || Math.abs(p[1] - floor) <= 10)) p[1] = f32(floor);
+      if (floor !== undefined && Number.isFinite(floor)) {
+        if (!(this.flags2 & 0x4000000) || p[1] <= floor || Math.abs(p[1] - floor) <= 10) p[1] = f32(floor);
+        else if (this.behaviour !== 11) [this.behaviour, this.state] = [11, 0];
+      }
     }
     if (--this.pushTimer < 0 && this.flags2 & 0x800000) {
       this.pushTimer = 0x3c;

@@ -20,7 +20,7 @@
  *   Flag 8 (its word, or the player's shot — core/shot.ts) `FUN_0042f970`: once let go, or with no word left, it breaks
  *     into its prop (`FUN_004324f0`: prop type / motion from the kind, until the motion ends); the zombie sees hp < 1.
  * Past Stage 1 the item has a word box (0x8000014, hp = the kind's models), shown while it is on the screen.
- * Not ported: kind 2's own way of breaking (`FUN_00432580`; no block seen has one), the civilian's state +0x4c cleared.
+ * Left out: kind 2's own way of breaking (`FUN_00432580`; no record has one), the civilian's state +0x4c cleared.
  */
 import { identity, invert, mul, rotateAxisLocal, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type Mat4, type PeImage, poseProp } from '@ttotd/formats';
 import { anglesFromMatrix, toAngle } from '../core/angles.ts';

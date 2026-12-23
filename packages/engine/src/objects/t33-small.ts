@@ -5,8 +5,8 @@
  * f32 radius, …}):
  *   hp 4 `FUN_00422280` — a chair (block 1: model 0x10a1): T(pos) · rotZ · rotY · rotX (record angles); removed when
  *     flag tail +0xd is set; registered for the shot (radius tail +8 when it has no mesh). Once flag tail +0xc is
- *     set (flag 0x8000 cleared), characters walking into it push it (`FUN_004223e0` — the character collision is not
- *     ported, so it stays put).
+ *     set (flag 0x8000 cleared), characters walking into it push it (`FUN_004223e0`); pushed, it pushes others
+ *     in turn, and it stays out of the walls.
  *   hp 2 `FUN_00422120` — a fixed model (blocks 5, 11, 14): T(pos) · rotZ · rotY · rotX; removed at camera time
  *     tail +0xc or by flag tail +0x11.
  * Type 0x52 (`FUN_0042d020` / `FUN_0042d100`) — a mouse (block 1, mouse.bin): models 0x13d3 … 0x13dc looping from a
@@ -66,8 +66,7 @@ export class Furniture implements GameObject {
       // FUN_00422280: flag tail +0xc clears 0x8000; then FUN_004223e0 — pushed, and pushing away (x, z)
       if (w.flags[this.pushFlag] === 1) this.flags &= ~0x8000;
       if (!(this.flags & 0x8000)) {
-        takePush(this, this.pos);
-        const s = this.pushSphere();
+        const s = takePush(this, this.pos) ? this.pushSphere() : undefined;
         const hit = s && pushTest(w, this, s.centre, s.radius);
         if (hit) {
           const k = f32(hit.depth * f32(0.1));
@@ -153,7 +152,7 @@ export class Mouse implements GameObject {
 
 /**
  * Type 0x33 hp 1 — a boat (`FUN_004218f0`; DAT_00a14394 = it, the zombies of behaviour 29 ride on it). Tail: i32
- * model, i32 collision mesh (not ported), f32 radius, i32 object path, f32 end time, f32 burst time (−1 none), i32
+ * model, i32 collision mesh, f32 radius, i32 object path, f32 end time, f32 burst time (−1 none), i32
  * time of flag 0x10000000, i32 camera time it goes, u8 flag → 0x10000000, u8 flag → gone, f32 ×6 the burst's place.
  * FUN_00421f70: from the camera time − 1, one a frame along the path to the end time (then it stays): position and
  * angles from the path; scale 2.5 for 0x1ae9 / 0x1aea (0x1aea turned +0x4000), 0x1e53 5 along −x. Flag 0x10000000
@@ -161,7 +160,7 @@ export class Mouse implements GameObject {
  * at the burst place; 20 frames on, the flames 0x1d71 … 0x1d98 there facing the player. While moving, the wakes
  * 0x279 … 0x28e and 0x28f … 0x2a4 at T · R · T(0, 0, 25) · S(0.6, 0.5, 0.7). Drawn T · rotZ · rotY · rotX · S.
  * 0x1e53 (Stage 5's car) without wakes, with its parts: the steering wheel 0x8ca, the two axles 0x8fc turning 0x2000 a frame,
- * 0x1e4f / 0x1e52 at its sides. Not ported: its collision mesh (only the shot would use it).
+ * 0x1e4f / 0x1e52 at its sides. Left out: its collision mesh (only the gun game's shot would use it).
  */
 export class Boat implements GameObject {
   dead?: boolean;

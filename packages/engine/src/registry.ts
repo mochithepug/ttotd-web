@@ -1,6 +1,6 @@
 /**
- * Spawn record type → ported object (the exe's task table @005a741c). Types not listed are not ported yet
- * and are skipped by the game loop.
+ * Spawn record type → ported object (the exe's task table @005a741c). Every type in the event files is here
+ * except 0x54–0x56 and 0x2a / 0x62 (the exe does nothing with them) and 0x63 (the skip task: the event player's).
  */
 import { ResultsTwo } from './objects/results-two.ts';
 import { BossClock, BossSelect } from './objects/boss-mode.ts';
@@ -11,7 +11,7 @@ import { Frog } from './objects/t11-frog.ts';
 import { BossBody, BossDaemon } from './objects/t22-boss.ts';
 import { AgileZombie } from './objects/t31-agile.ts';
 import { Daemon } from './objects/t22-daemon.ts';
-import { CarGlassScroll, OpeningCar } from './objects/t26-opencar.ts';
+import { CarGlassScroll, OpeningCar, ParkedCar } from './objects/t26-opencar.ts';
 import { Zombie } from './objects/t30-zombie.ts';
 import { TitleCard } from './objects/t60-titlecard.ts';
 import { OpeningCard } from './objects/opening-card.ts';
@@ -74,8 +74,8 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       // FUN_00489e30: kind 0 the Stage 1 boss's body, 1 Stage 5's (its own intro), 2 Drill mode's Typing Speed 2
       return rec.kind === 0 || rec.kind === 1 ? new BossBody(rec, w) : rec.kind === 2 ? new DrillBody(rec, w) : undefined;
     case 0x26:
-      // FUN_00485140 by hp: 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970), 3 Stage 4's (FUN_00485ef0)
-      return rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : rec.hp === 4 ? new Stage5Car() : rec.hp === 5 ? new Stage6Lift() : rec.hp === 6 || rec.hp === 7 ? new Stage6Piece(rec.hp) : undefined;
+      // FUN_00485140 by hp: 0 the opening's parked car (FUN_00485200), 1 the Stage 1 opening's car, 2 Stage 3's boat (FUN_00485970), 3 Stage 4's (FUN_00485ef0)
+      return rec.hp === 0 ? new ParkedCar() : rec.hp === 1 ? new OpeningCar(rec) : rec.hp === 2 ? new RideBoat(rec) : rec.hp === 3 ? new PathModel26() : rec.hp === 4 ? new Stage5Car() : rec.hp === 5 ? new Stage6Lift() : rec.hp === 6 || rec.hp === 7 ? new Stage6Piece(rec.hp) : undefined;
     case 0x19:
       // FUN_0048ba50: the Stage 4 boss
       return rec.pos && w.pe && rec.tail && w.skeletons[(rec.tail[0]! << 24) >> 24] ? new Stage4Boss(rec, w) : undefined;

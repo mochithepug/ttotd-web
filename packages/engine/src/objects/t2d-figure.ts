@@ -38,6 +38,7 @@ export class Figure2d implements GameObject {
     if (w.titleUp) return;
     this.rig.pose(this.place);
     this.items = boss6Overlays(this.rig.draw(), w.frame).map((d) => ({ ...d, lightTint: { intensity: f32(0.7), color: [1, 1, 1] } }));
+    this.items.push(...this.rig.shadow(this.place.pos, 0, w));
     this.rig.counter++;
   }
 

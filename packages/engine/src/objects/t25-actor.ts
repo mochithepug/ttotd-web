@@ -54,6 +54,8 @@ export class Actor implements GameObject {
   private readonly cmdPtr: number;
   /** Op 11 (+0x135c / +0x1360 / +0x1364): follow mode (1 place and angles, 2 place only), object path, seat. */
   private follow = 0;
+  /** +0x1fc & 4: its shadow lies on the floor (op 2's sub 2; 1 turns it off). */
+  private onFloor = false;
   private followPath = 0;
   private seat = 0;
   private pc = 8;
@@ -117,6 +119,7 @@ export class Actor implements GameObject {
     }
     this.baseHead = this.rig.modelOverride.get(2);
     const ctr = this.cmds?.getInt16(6, true) ?? 0;
+    this.onFloor = this.cmds?.getInt16(2, true) === 2;
     this.rig.counter = ctr === -1 ? w.rand() % 10 : ctr;
     this.head = this.skel >= 0x39 && this.skel <= 0x3b ? 1 : 0;
     this.frozen = (this.cmds?.getInt16(8, true) ?? 0) === 1;
@@ -196,6 +199,7 @@ export class Actor implements GameObject {
         break;
       }
       if (op === 2) {
+        if (s16 === 1 || s16 === 2) this.onFloor = s16 === 2;
         this.rig.play(x);
         this.rig.counter = y === -1 ? w.rand() % 10 : y;
         next();
@@ -428,7 +432,7 @@ export class Actor implements GameObject {
     if (h !== undefined) this.rig.modelOverride.set(2, h);
     else this.rig.modelOverride.delete(2);
     const big = w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] as [number, number, number] } : undefined;
-    this.items = [...this.rig.draw(big), ...this.rig.shadow(this.place.pos, this.flags)];
+    this.items = [...this.rig.draw(big), ...this.rig.shadow(this.place.pos, this.flags, this.onFloor ? w : undefined)];
     // skeleton 62's motion 0x16f: the prop at joint 8 (frames 0–0x6b)
     if (this.skel === 0x3e && this.rig.motion === 0x16f && this.rig.frame >= 0 && this.rig.frame < 0x6c && joints[8]) {
       let m = translateLocal(joints[8].matrix, f32(-0.3), f32(-1.4), f32(0.6));

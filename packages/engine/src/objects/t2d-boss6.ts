@@ -273,6 +273,7 @@ export class Stage6Boss implements GameObject, WordOwner {
     this.look.animFrame = w.animFrame ?? w.frame;
     this.items = boss6Overlays(this.rig.draw(), w.frame, this.look).map((d) => ({ ...d, lightTint: tint }));
     if (this.fade < 1) this.items = this.fade <= 0 ? [] : this.items.map((d) => ({ ...d, alpha: f32((d.alpha ?? 1) * this.fade) }));
+    this.items.push(...this.rig.shadow(this.place.pos, this.flags, w));
     this.flags = (this.flags & ~0xe) >>> 0;
     const p = this.place.pos;
     const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
@@ -1661,6 +1662,7 @@ class Boss6Shot implements GameObject, WordOwner {
           this.items.push({ model: 0x1a50 + ((w.animFrame ?? w.frame) % 0x18), world: scaleLocal(rotateZLocal(m, 0x8000), 10, 10, 10), lightTint: tint });
         }
       } else this.items = rig.draw().map((d) => ({ ...d, lightTint: tint }));
+      this.items.push(...rig.shadow(this.place.pos, this.flags, w));
       // variant 2's strike (FUN_0041a050 sub 3, motion frame < 0x32): at joint 23 · T(7, −4.5, 0) · rotY 0x4000 · rotX
       // 0x2000 × 1.5 the flipbooks 0x9ab + n % 39 and 0x1a50 + (n & 31)
       const j23 = rig.joints[0x17]?.matrix;

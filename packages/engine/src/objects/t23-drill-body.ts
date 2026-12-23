@@ -91,7 +91,7 @@ export class DrillBody implements GameObject, WordOwner {
     else if (this.behaviour === 1) this.fight(w);
     if (count) r.counter++;
     r.pose(this.place);
-    this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags)];
+    this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags, w)];
     if (this.behaviour === 1 && !w.flags[0xf2]) this.aim(w);
   }
 

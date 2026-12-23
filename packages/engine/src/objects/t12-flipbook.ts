@@ -1,7 +1,7 @@
 /**
  * Type 0x12 (`FUN_0042d260` → `FUN_0042d2f0`; Stage 1 block 6): a model flipbook — block 6's door (door_1.bin #41,
  * then #42…#95 as it opens). Data (record +0x24): i16 +0 first model, +2 delay (−1: never starts), +4 → collision mesh
- * (props' meshes not ported), +8 per-frame function @005a1ce0[i] (Stage 1: 0 = none), +0xa / +0xc the camera cue that
+ * (World.propMeshes), +8 per-frame function @005a1ce0[i] (Stage 1: 0 = none), +0xa / +0xc the camera cue that
  * removes it, +0xe the model it starts from, +0x10 the last model, +0x12 the flag that starts it (−1: none),
  * f32 +0x14 step, +0x18 scale.
  *   Each frame: at the camera cue (exact time) → gone; else once the flag is set the delay counts down — at 0 the

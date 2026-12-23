@@ -14,6 +14,16 @@ const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chro
   '--headless=new', `--remote-debugging-port=${port}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   '--window-size=1280,960', `--user-data-dir=${profile}`, 'about:blank',
 ], { stdio: 'ignore' });
+// stopped early (a caller's time limit, Ctrl-C) or stuck: the browser goes too
+const stop = (code) => {
+  chrome.kill('SIGKILL');
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {}
+  process.exit(code);
+};
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => stop(1));
+setTimeout(() => (console.log('[error] over the time limit'), stop(1)), Number(process.env.CDP_LIMIT ?? 180000)).unref();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let targets;
 for (let i = 0; i < 50; i++) {

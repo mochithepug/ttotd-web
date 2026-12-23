@@ -21,7 +21,7 @@
  * Typed (flag 8): the impact flash, counts − 1, the turn passes on; the splat 0x8ab + n (×0.6), falling to the floor
  * and sinking 0.025 a frame, gone after 60 frames, with a splash (FUN_0042bf90) at the floor + 1.
  * (The exe splits one hit while still falling into halves, 0x8a6 / 0x8a7: only a gun can — its word shows once it has
- * landed.) Not ported: score.
+ * landed.)
  */
 import { pickVictim, playerCount, victimPlaying } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';

@@ -28,8 +28,8 @@
  *                                      its centre 1.5 up.
  *   77  case 0x4d / nothing            no draw.
  * Lifetime (FUN_00454a20): the record hp counts script changes. Most of these react when the player's shot hits
- * them (flag 8: books fall, shutters open, signs swing) — the shot hit test (FUN_0040ed70) is not ported, so they stay
- * intact. Not ported: kinds 0 (stacked barrels), 3 (the opening car's vertex patch).
+ * them (flag 8: books fall, shutters open, signs swing) — core/shot.ts.
+ * Elsewhere: kinds 0 (stacked barrels, t41-breakable.ts), 3 (the opening car's glass, t26-opencar.ts).
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, poseProp, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';

@@ -17,7 +17,7 @@
  *   (16 − t)·0x400 − 0x2000 — the digits 4 and 8 frames behind); back to 0: 0x1ca5 blinking (t & 8) for 80 frames.
  * Gauge — `FUN_004adb50` at (−310, 154): each change of the count adds the new count to a sum; past the threshold
  *   (400, then + 100 each time; FUN_004ada70) the sum restarts and the player gets a life (FUN_00484aa0, up to
- *   DAT_00a11340 = 5; else 300 points, not ported) with the "1UP" 0x11b3 + frame (FUN_004ad980 → FUN_004ad9d0,
+ *   DAT_00a11340 = 5; else FUN_00484b00, which counts nothing) with the "1UP" 0x11b3 + frame (FUN_004ad980 → FUN_004ad9d0,
  *   51 frames at view (−1.879, 1.597, −5.12), rotZ 0x8000, scale 0.1). Bar 0x1c28, the sum 0x1c27 (x scale
  *   (sum − 1) / threshold) and the shown sum 0x1c26 (a step towards the sum every other frame).
  * Glass — the box breaks (`FUN_0040a330`, FUN_0040aa90's first frame): its position fitted like the box (FUN_004affd0,
@@ -28,7 +28,7 @@
  *   rotX · rotY · rotZ, sized by depth like a box, alpha 1 − (t / 60)².
  * All drawn in FUN_004aeae0 while the letterbox is in play (mode 2) for a player in play or at the continue (states
  * 5 / 4), with FUN_004ad410: translate(p · 0.2), scale(sx · s · 0.08, sy · s · 0.08, s · 0.08), the box light
- * (rotY 0x2000 · rotX 0x2000). Not ported: player 2, modes 3 / 5, score.
+ * (rotY 0x2000 · rotX 0x2000).
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
@@ -246,7 +246,7 @@ export class TypingHud {
     for (const h of this.ps) h.oneUps = h.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
     // FUN_004ad9d0: 0x3b17a9 as a "1UP" shows its frame 0xf
     for (const h of this.ps) for (const f of h.oneUps) if (f === 0xf) w.sound?.(0x3b17a9);
-    // (not during Arcade's chapter select: the exe's player is not in play there — its player states not ported)
+    // (not during Arcade's chapter select: the exe's player is not in play there)
     // FUN_004aeae0: only with the letterbox gone (mode 2) and DAT_00a14048 & 0x18 clear (barsHidden: a drill's briefing,
     // its end); in Drill mode PERFECT only in blocks 0xf / 0xd, the gauge only in 0xf; each player in state 5 / 4
     this.on = w.screen === 9 || (w.hud?.mode === 2 && !w.barsHidden && !w.arcade?.live && !w.lesson);

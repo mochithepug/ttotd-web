@@ -463,7 +463,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   const rng = new CrtRand();
   const world: World = {
     arcade: scene ? undefined : arcade,
-    lesson: stage === LESSON_STAGE ? lessonState() : undefined,
+    lesson: stage === LESSON_STAGE ? lessonState(a.pe) : undefined,
     drill: stage === DRILL_STAGE ? drillState() : undefined,
     heldKeys,
     voiceBusy: () => gameSound?.voiceBusy() ?? false,
@@ -1133,7 +1133,7 @@ const TRAINING_STAGE = 7;
 const LESSON_STAGE = 9;
 let lessons: LessonState | undefined;
 /** The tutorial's progress (DAT_00a3e5da…de, the save file's) kept in local storage. */
-function lessonState(): LessonState {
+function lessonState(pe: PeImage): LessonState {
   if (!lessons) {
     let saved: number[] | undefined;
     try {
@@ -1143,8 +1143,12 @@ function lessonState(): LessonState {
     lessons = newLessonState(saved);
     lessons.save = () => localStorage.setItem('ttotd.tutorial', JSON.stringify(lessons!.progress));
   }
+  lessons.uk = gameSettings(pe).keyboard === 1; // the Options' Keyboard Type
   return lessons;
 }
+
+/** A lesson's key: upper-cased; the pound sign is the game's character 0x7f. */
+const lessonKey = (k: string) => (k === '£' ? '\x7f' : k.toUpperCase());
 
 /** Mode Select → Tutorial (DAT_00a3e760 = 2): the lesson menu, block 0. */
 export function startTutorialMode(fs: GameFS, block = 0) {
@@ -1856,7 +1860,8 @@ function loadSettings(pe: PeImage): GameSettings {
   } catch {
     /* none yet */
   }
-  return (settings = { ...defaultSettings(pe), ...v });
+  // (the exe is the European one: its default keyboard is the UK's. Here only for a browser set to British English)
+  return (settings = { ...defaultSettings(pe), keyboard: /^en-GB/i.test(navigator.language) ? 1 : 0, ...v });
 }
 
 interface OptionsRun {
@@ -2286,8 +2291,8 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     endGame();
     return;
   }
-  // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
-  // mode goes back to the title
+  // the stage's last block has run (after the results): a story run has already gone on to the next stage from the
+  // results' end; a single stage goes back to the title
   const rollOver = !!g.world.staffRoll?.over;
   if (g.scene && (p.done || rollOver)) {
     // Boss mode's ending (cards 10 / 11): FUN_0041ea20 goes back to the select (Stage 1 block 0x10)
@@ -3166,12 +3171,21 @@ const holdKey = (e: KeyboardEvent, down: boolean) => {
   // (the phone's key row cannot be held: a tap on ↑ holds it until the next)
   else if (e.key === 'ArrowUp') heldKeys.up = e.isTrusted ? down : down ? !heldKeys.up : heldKeys.up;
 };
-window.addEventListener('blur', () => (heldKeys.left = heldKeys.right = heldKeys.up = false));
-// Tutorial mode: Shift let go
+window.addEventListener('blur', () => {
+  heldKeys.left = heldKeys.right = heldKeys.up = false;
+  if (lessons) {
+    lessons.shiftL = lessons.shiftR = false;
+    lessons.held.clear();
+  }
+});
+// Tutorial mode: keys let go
 window.addEventListener('keyup', (e) => {
   holdKey(e, false);
-  const les = game?.world.lesson;
+  const les = lessons;
   if (!les) return;
+  // (macOS sends no key-up for keys let go while Cmd is down)
+  if (e.key === 'Meta') les.held.clear();
+  else les.held.delete(e.code);
   if (e.code === 'ShiftLeft') les.shiftL = false;
   else if (e.code === 'ShiftRight') les.shiftR = false;
 });
@@ -3472,12 +3486,14 @@ window.addEventListener('keydown', (e) => {
   // Tutorial mode: arrows, Esc and keys go to the lesson as the frame's key; Shift is tracked held
   const les = game?.world.lesson;
   if (les) {
+    // held keys: a real keyboard's only (a phone's gives no code, and its touch keys no key-up)
+    if (e.isTrusted && e.code && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Unidentified'].includes(e.key) && !e.metaKey && !e.repeat) les.held.set(e.code, e.key.length === 1 ? lessonKey(e.key) : '');
     if (e.code === 'ShiftLeft') les.shiftL = true;
     else if (e.code === 'ShiftRight') les.shiftR = true;
     else if (e.key === 'Enter') {
       if (!e.repeat) game!.enter = true;
     } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'Backspace'].includes(e.key) || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
-      if (!e.repeat) game!.stepper.keys.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
+      if (!e.repeat) game!.stepper.keys.push(e.key.length === 1 ? lessonKey(e.key) : e.key);
     } else return;
     e.preventDefault();
     return;

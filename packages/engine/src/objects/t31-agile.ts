@@ -27,7 +27,7 @@
  * The props are not in the collision tests (FUN_0040fad0 here only tests the area meshes).
  */
 import { gameCount, victimPlaying, zombieVictim } from '../core/two-players.ts';
-import { BloodPool } from './blood-pool.ts';
+import { BloodPool, poolFloor } from './blood-pool.ts';
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, scaleLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { holdAttackTimer } from '../core/player.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -989,7 +989,7 @@ export class AgileZombie implements GameObject, WordOwner {
     if (this.state === 0) {
       // FUN_00412a70: the green pool (5.5 higher after motion 0x3D1)
       const a = this.worldAnchor ?? this.place.pos, y = this.rig.motion === 0x3d1 ? f32(this.place.pos[1] + 5.5) : this.place.pos[1];
-      w.addObject?.(new BloodPool([a[0], f32(y + f32(0.05)), a[2]], this.place.angles[1]));
+      w.addObject?.(new BloodPool([a[0], f32(poolFloor(w, [this.place.pos[0], y, this.place.pos[2]]) + f32(0.05)), a[2]], this.place.angles[1]));
       this.timer = 0x78;
       this.flags = (this.flags | 0x20000) >>> 0;
       this.state = 1;
@@ -1013,7 +1013,7 @@ export class AgileZombie implements GameObject, WordOwner {
   private blinkAway(w: World) {
     if (this.state === 0) {
       const a = this.worldAnchor ?? this.place.pos, y = this.place.pos[1] + (this.rig.motion === 0x3d1 ? 5.5 : 0);
-      w.addObject?.(new BloodPool([a[0], f32(y + f32(0.05)), a[2]], this.place.angles[1]));
+      w.addObject?.(new BloodPool([a[0], f32(poolFloor(w, [this.place.pos[0], y, this.place.pos[2]]) + f32(0.05)), a[2]], this.place.angles[1]));
       this.timer = 0x78;
       this.flags = (this.flags | 0x20000) >>> 0;
       this.state = 1;
@@ -1623,7 +1623,7 @@ export class AgileZombie implements GameObject, WordOwner {
       }
     }
     if (this.flags2 & 4 && this.alpha === 0) return out;
-    out.push(...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags)); // FUN_00474ff0's shadow
+    out.push(...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags, w)); // FUN_00474ff0's shadow
     return out;
   }
 

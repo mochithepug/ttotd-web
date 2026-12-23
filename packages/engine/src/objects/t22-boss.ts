@@ -873,7 +873,7 @@ export class BossBody implements GameObject {
       return;
     }
     r.pose(this.place);
-    this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags)];
+    this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags, w)];
   }
 
   /**

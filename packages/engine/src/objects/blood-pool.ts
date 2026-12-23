@@ -17,6 +17,12 @@ const f32 = Math.fround;
 const RAD = 9.587379924285257e-5;
 const PUDDLE = 0x1aec, BUBBLES = 0x166e;
 
+/** FUN_00412a70 with rig flag +0x1fc & 4 (zombies): the floor below y + 20, else y. */
+export function poolFloor(w: World, p: readonly number[]): number {
+  const y = w.floorAt?.(p[0]!, Math.fround(p[1]! + 20), p[2]!);
+  return y !== undefined && Number.isFinite(y) ? y : p[1]!;
+}
+
 export class BloodPool implements GameObject {
   dead?: boolean;
   private phase = 0;

@@ -203,7 +203,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.place.angles[1] = lookAngles(p[0]! - pl[0], p[1]! - pl[1], p[2]! - pl[2])[1];
     this.rig.pose(this.place);
     if (!(this.flags & 0x4000)) this.rig.counter++;
-    this.items = this.hidden ? [] : this.lit(boss5Overlays(this.rig.draw(), w.frame), w);
+    this.items = this.hidden ? [] : [...this.lit(boss5Overlays(this.rig.draw(), w.frame), w), ...this.rig.shadow(p, this.flags, w)];
     const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
     this.worldAnchor = a;
     this.anchor = transformPoint(w.view, a) as Vec3;

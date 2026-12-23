@@ -709,7 +709,7 @@ export class Civilian implements GameObject {
   update(w: World) {
     // FUN_0047ffc0 in Drill mode: hurt → DAT_00a11130 = 2 (Peek-a-boo's end)
     if (w.drill && this.flags & 0x4000000) w.drillFail = 2;
-    // FUN_0047ffc0: dead flag in a fight → the "if hit" script ([0x13]) once; both players −100 (not ported)
+    // FUN_0047ffc0: dead flag in a fight → the "if hit" script ([0x13]) once; both players FUN_00484b00(−100), which counts nothing
     if (this.flags & 0x4000000 && !this.dying && this.onHit && (w.inFight || w.drill)) {
       this.dying = true;
       this.log.push('killed');

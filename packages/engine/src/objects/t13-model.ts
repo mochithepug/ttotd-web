@@ -19,7 +19,7 @@
  * Stage 4's sub-behaviour 8: variants 2 / 9 the lift (`lift`), 3 `FUN_0042e320` a model that dims to 0.7 and later comes
  * back (`dimming`), 4 / 7 `LAB_0042e470` and 5 / 8 `FUN_0042e6e0` the two on object paths 0x198 / 0x199 (`rising`).
  * Sub-behaviour 9 (Drill mode's coin, `FUN_00432660`): objects/t13-coin.ts.
- * Not ported: sub-behaviours other than these (other stages').
+ * No record has any other sub-behaviour.
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import { GroundEffect } from './effects.ts';

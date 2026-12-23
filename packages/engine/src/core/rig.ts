@@ -39,7 +39,7 @@ import {
   transformDir,
 } from '@ttotd/formats';
 import { blendAngles, lerpAngle } from './angles.ts';
-import type { DrawItem, MotionLib, VertexPatch } from './object.ts';
+import type { DrawItem, MotionLib, VertexPatch, World } from './object.ts';
 
 const BLEND = 1;
 const HALF = 0x20;
@@ -596,13 +596,15 @@ export class CharacterRig {
   /**
    * FUN_00474ff0 → FUN_00437950 / FUN_004379e0: the round shadow drawn after the character — model 0x110d at the
    * object's position (+0x40..+0x48) with y + 0.1, scaled (11, 1, 10); skeletons 0x44 / 0x47 (50, 1, 30). None with
-   * object flag 0x80000 or while not drawn (+0x1fc & 1; every rig starts with 3, FUN_004742a0). (+0x1fc & 4, the floor
-   * height FUN_00437100 instead of y, is not set in Stage 1; mode 0xd's fixed height not ported.)
+   * object flag 0x80000 or while not drawn (+0x1fc & 1; every rig starts with 3, FUN_004742a0). With +0x1fc & 4 (`w`
+   * given: zombies, agile zombies, the frog, type 0x2d) it lies on the floor below y + 3 (FUN_00437100) instead.
    */
-  shadow(pos: readonly number[], flags = 0): DrawItem[] {
+  shadow(pos: readonly number[], flags = 0, w?: World): DrawItem[] {
     if (flags & 0x80000) return [];
     const [sx, sz] = this.skel === 0x44 || this.skel === 0x47 ? [50, 30] : [11, 10];
-    return [{ model: 0x110d, world: scaleLocal(translateLocal(identity(), pos[0]!, Math.fround(pos[1]! + Math.fround(0.1)), pos[2]!), sx, 1, sz), group: 0xd }];
+    const floor = w?.floorAt?.(pos[0]!, Math.fround(pos[1]! + 3), pos[2]!);
+    const y = floor !== undefined && Number.isFinite(floor) ? floor : pos[1]!;
+    return [{ model: 0x110d, world: scaleLocal(translateLocal(identity(), pos[0]!, Math.fround(y + Math.fround(0.1)), pos[2]!), sx, 1, sz), group: 0xd }];
   }
 
   /** Skin pieces drawn after the joints (see skinItems). */

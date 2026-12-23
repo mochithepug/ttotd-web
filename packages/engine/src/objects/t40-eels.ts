@@ -33,7 +33,7 @@
  *       one takes a detour target 6 away (speed 1) — the way the other faces reversed, or ±90° when it faces more
  *       than 0x6000 away; after 600 frames or within 5 of the target a new random cell (speed 1); speed 1, its turn
  *       and 0x5a frames since the last attack → attack (on screen only: |x| ≤ 240, |y| ≤ 180) or pass the turn.
- *   Death: motion 0x242 (blend 4), DAT_00a3ba4a / DAT_00a39546 − 1, +80 score (not ported), in 1–3 the turn passes on
+ *   Death: motion 0x242 (blend 4), DAT_00a3ba4a / DAT_00a39546 − 1, in 1–3 the turn passes on
  *   (DAT_005fa634 −= 0x5a), state 6; unless it is the last, flag 0x10000 (not counted by the fight). Task
  *   `FUN_0042b500`: 60 frames sinking to the floor + 1 (vy −0.01633), squashed in y, joints 8–9 hidden and joint 7
  *   drawn as 0x13bf / 0x13be; then gone (its member entry stays set — the exe writes it back after clearing it).
@@ -44,10 +44,10 @@
  *   y drift +0x40 past 0x1800) while sliding +z (0.8 − 0.025 a frame, then +3); shot (flag 8): thrown up (vy 0.6,
  *   −0.02722 a frame) tumbling (±0x200, slowing by 1/32) until a corner (@005a1cc0: ±5.62, ±3.77) is below the
  *   floor + 0.2, then it rolls about that corner until flat. Removed after 2 script changes (block 3) or 4.
- * Not ported: voices, the score, the panel's hit
- * marker (`FUN_0042bea0`), lighting (vertex colours by depth).
+ * Not ported: lighting (vertex colours by depth).
  */
 import { pickVictim, playerCount } from '../core/two-players.ts';
+import { hitBurst } from './effects.ts';
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { ChainRig } from '../core/chain-rig.ts';
 import type { DrawItem, GameObject, VertexPatch, World } from '../core/object.ts';
@@ -726,6 +726,7 @@ export class Panel implements GameObject {
       case 4:
         if (this.flags & 8) {
           w.sound?.(0x1116a9); // FUN_0042b7e0: the panel hit
+          hitBurst(w, this.flags, this.pos, 1); // FUN_0042bea0
           this.state = 2;
           this.vy = f32(0.6);
           this.rv[0] = (w.rand() % 0x401) - 0x200;

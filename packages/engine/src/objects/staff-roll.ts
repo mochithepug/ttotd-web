@@ -272,7 +272,7 @@ class Dancer implements GameObject {
   update(w: World) {
     if (this.s.doors[this.i]) this.dance(w);
     this.rig.pose(this.place);
-    this.items = this.rig.draw().map((d) => ({ ...d, lightSet: 1 as const }));
+    this.items = [...this.rig.draw().map((d) => ({ ...d, lightSet: 1 as const })), ...this.rig.shadow(this.place.pos)];
   }
 
   /** `FUN_0041ef20`. */

@@ -251,7 +251,7 @@ export class Stage2Boss implements GameObject, WordOwner {
     }
     this.trackRank(w);
     if (w.camPath === this.cue[0] && w.camTime === this.cue[1]) this.dead = true;
-    this.items = this.rig.draw();
+    this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
     // the two head models on joint 1 (FUN_00467d30's draw)
     const j1 = this.rig.joints[1]?.matrix;
     if (j1) this.items.push({ model: this.eye.cur, world: j1 }, { model: this.gate.cur, world: j1 });

@@ -33,7 +33,7 @@
  * `FUN_00441a20`) waits the same way, then rides its own time on the path (0x719a9 at @004f11b6[path]) until its end.
  * Past 30 riders each one's start takes 100 frames off the script's current wait (DAT_00a3b2c4).
  * No hit blood (FUN_00411df0 never runs on PC: DAT_005fa150 is never set — re/notes/overview.md, effects pass) and no
- * score (FUN_00484b00 — typing mode counts no points). Not ported: the kill statistics.
+ * score (FUN_00484b00 — typing mode counts no points).
  */
 import { identity, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, pathLength, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
@@ -160,7 +160,7 @@ export class Rider implements GameObject, WordOwner {
     if (this.drill && this.stage === 0) {
       this.drillRide(w);
       this.items = [];
-      if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems());
+      if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags));
       this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
       return;
     }
@@ -195,7 +195,7 @@ export class Rider implements GameObject, WordOwner {
       if (--this.sinkLeft === 0) this.dead = true;
     }
     this.items = [];
-    if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems());
+    if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags));
     this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
   }
 

@@ -9,7 +9,7 @@
  * DAT_00a149f0)) at intensity 0.7 (FUN_00451410) — and stays so. Stage 6 (5) also draws model 0x17e4 behind the
  * title each frame: in view space at (0, 0, −30), rotY(0x8000), × 2 (FUN_004c2690 / FUN_004c2600 / FUN_004c2360 /
  * FUN_004c2540 → FUN_00488300); it is freed at the end (FUN_00496110).
- * Not ported: the extra sprite 0x498 + stage at (610, 86) when DAT_00a3bb40's high word is 1 (it is only ever set to 2).
+ * Left out: the extra sprite 0x498 + stage at (610, 86) when DAT_00a3bb40's high word is 1 (it is only ever set to 2).
  */
 import { invert, mul, rotateYLocal, scaleLocal, translateLocal, identity } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';

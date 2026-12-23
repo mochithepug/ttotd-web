@@ -206,7 +206,8 @@ export class Stage4Boss implements GameObject {
       const m = (this.rig.modelOverride.get(5) ?? 0x475) + 1;
       this.rig.modelOverride.set(5, m > 0x478 ? 0x475 : m);
     }
-    this.items = this.rig.draw();
+    const ride = this.ride ? rideMatrix(this.ride.frame) : undefined;
+    this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags).map((d) => (ride ? { ...d, world: mul(d.world, ride) } : d))];
     for (const [i, base] of [0x00518be0, 0x00518c00].entries()) {
       const jm = this.rig.joints[pe.i16(base + 24)]?.matrix;
       if (!jm) continue;

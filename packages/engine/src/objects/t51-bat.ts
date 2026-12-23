@@ -27,7 +27,7 @@
  * surface (0.5 going under, 0.3 coming out), at the swoop's second frame (0.6) and when it falls in (0.8, with the
  * green pool FUN_00413050); two rings (FUN_00427910: 0xba8 at the level − 0.2) on state 5's second frame. Kind 1 falls
  * to the floor below it instead: on ground it lies still (sound 0x2616a9, no rings). Dead it is model 0xba6 (0xba7
- * typed under the water). Not ported: the score.
+ * typed under the water).
  */
 import { playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';

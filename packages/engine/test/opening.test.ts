@@ -44,6 +44,8 @@ describe.skipIf(!dir)('the opening', () => {
   it('part 2: the five name cards', () => {
     const r = run(13, 0xa, 'advevtbl.bin', 'cp_demo.bin', 12000);
     expect(r.cards).toBe(5);
+    expect(r.kinds.get('ParkedCar')).toBe(1);
+    for (const m of [0x1603, 0x160a, 0x1482 + 1, 0x1d71, 0xb9e]) expect(r.models.has(m), m.toString(16)).toBe(true);
     for (let id = 0x29; id <= 0x3c; id++) expect(r.sprites.has(id), id.toString(16)).toBe(true);
     expect(r.bad).toBe(0);
   });

@@ -1,6 +1,6 @@
 /**
  * Arcade's Training mode (stage index 6, traevtbl.bin): the task `FUN_004a4330` that op 0x69 [0, 1] starts.
- * Every frame player 1's lives are 4 (no game over). A clock of 0x3138 frames (210 s) counts down while op 0x69 [0, 2]
+ * Every frame the players' lives are 4 (no game over). A clock of 0x3138 frames (210 s) counts down while op 0x69 [0, 2]
  * has started it (and not during message 2); op 0x69 [0, 3] fades it in / out (0.05 a frame, DAT_00a11878). Drawn
  * (`FUN_004a3f70`): seconds as digits @0058dfa8[d] (0xb9e + d) centred at x 280 / 320 / 360, y 45 — hundreds and
  * tens only when not 0. At 6, 5, 4, 3, 2 seconds left (0x168 … 0x78 frames) the beep 0xb00a9.
@@ -13,9 +13,9 @@
  * 0xbd4 there. The clock reaching 2 puts up message 1 (the clock stops). After 1 or 2: 61 frames (FUN_004b27e0), 30
  * more, then the mode is over (DAT_00a3b1a8 → DAT_00a3baa8 = 5). Message 2 also plays the voice 0x20000144.
  * The end dims both light sets to half in 30 frames, then — the message gone — to black (FUN_004a4130).
- * Not ported: player 2.
  */
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { playerCount, playersIn } from '../core/two-players.ts';
 
 const f32 = Math.fround;
 const MESSAGES = 0x0058df84;
@@ -77,8 +77,10 @@ export class TrainingTask implements GameObject {
     const st = this.st, pe = this.pe;
     const sprites: Sprite2D[] = [];
     w.sprites2d = sprites;
-    const me = w.players?.[0];
-    if (me) me.lives = 4;
+    const inPlay = playerCount(w), on = playersIn(w);
+    w.players?.forEach((q, p) => {
+      if (inPlay !== 1 || on === p) q.lives = 4; // (one playing: that one's; else both players')
+    });
     if (st.stopped) {
       st.msg = 0;
       this.dead = true;

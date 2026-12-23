@@ -180,7 +180,7 @@ export class Frog implements GameObject, WordOwner, Pushable {
     }
     this.rig.pose(this.place);
     if (!(this.flags & 0x4000000)) this.rig.modelOverride.set(2, 0xbcb + this.mouth);
-    this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
+    this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags, w)];
     if (!(this.flags & 0x4000)) this.rig.counter++;
     const h = this.rig.rootPosition();
     this.worldAnchor = [h[0], h[1] + 1, h[2]];

@@ -9,9 +9,9 @@
  *   its box (clamped, yaw ±0x100 a frame back in); pose + draw, counter + 1, flag 8 cleared, shot registration while
  *   flag 1. Joints 4, 7, 11, 14 also draw their child node's model at the child's rest offset (the hook
  *   `FUN_004382d0`); joint 2 ×2 with the big-heads item.
- *   Hit by a shot (flag 8): +80 score and part effects (not ported), flag 1 off, motion 0x415 (blend 5) →
+ *   Hit by a shot (flag 8): part effects (gun game), flag 1 off, motion 0x415 (blend 5) →
  *   `FUN_00438130`: until the last frame, then `FUN_004381e0`: 0x78 frames sinking 0.04 a frame, gone (the blood
- *   pool `FUN_00412a70` is not drawn).
+ *   pool `FUN_00412a70`: objects/blood-pool.ts).
  * Type 0x24 (`FUN_004782e0` → kind 0 `FUN_00478590` / `FUN_00478610`): bodies (Stage 1: blocks 1, 2, 10 —
  *   hito_marioaa, hito_gal, hito_man). Extra: +0 → model overrides (codes < 0x24: @00518068[code] = {joint,
  *   model}), byte +4 skeleton, +5 kind, i16 +6 / +8 camera path / time that removes it (with object flag 0x2000000:
@@ -74,7 +74,7 @@ export class BackgroundZombie implements GameObject {
           return;
         }
       } else {
-        // FUN_00437de0's hit: score / part effects not ported; the rest of this frame runs as usual
+        // FUN_00437de0's hit: part effects are the gun game's; the rest of this frame runs as usual
         this.flags &= ~1;
         this.rig.blendTo(0x415, 0, 5);
         next = 1;
@@ -268,7 +268,7 @@ export class LyingBody implements GameObject {
     this.items = [];
     if (!this.hidden) {
       this.items.push(...this.body.draw(), ...figureExtras(this.skel, motion, frame, w.frame, (j) => (joints[j] && this.body.model(j) > 0 ? joints[j].matrix : undefined)));
-      this.items.push(...this.body.shadow(this.place.pos));
+      this.items.push(...this.body.shadow(this.place.pos, 0, w));
     }
     this.effects(w, joints);
     // FUN_00478b60: modes 3 / 4 hold the motion's last frame

@@ -26,8 +26,11 @@
  * top-left, 9 left and middle, 0x17 right-aligned and flipped) — all of them behind the 3D (z 1…300).
  *
  * Lesson 4 (block 5) ends in `FUN_0049d7f0`'s menu; FREE (block 7) starts at its settings (`FUN_0049b8a0`) and runs the
- * zombie words drill (`FUN_0049a140`). Not ported yet: held-key timing
- * (the port has no key-up state: a prompt ends 11 frames after its key), the Japanese keyboard tables.
+ * zombie words drill (`FUN_0049a140`).
+ *
+ * The Options' Keyboard Type (DAT_00a3c1e6, 1 = UK) picks the keyboard: other key models (@005e9aa4 + 8), key slots
+ * (@0058d8b4), special keys (@0058de3c), Shift sides (@005e9adc), letters (@0058db44), key runs and sets. The pound sign
+ * is the character 0x7f there.
  */
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type LessonPanel, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { playerCount } from '../core/two-players.ts';
@@ -66,6 +69,15 @@ const COLOURS: Vec3[] = [[1, 1, 1], [1, f32(0.3), f32(0.3)], [1, 1, f32(0.3)], [
 const SPECIAL = [0x1c17, 0x1c18, 0x1bdf, 0x1c17];
 /** Shift side per character (@005e9ab4): 1 left, 0 right; others 2 (none). */
 const SHIFT_SIDE: Record<string, number> = { '!': 1, '@': 1, '#': 1, $: 1, '%': 1, '&': 0, '^': 0, '*': 0, '(': 0, ')': 0, _: 0, '+': 0, '{': 0, '}': 0, ':': 0, '"': 0, '<': 0, '>': 0, '?': 0 };
+/** The UK keyboard's (@0058de3c, @005e9adc; 0x7f the pound sign). */
+const SPECIAL_UK = [0x1cf1, 0x1cf2, 0x1ceb, 0x1cf1];
+const SHIFT_SIDE_UK: Record<string, number> = { '!': 1, '"': 1, '\x7f': 1, $: 1, '%': 1, '&': 0, '^': 0, '*': 0, '(': 0, ')': 0, '+': 0, '|': 0, '{': 0, '}': 0, ':': 0, '@': 0, '~': 0, '<': 0, '>': 0, '?': 0 };
+/** Its Lesson 1 runs (parts 4 and 5), and Lesson 2's third key set (@0058d2d8), lengths (@0058d302), subsets (@0058d30a). */
+const UK_RUNS: Record<number, number> = { 4: 0x0058d150, 5: 0x0058d1ec };
+const L2_KEYS_UK = L2_KEYS.map((k, i) => (i === 2 ? "-=[];',./#!\"\x7f$%^&*()_+{}:@~?" : k));
+const L2_LEN_UK = [0, 0, 17, 35, 28, 61, 18, 0];
+const L2_SUB_UK = [0, 0, 7, 20, 10, 0, 0, 0];
+const UK_PANELS: Record<number, number> = { 0xc40: 0xc41, 0xc42: 0xc43, 0xc44: 0xc45 };
 /** The rating per slowest key (@0058d074[t / 30], at most 12). */
 const RATING_COUNT = 13;
 
@@ -86,6 +98,10 @@ export interface LessonState {
   /** Shift keys held (FUN_00453eb0 bits 0x02 / 0x20). */
   shiftL: boolean;
   shiftR: boolean;
+  /** The other keys held (DAT_00818008), the first pressed first: by physical key, the character it gave. */
+  held: Map<string, string>;
+  /** DAT_00a3c1e6 = 1: the UK keyboard. */
+  uk?: boolean;
   /** DAT_0087b940[5]: presses by time band; DAT_0087b954 their total; DAT_00839324[key] the last time per key. */
   counts: number[];
   total: number;
@@ -116,7 +132,7 @@ export interface LessonState {
 
 export function newLessonState(progress?: number[]): LessonState {
   return {
-    id: 0, progress: progress ?? [0, 0, 0, 0, 0], menuCursor: 0, dirty: false, keyColor: new Map(), shiftL: false, shiftR: false,
+    id: 0, progress: progress ?? [0, 0, 0, 0, 0], menuCursor: 0, dirty: false, keyColor: new Map(), shiftL: false, shiftR: false, held: new Map(),
     counts: [0, 0, 0, 0, 0], total: 0, perKey: new Int32Array(256), marks: new Uint8Array(256), slowest: [], seq: 0, lastCount: 0, pause: 0,
     custom: { keys: '', repeats: 1 }, hint: 0,
   };
@@ -166,15 +182,15 @@ function frameBox(w: World, x0: number, y0: number, x2: number, y3: number) {
 
 const code = (c: string) => c.charCodeAt(0) & 0xff;
 /** The character's sprite (@0058da84[c − 0x20]). */
-const glyph = (pe: PeImage, c: string) => pe.i16(0x0058da84 - 0x40 + code(c) * 2);
+const glyph = (st: LessonState, pe: PeImage, c: string) => pe.i16((st.uk ? 0x0058db44 : 0x0058da84) - 0x40 + code(c) * 2);
 /** Its finger (@0058d9a4) and the finger's picture (@0058d9b4). */
 const fingerSprite = (pe: PeImage, c: string) => pe.i16(0x0058d9b4 + pe.u8(0x0058d9a4 + code(c)) * 2);
 /** The key's slot in the key lists (@0058d7f4). */
-const keySlot = (pe: PeImage, c: string) => pe.u16(0x0058d7f4 + code(c) * 2);
+const keySlot = (st: LessonState, pe: PeImage, c: string) => pe.u16((st.uk ? 0x0058d8b4 : 0x0058d7f4) + code(c) * 2);
 /** The key models (@005e9aa4: not shifted / shifted), zero-terminated. */
-function keyList(pe: PeImage, shifted: boolean): number[] {
+function keyList(pe: PeImage, st: LessonState): number[] {
   const out: number[] = [];
-  for (let a = pe.u32(0x005e9aa4 + (shifted ? 4 : 0)); out.length < 80; a += 2) {
+  for (let a = pe.u32(0x005e9aa4 + (st.uk ? 8 : 0) + (shifted(st) ? 4 : 0)); out.length < 80; a += 2) {
     const v = pe.u16(a);
     if (!v) break;
     out.push(v);
@@ -193,14 +209,14 @@ const shifted = (st: LessonState) => st.shiftL || st.shiftR;
 function colourKey(w: World, st: LessonState, c: string, colour: number) {
   const code0 = code(c);
   if (code0 <= 0x20 || code0 >= 0x80) return;
-  const list = keyList(w.pe!, shifted(st));
-  const m = list[keySlot(w.pe!, c)];
+  const list = keyList(w.pe!, st);
+  const m = list[keySlot(st, w.pe!, c)];
   if (m !== undefined && m !== 0x1bd5) st.keyColor.set(m, shade(w, colour));
 }
 /** FUN_0049ec80(0, k, colour) → FUN_0049edb0: a special key (3: both Shifts). */
 function colourSpecial(w: World, st: LessonState, k: number, colour: number) {
-  st.keyColor.set(SPECIAL[k]!, shade(w, colour));
-  if (k === 3) st.keyColor.set(0x1c18, shade(w, colour));
+  st.keyColor.set((st.uk ? SPECIAL_UK : SPECIAL)[k]!, shade(w, colour));
+  if (k === 3) st.keyColor.set(st.uk ? 0x1cf2 : 0x1c18, shade(w, colour));
 }
 /** FUN_0049f310: every key white again. */
 const resetKeys = (st: LessonState) => st.keyColor.clear();
@@ -314,9 +330,9 @@ export class Keyboard implements GameObject {
     if (this.z < -3) {
       items.push({ model: 0x14aa, world: M() }, { model: 0x14ab, world: lidM() });
       // FUN_0049f390: the keys; the one held drawn 0.022 lower, red
-      const list = keyList(w.pe!, shifted(st));
-      const k = typed(w);
-      const held = k ? list[keySlot(w.pe!, k)] : undefined;
+      const list = keyList(w.pe!, st);
+      const k = [...st.held.values()][0] ?? typed(w);
+      const held = k ? list[keySlot(st, w.pe!, k)] : undefined;
       const colour = (m: number) => st.keyColor.get(m);
       for (const m of list) {
         if (m === held) continue;
@@ -348,7 +364,8 @@ export class Panel implements GameObject {
   private readonly st: LessonState;
 
   constructor(p: LessonPanel, st: LessonState, w: World) {
-    this.p = p;
+    // FUN_0049ec30: three panels have their own picture for the UK keyboard (@005e9a94)
+    this.p = st.uk && UK_PANELS[p.id] ? { ...p, id: UK_PANELS[p.id]! } : p;
     this.st = st;
     this.left = p.frames + 0x14;
     if (!p.kept) w.enemies++;
@@ -384,8 +401,8 @@ export class Panel implements GameObject {
  * (@0058dbf4[c]) or beeps (0x3e16a9). Each frame it ends at once without the keyboard (keys white again).
  *   kind 0 (`FUN_0049fb30`; below '!' `FUN_0049ff60`): the key's letter and box (Lesson 1 at (303, 209) with the finger
  *     picture blinking at (440, 216); others at (376, 152) with the timer bar), its Shift hint, the key yellow (others:
- *     the keyboard flashes, FUN_0049f740); typed → 0x116a9 + 0x3416a9, its time kept (FUN_00499450), then gone 11 frames
- *     later; a wrong key 0x5517a9.
+ *     the keyboard flashes, FUN_0049f740); typed → 0x116a9 + 0x3416a9, its time kept (FUN_00499450); once every key is
+ *     let go (Shift too), gone 12 frames later — a key down meanwhile starts that again; a wrong key 0x5517a9.
  *   kind 1 (`FUN_004a01c0`): the key yellow until flag 6. kind 2 (`FUN_0049ff60`): wait for the key, no picture.
  *   kind 3 (`FUN_004a03e0`): the letter and its bar, slower, until flag 6. kind 4 (`FUN_004a02c0`): the key yellow and
  *     its finger at (376, 216) until flag 6. kind 5 (`FUN_004a0050`): a special key held (0 left Shift, 1 right, 2 '(',
@@ -405,10 +422,10 @@ export class KeyPrompt implements GameObject {
     this.kind = kind;
     this.c = c;
     this.st = st;
-    this.side = SHIFT_SIDE[c] ?? 2;
-    const slot = c.charCodeAt(0) > 0x20 ? keySlot(w.pe!, c) : -1;
+    this.side = (st.uk ? SHIFT_SIDE_UK : SHIFT_SIDE)[c] ?? 2;
+    const slot = c.charCodeAt(0) > 0x20 ? keySlot(st, w.pe!, c) : -1;
     this.group = Math.max(0, GROUPS.findIndex((g) => g.includes(slot)));
-    if (kind === 0) w.sound?.(st.id === 0 ? w.pe!.u32(0x0058dbf4 + code(c) * 4) : 0x3e16a9);
+    if (kind === 0) w.sound?.(st.id === 0 ? st.uk && c === '\x7f' ? 0x20000130 : w.pe!.u32(0x0058dbf4 + code(c) * 4) : 0x3e16a9);
     w.enemies++;
   }
 
@@ -442,11 +459,11 @@ export class KeyPrompt implements GameObject {
       if (this.step === 0) {
         const t = ++this.t;
         if (st.id === 0) {
-          open(w, glyph(pe, this.c), 303, 209, t);
+          open(w, glyph(st, pe, this.c), 303, 209, t);
           open(w, 0xd0b, 303, 216, t);
           open(w, w.frame & 0x10 ? fingerSprite(pe, this.c) : 0xcfe, 440, 216, t);
         } else {
-          open(w, glyph(pe, this.c), 376, 152, t);
+          open(w, glyph(st, pe, this.c), 376, 152, t);
           open(w, 0xd0b, 376, 159, t);
           open(w, 0xda6, 376, 231, 20);
           this.timer(w, t);
@@ -459,7 +476,13 @@ export class KeyPrompt implements GameObject {
           resetKeys(st);
           [this.t, this.step] = [0, 1];
         }
-      } else if (++this.t >= 0xb) this.end(w);
+      } else {
+        const down = st.held.size > 0 || shifted(st);
+        if (this.step === 1) {
+          if (!down) [this.t, this.step] = [0, 2];
+        } else if (down) this.step = 1;
+        else if (this.t++ >= 0xb) this.end(w);
+      }
       return;
     }
     if (k === 2) {
@@ -470,7 +493,7 @@ export class KeyPrompt implements GameObject {
           resetKeys(st);
           this.step = 1;
         }
-      } else if (++this.t > 10) this.end(w);
+      } else if (this.t++ > 10) this.end(w);
       return;
     }
     if (this.step === 1) return this.end(w);
@@ -480,7 +503,7 @@ export class KeyPrompt implements GameObject {
       if (k === 4) open(w, w.frame & 0x10 ? fingerSprite(pe, this.c) : 0xcfe, 376, 216, this.t);
     } else if (k === 3) {
       if (w.frame % 6 === 0) this.t++;
-      open(w, glyph(pe, this.c), 376, 152, this.t);
+      open(w, glyph(st, pe, this.c), 376, 152, this.t);
       open(w, 0xd0b, 376, 159, this.t);
       open(w, 0xda6, 376, 231, 20);
       this.timer(w, this.t, false);
@@ -518,7 +541,7 @@ export class KeyPrompt implements GameObject {
     if (t <= 0x59) return;
     const group = (g: number) => {
       for (const s of GROUPS[g]!) {
-        const m = keyList(w.pe!, shifted(st))[s];
+        const m = keyList(w.pe!, st)[s];
         if (m !== undefined) st.keyColor.set(m, shade(w, 2));
       }
     };
@@ -736,7 +759,7 @@ export class Lesson implements GameObject {
     for (let i = 0; i < 8; i++) {
       const x = (i % 4) * 97.5 + 228.75, y = 0x93 + Math.trunc(i / 4) * 0x4b;
       const c = st.custom.keys[i];
-      if (c) open(w, glyph(w.pe!, c), x, y - 5, t);
+      if (c) open(w, glyph(st, w.pe!, c), x, y - 5, t);
       if (i === st.custom.keys.length) pulse(w, 0xd0b, x, y, t);
       else open(w, 0xd0b, x, y, t);
     }
@@ -793,7 +816,7 @@ export class Lesson implements GameObject {
       if (this.walk === 0x2f7) w.sound?.(0x2000003b);
     }
     rig.pose(this.place);
-    this.items = [...rig.draw()];
+    this.items = [...rig.draw(), ...rig.shadow(this.place.pos)];
     rig.counter++;
     const last = rig.frame === w.motions.frames(rig.motion) - 1;
     if (this.kind === 0) {
@@ -1123,7 +1146,7 @@ export class Lesson implements GameObject {
     if (st.id === 0) {
       // case 1: Lesson 1's keys in order — @005e9a08[entry − 2] holds runs of keys each ended by −1; every flag 7
       // takes the next run (DAT_00839328 goes on through them); below 8 a special key (3: either Shift)
-      const pe = w.pe!, base = pe.u32(0x005e9a08 + (e - 2) * 4);
+      const pe = w.pe!, base = (st.uk ? UK_RUNS[e] : undefined) ?? pe.u32(0x005e9a08 + (e - 2) * 4);
       const next = () => {
         const v = (pe.u8(base + st.seq++) << 24) >> 24;
         return v === -1 ? undefined : String.fromCharCode(v & 0xff);
@@ -1157,7 +1180,7 @@ export class Lesson implements GameObject {
     if (st.lastCount === w.enemies) {
       if (st.pause > 0) st.pause--;
     } else [st.lastCount, st.pause] = [w.enemies, 10];
-    const keys = L2_KEYS[e - 2] ?? '', len = L2_LEN[e] ?? keys.length, sub = L2_SUB[e] ?? 0;
+    const keys = (st.uk ? L2_KEYS_UK : L2_KEYS)[e - 2] ?? '', len = (st.uk ? L2_LEN_UK : L2_LEN)[e] ?? keys.length, sub = (st.uk ? L2_SUB_UK : L2_SUB)[e] ?? 0;
     if (w.flags[2] === 1) return this.zombieDrill(w, keys, e);
     if (e !== 3 && w.flags[8] !== 1 && w.flags[4] !== 1) {
       const total = st.slowest[0]?.c ? 10 : w.flags[3] === 1 ? sub : e === 1 && len === 0x23 ? 0x1b : len;
@@ -1421,7 +1444,7 @@ export class Lesson implements GameObject {
     for (const s of st.slowest) {
       if (s.c === prev) break;
       const r = Math.min(Math.trunc(s.t / 0x1e), RATING_COUNT - 1);
-      open(w, glyph(pe, String.fromCharCode(s.c)), x, 208, this.t);
+      open(w, glyph(st, pe, String.fromCharCode(s.c)), x, 208, this.t);
       open(w, pe.i16(0x0058d074 + r * 2), x, 247, this.t);
       prev = s.c;
       x += 0x40;
@@ -1931,7 +1954,7 @@ export class Figure implements GameObject {
     }
     rig.counter++;
     rig.pose(this.place);
-    this.items = [...rig.draw()];
+    this.items = [...rig.draw(), ...rig.shadow(this.place.pos)];
   }
 
   draw(): DrawItem[] {

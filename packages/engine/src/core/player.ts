@@ -4,7 +4,7 @@
  * Lives are DAT_00a143c6 + p·0x208, set at the start from the options' life setting (@004f2ba0[DAT_00a3c1e1]:
  * 1 2 3 4 5, default setting 2 → 3 lives). An attack that reaches a player (`FUN_004846d0`, from the zombie's hit
  * FUN_00445590) is ignored during that player's grace time (DAT_00a3b7c8[p]); otherwise: one life less, the rank
- * pending change DAT_00a11d14 −= 2, score −100 (FUN_00484b00 — score not ported), grace 0x5A frames; outside a
+ * pending change DAT_00a11d14 −= 2, (FUN_00484b00 with −100 counts nothing in typing mode), grace 0x5A frames; outside a
  * fight a player keeps at least one life. Every frame (`FUN_00451f20`): the rank update (WordDeck.tick,
  * FUN_00451ff0), then the grace timers count down.
  * Out of lives (the player task `FUN_00483770`): state 4, the continue countdown (`FUN_00483970`): DAT_00a14428
@@ -14,8 +14,8 @@
  * event interpreter `FUN_0044e8b0`) the event script's waits hold.
  * A hit also clears the challenge flag DAT_0087b95c (a running challenge fails). Hits count during the continue
  * countdown too (FUN_00484850 in mode 6: player states 1, 4, 5); lives stay at 0 there (FUN_00483770).
- * Not ported: the hit screen effect (DAT_00a14430), the hit statistics, score, credits, mode 5, the no-damage flag
- * DAT_00a3c22d.
+ * The hit on the screen (DAT_00a14430) is objects/hit-overlay.ts, the shake core/frame.ts. Not used here: the no-damage
+ * flag DAT_00a3c22d (nothing in the game sets it).
  */
 import { clampBossRank } from '../objects/boss-mode.ts';
 import { addPoints, statsOf } from './stats.ts';
