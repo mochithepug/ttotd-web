@@ -203,6 +203,22 @@ export class Renderer {
   private markerVao?: WebGLVertexArrayObject;
   private markerU: Record<string, WebGLUniformLocation | null> = {};
   private markerCount = 0;
+  /**
+   * Values the main program's uniforms already hold, and the GL state draw() last set: each is sent only when it
+   * changes. A frame is ~140 model draws of ~6 meshes, and resending every uniform and state each time came to ~21,000
+   * WebGL calls a frame — cheap on a desktop, but on an old phone the calls themselves were most of the frame time.
+   * Uniforms belong to the program (only draw() sets them); `st` is reset wherever other code changes GL state.
+   */
+  private readonly uVec = new Map<WebGLUniformLocation, Float64Array>();
+  private readonly uNum = new Map<WebGLUniformLocation, number>();
+  private st: { prog?: boolean; depthTest?: boolean; depthFunc?: number; depthMask?: boolean; blend?: boolean; src?: number; dst?: number; cull?: boolean; front?: number; tex?: WebGLTexture | null; sampler?: WebGLSampler; vao?: WebGLVertexArrayObject | null } = {};
+  private readonly pTypes = new Int32Array(8);
+  private readonly pPos = new Float32Array(24);
+  private readonly pDir = new Float32Array(24);
+  private readonly pDiff = new Float32Array(24);
+  private readonly pAtt = new Float32Array(24);
+  private readonly pRange = new Float32Array(8);
+  private readonly fogRange = new Float32Array(2);
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -301,11 +317,13 @@ export class Renderer {
       }
     }
     gl.bindVertexArray(null);
+    this.st.vao = null;
     return {
       meshes,
       dispose: () => {
         bufs.forEach((b) => gl.deleteBuffer(b));
         vaos.forEach((v) => gl.deleteVertexArray(v));
+        this.st.vao = undefined;
       },
     };
   }
@@ -318,7 +336,7 @@ export class Renderer {
     let tex: WebGLTexture | null = null;
     if (t) {
       tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.bindTexture(gl.TEXTURE_2D, (this.st.tex = tex));
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       // Rows uploaded unchanged: v = 0 is the first row, exactly as in the D3D surface.
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.width, t.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, t.rgba);
@@ -354,10 +372,45 @@ export class Renderer {
     return sm;
   }
 
+  /** Whether uniform `l` already holds `v` (recording `v` if not). */
+  private holds(l: WebGLUniformLocation, v: ArrayLike<number>): boolean {
+    let c = this.uVec.get(l);
+    if (c && c.length === v.length) {
+      let i = 0;
+      while (i < v.length && c[i] === v[i]) i++;
+      if (i === v.length) return true;
+    } else this.uVec.set(l, (c = new Float64Array(v.length)));
+    c.set(v);
+    return false;
+  }
+  private setI(n: string, v: number) {
+    const l = this.u[n];
+    if (l && this.uNum.get(l) !== v) this.uNum.set(l, v), this.gl.uniform1i(l, v);
+  }
+  private setF(n: string, v: number) {
+    const l = this.u[n];
+    if (l && this.uNum.get(l) !== v) this.uNum.set(l, v), this.gl.uniform1f(l, v);
+  }
+  private setV(n: string, v: Float32List, f: 'uniform3fv' | 'uniform4fv' | 'uniform2fv' | 'uniform1fv') {
+    const l = this.u[n];
+    if (l && !this.holds(l, v)) this.gl[f](l, v);
+  }
+  private setIV(n: string, v: Int32Array) {
+    const l = this.u[n];
+    if (l && !this.holds(l, v)) this.gl.uniform1iv(l, v);
+  }
+  private setM(n: string, v: Float32List) {
+    const l = this.u[n];
+    if (l && !this.holds(l, v)) this.gl.uniformMatrix4fv(l, false, v);
+  }
+  private depthMask(on: boolean) {
+    if (this.st.depthMask !== on) this.gl.depthMask((this.st.depthMask = on));
+  }
+
   clear(r = 0.15, g = 0.15, b = 0.18) {
     const gl = this.gl;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.depthMask(true);
+    this.depthMask(true);
     gl.clearColor(r, g, b, 1);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -365,20 +418,21 @@ export class Renderer {
 
   /** Draw like the game: opaque meshes first with blending off, then translucent ones blended. */
   draw(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions) {
-    const gl = this.gl;
-    gl.useProgram(this.prog);
-    gl.uniformMatrix4fv(this.u.uWorld!, false, o.world);
-    gl.uniformMatrix4fv(this.u.uView!, false, o.view);
-    gl.uniformMatrix4fv(this.u.uProj!, false, o.proj);
+    const gl = this.gl, st = this.st;
+    if (!st.prog) gl.useProgram(this.prog), gl.activeTexture(gl.TEXTURE0), (st.prog = true);
+    this.setM('uWorld', o.world);
+    this.setM('uView', o.view);
+    this.setM('uProj', o.proj);
     const L = o.lighting ?? DEFAULT_LIGHTING;
-    gl.uniform1i(this.u.uLit!, o.lit ? 1 : 0);
-    gl.uniform3fv(this.u.uAmbientRS!, L.ambient);
-    gl.uniform3fv(this.u.uLd!, L.lightDiffuse);
-    gl.uniform3fv(this.u.uLs!, L.lightSpecular);
-    gl.uniform3fv(this.u.uLa!, L.lightAmbient);
-    gl.uniform3fv(this.u.uToLight!, L.toLight);
+    this.setI('uLit', o.lit ? 1 : 0);
+    this.setV('uAmbientRS', L.ambient, 'uniform3fv');
+    this.setV('uLd', L.lightDiffuse, 'uniform3fv');
+    this.setV('uLs', L.lightSpecular, 'uniform3fv');
+    this.setV('uLa', L.lightAmbient, 'uniform3fv');
+    this.setV('uToLight', L.toLight, 'uniform3fv');
     const P = L.points ?? [];
-    const types = new Int32Array(8), pos = new Float32Array(24), dir = new Float32Array(24), diff = new Float32Array(24), att = new Float32Array(24), range = new Float32Array(8);
+    const { pTypes: types, pPos: pos, pDir: dir, pDiff: diff, pAtt: att, pRange: range } = this;
+    for (const a of [types, pos, dir, diff, att, range]) a.fill(0);
     for (let i = 0; i < Math.min(8, P.length); i++) {
       const q = P[i]!;
       types[i] = q.type;
@@ -388,64 +442,69 @@ export class Renderer {
       att.set(q.att, i * 3);
       range[i] = q.range;
     }
-    gl.uniform1iv(this.u.uPType!, types);
-    gl.uniform3fv(this.u.uPPos!, pos);
-    gl.uniform3fv(this.u.uPDir!, dir);
-    gl.uniform3fv(this.u.uPDiff!, diff);
-    gl.uniform3fv(this.u.uPAtt!, att);
-    gl.uniform1fv(this.u.uPRange!, range);
-    gl.uniform4fv(this.u.uUVX!, o.uvTransform ?? [1, 1, 0, 0]);
-    gl.uniform3fv(this.u.uEye!, o.eye ?? [0, 0, -1000]);
-    gl.uniform2f(this.u.uFogRange!, L.fogStart, L.fogEnd);
-    gl.uniform3fv(this.u.uFogColor!, o.fog ? o.fog.color : [0, 0, 0]);
-    gl.uniform1i(this.u.uTex!, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.enable(gl.DEPTH_TEST);
+    this.setIV('uPType', types);
+    this.setV('uPPos', pos, 'uniform3fv');
+    this.setV('uPDir', dir, 'uniform3fv');
+    this.setV('uPDiff', diff, 'uniform3fv');
+    this.setV('uPAtt', att, 'uniform3fv');
+    this.setV('uPRange', range, 'uniform1fv');
+    this.setV('uUVX', o.uvTransform ?? [1, 1, 0, 0], 'uniform4fv');
+    this.setV('uEye', o.eye ?? [0, 0, -1000], 'uniform3fv');
+    this.fogRange[0] = L.fogStart;
+    this.fogRange[1] = L.fogEnd;
+    this.setV('uFogRange', this.fogRange, 'uniform2fv');
+    this.setV('uFogColor', o.fog ? o.fog.color : [0, 0, 0], 'uniform3fv');
+    this.setI('uTex', 0);
+    this.setI('uNormalize', o.normalizeNormals ? 1 : 0);
+    if (!st.depthTest) gl.enable(gl.DEPTH_TEST), (st.depthTest = true);
     const passes = o.pass === 'opaque' ? [true] : o.pass === 'translucent' ? [false] : [true, false];
     for (const pass of passes) {
-      if (pass) gl.disable(gl.BLEND);
-      else gl.enable(gl.BLEND);
       for (const m of model.meshes) {
         const faded = o.alphaScale !== undefined;
         if (m.state.opaque !== pass && !(faded && !pass)) continue;
         const s = m.state;
-        gl.depthFunc(0x200 + s.zFunc - 1); // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
-        gl.depthMask(s.zWrite && !faded);
+        if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
+        const zf = 0x200 + s.zFunc - 1; // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
+        if (st.depthFunc !== zf) gl.depthFunc((st.depthFunc = zf));
+        this.depthMask(s.zWrite && !faded);
         if (!pass) {
-          if (faded && s.opaque) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-          else gl.blendFunc(glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend));
+          const [src, dst] = faded && s.opaque ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
+          if (st.src !== src || st.dst !== dst) gl.blendFunc((st.src = src), (st.dst = dst));
         }
         const tex = textures && m.texture >= 0 ? this.texture(textures, m.texture) : null;
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.bindSampler(0, this.sampler(s));
-        gl.uniform1i(this.u.uHasTex!, tex ? 1 : 0);
-        gl.uniform1i(this.u.uAlphaSelect!, s.alphaOp === 2 ? 1 : 0);
-        gl.uniform1i(this.u.uAlphaTest!, s.alphaTest ? 1 : 0);
-        gl.uniform3fv(this.u.uColor!, o.colorOverride ?? m.color);
-        gl.uniform1f(this.u.uAlpha!, m.alpha * (o.alphaScale ?? 1));
-        gl.uniform1f(this.u.uAmbientScale!, m.ambientScale);
-        gl.uniform1i(this.u.uNormalize!, o.normalizeNormals ? 1 : 0);
-        gl.uniform3fv(this.u.uSpecular!, m.specular);
-        gl.uniform1f(this.u.uPower!, m.power);
-        gl.uniform1i(this.u.uFog!, o.fog && s.fogEnable ? 1 : 0);
+        if (st.tex !== tex) gl.bindTexture(gl.TEXTURE_2D, (st.tex = tex));
+        const sm = this.sampler(s);
+        if (st.sampler !== sm) gl.bindSampler(0, (st.sampler = sm));
+        this.setI('uHasTex', tex ? 1 : 0);
+        this.setI('uAlphaSelect', s.alphaOp === 2 ? 1 : 0);
+        this.setI('uAlphaTest', s.alphaTest ? 1 : 0);
+        this.setV('uColor', o.colorOverride ?? m.color, 'uniform3fv');
+        this.setF('uAlpha', m.alpha * (o.alphaScale ?? 1));
+        this.setF('uAmbientScale', m.ambientScale);
+        this.setV('uSpecular', m.specular, 'uniform3fv');
+        this.setF('uPower', m.power);
+        this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
         for (const p of m.prims) {
-          if (!o.culling || p.cull === Cull.NONE) gl.disable(gl.CULL_FACE);
-          else {
+          const cull = !!o.culling && p.cull !== Cull.NONE;
+          if (st.cull !== cull) {
+            st.cull = cull;
+            if (cull) gl.enable(gl.CULL_FACE), gl.cullFace(gl.BACK);
+            else gl.disable(gl.CULL_FACE);
+          }
+          if (cull) {
             // D3DCULL_CCW keeps triangles that are clockwise in D3D screen space. Verified against the
             // exact game pipeline (game view + fixed z-flip view matrix, M7b): that corresponds to GL
             // front = CW, cull BACK (and D3DCULL_CW to front = CCW).
-            gl.enable(gl.CULL_FACE);
-            gl.cullFace(gl.BACK);
-            gl.frontFace(p.cull === Cull.CCW ? gl.CW : gl.CCW);
+            const front = p.cull === Cull.CCW ? gl.CW : gl.CCW;
+            if (st.front !== front) gl.frontFace((st.front = front));
           }
-          gl.uniform1i(this.u.uFlat!, p.smooth ? 0 : 1);
-          gl.bindVertexArray(p.vao);
+          this.setI('uFlat', p.smooth ? 0 : 1);
+          if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
           gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
         }
       }
     }
-    gl.bindVertexArray(null);
-    gl.depthMask(true);
+    this.depthMask(true);
   }
 
   private initMarkers() {
@@ -505,6 +564,7 @@ export class Renderer {
       gl.drawArrays(gl.TRIANGLES, 0, this.markerCount);
     }
     gl.bindVertexArray(null);
+    this.st = {}; // its program and state: draw() sets everything again
   }
 
   /** Project a 3D world point to canvas pixel coordinates (or undefined if behind the camera). */
