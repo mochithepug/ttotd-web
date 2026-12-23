@@ -573,6 +573,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   if (my !== token) return;
   const deck = new WordDeck(a.pe, (name) => wordFiles.get(name), rng, stage - 1);
   world.words = deck;
+  if (!scene && arcade?.rank) deck.putRank(arcade.rank);
   let note = '';
   // the demo (FUN_00411820 → FUN_0044e9c0) starts its block as it is: nothing of the blocks before
   if (block > 0 && !scene?.demo && stage !== LESSON_STAGE && stage !== DRILL_STAGE && !(bossRun && !scene) && !player.prime(block).length) {
@@ -2172,6 +2173,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
   if (ar?.result) {
     const r = ar.result;
     ar.result = undefined;
+    ar.rank = g.world.words?.keepRank();
     if (r.kind === 'story') void startGame(assets!.fs, r.stage + 1);
     else if (r.kind === 'training') void startGame(assets!.fs, TRAINING_STAGE);
     else endGame();
@@ -2198,6 +2200,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
       }
     }
     arcade.lives = g.world.players?.[0]?.lives ?? arcade.lives;
+    arcade.rank = g.world.words?.keepRank();
     const p2 = g.world.players?.[1];
     // (out at the clear → their seat is free in the next chapter)
     if (p2) arcade.player2 = { lives: p2.lives, state: p2.state === 'continue' || p2.state === 'over' ? 'waiting' : p2.state };

@@ -17,7 +17,10 @@
  *     enemies −1, the task ends.
  * The timer and the "remaining" count (FUN_00496a80) are shown in typing modes — here through `w.challengeHud`.
  * The clear (3) gives a bonus item at its frame 0x3c (objects/items.ts challengeBonus: FUN_00467570 / FUN_00454a90).
- * Not ported: the other stages' special picks (Stage 2's with its sound 0x2116a9, FUN_00496d60).
+ * The stages' own rules (FUN_00496d60, by DAT_00a10c08 / DAT_00a11874): Stage 2 block 3 — sound 0x2116a9 with its first
+ * skeleton-0xb zombie (flag 0x1f); Stage 4 blocks 1 / 4 — nothing new while more than three enemies are up (this task
+ * is one); Stage 6 block 3 — the two records by turns, the second first. A new one also needs a free word slot
+ * (FUN_00497190). Not ported, no block has them: the kind with no delay (all at once), Stage 4's blocks 0 / 3.
  */
 import { playerCount, playersIn, setTypingFlags, typingFlagsOf } from '../core/two-players.ts';
 import type { SpawnRecord } from '@ttotd/formats';
@@ -41,6 +44,8 @@ export class Challenge implements GameObject {
   private t: number;
   private spawned = 0;
   private wait = 0;
+  /** +0xa0: whose turn it is. */
+  private turn = 0;
   private readonly spec: ChallengeSpec;
   private readonly onEnd: () => void;
 
@@ -64,14 +69,19 @@ export class Challenge implements GameObject {
       this.t = 0;
       this.end(w, 2);
     } else if (this.state === 0) {
-      this.t++;
-      if (this.t === this.delay) {
+      if (w.stage === 4 && (w.block === 1 || w.block === 4) && w.enemies > 3) this.t = this.delay - 2;
+      if ((w.freeBoxSlots?.() ?? 1) > 0 && ++this.t === this.delay) {
         if (w.attackers < s.maxAlive) {
           this.t = 0;
           const rank = w.words?.effectiveRank ?? 0;
           this.delay = [90, 70, 50, 30][Math.trunc(rank / 4)] ?? 30;
-          const slot = s.slots[w.rand() % 10] ?? 0;
+          let slot = s.slots[w.rand() % 10] ?? 0;
+          if (w.stage === 6 && w.block === 3) slot = s.slots[(++this.turn & 1) * 5] ?? 0;
           const rec = s.records[slot];
+          if (w.stage === 2 && w.block === 3 && rec?.skeleton === 0xb && !w.flags[0x1f]) {
+            w.flags[0x1f] = 1;
+            w.sound?.(0x2116a9);
+          }
           if (rec) w.spawn?.(rec);
           if (s.count !== 0) {
             this.spawned++;

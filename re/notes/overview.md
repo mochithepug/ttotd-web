@@ -934,7 +934,8 @@ Every spawn in st1evtbl.bin (ops 0x03 / 0x09 / 0x0A / 0x0B / 0x0C), by type — 
   DAT_00a118d0 and the grace timers down): player-count change × 4; every 0x708 timer frames +1, **+2 with ≥ 4
   lives** (1P: DAT_00a143c6; 2P: sum ≥ 6); + DAT_00a11d14 (then 0); clamp 0–15; dropped → timer 0.
 - Start (FUN_00409f70): rank = @004f43cc[DAT_00a3b99c] + 4 × DAT_00a3b840; timer 1. DAT_00a3b99c = the stage's clear
-  count DAT_00a118b0[stage] (saved, +1 per clear at that level, capped at 4; FUN_0040a030); @004f43cc = −3 −1 1 4 8.
+  … that is Boss mode only (its level, FUN_004090a0); a game (FUN_004515a0 → FUN_00451fc0) starts at @004f43cc[2] = 1, and the
+  rank then stays from chapter to chapter (FUN_00451ac0 goes back to state 1, past the set-up).
   Fresh save, one player → 1 (the port's start).
 - The rank only matters when words are set up (event op 0x61 → FUN_004b1510 → FUN_004b16b0), so a hit makes the
   words of the next set-up easier, not the ones on screen.

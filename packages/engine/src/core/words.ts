@@ -12,7 +12,8 @@
  *                         the pending change DAT_00a11d14 (−2 per hit, core/player.ts); 0–15; when it drops the
  *                         0x708 timer restarts; read capped at 12 in Stage 1.
  * Item word lists (DAT_00a3bac0 & 4 / 8) are applied by WordBoxes.applySetup (objects/items.ts).
- * Not ported: the starting rank from the save's clear count (DAT_00a118b0[stage] → @004f43cc).
+ * A game starts at rank 1 (FUN_00451fc0, @004f43cc[2]) and keeps it from chapter to chapter (`keepRank`); Boss mode by its
+ * level (FUN_00423250).
  */
 import { charsetToAscii, readBuiltinWords, readWordLevelTables, wordFileName, wordLevel, type PeImage, type WordEntry } from '@ttotd/formats';
 import type { CrtRand } from './rand.ts';
@@ -20,6 +21,14 @@ import type { CrtRand } from './rand.ts';
 export interface PickedWord {
   entry: WordEntry;
   category: number;
+}
+
+/** The rank DAT_00a3b856, its timer DAT_00a3b43c, the change to come DAT_00a11d14 and the player count DAT_00a3b842. */
+export interface RankState {
+  rank: number;
+  timer: number;
+  pending: number;
+  count: number;
 }
 
 /** First key of a word (FUN_00402120 for the English charset: the first character, upper-cased). */
@@ -102,6 +111,14 @@ export class WordDeck {
   private rankTimer = 1;
   /** The level of the current word set-up (0: the built-in two-letter words) — for the debug line. */
   level = 0;
+
+  /** What goes on into the next chapter: FUN_004515a0 sets the rank once a game, FUN_00451ac0 (a chapter's end) leaves it. */
+  keepRank(): RankState {
+    return { rank: this.rank, timer: this.rankTimer, pending: this.rankPending, count: this.lastCount };
+  }
+  putRank(s: RankState) {
+    [this.rank, this.rankTimer, this.rankPending, this.lastCount] = [s.rank, s.timer, s.pending, s.count];
+  }
 
   adjustRank(delta: number) {
     this.rankPending += delta;

@@ -6,6 +6,7 @@ import { HitOverlay } from '../src/objects/hit-overlay.ts';
 import { hurtPlayer } from '../src/core/player.ts';
 import { CharacterRig } from '../src/core/rig.ts';
 import { Zombie } from '../src/objects/t30-zombie.ts';
+import { Challenge } from '../src/objects/challenge.ts';
 import { loadScene } from './scene.ts';
 
 const DIR = process.env.TTOTD_DIR ?? '';
@@ -159,5 +160,34 @@ run('small gaps', () => {
     expect(killed).toBe(true);
     expect(waited.size).toBe(1);
     expect(seen.every((l) => l.includes(1))).toBe(true);
+  });
+
+  it("Stage 6 block 3's challenge sends its two kinds by turns, the second first; Stage 4's waits while more than three are up", () => {
+    const rec = (hp: number) => ({ type: 0x30, param: 0, hp, kind: 0, skeleton: 1, source: 'stage' as const });
+    const play = (stage: number, block: number, enemies: number) => {
+      const s = loadScene(DIR, 1, 1, Infinity, true), sent: number[] = [];
+      const w = Object.assign(Object.create(s.world), { stage, block, enemies, attackers: 0, freeBoxSlots: () => 14, spawn: (r: { hp: number }) => void sent.push(r.hp) });
+      const c = new Challenge({ time: -1, delay: 10, maxAlive: 2, count: 0, records: [rec(1), rec(2)], slots: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1] }, w, () => {});
+      w.enemies = enemies;
+      for (let f = 0; f < 600; f++) c.update(w);
+      return sent;
+    };
+    expect(play(6, 3, 1).slice(0, 6)).toEqual([2, 1, 2, 1, 2, 1]);
+    expect(play(4, 1, 4)).toEqual([]);
+    expect(play(4, 1, 3).length).toBeGreaterThan(3);
+  });
+
+  it('the word rank, its timer and the change to come go on into the next chapter', () => {
+    const a = loadScene(DIR, 1, 1, Infinity, true).world.words!, b = loadScene(DIR, 2, 0, Infinity, true).world.words!, c = loadScene(DIR, 2, 0, Infinity, true).world.words!;
+    expect([a.rank, b.rank]).toEqual([1, 1]);
+    for (let f = 0; f < 0x708 * 5 + 100; f++) a.tick(5);
+    expect(a.rank).toBe(11);
+    a.adjustRank(-2);
+    b.putRank(a.keepRank());
+    c.putRank(a.keepRank());
+    for (let f = 0; f < 0x708; f++) for (const d of [a, b]) d.tick(3);
+    c.tick(3);
+    expect(c.rank).toBe(9);
+    expect(b.rank).toBe(a.rank);
   });
 });

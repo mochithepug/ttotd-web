@@ -255,6 +255,8 @@ export interface ArcadeSelect {
   lives?: number;
   /** Player 2's lives and state (two players), kept the same way. */
   player2?: { lives: number; state?: import('../core/player.ts').PlayerStatus['state'] };
+  /** The word rank (DAT_00a3b856) as the last chapter left it. */
+  rank?: import('../core/words.ts').RankState;
   /** DAT_00a3b820: the continues left in the run (core/object.ts World.credits). */
   credits?: { left: number };
   /** The run's statistics across its chapters (core/stats.ts; FUN_00483e50 clears them at the run's start). */

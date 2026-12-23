@@ -299,7 +299,7 @@ export class EventPlayer {
   /**
    * Debug start part-way through a stage: a route of blocks from block 0 to `block` (following the block rules;
    * a branch's other targets are tried too), and the lasting state those blocks would leave — stage area, sky,
-   * light (fades finished), word set-up, approach bands — without running them; the route choice is the one taken
+   * light (fades finished), word set-up, approach bands — without running them; the log names the route taken
    * at the last branch on the way. Returns that route (empty: `block` cannot be reached). Then call `start(block)`.
    */
   prime(block: number): number[] {
@@ -384,7 +384,7 @@ export class EventPlayer {
         }
       }
     this.carried = carried;
-    this.opts.choice = choice;
+    this.opts.choice = 0; // (FUN_0044ec10: back to 0 as the block starts)
     this.log = [];
     this.add('flow', `primed from blocks ${route.join(' → ')} (route ${choice})${carried.length ? `; ${carried.length} props of block ${last} carried over` : ''}`);
     return route;
