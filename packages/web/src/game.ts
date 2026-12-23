@@ -449,6 +449,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     arcade: scene ? undefined : arcade,
     lesson: stage === LESSON_STAGE ? lessonState() : undefined,
     drill: stage === DRILL_STAGE ? drillState() : undefined,
+    heldKeys,
     voiceBusy: () => gameSound?.voiceBusy() ?? false,
     camPath: -1,
     camTime: 0,
@@ -3093,8 +3094,16 @@ function setStatus(text: string) {
 
 // the browser lets sound play only after a key press or click on the page
 window.addEventListener('pointerdown', unlockAudio);
+/** Left / Right held down on a real keyboard (Drill mode's strip goes on by itself; the touch keys have no key-up). */
+const heldKeys = { left: false, right: false };
+const holdKey = (e: KeyboardEvent, down: boolean) => {
+  if (e.isTrusted && e.key === 'ArrowLeft') heldKeys.left = down;
+  else if (e.isTrusted && e.key === 'ArrowRight') heldKeys.right = down;
+};
+window.addEventListener('blur', () => (heldKeys.left = heldKeys.right = false));
 // Tutorial mode: Shift let go
 window.addEventListener('keyup', (e) => {
+  holdKey(e, false);
   const les = game?.world.lesson;
   if (!les) return;
   if (e.code === 'ShiftLeft') les.shiftL = false;
@@ -3231,6 +3240,7 @@ window.addEventListener('orientationchange', () => setTimeout(() => (updateMobil
 
 window.addEventListener('keydown', (e) => {
   unlockAudio();
+  holdKey(e, true);
   if ($('game').hidden) return;
   // Network play: once the other side has stopped responding, Esc leaves the session — the lockstep would otherwise
   // wait for inputs that never arrive and the game would sit frozen (a silent drop sends no 'bye').

@@ -23,7 +23,7 @@ import { collectTargets, resolveShot } from './shot.ts';
 import { collectPushList } from './push.ts';
 import { createObject } from '../registry.ts';
 import { TrainingTask } from '../objects/training.ts';
-import { Panel } from '../objects/lesson.ts';
+import { HingedPanel, Panel } from '../objects/lesson.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
 export interface FrameObject {
@@ -415,7 +415,10 @@ export class FrameStepper {
     }
     for (; this.spawned < p.spawns.length; this.spawned++) this.add(p.spawns[this.spawned]!);
     // op 0x72: the tutorial's panels
-    for (; this.paneled < p.panels.length; this.paneled++) if (ls) this.objects.push({ obj: new Panel(p.panels[this.paneled]!, ls, w), type: -1 });
+    for (; this.paneled < p.panels.length; this.paneled++) {
+      const q = p.panels[this.paneled]!;
+      if (ls) this.objects.push({ obj: q.id === 0 && !q.kept ? new HingedPanel(q, w) : new Panel(q, ls, w), type: -1 });
+    }
     w.skippable = p.skippable;
     // op 0x69 [0, 1]: Training mode's task (FUN_004a4330)
     if (p.training.seq !== this.trainingSeq) {

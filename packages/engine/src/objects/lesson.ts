@@ -26,7 +26,7 @@
  * top-left, 9 left and middle, 0x17 right-aligned and flipped) — all of them behind the 3D (z 1…300).
  *
  * Lesson 4 (block 5) ends in `FUN_0049d7f0`'s menu; FREE (block 7) starts at its settings (`FUN_0049b8a0`) and runs the
- * zombie words drill (`FUN_0049a140`). Not ported yet: the hands panel (op 0x72 sprite 0), held-key timing
+ * zombie words drill (`FUN_0049a140`). Not ported yet: held-key timing
  * (the port has no key-up state: a prompt ends 11 frames after its key), the Japanese keyboard tables.
  */
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type LessonPanel, type PeImage, type SpawnRecord } from '@ttotd/formats';
@@ -1812,6 +1812,46 @@ export class Hands implements GameObject {
     const m = scaleLocal(rotateYLocal(rotateXLocal(translateLocal(identity(), f32(0.06), f32(2.44), f32(-35.876)), 0xdec0), 0x8240), f32(0.8), f32(0.8), f32(0.8));
     this.items = [{ model: 0x1b9e, world: m, alpha: a }, { model: 0x1b9f, world: m, alpha: a }];
     if (w.flags[6] === 1 || !ready(this.st)) {
+      w.enemies--;
+      this.dead = true;
+      this.items = [];
+    }
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/**
+ * FUN_0049e9a0: op 0x72's panel without a sprite (Lesson 4) — tod_les_blaster's model 0x1bc0 comes in from z 180, 3 a
+ * frame, tilted rotX 0xe7a0, S 1.68; its part 0x1bc1 turns open about (0.2027, 2.2032) after 120 frames, 0x100 a frame
+ * up to 0x6800. Counted in DAT_00a39546 until flag 6 (its frames are not used).
+ */
+export class HingedPanel implements GameObject {
+  dead?: boolean;
+  private n = 0;
+  private open = 0;
+  private z: number;
+  private items: DrawItem[] = [];
+  private readonly p: LessonPanel;
+
+  constructor(p: LessonPanel, w: World) {
+    this.p = p;
+    this.z = p.z;
+    w.enemies++;
+  }
+
+  update(w: World) {
+    this.n++;
+    if (this.z > 0) this.z = f32(this.z - 3);
+    if (this.n < 0x78) this.open = 0;
+    else if (this.open < 0x6800) this.open += 0x100;
+    const s = f32(1.68), hy = f32(0.2027), hz = f32(2.2032);
+    const at = (y: number, z: number) => scaleLocal(rotateXLocal(translateLocal(identity(), this.p.x, y, z), 0xe7a0), s, s, s);
+    const lid = translateLocal(rotateXLocal(translateLocal(at(f32(this.p.y - 0.2027), f32(this.z - 2.2032)), 0, hy, hz), this.open), 0, -hy, -hz);
+    this.items = [{ model: 0x1bc1, world: lid }, { model: 0x1bc0, world: at(this.p.y, this.z) }];
+    if (w.flags[6] === 1) {
       w.enemies--;
       this.dead = true;
       this.items = [];

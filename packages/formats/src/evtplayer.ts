@@ -74,7 +74,7 @@ export interface EvtPlayerOptions {
   channelBusy?: (n: number) => boolean;
 }
 
-/** An op 0x72 panel (FUN_0049eb60): {i32 sprite (0 = the hands' model), f32 x, y, z, i32 frames, i32 kept}. */
+/** An op 0x72 panel (FUN_0049eb60): {i32 sprite (0 = a hinged model), f32 x, y, z, i32 frames, i32 kept}. */
 export interface LessonPanel {
   id: number;
   x: number;

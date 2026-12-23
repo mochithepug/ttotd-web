@@ -48,7 +48,6 @@
  * "Final Exam" (block 3, case 3) — 100 kills without a hit; the time.
  * The results: the record (FUN_004a8750), the book (objects/book.ts) turning to the scores and the records with the
  * name entry (FUN_004a8900 / FUN_004a9de0, objects/layout-painter.ts), the worst keys (FUN_00402260) and their practice.
- * Not ported yet: the other drills, holding Left / Right.
  */
 import { invert, rotateYLocal, rotateZLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -70,11 +69,6 @@ const i8 = (pe: PeImage, va: number) => (pe.u8(va) << 24) >> 24;
 export const DRILL_COUNT = 14;
 /** The drill whose card leaves the mode (`FUN_004a6c80`). */
 const EXIT = 13;
-/** Drills this port plays (the others' cards are dimmed and do nothing). */
-export const PORTED_DRILLS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EXIT]);
-/** Port only: the light of a drill not ported yet, as a share of the original's. */
-const UNPORTED_DIM = 0.35;
-
 /** A drill's records (DAT_00a3dfa8 + drill · 0x70): the top 5 {score +0, name +4}, 30 past grades from +0x50 (newest
  * first), the plays +0x6e (at most 99). Saved. */
 export interface DrillRecord {
@@ -264,6 +258,10 @@ export class DrillTask implements GameObject {
     if (w.skeletons[0x39]) this.rig = new CharacterRig(w.skeletons[0x39], 0x39, 0x343, w.motions, w.skins[0x39]);
   }
 
+  /** DAT_00839488 / DAT_0083954f: frames an arrow is held (it repeats from the 60th), and the way it goes on. */
+  private held = 0;
+  private repeat = 0;
+
   private select(w: World) {
     const st = this.st, n = this.strip.length;
     const drill = this.strip[this.cursor]!.drill;
@@ -271,7 +269,12 @@ export class DrillTask implements GameObject {
       w.sound?.(0x10000027);
       this.start = 2;
     } else if (this.start < 5) this.start++;
-    const b = pad(w);
+    let b = pad(w);
+    const h = w.heldKeys;
+    if (!h?.left && !h?.right) this.held = this.repeat = 0;
+    else if (++this.held === 0x3c) [this.held, this.repeat] = [0, h.right ? 0x80 : 0x40];
+    // going on one way, the other arrow does nothing
+    if (this.repeat) b = (b & ~0xc0) | (b & 0x80 || this.repeat === 0x80 ? 0x80 : 0x40);
     if (this.slide === 0) {
       if (b & 0x80) {
         w.sound?.(0xa9);
@@ -292,7 +295,7 @@ export class DrillTask implements GameObject {
     this.strip8fb0(w);
     this.textBox(w);
     const chosen = this.strip[this.cursor]!.drill;
-    if (b & 8 && this.start > 4 && PORTED_DRILLS.has(chosen)) {
+    if (b & 8 && this.start > 4) {
       w.sound?.(0x80000000);
       w.sound?.(0x121a9);
       st.place = this.cursor;
@@ -345,7 +348,7 @@ export class DrillTask implements GameObject {
     for (const e of this.strip) {
       if (e.x + 216 > 740) continue;
       put(w, 0xea9, e.x + 216, 90, 100);
-      const v = PORTED_DRILLS.has(e.drill) ? e.light : f32(e.light * UNPORTED_DIM);
+      const v = e.light;
       if (e.drill < DRILL_COUNT) put(w, this.pe.i32(0x0058e034 + e.drill * 4), e.x + 192, 131, 90, 1, 1, 1, 0, [v, v, v]);
     }
     const s = f32(Math.sin(((w.frame % 0x3c) * 0x444 * Math.PI) / 0x8000) * 0.05 + 1);

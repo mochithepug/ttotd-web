@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PeImage } from '@ttotd/formats';
-import { drillBlock, drillOpen, newDrillState, rankByShots } from '../src/objects/drill.ts';
+import { DrillTask, drillBlock, drillOpen, newDrillState, rankByShots } from '../src/objects/drill.ts';
 import { WordDeck } from '../src/core/words.ts';
 import { CrtRand } from '../src/core/rand.ts';
 import { addKeyTime, newStats, worstKeys } from '../src/core/stats.ts';
@@ -58,6 +58,25 @@ describe('Drill mode (objects/drill.ts)', () => {
     const st = newStats();
     for (const [k, n] of [['B', 30], ['A', 30], [' ', 99], ['c', 5], ['D', 1], ['E', 2], ['F', 40]] as const) addKeyTime(st, k, n);
     expect(worstKeys(st)).toEqual([{ key: 'F', count: 40 }, { key: 'A', count: 30 }, { key: 'B', count: 30 }, { key: 'C', count: 5 }, { key: 'E', count: 2 }]);
+  });
+
+  it.skipIf(!dir)('FUN_004a6830: an arrow held down goes on by itself from its 60th frame, until it is let go', () => {
+    const pe = new PeImage(new Uint8Array(readFileSync(join(dir!, 'Tod_e.exe'))));
+    const st = newDrillState();
+    const heldKeys = { left: false, right: true };
+    let moves = 0;
+    const w = { pe, frame: 0, drill: st, heldKeys, skeletons: [], motions: undefined, skins: [], flags: [], enemies: 0, stats: [newStats()], rand: () => 0, sound: (id: number) => (moves += +(id === 0xa9)) } as unknown as World;
+    const d = new DrillTask({ hp: 0 } as never, w, st);
+    const run = (n: number) => {
+      moves = 0;
+      for (let i = 0; i < n; i++) (w.frame++, (w.sprites2d = []), d.update(w));
+      return moves;
+    };
+    expect(run(59)).toBe(0);
+    expect(run(60)).toBeGreaterThan(4);
+    heldKeys.right = false;
+    run(1);
+    expect(run(60)).toBe(0);
   });
 
   it.skipIf(!dir)('FUN_00498610: the drill book at rest on page 1 — both pages at 0x8000, the contents shown', () => {
