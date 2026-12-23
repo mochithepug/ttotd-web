@@ -139,8 +139,8 @@ export interface World {
   wordPickedFrame: number;
   /** Key typed this frame by player 1 (DAT_00818015, upper-cased as the English matcher does), if any. */
   key?: string;
-  /** Left / Right as they are held down (DAT_00a3ba20's 0x40 / 0x80), kept by the page. */
-  heldKeys?: { left: boolean; right: boolean };
+  /** Left / Right / Up as they are held down (DAT_00a3ba20's 0x40 / 0x80 / 0x10), kept by the page. */
+  heldKeys?: { left: boolean; right: boolean; up?: boolean };
   /** Key typed this frame by player 2 (DAT_00818015 + 0x14: the other PC's, over the network). */
   key2?: string;
   /** Player 2 pressed Enter (Start) this frame. */

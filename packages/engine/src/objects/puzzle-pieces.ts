@@ -17,6 +17,9 @@
  *   step passed, its page (voice 0x20000144): @005e9b2c[step − 1] at (64, 151), 0xe1d at (64, 119), 0xdfa at (210, …);
  *   Enter there sets the step's unlock bits in DAT_00a3e5c8 (6: 0x10, 5: 4, 4: 0x20, 3: 2, 2: 8, 1: 1 — each with those
  *   below) and ends; else it ends.
+ *   Behind it the tiles 0xe83… (FUN_004a8f30).
+ * From the chapter select (`FUN_004a0a20`; Up held and Enter): the front chapter's pieces as they stand, 0xdfa + 1 (2 with all
+ * five); Enter or Esc closes it (0x500a9).
  *   A character (skeleton 0x39, motion 0x343 then 0x345; rig order 1) stands at view (−10, −22, −27) turned z 0xfd80,
  *   y 0x8e88 (FUN_004a0d60 / FUN_004a0dd0), lit by light set 1.
  */
@@ -74,6 +77,8 @@ export class PuzzleScreen implements GameObject {
   private readonly count: number;
   private readonly bits: number;
   private readonly step: number;
+  /** Opened from the chapter select. */
+  private readonly viewing: boolean;
   /** +0x1358 the page, +0x1334 its frames. */
   private page = 0;
   private t = 0;
@@ -81,18 +86,20 @@ export class PuzzleScreen implements GameObject {
   private readonly place: Placement = { pos: [-10, -22, -27], angles: [0, 0x8e88, 0xfd80] };
   private items: DrawItem[] = [];
 
-  constructor(pe: PeImage, w: World, store: PieceStore, r: ChapterResult) {
+  /** `r`: the chapter just cleared (its pieces are awarded), or only the chapter to look at. */
+  constructor(pe: PeImage, w: World, store: PieceStore, r: ChapterResult | { chapter: number }) {
     this.pe = pe;
     this.store = store;
     this.chapter = r.chapter;
     const before = piecesHeld(store);
-    this.bits = awardPieces(pe, store, r);
+    this.viewing = !('value' in r);
+    this.bits = 'value' in r ? awardPieces(pe, store, r) : 0;
     let n = 0;
     for (let k = 0; k < 5; k++) if (this.bits & (1 << k)) n++;
     this.count = n;
     const after = before + n;
     this.step = Math.trunc(after / 5) > Math.trunc(before / 5) ? Math.trunc(after / 5) : 0;
-    store.save();
+    if (!this.viewing) store.save();
     if (n > 0) w.sound?.(0x2000013c);
     const sk = w.skeletons[0x39];
     if (sk) {
@@ -112,6 +119,7 @@ export class PuzzleScreen implements GameObject {
     const s = (w.sprites2d ??= []);
     const put = (id: number, x: number, y: number, z: number, sx = 1, sy = 1, anchor = 5) => s.push({ id, x, y, z: f32(z), sx, sy, alpha: 1, anchor });
     this.t++;
+    for (let i = 0; i < 20; i++) put(0xe83 + i, (i % 5) * 128, Math.trunc(i / 5) * 128, 200, 1, 1, 0);
     // the character (FUN_004a0dd0): 0x343, then 0x345 looping
     const r = this.rig;
     if (r) {
@@ -123,7 +131,14 @@ export class PuzzleScreen implements GameObject {
     }
     put(0xe20 + this.chapter, 63, 47, 10);
     const enter = w.enter;
-    if (this.page === 0) {
+    if (this.viewing) {
+      this.pieces(w, put);
+      this.prompt(put, this.store.pieces[this.chapter] === 0x1f ? 2 : 1);
+      if (enter || w.key === 'Enter' || w.key === 'Escape') {
+        w.sound?.(0x500a9);
+        this.dead = true;
+      }
+    } else if (this.page === 0) {
       this.pieces(w, put);
       this.prompt(put, 3);
       if (enter) this.page = this.step ? 1 : 3;

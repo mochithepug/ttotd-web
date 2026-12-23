@@ -15,18 +15,21 @@
  *     turn the ring (the next / previous chapter, wrapping), Enter on a chapter not cleared confirms (a cleared one:
  *     0x1316a9); three frames later the chapter starts (a cleared choice or the timer's falls to the first chapter not
  *     cleared; Training → stage index 6).
- *   0x6b `FUN_00494370` — nothing in Arcade.
+ *   0x6b `FUN_00494370` — nothing in Arcade. In Original mode: with Up held (0xe1f instead of 0xe1e at (252, 118)) Enter
+ *     shows the front chapter's puzzle pieces (`FUN_004a09d0`, objects/puzzle-pieces.ts); the timer starts again after.
+ * Original mode has no "Mode Select" (FUN_00494430: any mode but 0 goes straight on to Story).
  * Keys (FUN_00453e10's table): Enter 8, Esc 2, left 0x40, right 0x80.
  */
 import { playersIn } from '../core/two-players.ts';
 import type { Mat4 } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { hudModel } from './typing-hud.ts';
+import { PuzzleScreen, type PieceStore } from './puzzle-pieces.ts';
 
 const f32 = Math.fround;
 
 /** Every sprite the select shows. */
-export const SELECT_SPRITES = [0xdbd, 0xbd6, 0xdbe, 0xdc0, 0xdc1, 0xdc2, 0xb9a, 0xe26, 0xb9c, 0xb92, 0xe42, 0xe43, 0xe44, 0xe45, 0xe46, 0xe47, 0xb94, 0xb95, 0xb96, 0xb97, 0xb98, 0xb99];
+export const SELECT_SPRITES = [0xe1e, 0xe1f, 0xdbd, 0xbd6, 0xdbe, 0xdc0, 0xdc1, 0xdc2, 0xb9a, 0xe26, 0xb9c, 0xb92, 0xe42, 0xe43, 0xe44, 0xe45, 0xe46, 0xe47, 0xb94, 0xb95, 0xb96, 0xb97, 0xb98, 0xb99];
 const SEGA = 65536 / 360;
 
 export interface SelectInput {
@@ -34,6 +37,8 @@ export interface SelectInput {
   right?: boolean;
   enter?: boolean;
   esc?: boolean;
+  /** Up, held down. */
+  up?: boolean;
 }
 
 /** A 2D sprite (640 × 480): anchor 0 top-left, 10 centred. */
@@ -76,8 +81,14 @@ export class ChapterSelect {
   /** The seconds shown (FUN_00494730), or undefined. */
   seconds?: number;
 
-  constructor(cleared: number[]) {
+  private readonly original: boolean;
+  /** DAT_008388e4: the pieces of the chapter in front are asked for. */
+  showPieces = false;
+
+  constructor(cleared: number[], original = false) {
     this.cleared = [...cleared];
+    this.original = original;
+    if (original) this.timer = -1;
     // 0x68's set-up: skipped after a clear
     if (this.cleared.includes(1)) this.promptDone = true;
     // 0x69's set-up: the first chapter not cleared in front
@@ -94,6 +105,12 @@ export class ChapterSelect {
       a -= 60;
       if (a < 0) a += 360;
     }
+  }
+
+  /** Back from the pieces (FUN_00495430): the time starts again. */
+  piecesClosed() {
+    this.showPieces = false;
+    this.timer = 0x2d0;
   }
 
   /** One frame. Returns the choice when made. */
@@ -132,7 +149,18 @@ export class ChapterSelect {
       } else this.timer = 0x2d0;
     }
     // FUN_00494890: the ring
-    if (this.ringAlive && this.latch < 0 && this.phase !== 1) this.ring();
+    if (this.ringAlive && this.latch < 0 && this.phase !== 1) {
+      if (this.original) {
+        const ready = this.timer < 0x294 && this.turn === 0 && !!input.up;
+        this.put(ready ? 0xe1f : 0xe1e, 252, 118, 0.1);
+        if (ready && input.enter) {
+          sound(0x3016a9);
+          this.showPieces = true;
+        }
+      }
+      this.ring();
+      if (this.showPieces) return undefined;
+    }
     // FUN_00494ea0: the selector
     if (this.latch > 0) return undefined;
     if (this.latch !== 0) {
@@ -234,12 +262,12 @@ export class ChapterSelect {
 
   /** The sprites, back to front. */
   sprites(): SelectSprite[] {
-    return [...this.items].sort((a, b) => b.z - a.z);
+    return this.showPieces ? [] : [...this.items].sort((a, b) => b.z - a.z);
   }
 
   /** FUN_004add00 with FUN_004ad410: the seconds as the HUD's digits at view (5400 / P, 4920 / P, −30). */
   digitItems(projScale: number, toWorld: (m: Mat4) => Mat4): DrawItem[] {
-    if (this.seconds === undefined) return [];
+    if (this.seconds === undefined || this.showPieces) return [];
     const p = { x: f32(5400 / projScale), y: f32(4920 / projScale), z: -30, s: 1, alpha: 1, sx: 1, sy: 1 };
     const out: DrawItem[] = [];
     if (this.seconds > 9) out.push(hudModel(p, Math.trunc(this.seconds / 10) + 0x1cac, toWorld));
@@ -272,6 +300,8 @@ export interface ArcadeSelect {
   /** The run's statistics across its chapters (core/stats.ts; FUN_00483e50 clears them at the run's start). */
   run?: import('../core/stats.ts').RunStats;
   result?: SelectResult;
+  /** Original mode's puzzle pieces, to look at from the select. */
+  pieces?: PieceStore;
   /** The select on screen, for the 2D layer. */
   live?: ChapterSelect;
 }
@@ -286,21 +316,35 @@ export class SelectTask implements GameObject {
   dead?: boolean;
   private readonly sel: ChapterSelect;
 
+  /** Original mode: the pieces on show over the select. */
+  private pieces?: PuzzleScreen;
+
   constructor(w: World) {
     w.arcade ??= { cleared: newChapters() };
-    this.sel = new ChapterSelect(w.arcade.cleared);
+    this.sel = new ChapterSelect(w.arcade.cleared, w.gameMode === 1);
     w.arcade.live = this.sel;
     w.arcade.result = undefined;
     w.enemies = 1;
   }
 
   update(w: World) {
+    if (this.pieces) {
+      this.pieces.update(w);
+      if (!this.pieces.dead) return;
+      this.pieces = undefined;
+      this.sel.piecesClosed();
+      return;
+    }
     // FUN_00494430 / FUN_00494ea0: the pad of each player in (DAT_00a39540 0 / 2 player 1's, 1 / 2 player 2's)
     const set = w.players && w.players.length > 1 ? playersIn(w) : 0;
     const keys = [set === 0 || set === 2 ? w.key : undefined, set === 1 || set === 2 ? w.key2 : undefined];
     const has = (k: string) => keys.includes(k);
-    const input: SelectInput = { left: has('ArrowLeft'), right: has('ArrowRight'), enter: has('Enter') || (set >= 1 && !!w.enter2), esc: keys[0] === 'Escape' };
+    const input: SelectInput = { left: has('ArrowLeft'), right: has('ArrowRight'), enter: has('Enter') || (set >= 1 && !!w.enter2), esc: keys[0] === 'Escape', up: !!w.heldKeys?.up };
     const r = this.sel.step(input, (id) => w.sound?.(id));
+    if (this.sel.showPieces && w.pe && w.arcade?.pieces) {
+      this.pieces = new PuzzleScreen(w.pe, w, w.arcade.pieces, { chapter: this.sel.stage });
+      return;
+    }
     if (!r) return;
     this.dead = true;
     w.arcade!.live = undefined;

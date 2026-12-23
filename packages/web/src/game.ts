@@ -1212,7 +1212,7 @@ function playerTwoBot(w: World): boolean {
 export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number, mode = 0) {
   // FUN_00411690(FUN_00498500): the run's continues from the Options (Free Play: no limit)
   const c = assets ? gameSettings(assets.assets.pe).continues : 5;
-  arcade = { cleared: newChapters(mode, mode === 1 ? pieceStore().unlocks : 0).map((v, i) => cleared[i] ?? v), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c } };
+  arcade = { cleared: newChapters(mode, mode === 1 ? pieceStore().unlocks : 0).map((v, i) => cleared[i] ?? v), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c }, pieces: mode === 1 ? pieceStore() : undefined };
   // dev: straight into a stage / block of the run (no select)
   if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
@@ -3150,12 +3150,14 @@ function setStatus(text: string) {
 // the browser lets sound play only after a key press or click on the page
 window.addEventListener('pointerdown', unlockAudio);
 /** Left / Right held down on a real keyboard (Drill mode's strip goes on by itself; the touch keys have no key-up). */
-const heldKeys = { left: false, right: false };
+const heldKeys = { left: false, right: false, up: false };
 const holdKey = (e: KeyboardEvent, down: boolean) => {
   if (e.isTrusted && e.key === 'ArrowLeft') heldKeys.left = down;
   else if (e.isTrusted && e.key === 'ArrowRight') heldKeys.right = down;
+  // (the phone's key row cannot be held: a tap on ↑ holds it until the next)
+  else if (e.key === 'ArrowUp') heldKeys.up = e.isTrusted ? down : down ? !heldKeys.up : heldKeys.up;
 };
-window.addEventListener('blur', () => (heldKeys.left = heldKeys.right = false));
+window.addEventListener('blur', () => (heldKeys.left = heldKeys.right = heldKeys.up = false));
 // Tutorial mode: Shift let go
 window.addEventListener('keyup', (e) => {
   holdKey(e, false);
