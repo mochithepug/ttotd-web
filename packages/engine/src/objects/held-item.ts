@@ -83,6 +83,8 @@ export class HeldItem implements GameObject {
   private readonly hitR: number;
   private readonly breakType: number;
   private readonly breakMotion: number;
+  /** @004e5170[kind] +0x1c: the sound when a shot breaks it. */
+  private readonly breakSound: number;
   private breakFrame = 0;
   private breakWorld: Mat4 = identity();
   private items: DrawItem[] = [];
@@ -97,6 +99,7 @@ export class HeldItem implements GameObject {
     this.hitR = pe.f32(e + 8);
     this.breakType = pe.i16(e);
     this.breakMotion = pe.i16(e + 2);
+    this.breakSound = pe.u32(e + 0x1c);
     this.state = i(4);
     this.pos = [f(12), f(16), f(20)];
     this.spin = [i(24), i(28), i(32)];
@@ -136,7 +139,10 @@ export class HeldItem implements GameObject {
     // FUN_0042f970: hit by the player's shot (core/shot.ts) — once let go (no flag 0x100) it breaks
     if (this.flags & 8 && this.state !== 7) {
       this.flags = (this.flags & 0xfffffff1) >>> 0;
-      if (!(this.flags & 0x100)) return this.hitFloor(w, -Infinity);
+      if (!(this.flags & 0x100)) {
+        w.sound?.(this.breakSound); // FUN_0042f970: the kind's sound (@004e5170[kind] +0x1c) as the shot breaks it
+        return this.hitFloor(w, -Infinity);
+      }
     }
     if (this.state === 1) return this.held(w);
     if (this.state === 7) return this.breaking(w);
