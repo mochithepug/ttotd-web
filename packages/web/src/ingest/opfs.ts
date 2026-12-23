@@ -3,8 +3,9 @@
  * machine with the data cached need not pick the folder again. Bring-your-own-data still holds: this is for loading YOUR
  * OWN copy of the game from a location you control, for your own use — not for redistributing SEGA's game data.
  *
- * `?data_url=<zip>` triggers it (see main.ts). The zip is the game folder (the one with Tod_e.exe); its path prefix up
- * to Tod_e.exe is stripped, so any nesting ("data/Tod_e.exe", "TTOTD/Tod_e.exe") works.
+ * `?data_url=<zip>` triggers it (see main.ts). The zip is STREAMED and unpacked entry by entry straight into OPFS — the
+ * whole archive is never held in memory (it is hundreds of MB, more than a mobile browser tab can allocate at once:
+ * "ArrayBuffer allocation failed"). The path prefix up to Tod_e.exe is stripped on read, so any nesting works.
  */
 import { fsFromEntries, type GameFS } from './gamefs.ts';
 
@@ -34,59 +35,62 @@ export async function clearOpfs(): Promise<void> {
   }
 }
 
-// --- minimal zip reader (store + deflate), via the browser's DecompressionStream -----------------------------------
+// --- a forward byte reader over a fetch body (never holds more than a few unconsumed chunks) ------------------------
 
-interface ZipEntry {
-  path: string;
-  method: number;
-  compSize: number;
-  offset: number;
-}
+class ByteReader {
+  private chunks: Uint8Array[] = [];
+  private avail = 0;
+  private done = false;
+  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  /** Bytes consumed so far (for progress). */
+  consumed = 0;
 
-/** Entries from the zip's central directory (the reliable index at the end of the file). */
-function centralDirectory(v: DataView): ZipEntry[] {
-  const len = v.byteLength;
-  let eocd = -1;
-  for (let i = len - 22; i >= Math.max(0, len - 22 - 0x10000); i--) {
-    if (v.getUint32(i, true) === 0x06054b50) {
-      eocd = i;
-      break;
+  constructor(body: ReadableStream<Uint8Array>) {
+    this.reader = body.getReader();
+  }
+
+  private async pull(): Promise<void> {
+    if (this.done) return;
+    const { done, value } = await this.reader.read();
+    if (done) this.done = true;
+    else if (value && value.length) {
+      this.chunks.push(value);
+      this.avail += value.length;
     }
   }
-  if (eocd < 0) throw new Error('not a zip file');
-  const count = v.getUint16(eocd + 10, true);
-  const cdOffset = v.getUint32(eocd + 16, true);
-  if (cdOffset === 0xffffffff || count === 0xffff) throw new Error('ZIP64 archives are not supported — re-zip without ZIP64');
-  const out: ZipEntry[] = [];
-  let p = cdOffset;
-  const dec = new TextDecoder();
-  for (let i = 0; i < count; i++) {
-    if (v.getUint32(p, true) !== 0x02014b50) break;
-    const method = v.getUint16(p + 10, true);
-    const compSize = v.getUint32(p + 20, true);
-    const nameLen = v.getUint16(p + 28, true);
-    const extraLen = v.getUint16(p + 30, true);
-    const commentLen = v.getUint16(p + 32, true);
-    const offset = v.getUint32(p + 42, true);
-    const path = dec.decode(new Uint8Array(v.buffer, v.byteOffset + p + 46, nameLen));
-    p += 46 + nameLen + extraLen + commentLen;
-    if (!path.endsWith('/')) out.push({ path, method, compSize, offset });
+
+  /** Read until at least `n` bytes are buffered; false if the stream ended first. */
+  async ensure(n: number): Promise<boolean> {
+    while (this.avail < n && !this.done) await this.pull();
+    return this.avail >= n;
   }
-  return out;
+
+  /** Consume exactly `n` bytes (call `ensure(n)` first). */
+  take(n: number): Uint8Array {
+    const out = new Uint8Array(n);
+    let got = 0;
+    while (got < n) {
+      const c = this.chunks[0]!;
+      const need = n - got;
+      if (c.length <= need) {
+        out.set(c, got);
+        got += c.length;
+        this.chunks.shift();
+      } else {
+        out.set(c.subarray(0, need), got);
+        this.chunks[0] = c.subarray(need);
+        got += need;
+      }
+    }
+    this.avail -= n;
+    this.consumed += n;
+    return out;
+  }
 }
 
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function entryBytes(v: DataView, e: ZipEntry): Promise<Uint8Array> {
-  if (v.getUint32(e.offset, true) !== 0x04034b50) throw new Error(`bad zip entry: ${e.path}`);
-  const start = e.offset + 30 + v.getUint16(e.offset + 26, true) + v.getUint16(e.offset + 28, true);
-  const comp = new Uint8Array(v.buffer, v.byteOffset + start, e.compSize);
-  if (e.method === 0) return comp.slice();
-  if (e.method === 8) return inflateRaw(comp);
-  throw new Error(`unsupported zip compression (method ${e.method})`);
 }
 
 // --- OPFS write / read ---------------------------------------------------------------------------------------------
@@ -101,9 +105,9 @@ async function writeFile(rel: string, data: Uint8Array): Promise<void> {
   await w.close();
 }
 
-/** A GameFS reading the files cached in OPFS. */
+/** A GameFS reading the files cached in OPFS, with the path prefix up to Tod_e.exe stripped (the game root). */
 export async function fsFromOpfs(): Promise<GameFS> {
-  const entries: { path: string; size: number; open: () => Promise<File> }[] = [];
+  const all: { path: string; getFile: () => Promise<File> }[] = [];
   async function walk(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
     for await (const h of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
       if (h.name === MARKER) continue;
@@ -111,66 +115,87 @@ export async function fsFromOpfs(): Promise<GameFS> {
       if (h.kind === 'directory') await walk(h as FileSystemDirectoryHandle, path + '/');
       else {
         const fh = h as FileSystemFileHandle;
-        entries.push({ path, size: (await fh.getFile()).size, open: () => fh.getFile() });
+        all.push({ path, getFile: () => fh.getFile() });
       }
     }
   }
   await walk(await dataDir(), '');
+  const exe = all.find((e) => /(^|\/)tod_e\.exe$/i.test(e.path));
+  const prefix = exe ? exe.path.slice(0, exe.path.toLowerCase().lastIndexOf('tod_e.exe')) : '';
+  const pl = prefix.toLowerCase();
+  const entries: { path: string; size: number; open: () => Promise<File> }[] = [];
+  for (const e of all) {
+    if (!e.path.toLowerCase().startsWith(pl)) continue;
+    const rel = e.path.slice(prefix.length);
+    if (!rel) continue;
+    entries.push({ path: rel, size: (await e.getFile()).size, open: e.getFile });
+  }
   return fsFromEntries('TTOTD (downloaded)', entries);
 }
 
 // --- orchestration -------------------------------------------------------------------------------------------------
 
-async function download(url: string, onProgress: (msg: string) => void): Promise<ArrayBuffer> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  if (!res.body) return res.arrayBuffer();
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    const mb = (got / 1048576).toFixed(0);
-    onProgress(total ? `Downloading game data… ${Math.round((got / total) * 100)}% (${mb} MB)` : `Downloading game data… ${mb} MB`);
-  }
-  const buf = new Uint8Array(got);
-  let at = 0;
-  for (const c of chunks) {
-    buf.set(c, at);
-    at += c.length;
-  }
-  return buf.buffer;
-}
+const LOCAL_HEADER = 0x04034b50;
 
 /**
- * The game from `?data_url=<zip>`: the cached copy in OPFS if present, else download, unzip into OPFS, and load that.
+ * The game from `?data_url=<zip>`: the cached copy in OPFS if present, else stream the zip into OPFS and load that.
  * `onProgress` reports the stage for the play screen.
  */
 export async function loadFromDataUrl(url: string, onProgress: (msg: string) => void): Promise<GameFS> {
+  // OPFS (and crypto.subtle) need a secure context: https, or http on localhost / 127.0.0.1. A plain http LAN address
+  // (http://192.168.x.x) has neither, so fail before downloading the whole archive for nothing.
+  if (!window.isSecureContext || typeof navigator.storage?.getDirectory !== 'function') {
+    throw new Error('open this page over https (or http://localhost) — a plain http:// address has no OPFS storage to cache the game in');
+  }
   if (await opfsReady()) {
     onProgress('Loading cached game data…');
     return fsFromOpfs();
   }
-  const buf = await download(url, onProgress);
-  onProgress('Unpacking game data…');
-  const v = new DataView(buf);
-  const entries = centralDirectory(v);
-  const exe = entries.find((e) => /(^|\/)tod_e\.exe$/i.test(e.path));
-  if (!exe) throw new Error('that zip has no Tod_e.exe — it must be the game folder zipped up');
-  const prefix = exe.path.slice(0, exe.path.toLowerCase().lastIndexOf('tod_e.exe'));
-  const pl = prefix.toLowerCase();
+
+  onProgress('Downloading game data…');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
+  if (!res.body) throw new Error('this browser cannot stream the download');
+  const total = Number(res.headers.get('content-length')) || 0;
+
   await clearOpfs(); // a fresh, complete write (no leftovers from a half-done one)
-  const theirs = entries.filter((e) => e.path.toLowerCase().startsWith(pl));
-  let done = 0;
-  for (const e of theirs) {
-    const rel = e.path.slice(prefix.length);
-    if (rel) await writeFile(rel, await entryBytes(v, e));
-    if (++done % 25 === 0 || done === theirs.length) onProgress(`Unpacking game data… ${done}/${theirs.length} files`);
+  const z = new ByteReader(res.body);
+  const td = new TextDecoder();
+  let files = 0;
+  let sawExe = false;
+  for (;;) {
+    if (!(await z.ensure(4))) break;
+    if (new DataView(z.take(4).buffer).getUint32(0, true) !== LOCAL_HEADER) break; // central directory / EOCD: entries done
+    if (!(await z.ensure(26))) throw new Error('the zip is truncated');
+    const h = new DataView(z.take(26).buffer);
+    const flags = h.getUint16(2, true);
+    const method = h.getUint16(4, true);
+    const compSize = h.getUint32(14, true);
+    const nameLen = h.getUint16(22, true);
+    const extraLen = h.getUint16(24, true);
+    if (flags & 0x08) throw new Error('this zip uses streaming data descriptors — re-create it with the `zip` command, not Finder’s Compress');
+    if (compSize === 0xffffffff) throw new Error('ZIP64 archives are not supported — re-zip without ZIP64');
+    await z.ensure(nameLen);
+    const name = td.decode(z.take(nameLen));
+    if (extraLen) {
+      await z.ensure(extraLen);
+      z.take(extraLen);
+    }
+    if (compSize) {
+      await z.ensure(compSize);
+      const comp = z.take(compSize);
+      if (!name.endsWith('/')) {
+        const data = method === 0 ? comp : method === 8 ? await inflateRaw(comp) : undefined;
+        if (data === undefined) throw new Error(`unsupported zip compression (method ${method}) in ${name}`);
+        await writeFile(name, data);
+        if (/(^|\/)tod_e\.exe$/i.test(name)) sawExe = true;
+        files++;
+        if (files % 25 === 0) onProgress(total ? `Unpacking game data… ${Math.round((z.consumed / total) * 100)}% (${files} files)` : `Unpacking game data… ${files} files`);
+      }
+    }
   }
+  if (!sawExe) throw new Error('that zip has no Tod_e.exe — it must be the game folder zipped up');
+
   await (await (await dataDir(true)).getFileHandle(MARKER, { create: true })).createWritable().then((w) => w.close());
   void navigator.storage.persist?.(); // ask the browser not to evict it
   onProgress('Loading game data…');
