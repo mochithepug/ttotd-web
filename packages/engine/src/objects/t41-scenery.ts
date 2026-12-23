@@ -526,9 +526,28 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
  * 0.01 · sin(rand % 513 + k·0x666), rand % 81 · 0.01, … cos), spins rand % 1025 − 0x200, gravity 0.02722, the default
  * floor + 1 at ×−0.4, scale @005b63fc[set] · 0.01, for 100 frames. Registered while whole at (x, y + 2.5 (set 0) /
  * 8 (0x187a) / 5 (0x183a, 0x1764) / 0, z), radius 5.5. Removed at camera path 0x74 time 0x50 / 0x77 time 10.
- * The shards fly under their own light colour (FUN_004c2b30). Not ported: set 9's extra model, sets 7 / 8 / 11–14 angles
- * beyond the table (only sets 0, 1, 10 are in Stage 1).
+ * The shards fly under their own light colour (FUN_004c2b30). The sets' own yaws and sizes: `paneShape`; set 9's panes
+ * each with a second model (+0x96) at (86.268 / 127.832, −11.476, −232.219). In Stage 2 flag 0x77 removes them, and in
+ * its block 0x10 the shards fall past the floor.
  */
+const PLAIN: Vec3 = [1, 1, 1];
+
+/** FUN_00456a70's switch (and FUN_0045f100's for sets 13 / 14): pane `i` of `set` — angles x y z, scale. */
+function paneShape(pe: PeImage, set: number, i: number): { an: Vec3; size: Vec3 } {
+  const u = (k: number): Vec3 => [f32(k), f32(k), f32(k)];
+  switch (set) {
+    case 6: return { an: [0, i < 3 ? 0x4000 : 0xc000, 0], size: u(1.5) };
+    case 9: return { an: [0, 0, 0], size: u(0.8) };
+    case 11: return { an: [0, pe.i32(0x005b63e0 + i * 4), 0], size: u(pe.f32(0x005b63c4 + i * 4)) };
+    case 12: return { an: [0, pe.i32(0x005b63ec + i * 4), 0], size: u(pe.f32(0x005b63d0 + i * 4)) };
+    case 13: return { an: [0, -0x5660, 0], size: [f32(0.8058), f32(1.282), 1] };
+    case 14: return { an: [-0x13dd, -0x4127, 0x13de], size: [f32(1.1958), f32(0.8459), f32(0.8)] };
+    case 17: case 18: return { an: [0, -0x4000, 0], size: PLAIN };
+    case 19: return { an: [0, i === 0 ? 0x298e : -0x4000, 0], size: PLAIN };
+    default: return { an: [0, 0, 0], size: PLAIN };
+  }
+}
+
 const paneFlags = new WeakMap<object, Uint8Array>();
 
 function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
@@ -539,7 +558,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
   const g = new Scenery();
   const shardScale = f32(pe.u8(0x005b63fc + set) * f32(0.01));
   for (let i = 0; i < n; i++) {
-    let pos: Vec3, an: Vec3 = [0, 0, 0], model: number;
+    let pos: Vec3, { an, size } = paneShape(pe, set, i), model: number;
     if (set === 0) {
       const m = translateLocal(rotateYLocal(translateLocal(identity(), f32(16.473), f32(16.8210), f32(4.7490)), 0x278d), pe.f32(0x005b5eb8 + i * 8), 0, pe.f32(0x005b5ebc + i * 8));
       pos = [m[12]!, m[13]!, m[14]!];
@@ -558,9 +577,19 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
     c.life = lifetime(w, rec.hp);
     c.removeAt.push([0x74, 0x50], [0x77, 10]);
     let broken = false, t = 0;
+    const pane = () => {
+      const parts = [{ model, m: place(pos, an, size) }];
+      if (set === 9) parts.push({ model: model + 0x96, m: place([i === 0 ? f32(86.2678) : f32(127.8322), f32(-11.4758), f32(-232.219)], [0, 0, 0]) });
+      return parts;
+    };
     const shards: { p: Vec3; a: Vec3; v: Vec3; s: Vec3 }[] = [];
     const lift = set === 0 ? 2.5 : model === 0x187a ? 8 : model === 0x183a || model === 0x1764 ? 5 : 0;
     c.react = (w2) => {
+      if (w2.stage === 2 && w2.flags[0x77]) {
+        c.dead = true;
+        c.parts = [];
+        return;
+      }
       if (c.flags & 8 && !broken && (set !== 1 || flags[i] !== 0)) {
         const RAD = (2 * Math.PI) / 65536;
         for (let k = 0, a = 0; a < 0xfff0; k++, a += 0x666) {
@@ -584,7 +613,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
           if (set === 1) flags[i] = 0;
         }
       }
-      c.parts = [{ model, m: place(pos, an) }];
+      c.parts = pane();
       if (broken && t < 100) {
         const floor = f32((w2.defaultFloor ?? 0) + 1);
         shards.forEach((q, k) => {
@@ -593,7 +622,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
             q.p[j] = f32(q.v[j]! + q.p[j]!);
             q.a[j] = ((q.a[j]! + q.s[j]!) << 16) >> 16;
           }
-          if (q.p[1] < floor) {
+          if (q.p[1] < floor && !(w2.stage === 2 && w2.block === 0x10)) {
             q.p[1] = floor;
             q.v[1] = f32(q.v[1] * f32(-0.4));
           }
@@ -602,7 +631,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
         t++;
       }
     };
-    c.parts = [{ model, m: place(pos, an) }];
+    c.parts = pane();
     c.target = { at: [pos[0], f32(pos[1] + lift), pos[2]], radius: 5.5, on: () => !broken };
     g.children.push(c);
   }

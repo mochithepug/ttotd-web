@@ -4,7 +4,8 @@
  *   61  FUN_00457430 → 9 tasks FUN_00464410  standing figures, frame 0 of their motion (799; skeleton 19 0x423, 22
  *                                            0x413), skeletons @005b6dac: four at x 79 + 24i, z −9605, yaw 0x8000, five
  *                                            at x 41 + 24(i − 4), z −9568, yaw 0; y 2510 (2507 for skeletons 25 / 22;
- *                                            19 at z −9608, 22 at −9566.1). Gone at flag 0. (Their own light not ported.)
+ *                                            19 at z −9608, 22 at −9566.1). Gone at flag 0. The characters' light, from the
+ *                                            view's own (1, 0, 0) (FUN_0046d780(0, 0x4000) → FUN_004c2b70).
  *   63  FUN_00462060                         once: at the 12 places @005b6ed8 {group, x, z} (y 2498.7, z − 3) the
  *                                            group's box is broken (FUN_00458220 — its item may come out); then ends.
  *   55  FUN_00457220 → task FUN_0046140a       800 pieces (models 0x19e + i % 48, alpha 0.5) from the record's place:
@@ -17,7 +18,7 @@
  *                                            gone after 141.
  *   62  FUN_00461f20: its flipbooks draw only while DAT_00a12ccc = 2, which nothing sets — nothing; gone at flag 0.
  */
-import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { boxBroken } from './items.ts';
@@ -75,7 +76,9 @@ class StandingFigure implements GameObject {
       return;
     }
     this.rig.pose(this.place);
-    this.items = this.rig.draw();
+    const v = transformDir(rotateYLocal(invert(w.view), 0x4000), [0, 0, 1]);
+    const [pitch, yaw] = lookAngles(v[0]!, v[1]!, v[2]!);
+    this.items = this.rig.draw().map((d) => (d.lightSet === 1 ? { ...d, lightSet: undefined, lightTint: { set: 1 as const, dir: [pitch, yaw] as [number, number] } } : d));
   }
 
   draw(): DrawItem[] {

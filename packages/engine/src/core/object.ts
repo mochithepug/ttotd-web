@@ -36,8 +36,8 @@ export interface DrawItem {
   lightSet?: 1 | 2;
   /** FUN_004af820(intensity, pitch, yaw, r, g, b): its own light for this draw (e.g. a boss's hit flush) — set 0's
    * direction unless `dir` (pitch, yaw) is given; without an intensity only the colour changes (FUN_004c2b30).
-   * `set` 1: over the characters' light (after FUN_004af880). */
-  lightTint?: { intensity?: number; color: [number, number, number]; dir?: [number, number]; set?: 1 };
+   * `set` 1: over the characters' light (after FUN_004af880); without a colour the set's own (FUN_004c2b70 alone). */
+  lightTint?: { intensity?: number; color?: [number, number, number]; dir?: [number, number]; set?: 1 };
   /** FUN_004a38b0: the radar model's vertices pushed out by these five grades (0 best … 4) — the web layer rewrites them. */
   radar?: number[];
   /**

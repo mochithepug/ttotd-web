@@ -7,6 +7,10 @@ import { hurtPlayer } from '../src/core/player.ts';
 import { CharacterRig } from '../src/core/rig.ts';
 import { Zombie } from '../src/objects/t30-zombie.ts';
 import { Challenge } from '../src/objects/challenge.ts';
+import { identity, rotateXLocal, rotateYLocal, transformDir } from '@ttotd/formats';
+import type { DrawItem } from '../src/core/object.ts';
+import { ShotMarks } from '../src/objects/shot-marks.ts';
+import { Scenery } from '../src/objects/t41-scenery.ts';
 import { loadScene } from './scene.ts';
 
 const DIR = process.env.TTOTD_DIR ?? '';
@@ -189,5 +193,56 @@ run('small gaps', () => {
     c.tick(3);
     expect(c.rank).toBe(9);
     expect(b.rank).toBe(a.rank);
+  });
+
+  it('window panes: each set turned and sized as its own, broken by a shot, gone at Stage 2 flag 0x77', () => {
+    const panes = (stage: number, block: number) => {
+      const sc = loadScene(DIR, stage, block, Infinity, false);
+      for (let f = 0; f < 4; f++) sc.step(false);
+      const g = sc.objects.map((o) => o.obj).filter((o) => o instanceof Scenery && o.children.length > 0 && o.children.every((c) => c.target?.radius === 5.5)).at(-1) as Scenery;
+      return { sc, g, size: g.children.map((c) => Math.hypot(...(Array.from(c.parts[0]!.m).slice(0, 3) as number[]))) };
+    };
+    const a = panes(2, 7); // set 6
+    expect(a.size.map((x) => +x.toFixed(3))).toEqual([1.5, 1.5, 1.5, 1.5, 1.5, 1.5]);
+    expect(Math.sign(a.g.children[0]!.parts[0]!.m[2]!)).toBe(-Math.sign(a.g.children[3]!.parts[0]!.m[2]!));
+    const c = a.g.children[0]!, whole = c.parts[0]!.model;
+    c.flags |= 8;
+    a.sc.step(false);
+    expect([c.parts[0]!.model, c.parts.length]).toEqual([whole + 1, 41]);
+    a.sc.world.flags[0x77] = 1;
+    a.sc.step(false);
+    expect(a.g.children.every((x) => x.dead)).toBe(true);
+    expect(new Set(panes(2, 12).size.map((x) => x.toFixed(2))).size).toBe(3); // set 11
+  });
+
+  it("player 2's shots have their own marks; the Stage 5 car its parts; the Stage 6 figures the view's light", () => {
+    const sc = loadScene(DIR, 1, 1, Infinity, false);
+    sc.step(false);
+    const marks = new ShotMarks();
+    const models = () => (marks.update(sc.world), marks.draw().map((d) => d.model));
+    marks.addView([0, 0, -1], 1);
+    expect(models()).toEqual([0x17f, 0xbbb]);
+    marks.addView([0.1, 0, -1]);
+    expect(models()).toEqual([0x175, 0xbad, 0x180, 0xbbc]);
+
+    const b = loadScene(DIR, 5, 2, Infinity, false);
+    let boat: DrawItem[] | undefined;
+    for (let f = 0; f < 2500 && !boat; f++) {
+      b.world.players?.forEach((p) => (p.lives = 5));
+      b.step(false);
+      boat = b.objects.map((o) => o.obj.draw(b.world)).find((d) => d.some((i) => i.model === 0x1e53));
+    }
+    expect(boat!.map((d) => d.model).filter((m) => m < 0x1d71 || m > 0x1d98)).toEqual([0x1e53, 0x8ca, 0x8fc, 0x8fc, 0x1e4f, 0x1e52]);
+
+    const s6 = loadScene(DIR, 6, 2, Infinity, false);
+    let lit: DrawItem[] = [];
+    for (let f = 0; f < 900 && !lit.length; f++) {
+      s6.step(false);
+      lit = s6.objects.flatMap((o) => o.obj.draw(s6.world)).filter((d) => d.lightTint?.set === 1 && !d.lightTint.color);
+    }
+    // seen from the view it is along x: rotY(yaw) · rotX(pitch) · (0, 0, 1), as the light sets are
+    const [pitch, yaw] = lit[0]!.lightTint!.dir!;
+    const v = transformDir(s6.world.view, transformDir(rotateXLocal(rotateYLocal(identity(), yaw), pitch), [0, 0, 1]));
+    expect(v[0]).toBeCloseTo(1, 2);
   });
 });

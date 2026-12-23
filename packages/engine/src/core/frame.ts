@@ -460,7 +460,7 @@ export class FrameStepper {
       const targets = collectTargets(this.objects.map((o) => o.obj), w);
       for (const s of shots) {
         (w.cursors ??= [])[s.player] = { x: s.x, y: s.y };
-        this.marks.add(s.x, s.y, w.projScale);
+        this.marks.add(s.x, s.y, w.projScale, s.player);
         this.lastShot = resolveShot(s, targets, w, (o) => this.boxes.hasWordBox(o));
       }
     }

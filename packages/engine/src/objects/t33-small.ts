@@ -160,7 +160,8 @@ export class Mouse implements GameObject {
  * (the riders get off) at the flag time or with the tail's flag. At the burst time: the effect 0x44 (0x45 for 0x1e53)
  * at the burst place; 20 frames on, the flames 0x1d71 … 0x1d98 there facing the player. While moving, the wakes
  * 0x279 … 0x28e and 0x28f … 0x2a4 at T · R · T(0, 0, 25) · S(0.6, 0.5, 0.7). Drawn T · rotZ · rotY · rotX · S.
- * Not ported: 0x1e53's oars and lamps (another stage's), its collision mesh.
+ * 0x1e53 (Stage 5's car) without wakes, with its parts: the steering wheel 0x8ca, the two axles 0x8fc turning 0x2000 a frame,
+ * 0x1e4f / 0x1e52 at its sides. Not ported: its collision mesh (only the shot would use it).
  */
 export class Boat implements GameObject {
   dead?: boolean;
@@ -173,6 +174,8 @@ export class Boat implements GameObject {
   private burstT = 0;
   private flame = 0x1d71;
   private wake = [0x279, 0x28f];
+  /** +0x1360: the car wheels' turn. */
+  private wheel = 0;
   private items: DrawItem[] = [];
   private readonly t: DataView;
   private readonly model: number;
@@ -236,7 +239,15 @@ export class Boat implements GameObject {
     const m = place(this.pos, this.angles);
     const k = this.scale;
     this.items.push({ model: this.model, world: k === 1 ? m : scaleLocal(m, k, k, k) });
-    if (this.state === 1 && this.model !== 0x1e53) {
+    if (this.model === 0x1e53) {
+      const part = (model: number, x: number, y: number, z: number, turn = 0) => this.items.push({ model, world: rotateXLocal(translateLocal(m, f32(x), f32(y), f32(z)), turn) });
+      this.wheel = (this.wheel + 0x2000) & 0xffff;
+      part(0x8ca, -5.2664, 8.3328, 6.717, -0x2d3a);
+      part(0x8fc, 0, 3.5437, 17.0281, this.wheel);
+      part(0x8fc, 0, 3.5437, -12.384, this.wheel);
+      part(0x1e4f, 10, 6.216, 6.878);
+      part(0x1e52, -10, 6.216, 6.878);
+    } else if (this.state === 1) {
       const wm = scaleLocal(translateLocal(m, 0, 0, 25), f32(0.6), 0.5, f32(0.7));
       for (const [i, lo, hi] of [[0, 0x279, 0x28e], [1, 0x28f, 0x2a4]] as const) {
         this.items.push({ model: this.wake[i]!, world: wm });
