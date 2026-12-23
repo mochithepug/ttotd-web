@@ -636,7 +636,9 @@ Characters have extra **skin models** whose vertices follow two joints, filling 
   (`model_draw` pushes the model with priority DAT_0087a66c & 0xf and depth DAT_0087a6b4 = the largest
   view-space z of its translucent meshes' centres; `model_draw_deferred` qsorts by priority, then far to near,
   `FUN_004c12c0`). Drawing opaque + translucent model by model hides the reflection behind the puddles' depth.
-  Port: `Renderer.draw({ pass })` + `translucentDepth` in the game screen (priority not ported: all 8 so far). Rows 8/10/11 have their own placement (not ported).
+  **Correction (machine code @004c07a9 / @004c0850):** the depth starts at +FLT_MAX and is only raised, so all keys are
+  equal: within a priority the models are drawn as they came, not far to near.
+  Port: `Renderer.draw({ pass })` + `hasTranslucent` in the game screen (priority not ported: all 8 so far). Rows 8/10/11 have their own placement (not ported).
 - Ops 0x1d (DAT_00a3b804), 0x1e (DAT_00a3b438), 0x1f (DAT_00a3e7b4) set other display globals (not traced yet).
 
 ## Zombie behaviours (type 0x30; behaviour table @005a215c[obj +0x1314], state +0x1316)

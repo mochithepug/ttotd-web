@@ -136,7 +136,7 @@ interface GpuMesh {
   ambientScale: number;
   specular: [number, number, number];
   power: number;
-  /** Mesh centre from the file (model space): the exe sorts translucent draws by its view depth. */
+  /** Mesh centre from the file (model space): the exe means to sort translucent draws by its view depth, see hasTranslucent. */
   center: [number, number, number];
   prims: GpuPrim[];
 }
@@ -176,17 +176,13 @@ export interface DrawOptions {
 }
 
 /**
- * Sort key of a model in the exe's deferred pass (model_draw): the largest view-space depth (D3D, +z ahead)
- * of its translucent meshes' centres; −Infinity if it has none. Drawn far to near (FUN_004c12c0).
+ * Whether a model goes into the exe's deferred pass (model_draw). Its sort key DAT_0087a6b4 is meant to be the largest
+ * view depth of the translucent meshes' centres, but it starts at +FLT_MAX (@004c07a9, 0x7f7fffff) and is only ever
+ * raised: every key is equal, and model_draw_deferred draws a group in the order the models came. (Its qsort also moves
+ * one or a few entries among the equals; not ported.)
  */
-export function translucentDepth(model: GpuModel, worldView: Mat4, all = false): number {
-  let d = -Infinity;
-  for (const m of model.meshes) {
-    if (m.state.opaque && !all) continue;
-    const [x, y, z] = m.center;
-    d = Math.max(d, x * worldView[2]! + y * worldView[6]! + z * worldView[10]! + worldView[14]!);
-  }
-  return d;
+export function hasTranslucent(model: GpuModel): boolean {
+  return model.meshes.some((m) => !m.state.opaque);
 }
 
 export class Renderer {
