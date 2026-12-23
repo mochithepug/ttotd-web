@@ -13,7 +13,7 @@
  * distance, then 1). Behaviour 33 `FUN_00448310`: throw a held item — a projectile with its own word box (throwItems).
  * Behaviour 35 (0x23) `FUN_0044a310`: a scripted attack on its civilian (parent, +0x1398) — steps from the record
  * (extra data +4, or +8 when re-entered as the next behaviour, FUN_0044c1c0): {motion, start, repeats, kill frame};
- * on the kill frame the civilian gets the dead flag 0x4000000 (FUN_0044c380: scream); after the last step, or
+ * on the kill frame the civilian gets the dead flag 0x4000000 (FUN_0044c380: its sound); after the last step, or
  * once the civilian is dead, the next behaviour (FUN_0044c080). Not ported: 0x22 / 0x24 / 0x28 / 0x2d, the
  * per-motion flags (0x1ca / 0x1ce / 0x1d2 / 0xb4 …).
  * Typed letters (FUN_004b32f0 → FUN_00442f30): each correct letter hits a body part (FUN_004b3a60) and shows the
@@ -21,7 +21,7 @@
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
  * frame for 120 frames, then gone); the live-enemy count (DAT_00a39546) drops when the death motion ends.
  * One-player rules only. No hit blood (FUN_00411df0 never runs on PC: DAT_005fa150 is never set — re/notes/overview.md,
- * effects pass). Not ported: score, voices, groans and other sounds, kind-6 effects,
+ * effects pass). Voices: zombieVoice (FUN_00437ab0). Not ported: score, some sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
 import { victimPlaying, zombieVictim } from '../core/two-players.ts';
@@ -341,7 +341,7 @@ export class Zombie implements GameObject, WordOwner {
     if (res === 1) {
       // skeleton 10 hit on part 1 → behaviour 0x19 (not in Stage 1)
     } else if (res !== 3) {
-      if (res === 4) return; // FUN_0044d1b0 groan on parts 1 / 9 — sound
+      if (res === 4) return; // FUN_0044d1b0 on parts 1 / 9 — a reaction (not ported)
       if (this.skeleton !== 0x12 && this.skeleton !== 3) return;
     }
     this.flinch(w, part);
@@ -1846,7 +1846,7 @@ export class Zombie implements GameObject, WordOwner {
     const fast = (this.flags >>> 27) & 1;
     const start = w.rand();
     if (set) this.setMotion(set[2 + fast]!, start % w.motions.frames(set[2 + fast]!), 10);
-    w.rand(); // groan chance (FUN_0044d1b0) — sound not ported
+    w.rand(); // FUN_00444520: (rand & 0xff) < 4 with +0x1370 & 0x3000000 → FUN_0044d1b0, a reaction (not ported)
     if (this.band(w) === 1) {
       this.behaviour = 2;
       this.state = 0;
@@ -2440,8 +2440,11 @@ export class Zombie implements GameObject, WordOwner {
       this.loadStep(w, false);
     } else if (this.state === 2) {
       const p = this.parent as { flags?: number } | undefined;
-      // the kill frame counts only when the motion is not blending in (rig +0x37 bit 1); + the scream (FUN_0044c380)
-      if (p && r.frame === this.killFrame && !(r.flags & 1) && !this.parentDead) p.flags = ((p.flags ?? 0) | 0x4000000) >>> 0;
+      // the kill frame counts only when the motion is not blending in (rig +0x37 bit 1); + its sound (FUN_0044c380)
+      if (p && r.frame === this.killFrame && !(r.flags & 1) && !this.parentDead) {
+        p.flags = ((p.flags ?? 0) | 0x4000000) >>> 0;
+        killSound(w, r.motion, this.skeleton);
+      }
       const m = r.motion;
       if ((m === 0x1d2 || m === 0x1ca || m === 0x1ce) && this.parentDead) return this.nextBehaviour();
       if (r.frame === w.motions.frames(m) - 1) {
@@ -2693,6 +2696,17 @@ export function impactFlashes(
     s.frame++;
   }
   return flashes.filter((s) => s.frame <= 0x18);
+}
+
+/**
+ * FUN_0044c380: the sound as a zombie's scripted attack kills its civilian (behaviour 35's kill frame) — by the
+ * zombie's motion (+0x1b8): none for 0x1ca / 0x1ce / 0x1d0 / 0x1d2, 0x1d16a9 for 0x11b / 0x11c / 0x404; else by its
+ * skeleton (+0x1f8): 2 → 0x516a9, 0xd → 0x1b16a9, 0xe / 0x13 / 0x14 → 0x316a9, the others 0x1a16a9.
+ */
+function killSound(w: World, motion: number, skeleton: number) {
+  if (motion === 0x1ca || motion === 0x1ce || motion === 0x1d0 || motion === 0x1d2) return;
+  if (motion === 0x11b || motion === 0x11c || motion === 0x404) return void w.sound?.(0x1d16a9);
+  w.sound?.(skeleton === 2 ? 0x516a9 : skeleton === 0xd ? 0x1b16a9 : skeleton === 0xe || skeleton === 0x13 || skeleton === 0x14 ? 0x316a9 : 0x1a16a9);
 }
 
 /**
