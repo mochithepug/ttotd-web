@@ -129,6 +129,8 @@ async function load(fs: GameFS) {
     // ?play=rankings: the mode select's Rankings (screen 0x11)
     if (params.get('play') === 'rankings') startRankings(fs).catch(showError);
     if (params.get('play') === 'demo') startDemo(fs, Number(params.get('demo') ?? 0) || 0).catch(showError);
+    // ?play=opening[&part=2]
+    if (params.get('play') === 'opening') startOpening(fs, Number(params.get('part') ?? 1)).catch(showError);
     // ?play=ending[&roll=1]: the ending, i.e. the staff roll (Arcade's; 1 Original's) and the final evaluation
     if (params.get('play') === 'ending') startEnding(fs, params.get('roll') === '1' ? 1 : 0).catch(showError);
     // ?play=epilogue[&block=B]: endevtbl.bin's epilogue, which the exe never plays, from block B (3–7 its later parts)

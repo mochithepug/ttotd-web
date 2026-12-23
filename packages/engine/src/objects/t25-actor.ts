@@ -27,6 +27,7 @@ import { anglesXZY } from './t30-zombie.ts';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { muzzleAlpha } from './opening-effects.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -343,15 +344,43 @@ export class Actor implements GameObject {
       this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
     }
     // skeletons 0x21, 0x34, 0x39–0x40 with motion 0x353: model 0x81e at joint 5 from frame 0x30 (T(0.9, −1.4, 0.6) ·
-    // rotZ 0x8000 · rotY 0x1000 · S 0.15); motions 0x375 / 0x386 (props, muzzle flashes) are not in Stage 1's lists
+    // rotZ 0x8000 · rotY 0x1000 · S 0.15)
     const sk = this.skel;
     if ((sk === 0x21 || sk === 0x34 || (sk >= 0x39 && sk <= 0x40)) && this.rig.motion === 0x353 && this.rig.frame >= 0x30 && joints[5]) {
       let m = translateLocal(joints[5].matrix, f32(0.9), f32(-1.4), f32(0.6));
       m = rotateYLocal(rotateZLocal(m, 0x8000), 0x1000);
       this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
     }
+    this.shots(joints);
     this.extras(w);
     if (!this.frozen) this.rig.counter++;
+  }
+
+  /**
+   * LAB_0047ad60's other additions: the muzzle flash 0xe61 at joint 5, three frames a shot (skeletons 0x3b / 0x3c in
+   * motions 0x356 / 0x37e from frame 1; 0x21, 0x34, 0x39 – 0x40 in 0x386 from frames 0x26, 0x40 and 0x58); in motion
+   * 0x375 model 0x112c on its way to the hand, from frame 0x32 in it (joint 8); skeleton 0x3f's model 0x12a8 at joint 1.
+   */
+  private shots(joints: readonly ({ matrix: DrawItem['world'] } | undefined)[]) {
+    const sk = this.skel, m = this.rig.motion, f = this.rig.frame, s = f32(0.1);
+    const flash = (from: number) => {
+      if (f >= from && f < from + 3 && joints[5]) this.items.push({ model: 0xe61, world: joints[5].matrix, alpha: muzzleAlpha(f - from), lightSet: 1 });
+    };
+    if ((sk === 0x3b || sk === 0x3c) && (m === 0x356 || m === 0x37e)) flash(1);
+    if (sk === 0x3f && joints[1]) this.items.push({ model: 0x12a8, world: joints[1].matrix, lightSet: 1 });
+    if (!(sk === 0x21 || sk === 0x34 || (sk >= 0x39 && sk <= 0x40))) return;
+    if (m === 0x386) for (const from of [0x26, 0x40, 0x58]) flash(from);
+    else if (m === 0x375 && joints[8]) {
+      let t: DrawItem['world'];
+      if (f >= 0x32) t = rotateXLocal(translateLocal(joints[8].matrix, 0, f32(-0.8), s), 0x7000);
+      else {
+        const left = 0x32 - f;
+        t = translateLocal(rotateYLocal(translateLocal(identity(), ...this.place.pos), this.place.angles[1]), f32(-2.01), f32(14.033), f32(-4.169));
+        t = translateLocal(t, 0, f32(left * f32(0.0272222217)), f32(left * f32(-0.2)));
+        t = rotateXLocal(rotateYLocal(rotateZLocal(t, 0x61b0), 0xf760), 0x8b93);
+      }
+      this.items.push({ model: 0x112c, world: scaleLocal(t, s, s, s), lightSet: 1 });
+    }
   }
 
   /**

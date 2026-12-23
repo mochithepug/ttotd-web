@@ -17,11 +17,13 @@
  *   model}), byte +4 skeleton, +5 kind, i16 +6 / +8 camera path / time that removes it (with object flag 0x2000000:
  *   flag +6 instead), +0xa motion, +0xc frames before switching to motion +0xe (blend +0x10). Rig order 1, root
  *   motion on (FUN_004742a0 sets flags 3); counter = hp (−1: random). Not shot (no registration).
+ *   The opening's (advevtbl / adv2evtbl) also have kinds 1, 2 and 5, and bring effects (objects/opening-effects.ts).
  */
 import { BloodPool } from './blood-pool.ts';
-import { translateLocal, type SpawnRecord } from '@ttotd/formats';
+import { transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
+import { circlingBats, figureBackdrop, figureEffectModels, figureExtras, FigureEnd, JointSpark, MeetingPictures } from './opening-effects.ts';
 import { partTargets, type ShotTarget } from '../core/shot.ts';
 
 const f32 = Math.fround;
@@ -165,13 +167,24 @@ export class LyingBody implements GameObject {
   private readonly next: [number, number];
   private frames = 0;
   private items: DrawItem[] = [];
-  /** Tail byte +5 (+0x1310): 0 lying, 3 falling to the floor (FUN_00478850), 4 sliding (FUN_00478950). */
+  /**
+   * Tail byte +5 (+0x1310): 0 lying; 1 its motion stops at a camera cue (FUN_004786d0); 2 it starts at one and stops at
+   * another (FUN_00478770); 3 falling to the floor (FUN_00478850); 4 sliding (FUN_00478950); 5 falling from its motion's
+   * frame 0x32 on (FUN_00478a80).
+   */
   private readonly mode: number;
   private step = 0;
   private vy = 0;
   private slide = 0x27;
-  /** +0x1328: the motion held at its last frame (modes 3 / 4). */
+  /** +0x1328: the motion held (modes 3 – 5 at its last frame, 1 / 2 by the camera). */
   private held = false;
+  /** Modes 1 / 2: the camera path / time that holds the motion, and (2) the one that lets it go. */
+  private readonly holdAt: [number, number] = [-1, 0];
+  private readonly goAt: [number, number] = [-1, 0];
+  private ay = 0;
+  private readonly skel: number;
+  /** The rig's flag 1 off (FUN_00479080): nothing of it drawn. */
+  private hidden = false;
 
   constructor(rec: SpawnRecord, w: World) {
     const t = rec.tail!;
@@ -179,8 +192,15 @@ export class LyingBody implements GameObject {
     const skel = v.getInt8(4);
     this.mode = v.getInt8(5);
     this.cue = [v.getInt16(6, true), v.getInt16(8, true)];
-    this.wait = v.getInt16(0xc, true);
+    // (+0xc … only in mode 0; in modes 1 / 2 +0xe … are camera cues)
+    this.wait = this.mode === 0 ? v.getInt16(0xc, true) : 0;
     this.next = [v.getInt16(0xe, true), v.getInt16(0x10, true)];
+    if (this.mode === 1 || this.mode === 2) this.holdAt = this.next;
+    if (this.mode === 2) {
+      this.goAt = [v.getInt16(0x12, true), v.getInt16(0x14, true)];
+      this.held = true;
+    }
+    this.skel = skel;
     this.byFlag = (rec.param & 0x2000000) !== 0;
     this.place = { pos: [...rec.pos!] as Vec3, angles: [...(rec.angles ?? [0, 0, 0])] as Vec3 };
     this.body = new CharacterRig(w.skeletons[skel]!, skel, v.getInt16(0xa, true), w.motions, w.skins[skel]);
@@ -193,6 +213,12 @@ export class LyingBody implements GameObject {
       const lv = new DataView(list.buffer, list.byteOffset, list.byteLength);
       this.body.setParts(w.pe, Array.from({ length: list.byteLength >> 1 }, (_, k) => lv.getInt16(k * 2, true)));
     }
+    const motion = this.body.motion;
+    w.prefetchModels?.([...this.body.modelIds(), ...figureEffectModels(skel, motion)]);
+    // the opening: part 2's carriage without its joint 2; part 1's meeting pictures and the bats
+    if (w.screen === 0xa && skel === 0x44) this.body.modelOverride.set(2, 0);
+    if (w.screen === 0xb && skel === 0x41 && this.body.counter === 0 && motion === 0xee) w.addObject?.(new MeetingPictures());
+    if (skel === 0x53 && motion === 0xdd && w.pe) for (const b of circlingBats(w, w.pe)) w.addObject?.(b);
   }
 
   update(w: World) {
@@ -221,12 +247,49 @@ export class LyingBody implements GameObject {
         p[2] = Math.fround(p[2] + Math.fround(0.6135011));
         if (this.slide-- < 1) [this.step, this.slide] = [1, 0x19];
       } else if (this.step === 1 && this.slide-- < 1) this.step = 2;
+    } else if (this.mode === 5) {
+      if (this.step === 0 && this.body.frame >= 0x32) [this.step, this.vy, this.ay] = [1, 0, 0];
+      if (this.step === 1) {
+        this.ay = Math.fround(this.ay - Math.fround(0.0034027777));
+        this.vy = Math.fround(this.vy + this.ay);
+        p[1] = Math.fround(p[1] + this.vy);
+        const floor = w.defaultFloor ?? -Infinity;
+        if (p[1] <= floor) [p[1], this.step] = [floor, 2];
+      }
+    } else if (this.mode === 1 || this.mode === 2) {
+      const past = (c: [number, number]) => w.camPath === c[0] && c[1] <= w.camTime;
+      if (this.mode === 2 && past(this.goAt)) this.held = false;
+      if (past(this.holdAt)) this.held = true;
     }
-    this.body.pose(this.place);
-    this.items = [...this.body.draw(), ...this.body.shadow(this.place.pos)];
+    const joints = this.body.pose(this.place), frame = this.body.frame, motion = this.body.motion;
+    this.items = [];
+    if (!this.hidden) {
+      this.items.push(...this.body.draw(), ...figureExtras(this.skel, motion, frame, w.frame, (j) => (joints[j] && this.body.model(j) > 0 ? joints[j].matrix : undefined)));
+      this.items.push(...this.body.shadow(this.place.pos));
+    }
+    this.effects(w, joints);
     // FUN_00478b60: modes 3 / 4 hold the motion's last frame
     if (this.mode >= 3 && this.body.frame === w.motions.frames(this.body.motion) - 1) this.held = true;
     if (!this.held) this.body.counter++;
+  }
+
+  /** FUN_00478b60's own: figure 0x55's sparks (every 8th frame) and its end; figure 0x53's backdrop. */
+  private effects(w: World, joints: ReturnType<CharacterRig['pose']>) {
+    const at = (j: number): Vec3 | undefined => {
+      const q = joints[j] && transformPoint(joints[j].matrix, [0, 0, 0]);
+      return q && [q[0], q[1], q[2]];
+    };
+    if (this.skel === 0x55) {
+      if (this.body.motion === 0x95 && ((w.animFrame ?? w.frame) & 7) === 0 && w.camTime < 0x13b) {
+        const p = at((w.rand() % 0xf) + 1);
+        if (p) w.addObject?.(new JointSpark(w, p));
+      }
+      if (this.body.motion === 0x93 && w.camTime === 0x15d) {
+        const p = at(1);
+        if (p) w.addObject?.(new FigureEnd(p, () => (this.hidden = true)));
+      }
+    }
+    if (this.skel === 0x53) this.items.push(figureBackdrop());
   }
 
   draw(): DrawItem[] {
