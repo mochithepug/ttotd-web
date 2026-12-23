@@ -63,7 +63,7 @@ const ignored = (name: string) => IGNORED.has(name.toLowerCase()) || name.starts
  * Android's Storage Access Framework a `getFile()` per file is thousands of slow IPC calls that hang on "Scanning…", so
  * play passes false: the walk only lists handles, and reads happen on demand.
  */
-export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, withSizes = true): Promise<GameFS> {
+export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, withSizes = true, onProgress?: (files: number) => void): Promise<GameFS> {
   const entries: { path: string; size: number; open: () => Promise<File> }[] = [];
   async function walk(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
     const subdirs: Promise<void>[] = [];
@@ -74,12 +74,14 @@ export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, wit
       else {
         const fh = h as FileSystemFileHandle;
         entries.push({ path, size: 0, open: () => fh.getFile() });
+        if (entries.length % 100 === 0) onProgress?.(entries.length); // so a slow scan (Android SAF) shows progress, not "stuck"
       }
     }
     await Promise.all(subdirs);
   }
   await walk(root, '');
   if (withSizes) for (let i = 0; i < entries.length; i += 16) await Promise.all(entries.slice(i, i + 16).map(async (e) => void (e.size = (await e.open()).size))); // batched, so SAF isn't flooded
+  onProgress?.(entries.length);
   return new BaseFS(root.name, entries);
 }
 
