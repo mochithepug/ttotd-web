@@ -3,6 +3,8 @@
  * normally the screen's refresh rate) and the game's steps a second (normally 60; fewer while a network game waits
  * for the other player) — and in a network game the input delay and the round trip. Updated twice a second.
  */
+import { BUILD } from './version.ts';
+
 export function startFpsMeter(gameFrame: () => number | undefined, netStatus?: () => string | undefined) {
   const el = document.createElement('div');
   el.id = 'fps-meter';
@@ -18,7 +20,7 @@ export function startFpsMeter(gameFrame: () => number | undefined, netStatus?: (
       const f = gameFrame();
       const steps = f !== undefined && lastFrame !== undefined && f >= lastFrame ? ((f - lastFrame) * 1000) / dt : undefined;
       const n = netStatus?.();
-      el.textContent = `${Math.round((pictures * 1000) / dt)} fps` + (steps !== undefined ? ` · ${Math.round(steps)} steps/s` : '') + (n ? `\n${n}` : '');
+      el.textContent = `${Math.round((pictures * 1000) / dt)} fps` + (steps !== undefined ? ` · ${Math.round(steps)} steps/s` : '') + (n ? `\n${n}` : '') + `\nbuild ${BUILD}`;
       pictures = 0;
       since = now;
       lastFrame = f;

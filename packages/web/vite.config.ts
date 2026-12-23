@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
@@ -45,4 +46,22 @@ function devGameData(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [devGameData()], server: { host: 'localhost' } });
+/**
+ * The build's version, shown on the start screen and in the ?fps=on meter so a phone can tell which build it runs:
+ * the commit, `+` when tracked files had uncommitted changes, and when it was built (local time).
+ */
+function buildVersion(): string {
+  const git = (args: string) => {
+    try {
+      return execSync(`git ${args}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const hash = git('rev-parse --short HEAD') || 'unknown';
+  const dirty = git('status --porcelain --untracked-files=no') ? '+' : '';
+  const d = new Date(), p = (n: number) => String(n).padStart(2, '0');
+  return `${hash}${dirty} · ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export default defineConfig({ plugins: [devGameData()], server: { host: 'localhost' }, define: { __BUILD__: JSON.stringify(buildVersion()) } });

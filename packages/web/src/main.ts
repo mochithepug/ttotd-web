@@ -24,6 +24,11 @@ import { initWords, redrawWords } from './wordsview';
 import { initStage, redraw as redrawStage } from './stageview';
 import { initEvents } from './eventsview';
 import { setPlayMode, startArcade, startGame, startDemo, startEnding, startOpening, startTutorial, startTutorialMode, startDrillMode, startRankings, startOptions, startBossMode, startNetwork, startModeSelect, gameFrame, netStatus, updateMobileKeyboard } from './game';
+import { BUILD } from './version';
+
+// which build this is (the start screen; also in the ?fps=on meter): commit, + for uncommitted changes, build time
+document.getElementById('play-version')!.textContent = `Build ${BUILD}`;
+console.info(`TTOTD build ${BUILD}`);
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
