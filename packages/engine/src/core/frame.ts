@@ -6,7 +6,7 @@
  * caller.
  */
 import { playerCount } from './two-players.ts';
-import { identity, invert, rotateXLocal, rotateYLocal, translateLocal, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, invert, rotateXLocal, rotateYLocal, translateLocal, transformDir, transformPoint, cameraFromSample, cameraView, segmentHit, type CameraSample, type CollisionFiles, type CollisionHit, type EventPlayer, type SphereHit, sphereHit, type GameCamera, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { FightCamera, type AimEntry } from './fightcam.ts';
 import type { GameObject, World } from './object.ts';
 import { anyonePlaying, demoTypist, tickPlayers } from './player.ts';
@@ -65,7 +65,7 @@ function propSegment(props: readonly PropMesh[], coli: CollisionFiles | undefine
     if (!h || h.material === 0) continue;
     const q = transformPoint(pm.matrix, h.point);
     const dist2 = (b[0] - q[0]!) ** 2 + (b[1] - q[1]!) ** 2 + (b[2] - q[2]!) ** 2;
-    if (!best || dist2 < best.dist2) best = { point: [q[0]!, q[1]!, q[2]!], material: h.material, dist2, owner: pm.owner };
+    if (!best || dist2 < best.dist2) best = { point: [q[0]!, q[1]!, q[2]!], material: h.material, dist2, owner: pm.owner, normal: h.normal && transformDir(pm.matrix, h.normal) };
   }
   return best;
 }
@@ -89,13 +89,13 @@ export function floorAt(p: EventPlayer, coli: CollisionFiles | undefined, x: num
  * FUN_00437100 as the effects read it: the hit's height and material (DAT_00a3f338 / DAT_00a3f320) — water (5 / 0x37)
  * included; no hit → the default floor, material 0.
  */
-export function floorHitAt(p: EventPlayer, coli: CollisionFiles | undefined, x: number, y: number, z: number, props: readonly PropMesh[] = []): { y: number; material: number } {
+export function floorHitAt(p: EventPlayer, coli: CollisionFiles | undefined, x: number, y: number, z: number, props: readonly PropMesh[] = []): { y: number; material: number; normal?: [number, number, number] } {
   let hit = propSegment(props, coli, [x, y - 1000, z], [x, y, z]);
   for (const ptr of p.collision) {
     const m = coli?.mesh(ptr);
     if (m) hit = segmentHit(m, [x, y - 1000, z], [x, y, z], hit);
   }
-  return !hit || hit.material === 0 ? { y: p.defaultFloor, material: 0 } : { y: hit.point[1], material: hit.material };
+  return !hit || hit.material === 0 ? { y: p.defaultFloor, material: 0 } : { y: hit.point[1], material: hit.material, normal: hit.normal };
 }
 
 /**

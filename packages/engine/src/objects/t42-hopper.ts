@@ -23,7 +23,7 @@
  * (The exe splits one hit while still falling into halves, 0x8a6 / 0x8a7: only a gun can — its word shows once it has
  * landed.) Not ported: score; player 2.
  */
-import { pickVictim } from '../core/two-players.ts';
+import { pickVictim, playerCount } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -329,9 +329,9 @@ export function createType42(rec: SpawnRecord, w: World): GameObject | undefined
   const pe = w.pe;
   if (!pe || !rec.pos) return undefined;
   const kind = rec.kind;
-  // FUN_0041cd30: kinds 0 / 2 four (one player), kind 1 unbounded — at most the free word slots (FUN_0041ac10)
+  // FUN_0041cd30: kinds 0 / 2 four (five with two playing), kind 1 unbounded — at most the free word slots (FUN_0041ac10)
   const free = w.freeBoxSlots?.() ?? 14;
-  const n = Math.min(kind === 1 ? 20 : 4, free);
+  const n = Math.min(kind === 1 ? 20 : playerCount(w) > 1 ? 5 : 4, free);
   if (n <= 0) return undefined;
   const pack: Pack = { members: [], turn: 0, live: n };
   pack.turn = w.rand() % n;

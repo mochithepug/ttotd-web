@@ -124,6 +124,7 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
   const rng = new CrtRand();
   const hits: { frame: number; player: number; hit: number; damage: number }[] = [];
   const world: World = {
+    stage,
     camPath: -1,
     camTime: 0,
     frame: 0,

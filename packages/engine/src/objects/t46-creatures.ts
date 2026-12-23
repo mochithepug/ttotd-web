@@ -20,7 +20,7 @@
  * Kind 1: waits its index · 2 frames, flies by (x speed × 1.05, y × 1.08 a frame, z 2), turning ⅛ to its travel; gone
  * past z −3500.
  */
-import { pickVictim } from '../core/two-players.ts';
+import { pickVictim, playerCount } from '../core/two-players.ts';
 import { identity, rotateYLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -44,7 +44,7 @@ function turn(yaw: number, h: number, div: number): number {
 
 export function createType46(rec: SpawnRecord, w: World): GameObject | undefined {
   const free = w.freeBoxSlots?.() ?? 14;
-  const players = 1;
+  const players = playerCount(w);
   if (rec.kind === 0) {
     if ((players < 2 && rec.hp > 4) || free < 2) return undefined;
     return new Creature(w, 0, rec, rec.hp - 1);

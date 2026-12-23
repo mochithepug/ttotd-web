@@ -24,7 +24,7 @@
  * effects pass). Voices: zombieVoice (FUN_00437ab0). Not ported: score, some sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
-import { playerCount, victimPlaying, zombieVictim } from '../core/two-players.ts';
+import { playerCount, playersIn, victimPlaying, zombieVictim } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -2765,7 +2765,7 @@ export class Zombie implements GameObject, WordOwner {
     const sh = (o: number) => (o + 2 <= L.byteLength ? L.getInt16(o, true) : -1);
     if (this.state === 0) {
       const civ = this.parent as unknown as { flags: number; rig?: CharacterRig } | undefined;
-      this.item = new HeldItem(w.pe, this, civ, L);
+      this.item = new HeldItem(w.pe, this, civ, L, (w.stage ?? 1) !== 1);
       w.addObject?.(this.item);
       this.killFlags(sh(0x36));
       this.itemMode = L.getInt32(8, true);
@@ -2808,8 +2808,27 @@ export class Zombie implements GameObject, WordOwner {
       if (this.state === 4 && this.stepValue < 0) this.nextBehaviour();
       else if (r.frame === w.motions.frames(r.motion) - 1 && --this.stepRepeats === 0) {
         if (this.stepValue < 0) {
-          // throw mode 4 (at a player: the attack slot) is not in Stage 1
-          if (this.itemMode !== 4) this.state--;
+          if (this.itemMode !== 4 || !this.item) this.state--;
+          else {
+            // thrown at a player: when the next step is the throw, only with their attack slot free — else it waits
+            // through motion 300
+            const slots = w.attackSlots, it = this.item;
+            if (sh(this.stepOff + 6) > 0) {
+              if (playerCount(w) !== 2) it.player = Math.max(0, playersIn(w));
+              else if (slots[0]) it.player = 1;
+              else if (slots[1]) it.player = 0;
+              else it.player = transformPoint(w.view, this.place.pos)[0]! >= 0 ? 1 : 0;
+            }
+            if (it.player < 0 || slots[it.player]) {
+              if (r.motion !== 300) r.blendTo(300, 0, 10);
+              this.stepRepeats = 1;
+              this.stepMotion = r.motion;
+              it.player = -1;
+            } else {
+              slots[it.player] = 1;
+              this.state--;
+            }
+          }
         } else if (sh(this.stepOff) > 0) {
           this.stepList = this.rawSteps(this.stepOff);
           this.stepIdx = 0;

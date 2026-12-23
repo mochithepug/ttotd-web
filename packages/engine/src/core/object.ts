@@ -322,7 +322,7 @@ export interface World {
   /** The players' cursors at their last shot (DAT_00a143d0 / d4: x right, y up from the centre, 640×480 units). */
   cursors?: { x: number; y: number }[];
   /** FUN_00437100 with its material (DAT_00a3f320; 5 / 0x37 water) — core/frame.ts floorHitAt. */
-  floorHit?(x: number, y: number, z: number): { y: number; material: number };
+  floorHit?(x: number, y: number, z: number): { y: number; material: number; normal?: [number, number, number] };
   /** FUN_0040fad0: the collision meshes' hit of segment a → b nearest b (point DAT_00a3f334/338/330, material DAT_00a3f320). */
   /** The hit nearest b; `owner` = the prop whose own mesh was hit (FUN_0040fc70: doors, gates). */
   segment?(a: [number, number, number], b: [number, number, number]): { point: [number, number, number]; material: number; owner?: { flags: number } } | undefined;

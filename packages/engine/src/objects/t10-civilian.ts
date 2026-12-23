@@ -612,7 +612,9 @@ export class Civilian implements GameObject {
    *     attackers left; ends when she is dead.
    * Segment flag 0x400 waits until +0x18 ≠ 0.
    */
-  private hook?: 'fall' | 'face' | 'move';
+  private hook?: 'fall' | 'face' | 'move' | 'drift';
+  /** FUN_004831f0's step a frame, in her own frame. */
+  private drift: [number, number, number] = [0, 0, 0];
   private cbDone = 0;
   private fallV = 0;
 
@@ -630,7 +632,12 @@ export class Civilian implements GameObject {
       this.flags = (this.flags | 0x80000) >>> 0;
       return a + 12;
     }
-    else this.log.push(`callback 0x${fn.toString(16)} not ported`);
+    else if (fn === 0x004831f0) {
+      // → FUN_00483230: a constant step (three words) in her own frame each frame
+      this.hook = 'drift';
+      this.drift = [w.pe!.f32(a + 8), w.pe!.f32(a + 12), w.pe!.f32(a + 16)];
+      return a + 20;
+    } else this.log.push(`callback 0x${fn.toString(16)} not ported`);
     return a + 8;
   }
 
@@ -647,6 +654,11 @@ export class Civilian implements GameObject {
         this.hook = undefined;
       }
     } else if (this.hook === 'move') p[1] = Math.fround(p[1] + this.fallV);
+    else if (this.hook === 'drift') {
+      const r = this.place.angles;
+      const d = transformDir(rotateYLocal(rotateZLocal(rotateXLocal(identity(), r[0]!), r[2]!), r[1]!), this.drift);
+      for (let k = 0; k < 3; k++) p[k] = Math.fround(p[k]! + d[k]!);
+    }
     else if (this.hook === 'face') {
       if (this.flags & 0x4000000) {
         this.hook = undefined;

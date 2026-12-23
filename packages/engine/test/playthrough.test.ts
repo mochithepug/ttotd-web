@@ -66,7 +66,8 @@ describe.skipIf(!dir)('playthrough: other modes', () => {
     for (; f < 60000 && !p.done; f++) {
       for (const q of sc.world.players) q.lives = 5;
       if (f % 30 === 0 && !sc.stepper.keys2.length) {
-        const open = sc.boxes.boxes.filter((b) => b.shown && b.word);
+        // (not the dimmed ones, which can't be typed)
+        const open = sc.boxes.boxes.filter((b) => b.shown && b.word && !(b.owner.wordFlags & 0x10000));
         const box = open.find((b) => b.typedBy[1] > 0) ?? open[Math.trunc(f / 30) % Math.max(1, open.length)];
         if (box) sc.type2([...box.word!].slice(box.typedBy[1]).filter((c) => c !== ' ').join(''));
       }

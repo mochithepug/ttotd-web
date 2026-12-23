@@ -18,7 +18,7 @@
  * Typed (flag 8): the impact flash, counts − 1, flag 0x1000000 (the dead body); it falls (−0.020415 a frame) away
  * from the camera, spinning, for 120 frames. Not ported: the room walls it bounces off (@005a1f00 …), the splash.
  */
-import { pickVictim } from '../core/two-players.ts';
+import { pickVictim, playerCount } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -197,7 +197,7 @@ export class Fly implements GameObject, WordOwner {
 /** FUN_00433530: with one player, kind 0 keeps only hp 1 and the other kinds hp ≤ 2. */
 export function createType43(rec: SpawnRecord, w: World): GameObject | undefined {
   if (!rec.pos) return undefined;
-  if (rec.kind === 0 ? rec.hp >= 2 : rec.hp >= 3) return undefined;
+  if (playerCount(w) < 2 && (rec.kind === 0 ? rec.hp >= 2 : rec.hp >= 3)) return undefined;
   if ((w.freeBoxSlots?.() ?? 1) < 1) return undefined;
   return new Fly(rec, w);
 }

@@ -49,6 +49,8 @@ export interface CollisionHit {
   material: number;
   /** Squared distance from the segment's end. */
   dist2: number;
+  /** The face's normal (DAT_00a3f344 …). */
+  normal?: Vec3;
 }
 
 export class CollisionFiles {
@@ -115,7 +117,7 @@ export function segmentHit(mesh: CollisionMesh, a: Vec3, b: Vec3, best?: Collisi
       const hx = f32((wa * b[0] + db * a[0]) * k), hy = f32((wa * b[1] + db * a[1]) * k), hz = f32((wa * b[2] + db * a[2]) * k);
       if (!inside(face, hx, hy, hz)) continue;
       const dist2 = (b[2] - hz) ** 2 + (b[1] - hy) ** 2 + (b[0] - hx) ** 2;
-      if (!best || best.material === 0 || dist2 < best.dist2) best = { point: [hx, hy, hz], material: face.material, dist2 };
+      if (!best || best.material === 0 || dist2 < best.dist2) best = { point: [hx, hy, hz], material: face.material, dist2, normal: [pa, pb, pc] };
     }
   }
   return best;

@@ -16,6 +16,8 @@
  * the camera's yaw; once the camera's time reaches A's end and it is off the screen (FUN_00433140), gone. The wakes
  * (`FUN_0042dfc0`): models n and n + 0x16 (n 0x279 … 0x28e) on the water below it (FUN_00437100), along its heading,
  * T(0, 0, 27 / 32.5) · S(1, s, s), s falling 0.015 a frame once fading.
+ * Stage 4's sub-behaviour 8: variants 2 / 9 the lift (`lift`), 3 `FUN_0042e320` a model that dims to 0.7 and later comes
+ * back (`dimming`), 4 / 7 `LAB_0042e470` and 5 / 8 `FUN_0042e6e0` the two on object paths 0x198 / 0x199 (`rising`).
  * Sub-behaviour 9 (Drill mode's coin, `FUN_00432660`): objects/t13-coin.ts.
  * Not ported: sub-behaviours other than these (other stages').
  */
@@ -30,7 +32,7 @@ const f32 = Math.fround;
 export class PlacedModel implements GameObject {
   dead?: boolean;
   flags = 0x51;
-  private readonly model: number;
+  private model: number;
   private readonly mesh: number;
   private readonly cue: [number, number];
   private readonly scale: number;
@@ -70,9 +72,12 @@ export class PlacedModel implements GameObject {
     else if (this.sub === 8 && (this.variant === 1 || this.variant === 6)) {
       if (this.boat(w, extra)) return;
     } else if (this.sub === 8 && (this.variant === 2 || this.variant === 9)) this.lift(w, extra);
+    else if (this.sub === 8 && this.variant === 3) {
+      if (this.dimming(w)) return;
+    } else if (this.sub === 8 && [4, 5, 7, 8].includes(this.variant)) this.rising(w, extra);
     let m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...this.pos), this.angles[0]), this.angles[2]), this.angles[1]);
     if (this.scale !== 1) m = scaleLocal(m, this.scale, this.scale, this.scale);
-    this.items = [{ model: this.model, world: m }, ...extra];
+    this.items = [this.alpha === 1 ? { model: this.model, world: m } : { model: this.model, world: m, alpha: this.alpha }, ...extra];
     if (this.mesh !== -1) this.collision = { mesh: this.mesh >>> 0, matrix: m, owner: this };
   }
 
@@ -140,6 +145,84 @@ export class PlacedModel implements GameObject {
       { model: 0x983, world: rotateYLocal(translateLocal(base, f32(27.705), f32(-30.079), f32(-24.853)), this.doors[0] & 0xffff) },
       { model: 0x984, world: rotateYLocal(translateLocal(base, f32(27.705), f32(-30.079), f32(25.179)), this.doors[1] & 0xffff) },
     );
+  }
+
+  /** State +0x18: how solid it is drawn (FUN_00488360). */
+  private alpha = 1;
+  private wait = 0;
+
+  /**
+   * FUN_0042e320 (variant 3): its sound 0x2f1ba9; from the 7th frame it fades to 0.7 (0.03 a frame), stays so until the
+   * camera time passes 0x1de and 185 frames more, comes back, and six frames later is gone. True when it is gone.
+   */
+  private dimming(w: World): boolean {
+    if (this.stage === 0) {
+      w.sound?.(0x2f1ba9);
+      [this.stage, this.wait] = [1, 5];
+    } else if (this.stage === 1) {
+      if (this.wait-- === 0) this.stage = 2;
+    } else if (this.stage === 2) {
+      this.alpha = f32(this.alpha - f32(0.03));
+      if (this.alpha <= f32(0.7)) [this.alpha, this.stage] = [f32(0.7), 3];
+    } else if (this.stage === 3) {
+      if (w.camTime > 0x1de) [this.wait, this.stage] = [0xb9, 4];
+    } else if (this.stage === 4) {
+      if (this.wait-- === 0) this.stage = 5;
+    } else if (this.stage === 5) {
+      this.alpha = f32(this.alpha + f32(0.03));
+      if (this.alpha >= 1) [this.alpha, this.stage, this.wait] = [1, 6, 5];
+    } else if (this.stage === 6) {
+      if (this.wait-- === 0) this.stage = 7;
+    } else {
+      this.dead = true;
+      this.items = [];
+      this.collision = undefined;
+      return true;
+    }
+    return false;
+  }
+
+  private beam = 0x1e36;
+
+  /**
+   * LAB_0042e470 (variants 4 / 7) and FUN_0042e6e0 (5 / 8): along object path 0x198 / 0x199 (put off by a constant) at the
+   * camera time up to its end (@00598b68 / @00598b6c: 240), shaking the screen, with the flipbook 0x1e36 … 0x1e3f below it
+   * turned to the camera — 30 wide, its height by the time; sound 0x1a1ba9 at the start, 0x1b1ba9 and 0x1c1ba9 30 frames
+   * before the end. Variants 7 / 8 start at the end. 4 / 7 become model 0x985 at camera time 0x38e.
+   */
+  private rising(w: World, out: DrawItem[]) {
+    const a = this.variant === 4 || this.variant === 7;
+    const end = w.pe?.i32(a ? 0x00598b68 : 0x00598b6c) ?? 240, t = w.camTime;
+    const place = (at: number) => {
+      const s = w.path(a ? 0x198 : 0x199, at);
+      if (!s) return;
+      const off = a ? [f32(-301.893), f32(-121.721), f32(1586.767)] : [f32(443.97), 0, f32(1489.209)];
+      this.pos = [f32(s.pos[0] + off[0]!), f32(s.pos[1] + off[1]!), f32(s.pos[2] + off[2]!)];
+      this.angles = [s.angles[0], s.angles[1], s.angles[2]] as Vec3;
+    };
+    if (this.stage === 0) {
+      if (this.variant >= 7) {
+        place(end);
+        this.stage = 2;
+      } else {
+        w.sound?.(0x1a1ba9);
+        this.stage = 1;
+      }
+    }
+    if (this.stage === 1) {
+      if ((w.shake ?? 0) < 0x1e) w.shakeStart = 0x28;
+      place(t);
+      if (t === end - 0x1e) {
+        w.sound?.(0x1b1ba9);
+        w.sound?.(0x1c1ba9);
+      }
+      if (t >= end) this.stage = 2;
+      const k = t < 100 ? f32(t * f32(0.1)) : t < 0x96 ? 10 : f32(((end - t) / (end - 0x96)) * 7 + 3);
+      const m = translateLocal(rotateYLocal(translateLocal(identity(), a ? -25 : -355, 43, -1625), w.camYaw), 0, k + k, 0);
+      out.push({ model: this.beam, world: scaleLocal(m, 30, k, 1) });
+      if (++this.beam > 0x1e3f) this.beam = 0x1e36;
+    }
+    if (a && t === 0x38e) this.model = 0x985;
   }
 
   // Stage 3's boats: their clock, state (iVar3 + 0xc), wake model / on / scale / fade, fire model
