@@ -34,6 +34,7 @@ import { BloodPool } from './blood-pool.ts';
 import { FlyingHead, GroundEffect, WaterRing } from './effects.ts';
 import { partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
+import { ChestCreature } from './chest-creature.ts';
 import type { WordOwner } from './wordbox.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { statsOf } from '../core/stats.ts';
@@ -53,6 +54,9 @@ export function turnTowards(cur: number, target: number, step: number): number {
   if (a < b) return down < abs ? a - step : a + step;
   return abs <= up ? a - step : a + step;
 }
+
+/** @004f1038: the leaps' gravity. */
+const G = Math.fround(0.027222221717238426);
 
 /** FUN_0040bd10's heading: Sega angle of direction (dx, dz) on the ground. */
 export const heading = (dx: number, dz: number) => toAngle(Math.atan2(dx, dz));
@@ -211,6 +215,15 @@ export class Zombie implements GameObject, WordOwner {
     this.place = { pos: [...(rec.pos ?? [0, 0, 0])], angles: [...(rec.angles ?? [0, 0, 0])] };
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x3f5, w.motions, w.skins[this.skeleton]);
     this.rig.order = 1; // obj +0x200 = 1: rotX, rotZ, rotY
+    if (this.skeleton === 10) w.prefetchModels?.(ChestCreature.models);
+    if (this.skeleton === 0xc) {
+      // FUN_00441f90: its legs can come off; kind 4 has none from the start (FUN_0044d1d0: a crawling half)
+      this.flags2 = (this.flags2 | 0x80) >>> 0;
+      if (this.kind === 4) {
+        this.flags2 = (this.flags2 | 0x6000000) >>> 0;
+        this.dropLegs(0x20f0);
+      }
+    }
     // type 0x18 (FUN_0044c520): it rides the last type-0x13 sub-8 model (DAT_00a11920) — its task FUN_0044c550
     if (rec.type === 0x18) this.ride = w.rideFrame;
     w.enemies++; // FUN_00441d80: DAT_00a39546 + 1, DAT_00a3ba4a + 1 (not for behaviour 0x1f)
@@ -339,9 +352,15 @@ export class Zombie implements GameObject, WordOwner {
     }
     const res = this.hitResult[p];
     if (res === 1) {
-      // skeleton 10 hit on part 1 → behaviour 0x19 (not in Stage 1)
+      if (this.skeleton === 10 && part === 1 && !(this.flags & 0x400)) {
+        // a hit in the chest finishes it at once: the creature inside comes out (behaviour 0x19)
+        this.flags = (this.flags | 0x4000400) >>> 0;
+        this.behaviour = 0x19;
+        this.state = 0;
+        return;
+      }
     } else if (res !== 3) {
-      if (res === 4) return; // FUN_0044d1b0 on parts 1 / 9 — cut in two (not ported)
+      if (res === 4) return; // FUN_0044d1b0 on parts 1 / 9 — cut in two: FUN_00436890 never gives a 4, so it cannot happen when typing
       if (this.skeleton !== 0x12 && this.skeleton !== 3) return;
     }
     this.flinch(w, part);
@@ -518,6 +537,18 @@ export class Zombie implements GameObject, WordOwner {
     node?.children.forEach(drop);
   }
 
+  /** FUN_0044d4f0(9): the second branch of the skeleton (joint 9, the hips, and below) loses its models; then `hips`. */
+  private dropLegs(hips: number) {
+    const drop = (c: CharNode) => {
+      this.rig.modelOverride.set(c.joint, 0);
+      c.children.forEach(drop);
+    };
+    const legs = this.rig.type.root.children[1];
+    if (!legs) return;
+    drop(legs);
+    this.rig.modelOverride.set(legs.joint, hips);
+  }
+
   /** FUN_00437410: angle `a` within ±range of `centre`. */
   private static within(a: number, centre: number, range: number) {
     const d = (((a - centre) & 0xffff) + 0x8000) % 0x10000 - 0x8000;
@@ -630,6 +661,180 @@ export class Zombie implements GameObject, WordOwner {
     this.behaviour = 7;
     this.state = 0;
   }
+
+  /** Behaviour 0x34's leap: from, to, frames, the frame it is at, its motions (12 values) and their phase (+0x1364). */
+  private hop = { from: [0, 0, 0] as Vec3, to: [0, 0, 0] as Vec3, n: 0, i: 0, phase: 0, T: [] as number[] };
+
+  /**
+   * Behaviour 0x34 (FUN_0044daf0; kind 4, a crawling half): it crawls to the attack row's distance, then leaps at the
+   * camera — 12.5 in front of it, 3 below (FUN_00449f00; two in the game: 2 to its player's side), twice the ground
+   * distance in frames — and hits on arrival (FUN_00445590). Its landing motion over, it drops back, 0.3 a frame away
+   * from the camera, bounces (·−0.25, sound 0x2916a9) and under 0.15 backs off (4).
+   */
+  private crawlerLeap(w: World) {
+    const r = this.rig, p = this.place.pos, h = this.hop;
+    const table = w.attackTable(this.skeleton, this.kind);
+    if (this.state === 0) {
+      this.flags = (this.flags | 0x10020000) >>> 0;
+      this.attackRow = table?.picks[((w.rand() >> 4) % 10) + (this.damage & 7) * 10] ?? 0;
+      if (!(this.flags2 & 0x40000)) {
+        this.spot = [...p];
+        this.flags2 |= 0x40000;
+      }
+      this.state = 1;
+    }
+    const row = table?.rows[this.attackRow];
+    if (this.state === 1) {
+      this.aim(w);
+      if (row && this.attackDistance() > row.distance) {
+        if (r.motion !== row.approach) r.blendTo(row.approach, 0, 10);
+        return;
+      }
+      const side = (w.players?.length ?? 1) > 1 ? 2 - 4 * Math.max(0, this.victim) : 0;
+      h.from = [...p];
+      h.to = transformPoint(invert(w.view), [-side, -3, -12.5]) as Vec3;
+      h.n = Math.trunc(Math.hypot(h.from[0] - h.to[0], h.from[2] - h.to[2]) * 2);
+      h.n = Math.max(2, h.n - (h.n % 2));
+      [h.i, h.phase] = [0, 1];
+      h.T = Array.from({ length: 12 }, (_, k) => w.pe?.i32(0x005a27f0 + k * 4) ?? 0);
+      this.fitHop();
+      r.blendTo(h.T[0]!, h.T[1]!, h.T[2]!);
+      zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3)
+      this.state = 3;
+    }
+    if (this.state === 3) {
+      if (this.hopping(w)) return;
+      if (row && (this.victim === 0 || this.victim === 1) && ((this.damage & 7) & row.arms) !== row.arms)
+        w.hitPlayer(this.victim, this.flags & 0x2000000 ? 0 : 1, row.damage); // FUN_00445590
+      this.state = 4;
+    }
+    if (this.state === 4) {
+      if (!r.ended) return;
+      const back = transformDir(rotateYLocal(identity(), w.camYaw), [0, 0, f32(-0.3)]);
+      this.vel = [back[0]!, 0, back[2]!];
+      this.acc = [0, -G, 0];
+      this.state = 5;
+    }
+    this.vel[1] = f32(this.vel[1] + this.acc[1]);
+    const floor = w.floorAt?.(p[0], p[1], p[2]) ?? -Infinity;
+    if (p[1] + this.vel[1] > floor) return;
+    p[1] = floor;
+    this.vel[1] = f32(this.vel[1] * -0.25);
+    w.sound?.(0x2916a9);
+    if (Math.abs(this.vel[1]) > f32(0.15)) return;
+    this.vel = [0, 0, 0];
+    this.acc = [0, 0, 0];
+    this.flags = (this.flags & ~0x20000) >>> 0;
+    this.behaviour = 4;
+    this.state = 0;
+  }
+
+  /** FUN_0043c420: the leap's motions fitted to its frames — longer blends, or the flight's motion cut at both ends. */
+  private fitHop() {
+    const { T, n } = this.hop;
+    const k = T[5]! - T[7]! + n;
+    if (k > 0) {
+      while (T[10]! + T[6]! < k) {
+        T[6]!++;
+        T[10]!++;
+      }
+      if (k < T[10]! + T[6]!) T[6]!--;
+      T[6] = Math.min(0x7f, T[6]!);
+      T[10] = Math.min(0x7f, T[10]!);
+    } else if (k < 0) {
+      T[6] = T[10] = 1;
+      while (T[10]! + T[6]! - T[5]! + T[7]! > n || T[7]! - T[5]! >= 2) {
+        T[5]!++;
+        T[7]!--;
+        if (T[7]! <= T[5]!) break;
+      }
+      if (T[7]! - T[5]! < 1) T[5]!--;
+    }
+  }
+
+  /** FUN_0043cb00(1): the leap's next place; false when it is there. */
+  private hopStep(): boolean {
+    const h = this.hop, i = h.i, n = h.n;
+    if (i >= n + 1) return false;
+    const dy = h.to[1] - h.from[1];
+    const p = this.place.pos;
+    p[0] = f32(((h.to[0] - h.from[0]) / n) * i + h.from[0]);
+    p[1] = f32(((n * n * G + dy + dy) * i) / (n * 2) - i * i * G * 0.5 + h.from[1]);
+    p[2] = f32(((h.to[2] - h.from[2]) / n) * i + h.from[2]);
+    h.i = i + 1;
+    return true;
+  }
+
+  /** FUN_0043c690(1): take-off, flight, landing; false once the landing motion has come to its frame. */
+  private hopping(w: World): boolean {
+    const h = this.hop, T = h.T, r = this.rig;
+    if (h.phase === 1) {
+      if (r.frame < T[3]!) return true;
+      r.blendTo(T[4]!, T[5]!, T[6]!);
+      h.phase = 2;
+    }
+    if (h.phase === 2) {
+      this.hopStep();
+      if (r.frame < T[7]!) return true;
+      r.blendTo(T[8]!, T[9]!, T[10]!);
+      h.i--;
+      h.phase = 3;
+    }
+    if (h.phase === 3) {
+      if (this.hopStep()) return true;
+      this.landingEffect(w); // FUN_0043c090(0x50)
+      h.phase = 4;
+    }
+    return r.frame < T[11]!;
+  }
+
+  /**
+   * Behaviour 0x19 (FUN_00447150; skeleton 10): no word any more; once `near` or farther from the player (else it steps
+   * back, motion 0x20a) motion 0x206, and after 0x5f … 0x68 frames of it its chest (joint 1) opens — the row's second
+   * model — and the creature flies out (objects/chest-creature.ts); at the motion's end it dies (6).
+   */
+  private chestOpens(w: World) {
+    const r = this.rig;
+    if (this.state === 0) {
+      this.hp = 0;
+      this.flags = (this.flags | 0x3500) >>> 0;
+      this.flags2 = (this.flags2 | 0x80000000) >>> 0;
+      this.dropWord = true;
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      if (this.playerDistance(w) < (w.bands[this.bandRow] ?? [25])[0]!) {
+        if (r.motion !== 0x20a) r.blendTo(0x20a, w.rand() % 10, 5);
+        return;
+      }
+      this.state = 2;
+    }
+    if (this.state === 2) {
+      r.blendTo(0x206, w.rand() % 10, 10);
+      this.chestTimer = 0;
+      this.chestAt = (w.rand() % 10) + 0x5f;
+      this.state = 3;
+    }
+    if (this.state === 3) {
+      if (!(this.flags2 & 0x8000) && ++this.chestTimer === this.chestAt) {
+        const j = r.joints[1]?.matrix;
+        this.partHits.set(1, 1);
+        r.modelOverride.set(1, w.pe!.u16(w.pe!.u32(0x004e7898 + this.skeleton * 4) + 0xe));
+        this.sparks.push({ part: 1, frame: 0, scale: 1 }); // FUN_00411ab0
+        if (j) w.addObject?.(new ChestCreature(w, [j[12]!, j[13]!, j[14]!]));
+        this.flags2 = (this.flags2 | 0x8000) >>> 0;
+        this.releaseAttack(w); // FUN_00445620
+      }
+      if (r.frame < w.motions.frames(r.motion) - 1) return;
+      this.state = 4;
+    }
+    this.behaviour = 6;
+    this.state = 0;
+    this.flags2 = (this.flags2 | 0x80000000) >>> 0;
+  }
+  dropWord?: boolean;
+  private chestTimer = 0;
+  private chestAt = 0;
 
   /** Behaviour 6 (FUN_00443d70): death motion, then behaviour 7. */
   private die(w: World) {
@@ -1021,6 +1226,8 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 20) this.waitFlag(w);
     else if (this.behaviour === 21) this.playThenGo(w);
     else if (this.behaviour === 27) this.surface(w);
+    else if (this.behaviour === 0x34) this.crawlerLeap(w);
+    else if (this.behaviour === 0x19) this.chestOpens(w);
     else if (this.behaviour === 0x1f) this.dormant(w);
     else if (this.behaviour === 29) this.rideBoat(w);
     else if (this.behaviour === 0x2e) this.onRide(w);
@@ -1530,7 +1737,8 @@ export class Zombie implements GameObject, WordOwner {
   pushSphere(): { centre: Vec3; radius: number } | undefined {
     if (this.hidden || this.dead) return undefined;
     const p = this.place.pos;
-    return { centre: [p[0], f32(f32(f32(3.5) + p[1]) + (this.flags2 & 0x2000000 ? f32(0.5) : 1)), p[2]], radius: 3.5 };
+    const radius = this.flags2 & 0x4000000 ? f32(3.5 * f32(0.8)) : 3.5; // (FUN_0044d1d0: a crawling half's)
+    return { centre: [p[0], f32(f32(radius + p[1]) + (this.flags2 & 0x2000000 ? f32(0.5) : 1)), p[2]], radius };
   }
 
   /** FUN_00443950 (the +0x12f4 callback): pushed by others, pushing away from them; bit 0x400000 flips while pushing. */
@@ -1853,7 +2061,7 @@ export class Zombie implements GameObject, WordOwner {
     const fast = (this.flags >>> 27) & 1;
     const start = w.rand();
     if (set) this.setMotion(set[2 + fast]!, start % w.motions.frames(set[2 + fast]!), 10);
-    w.rand(); // FUN_00444520: (rand & 0xff) < 4 with +0x1370 & 0x3000000 → FUN_0044d1b0, cut in two (not ported)
+    w.rand(); // FUN_00444520: (rand & 0xff) < 4 with +0x1370 & 0x3000000 → FUN_0044d1b0, cut in two: 0x1000000 is never set here
     if (this.band(w) === 1) {
       this.behaviour = 2;
       this.state = 0;
