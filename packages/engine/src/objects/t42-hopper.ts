@@ -19,9 +19,9 @@
  *     hit on the player (FUN_004846d0(p, 1, 9)), bounced back (−5 × the last step, 10 × in y) → 6, the turn passes on;
  *   6 tumble back (pitch +0x600, gravity 0.02722) below the floor → gone (counts − 1).
  * Typed (flag 8): the impact flash, counts − 1, the turn passes on; the splat 0x8ab + n (×0.6), falling to the floor
- * and sinking 0.025 a frame, gone after 60 frames (in the leap also a water splash).
- * Not ported: the halves (0x8a6 / 0x8a7, 0x8a8 along FUN_00476da0's motions 0xc1 / 0xc2) of one typed while still
- * falling — it splats as the others; sounds; score; player 2.
+ * and sinking 0.025 a frame, gone after 60 frames, with a splash (FUN_0042bf90) at the floor + 1.
+ * (The exe splits one hit while still falling into halves, 0x8a6 / 0x8a7: only a gun can — its word shows once it has
+ * landed.) Not ported: score; player 2.
  */
 import { pickVictim } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
@@ -29,7 +29,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
 import { hurtPlayer } from '../core/player.ts';
-import { ViewFlash } from './effects.ts';
+import { ViewFlash, WaterSplash } from './effects.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -125,6 +125,8 @@ class Hopper implements GameObject, WordOwner {
       this.vy = f32(-0.15);
       this.wordFlags |= 0x400;
       this.anchor = undefined;
+      // (each member's a little higher: i · @004dd5bc)
+      w.addObject?.(new WaterSplash([p[0], f32(f32(this.i * this.pe.f32(0x004dd5bc)) + this.floor + 1), p[2]], this.yaw, 1));
       return this.splat(w);
     }
     switch (this.state) {

@@ -19,7 +19,7 @@
  *     removed by flag tail +0x11.
  * Collision meshes (tail +8 → +0x14c, flags 0x51; FUN_0040fc70): see `collision`; a shot on one sets flag 8 — the
  * hinged door swings (FUN_00465710). Sounds: the church doors' 0x1816a9 at listed frames, the gate's 0x1116a9 at four.
- * Not ported: other stages' specials (0xa91, 0x191a, 0x1d0a — with their sounds 0x1f16a9 / 0x2116a9 / 0x361ba9).
+ * Two doors have behaviour of their own (special): 0xa91 and Stage 4's 0x191a. In Stage 2 flag 0x77 removes hinged doors.
  */
 import { identity, poseProp, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -37,7 +37,7 @@ export class Door implements GameObject {
   private readonly pos: Vec3;
   private readonly yaw: number;
   private readonly model: number;
-  private readonly kind: number;
+  private kind: number;
   private readonly dir: number;
   private readonly openFlag: number;
   private readonly removeFlag: number;
@@ -47,7 +47,7 @@ export class Door implements GameObject {
   private readonly pe: PeImage;
   private items: DrawItem[] = [];
   /** +0x14c: the collision mesh (record tail +8, −1 none). */
-  private readonly mesh: number;
+  private mesh: number;
   /**
    * The mesh and its model-to-world transform (+0x150, registered by FUN_0040f8c0 with flags 0x51): hinged doors and
    * fixed models their draw matrix; the church doors the matrix of node +0x2a8 (2 for model 0x1444, else 1) and the
@@ -119,6 +119,13 @@ export class Door implements GameObject {
       return this.propDoor(w);
     }
     if (this.hinged) {
+      if (w.stage === 2 && w.flags[0x77]) {
+        this.dead = true;
+        this.items = [];
+        this.collision = undefined;
+        return;
+      }
+      this.special(w);
       // FUN_00465710: opening while its flag is up and the frames last; otherwise a shot (flag 8) starts the swing
       if (!this.open(w) && this.swing < 0 && this.flags & 8) {
         this.swing = 0;
@@ -126,9 +133,9 @@ export class Door implements GameObject {
       }
       this.flags = (this.flags & ~0xe) >>> 0;
       if (this.swing >= 0) {
-        // yaw = base − sin(phase) · 1024 · direction, phase + 0x1000 a frame, 16 frames
+        // yaw = base + sin(phase) · 1024 · direction (model 0x1d0a: −), phase + 0x1000 a frame, 16 frames
         this.swing += 0x1000;
-        this.angles[1] = this.swingBase - Math.trunc(Math.sin(this.swing * 9.587379924285257e-5) * 1024) * this.dir;
+        this.angles[1] = this.swingBase - Math.trunc(Math.sin(this.swing * 9.587379924285257e-5) * (this.model === 0x1d0a ? 1024 : -1024)) * this.dir;
         if (this.swing > 0xffff) {
           this.angles[1] = this.swingBase;
           this.swing = -1;
@@ -141,6 +148,28 @@ export class Door implements GameObject {
     this.items = [{ model: this.model, world: scaleLocal(m, ...this.scale) }];
     if (this.mesh !== -1) this.collision = { mesh: this.mesh >>> 0, matrix: this.items[0]!.world, owner: this };
   }
+
+  /** FUN_00465710's two doors of their own, by model. */
+  private special(w: World) {
+    if (this.model === 0xa91) {
+      // flag 0x36 opens it its other way (kind 1); flag 0x23: it is knocked in (no mesh any more); at 0x4000 it stays
+      if (w.flags[0x36] && this.t === 0) {
+        w.flags[this.openFlag] = 1;
+        this.kind = 1;
+        w.sound?.(0x1f16a9);
+      }
+      if (w.flags[0x23] && this.t === 0 && this.kind === 0) {
+        w.sound?.(0x2116a9);
+        this.mesh = -1;
+        this.collision = undefined;
+      }
+      if (this.angles[1] > 0x4000) this.t = 0x3c;
+    } else if (this.model === 0x191a && w.stage === 4 && (w.block === 1 || w.block === 7) && this.t === 0 && !this.rang && (w.flags[2] === 1 || w.flags[4] === 1)) {
+      this.rang = true;
+      w.sound?.(0x361ba9);
+    }
+  }
+  private rang = false;
 
   /** FUN_00465710 with the open flag set: one step of the opening. Returns whether it is opening. */
   private open(w: World): boolean {

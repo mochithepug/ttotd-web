@@ -341,7 +341,7 @@ export class Zombie implements GameObject, WordOwner {
     if (res === 1) {
       // skeleton 10 hit on part 1 → behaviour 0x19 (not in Stage 1)
     } else if (res !== 3) {
-      if (res === 4) return; // FUN_0044d1b0 on parts 1 / 9 — a reaction (not ported)
+      if (res === 4) return; // FUN_0044d1b0 on parts 1 / 9 — cut in two (not ported)
       if (this.skeleton !== 0x12 && this.skeleton !== 3) return;
     }
     this.flinch(w, part);
@@ -1853,7 +1853,7 @@ export class Zombie implements GameObject, WordOwner {
     const fast = (this.flags >>> 27) & 1;
     const start = w.rand();
     if (set) this.setMotion(set[2 + fast]!, start % w.motions.frames(set[2 + fast]!), 10);
-    w.rand(); // FUN_00444520: (rand & 0xff) < 4 with +0x1370 & 0x3000000 → FUN_0044d1b0, a reaction (not ported)
+    w.rand(); // FUN_00444520: (rand & 0xff) < 4 with +0x1370 & 0x3000000 → FUN_0044d1b0, cut in two (not ported)
     if (this.band(w) === 1) {
       this.behaviour = 2;
       this.state = 0;
