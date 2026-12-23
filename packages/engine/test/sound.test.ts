@@ -29,6 +29,8 @@ describe.skipIf(!dir)('sounds (formats/sound.ts, real data)', () => {
     expect(at(0x116a9)).toEqual({ kind: 'effect', path: 'sound/SE/COMMON/BLOOD01_16.WAV', loop: false });
     expect(at(0x10000001)).toEqual({ kind: 'music', path: 'sound/bgm/ST1.WAV', loop: true });
     expect(at(0x80000000)).toEqual({ kind: 'stop', what: 'music' });
+    // FUN_004b8910(1): slot 0x10, the voice (skipping a scene sends it: it must not end the stage's music)
+    expect(at(0x80000002)).toEqual({ kind: 'stop', what: 'voice' });
     // every effect is a file, except the _OFF ids: they stop their loops (@005d3bc8 / @005d3c80)
     const missing = [...t.effects].filter(([id, n]) => !t.offs.has(id) && !have.has(`sound/se/${n.replace(/\\+/g, '/')}`.toLowerCase()));
     expect(missing).toEqual([]);

@@ -184,15 +184,8 @@ export class GameSound {
     const r = resolveSound(this.tables, id, this.arcadeMusic);
     if (!r) return;
     if (r.kind === 'stop') {
-      // A music stop (FUN_00495b30 → FUN_00495c40 on the channel's stream, DAT_00a3bab0 / bab4) ends the track PLAYING,
-      // not one still loading: the exe starts a stream on its sound thread (FUN_004c4c40 → sound_stream_thread), so a
-      // stop straight after a play request still finds the previous track on the channel. The stage scripts rely on
-      // it — they request the stage's music and then stop "the music" (0x10000001, then 0x80000002) — and cancelling
-      // the pending track left every stage silent once loading a track took longer than that gap.
-      if (r.what === 'music') {
-        track.src?.stop();
-        track.src = undefined;
-      } else this.stopVoice();
+      if (r.what === 'music') this.stopMusic();
+      else this.stopVoice();
       return;
     }
     if (r.kind === 'stopLoop') {

@@ -5,9 +5,10 @@
  *   1 music: index id & 0xfff into the name table @005c8f68 (typing mode, DAT_00a3e760 = 0) or @005c8ec4 (the "_AR"
  *     versions, other modes) → `Sound\bgm\<name>` (1: ST1.WAV).
  *   2 a voice: entries of 0x24 bytes @005c8fba {i16 (−1: none), char[34] name} by id & 0xfff → `Sound\Voice\<name>`.
- *   8 stop (FUN_00495b30): 0x80000000 / 0x80000002 the music on channel 0 / 1 (DAT_00a3bab0 / bab4 = 0 / 1 —
- *     FUN_004c4c40(path, channel, 0xf) plays music, type 0x10 voices, 0x11 effects); 0x80000001 channels 1–3 (the
- *     voices / effects).
+ *   8 stop (FUN_00495b30): 0x80000000 / 0x80000002 → FUN_004b8910(DAT_00a3bab0 = 0 / DAT_00a3bab4 = 1), which stops
+ *     sound slot 0xf / 0x10 — the MUSIC / the VOICE (FUN_004c4c40(path, n, slot): music plays in slot 0xf, voices in
+ *     0x10, effects 0x11); 0x80000001 channels 1–3 (FUN_004c4b90(n, 0x1100a0)). Op 0x2e stops the voice with
+ *     0x80000002 while a scene is skipped, and scripts send it after starting a stage's music.
  * After the effects, the looping effects @005d3bc8 (u32 ids to 0xffffffff) and, 0xb8 bytes on (@005d3c80), each one's
  * "_OFF" id: a loop id plays looping (FUN_004c4c40(path, 1, …)), its _OFF id (a name with no file, e.g.
  * STAGE1_SE\RAIN3ST_44_OFF.WAV) stops it (FUN_004c4b90(0, 0x300a0, 0)).
@@ -95,7 +96,7 @@ export function resolveSound(t: SoundTables, id: number, arcadeMusic = false): S
       return n ? { kind: 'voice', path: `sound/voice/${norm(n)}`, loop: false } : undefined;
     }
     case 8:
-      return { kind: 'stop', what: u === 0x80000001 ? 'voice' : 'music' };
+      return { kind: 'stop', what: u === 0x80000000 ? 'music' : 'voice' }; // 0x80000002: slot 0x10, the voice
   }
   return undefined;
 }
