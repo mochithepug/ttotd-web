@@ -363,7 +363,7 @@ export class Stage4Boss implements GameObject {
     const e = w.player ?? w.eye, d = dist2(this.place.pos, e);
     if (d <= 50) shake += 10;
     else if (d < 150) shake = Math.trunc(((150 - d) / 100) * 10 + 5);
-    w.shakeIfIdle = shake;
+    if ((w.shake ?? 0) < shake) w.shakeStart = shake;
     w.sound?.(0x151ba9);
   }
 

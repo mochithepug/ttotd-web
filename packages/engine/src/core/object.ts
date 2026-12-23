@@ -415,10 +415,7 @@ export interface World {
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */
   shots?: { player: number; x: number; y: number }[];
-  /**
-   * DAT_00a3b84c's shake as objects read it — not set: the frame keeps the shake to itself (FrameStepper.stepShake,
-   * which moves the camera), so this stays undefined and the scenery's wobble with it (t41-scenery) never happens.
-   */
+  /** DAT_00a3b84c: the frames of screen shake left (core/frame.ts stepShake), as objects read it. */
   shake?: number;
   /** Item state (objects/items.ts): DAT_00a3bac0 flags, DAT_00a3bac4 timer, DAT_00a3bac8 saved rank, counters. */
   items?: ItemState;

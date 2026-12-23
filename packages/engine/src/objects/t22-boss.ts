@@ -15,10 +15,10 @@
  * camera-relative paths 0x162 / 0x163 (speed @005eb3dc[rank]) — only then can it be typed — and strikes (7) at the
  * path's time @00598a90; a "3, 2, 1" before each run. Death: it falls (motion 1091), the camera circles it, and after
  * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
- * Not ported: sounds and voices, the death effect object (FUN_004b7480), the time display, score.
+ * Not ported: some voices, the time display, score.
  */
 import { hitPlayersIn } from '../core/two-players.ts';
-import { identity, rotateYLocal, transformDir, transformPoint, type SpawnRecord } from '@ttotd/formats';
+import { identity, rotateYLocal, transformDir, transformPoint, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { Daemon } from './t22-daemon.ts';
@@ -737,6 +737,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         b.counter++;
         if (w.fightCamDone) {
           b.play(M.death);
+          w.prefetchModels?.(Array.from({ length: 0xf }, (_, k) => 0x94 + k));
           this.state = 2;
           if (this.rec.kind === 2) {
             // kind 2 (Stage 5): y 40, z kept within −1238 … −1180
@@ -770,7 +771,11 @@ export class BossDaemon extends Daemon implements WordOwner {
           const fall = [4.55, 4, 3.1, 2.8, 2.4, 1.8, 1.1, 1.1, 1.1];
           if (b.counter < 0x8d) p[1] = floor + (fall[b.counter - 0x84] ?? 1.1);
           b.counter++;
-          if (b.counter === 0x92) w.sound?.(0x2a16a9); // FUN_004b5f60: it hits the ground (the death effect object not drawn)
+          if (b.counter === 0x92) {
+            // FUN_004b5f60: it hits the ground
+            w.addObject?.(new DeathImpact([p[0], p[1], p[2]]));
+            w.sound?.(0x2a16a9);
+          }
           if (b.counter === this.lib().frames(b.motion)) {
             this.state = 5;
             this.talking = 0;
@@ -1079,3 +1084,21 @@ export class BossBody implements GameObject {
   }
 }
 
+/** FUN_004b7480: the burst where the daemon hits the ground — models 0x94 … 0xa2 at the spot, one a frame. */
+class DeathImpact implements GameObject {
+  dead?: boolean;
+  private n = -1;
+  private readonly world: Mat4;
+
+  constructor(at: [number, number, number]) {
+    this.world = translateLocal(identity(), ...at);
+  }
+
+  update() {
+    if (++this.n >= 0xf) this.dead = true;
+  }
+
+  draw(): DrawItem[] {
+    return this.dead ? [] : [{ model: 0x94 + Math.max(0, this.n), world: this.world }];
+  }
+}

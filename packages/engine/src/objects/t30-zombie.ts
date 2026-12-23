@@ -1414,7 +1414,9 @@ export class Zombie implements GameObject, WordOwner {
         if (--this.airFrames >= 0) return;
         this.vel = [0, 0, 0];
         this.acc = [0, 0, 0];
-        if (this.kind !== 5) this.landingEffect(w);
+        if (this.kind === 5) w.shakeStart = 0x20;
+        else this.landingEffect(w);
+        w.sound?.(this.kind === 5 ? 0x1c16a9 : 0x2a16a9);
         this.flags &= ~0x2000;
         this.flags2 = (this.flags2 & ~0x110000) >>> 0;
         this.behaviour = 1;
@@ -2626,8 +2628,10 @@ export class Zombie implements GameObject, WordOwner {
         this.acc = [0, 0, 0];
         this.hold = w.motions.frames(r.motion) - (w.rand() % 0x1e) - 1;
         if (!(this.flags2 & 0x10000000)) this.flags &= ~0x20000;
-        // kind 5: screen shake 0x20 (not ported); others the landing effect (*@005a223c)
-        if (this.kind !== 5) this.landingEffect(w);
+        // kind 5: the screen shakes for 0x20 frames; others the landing effect (*@005a223c)
+        if (this.kind === 5) w.shakeStart = 0x20;
+        else this.landingEffect(w);
+        w.sound?.(this.kind === 5 ? 0x1c16a9 : 0x2a16a9);
         zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
         this.state = 4;
       // falls through

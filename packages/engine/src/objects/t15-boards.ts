@@ -8,8 +8,7 @@
  * Each frame: the water height (objects/water.ts, + 2.5) at (x ± 20, z ± 5); the board at their mean, turned towards
  * the plane of the highest corner and its two neighbours by at most 0x60 a frame; drawn T · rotX · rotZ · rotY, the
  * mesh registered with that matrix (flags 0x51).
- * Not ported: the bob from the wading ripples (DAT_00a11a80 …: the boss's and the zombies' steps), the screen shake
- * (DAT_00a3b84c) at a splash.
+ * Not ported: the bob from the wading ripples (DAT_00a11a80 …: the boss's steps).
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -52,6 +51,7 @@ export class Board implements GameObject {
           const e = w.player ?? w.eye;
           const yaw = Math.round(Math.atan2(this.pos[0] - e[0], this.pos[2] - e[2]) * SEGA) & 0xffff;
           w.addObject?.(new Splash(w, [...this.pos], [0, yaw, 0], 1, f32(0.7)));
+          w.shakeStart = 6; // DAT_00a3b84c
         }
         return this.remove();
       }

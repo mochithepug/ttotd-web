@@ -181,7 +181,9 @@ export class FrameStepper {
       if (this.shakeTimer === 0) this.shakeTimer = w.shakeIfIdle;
       w.shakeIfIdle = undefined;
     }
-    if (--this.shakeTimer < 1) {
+    --this.shakeTimer;
+    w.shake = Math.max(0, this.shakeTimer);
+    if (this.shakeTimer < 1) {
       this.shakeTimer = 0;
       this.shake = 0;
       return;

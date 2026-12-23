@@ -467,7 +467,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         c.parts.push({ model, m: scaleLocal(m, sc[0]!, sc[1]!, sc[2]!) });
         if (model === 0x1119 || model === 0x111a || model === 0x111b) {
           // the hanging signs swing about x: a shot → spin rand % 513 + 0x600; a screen shake just started
-          // (DAT_00a3b84c 0x17 / 0x2f — the shake is not ported) → ±(rand % 513 + 0x20·shake); v −= (a + v) / 24
+          // (DAT_00a3b84c 0x17 / 0x2f) → ±(rand % 513 + 0x20·shake); v −= (a + v) / 24
           const big = model === 0x1119, yaw = pe.i32(e + 16);
           let ax = 0, v = 0;
           c.react = (w2) => {

@@ -23,7 +23,11 @@
  * Drawn: states 0 / 1 T(x, y − 0.4, z) · rotY(yaw) · rotX(pitch); 2 / 3 rotX(kind 2: −0x1000 − pitch; else
  * t·0x4000/n − 0x3d00); 4 rotX(pitch); 5 rotZ(0x4000) · rotX(yaw); · S(0.3); alpha +0x48 unless flag 4. Flag 4 and
  * under the water level: the reflection at the water + 0.07 (S(0.4, 0.01, 0.4)).
- * Not ported: the water splashes (FUN_00427810 / FUN_00427910 / FUN_00413050), the score, player 2's slots.
+ * Water: a splash (FUN_00427810: models 0x1384 … 0x13a1 at the level − 0.4, turned to the camera) as a bob crosses the
+ * surface (0.5 going under, 0.3 coming out), at the swoop's second frame (0.6) and when it falls in (0.8, with the
+ * green pool FUN_00413050); two rings (FUN_00427910: 0xba8 at the level − 0.2) on state 5's second frame. Kind 1 falls
+ * to the floor below it instead: on ground it lies still (sound 0x2616a9, no rings). Dead it is model 0xba6 (0xba7
+ * typed under the water). Not ported: the score, player 2's slots.
  */
 import { pickVictim } from '../core/two-players.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
@@ -31,6 +35,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
 import { hurtPlayer } from '../core/player.ts';
+import { BloodPool } from './blood-pool.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -99,6 +104,7 @@ export class FlyingCreature implements GameObject, WordOwner {
     if (mode === 1) this.alpha = 0;
     w.attackers++;
     w.enemies++;
+    w.prefetchModels?.([0xba6, 0xba7, 0xba8, ...Array.from({ length: 30 }, (_, k) => 0x1384 + k)]);
     // FUN_00426010
     const p = w.player ?? w.eye;
     const dx = f32(p[0] - this.pos[0]), dz = f32(p[2] - this.pos[2]), dist = Math.hypot(dx, dz);
@@ -153,7 +159,9 @@ export class FlyingCreature implements GameObject, WordOwner {
         this.cycle();
         this.phase = (this.phase + 0x333) << 16 >> 16;
         if (++this.t === 0x50) [this.bobs, this.t, this.phase] = [this.bobs + 1, 0, 0];
-        this.underwater = p[1] < this.water;
+        const under = p[1] < this.water;
+        if (under !== this.underwater) this.splash(w, under ? 0.5 : 0.3, 0);
+        this.underwater = under;
         if (this.t === 1) this.pitch = 0xe000;
         this.pitch = Math.min(this.pitch + 0xcc, 0xffff) & 0xffff;
         if (this.bobs === this.bobsAt && !this.takeSlot(w)) {
@@ -181,6 +189,7 @@ export class FlyingCreature implements GameObject, WordOwner {
         this.t++;
         this.cycle();
         if (++this.n > n - 1) this.n = n - 1;
+        if (this.t === 2) this.splash(w, 0.6, 0);
         if (this.t > n * 2 - 1) this.retreat(w);
         // FUN_004270d0: near the player — the hit
         else {
@@ -212,12 +221,30 @@ export class FlyingCreature implements GameObject, WordOwner {
         this.yaw = (this.yaw + this.yawV) & 0xffff;
         this.pitch = (this.pitch + this.pitchV) & 0xffff;
         this.t++;
-        p[1] = y;
-        if (this.t > 0x18ff || y <= this.water) {
-          w.enemies--;
-          this.counted = false;
-          this.toWater();
+        if (this.kind === 1) {
+          // onto whatever is below it (FUN_00437100 from 10 above)
+          const floor = w.floorHit?.(p[0], f32(p[1] + 10), p[2]);
+          p[1] = y;
+          if (!floor || y > floor.y) break;
+          this.toWater(w);
+          if (floor.material === 0) this.splash(w, 0.8, 1);
+          else {
+            this.grounded = true;
+            this.level5 = floor.y;
+            this.v = [0, 0, 0];
+            this.yaw = 0;
+            w.sound?.(0x2616a9);
+          }
+          this.pool(w, floor.material === 0 ? f32(this.water + f32(0.02)) : f32(floor.y + f32(0.2)));
+        } else {
+          p[1] = y;
+          if (this.t <= 0x18ff && y > this.water) break;
+          this.toWater(w);
+          this.pool(w, f32(this.water + f32(0.02)));
+          this.splash(w, 0.8, 1);
         }
+        w.enemies--;
+        this.counted = false;
         break;
       }
       case 5:
@@ -225,7 +252,11 @@ export class FlyingCreature implements GameObject, WordOwner {
         p[1] = f32(sin(this.phase) * f32(0.2) + this.level5);
         this.level5 = f32(this.level5 - f32(0.005));
         p[2] = f32(p[2] + this.v[2]);
-        this.phase = (this.phase + 0x40) & 0xffff;
+        if (this.t === 1 && !this.grounded) for (const s of [0.6, 0.3]) w.addObject?.(new Ripple([p[0], f32(this.water - f32(0.2)), p[2]], s));
+        if (!this.grounded) {
+          this.phase = (this.phase + 0x400) & 0xffff;
+          this.yaw = (this.yaw + 0x40) & 0xffff;
+        }
         if (++this.t > 299) {
           this.dead = true;
           this.items = [];
@@ -238,8 +269,28 @@ export class FlyingCreature implements GameObject, WordOwner {
 
   private level5 = 0;
 
-  private toWater() {
-    [this.state, this.t, this.model] = [5, 0, 0x119f];
+  /** Lying still on ground, not water (+0x6a & 2). */
+  private grounded = false;
+
+  /** FUN_00427810: a splash where it is; kind 0 / 1 the sound. */
+  private splash(w: World, scale: number, kind: 0 | 1) {
+    w.addObject?.(new BatSplash([this.pos[0], f32(this.water - f32(0.4)), this.pos[2]], f32(scale)));
+    w.sound?.(kind ? 0x4116a9 : 0x4216a9);
+  }
+
+  /** FUN_00413050(…, 0.8): the green pool. */
+  private pool(w: World, y: number) {
+    if (w.screen === undefined) w.addObject?.(new BloodPool([this.pos[0], f32(y + f32(0.05)), this.pos[2]], 0, f32(0.8)));
+  }
+
+  /** The dead one's model: 0xba6 / 0xba7 in play, the living one's on the other screens. */
+  private deadModel(w: World, model: number) {
+    return w.screen === undefined ? model : 0x119f;
+  }
+
+  private toWater(w: World, model = 0xba6) {
+    [this.state, this.t, this.model] = [5, 0, this.deadModel(w, model)];
+    this.yaw = w.rand() & 0xffff;
     this.v = [f32(0.01), 0, f32(-0.01)];
     this.level5 = f32(this.water + f32(0.1));
     this.phase = 0;
@@ -283,7 +334,7 @@ export class FlyingCreature implements GameObject, WordOwner {
     const p = this.pos;
     if (!this.underwater) {
       this.state = 4;
-      this.model = 0x119f;
+      this.model = this.deadModel(w, 0xba6);
       const e = w.player ?? w.eye;
       const dx = f32(p[0] - e[0]), dz = f32(p[2] - e[2]), d = Math.hypot(dx, dz) * 2;
       this.v = d === 0 ? [0, f32(0.4), 0] : [f32(dx / d), f32(0.4), f32(dz / d)];
@@ -297,10 +348,11 @@ export class FlyingCreature implements GameObject, WordOwner {
       this.t = 0;
     } else {
       p[1] = f32(this.water + f32(0.04));
+      this.splash(w, 0.8, 1);
       w.enemies--;
       this.counted = false;
-      this.toWater();
-      this.yaw = w.rand() & 0xffff;
+      this.toWater(w, 0xba7);
+      this.pool(w, f32(this.water + f32(0.02)));
     }
     this.flags = (this.flags & ~8) | 0x10000;
     w.attackers--;
@@ -358,6 +410,65 @@ export class FlyingCreature implements GameObject, WordOwner {
   wordDone(_w: World, player: number) {
     this.flags = (((this.flags | (1 << (player + 1)) | 8) & ~0x1001) | 0x4000000) >>> 0;
     this.hp = 0;
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_00427880: a splash's models 0x1384 … 0x13a1, one a frame, facing the camera. */
+class BatSplash implements GameObject {
+  dead?: boolean;
+  private n = -1;
+  private items: DrawItem[] = [];
+  private readonly pos: Vec3;
+  private readonly s: number;
+
+  constructor(pos: Vec3, s: number) {
+    this.pos = pos;
+    this.s = s;
+  }
+
+  update(w: World) {
+    const model = 0x1384 + ++this.n;
+    if (model > 0x13a1) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    // T · S · rotY (a uniform scale)
+    this.items = [{ model, world: rotateYLocal(scaleLocal(translateLocal(identity(), ...this.pos), this.s, this.s, this.s), w.camYaw & 0xffff) }];
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_00427970: a ring on the water (0xba8), widening by 0.02 and fading over 60 frames. */
+class Ripple implements GameObject {
+  dead?: boolean;
+  private t = 0;
+  private alpha = 1;
+  private items: DrawItem[] = [];
+  private readonly pos: Vec3;
+  private s: number;
+
+  constructor(pos: Vec3, s: number) {
+    this.pos = pos;
+    this.s = f32(s);
+  }
+
+  update() {
+    if (this.t++ >= 0x3c) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    this.items = [{ model: 0xba8, world: scaleLocal(translateLocal(identity(), ...this.pos), this.s, f32(0.2), this.s), alpha: this.alpha }];
+    this.s = f32(this.s + f32(0.02));
+    this.alpha = f32(this.alpha - f32(1 / 60));
   }
 
   draw(): DrawItem[] {
