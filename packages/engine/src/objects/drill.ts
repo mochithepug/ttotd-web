@@ -55,6 +55,7 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { restartAttackTimer } from '../core/player.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { statsOf, worstKeys } from '../core/stats.ts';
+import { playerCount } from '../core/two-players.ts';
 import { drawBook } from './book.ts';
 import { RankingsScreen } from './rankings.ts';
 import { LayoutPainter } from './layout-painter.ts';
@@ -489,7 +490,7 @@ export class DrillTask implements GameObject {
     if (t === 100) w.sound?.(0x2000013a);
     if (t > 100 && t < 0xa0) put(w, 0xbd0, 346, 210, f32(0.1), 1, 1, 1, 10);
     if (t === 0xa0) {
-      if (w.words) w.words.rank = 1; // FUN_00451fc0
+      if (w.words) w.words.rank = 1 + 4 * playerCount(w); // FUN_00451fc0, + 4 a player
       w.flags[0xf1] = 1;
       this.clock = this.now(w); // FUN_0040c5a0: GetTickCount
       this.step = (w2) => this.play(w2);

@@ -23,10 +23,10 @@
  * and sound 0x151ba9; turned on / off at fixed camera times (FUN_0048d710, sounds 0x4d17a9 / 0x4e17a9). Its lamps: two
  * 0x3c7 on joints 13 / 1 (@00518be0). The intro: G's-file-like book @005b9ec0 / @005b9f00 (objects/boss-file.ts).
  * Not ported: the gun game's part hits (FUN_0048c290: shots, the head part 0x3d), states 5 / 6 / 8–0xc / 0xe / 0xf /
- * 0x11–0x13 / 0x17 (not reached by the typing flow), two players. (The arena's walls, FUN_0048c970, act only with
+ * 0x11–0x13 / 0x17 (not reached: the next move +0x74 is always 0x10, FUN_0048d5e0). (The arena's walls, FUN_0048c970, act only with
  * state flag 0x20, which nothing sets.) The face model by damage (@00519088) is ported.
  */
-import { playerCount, playersIn } from '../core/two-players.ts';
+import { gameCount, livesWeightedVictim, playerCount, playersIn } from '../core/two-players.ts';
 import { identity, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -179,7 +179,7 @@ export class Stage4Boss implements GameObject {
           if (this.rig.motion !== 0x7e) this.rig.blendTo(0x7e, 0, 10);
           w.sound?.(0x231ba9);
           this.sub = 1;
-        }
+        } else if (this.state === 0xd && playerCount(w) > 0) this.afterKnock(w); // FUN_0048f790: someone plays again
         break;
       case 0x10:
         this.swipe(w);
@@ -423,6 +423,7 @@ export class Stage4Boss implements GameObject {
       const rel = (w.camYaw - this.place.angles[1]) & 0xffff;
       if (rel > 0x7800 && rel < 0x8800 && d < this.range && d > 40) {
         this.flags = (this.flags & ~0x10000000) >>> 0;
+        this.victim = livesWeightedVictim(w); // FUN_0040a270
         this.state = this.nextState;
         this.sub = 0;
         this.timer = this.chainTimer() + 0x28;
@@ -486,6 +487,8 @@ export class Stage4Boss implements GameObject {
       this.sub = 1;
       return;
     }
+    // two in the game: it turns towards its victim's side as it swings
+    if (gameCount(w) === 2 && rig.frame > 0x1d && rig.frame < 0x29) this.place.angles[1] = (this.place.angles[1]! + (this.victim === 0 ? -0x60 : 0x60)) & 0xffff;
     if (rig.frame === 0x30) {
       if (!(this.bf & 8)) {
         w.hitPlayer(this.victim, 1, 8); // FUN_004846d0(p, 1, 8)
@@ -560,8 +563,7 @@ export class Stage4Boss implements GameObject {
 
   /** FUN_0048ee00. */
   private afterKnock(w: World) {
-    const live = w.players?.some((q) => q.lives > 0) ?? true;
-    if (!live) {
+    if (playerCount(w) < 1) {
       this.state = 0xd;
       this.sub = 0;
       return;

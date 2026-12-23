@@ -30,6 +30,7 @@
  * (the port has no key-up state: a prompt ends 11 frames after its key), the Japanese keyboard tables.
  */
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type LessonPanel, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { playerCount } from '../core/two-players.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { statsOf } from '../core/stats.ts';
@@ -616,7 +617,8 @@ export class Lesson implements GameObject {
       this.stepFn = (w2) => this.menu(w2);
       return;
     }
-    // FUN_0049b550
+    // FUN_0049b550 (FUN_00451fc0's rank, + 4 a player)
+    if (w.words) w.words.rank = 1 + 4 * playerCount(w);
     st.id = [0, 0, 1, 2, 3, 4][param] ?? 0;
     w.enemies++;
     st.counts = [0, 0, 0, 0, 0];
