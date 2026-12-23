@@ -82,14 +82,14 @@ export class RankPopup {
   }
 
   /** FUN_004adda0 for this frame. */
-  draw(projScale: number, toWorld: (m: Mat4) => Mat4, out: HudItem[]) {
+  draw(projScale: number, toWorld: (m: Mat4) => Mat4, out: HudItem[], side = 0) {
     const n = 0x5a - this.t;
     const p: HudPos = { x: this.pos[0], y: this.pos[1], z: f32(this.pos[2] + f32(0.01)), s: f32(1.2), alpha: f32(1.5 - this.t * f32(1 / 90)), sx: 1, sy: 1 };
     if (n < 15) {
       p.sx = f32(n * f32(1 / 15));
       p.sy = f32(15 / (n + f32(0.01)) + 1);
     }
-    fitToScreen(p, 8, projScale);
+    fitToScreen(p, 8, projScale, side);
     const s = p.s;
     p.s = f32(s * 0.75);
     p.z = f32(p.z - f32(0.01));
@@ -190,7 +190,7 @@ export class TypingHud {
         this.rankPoints = 0;
       }
     }
-    const lim = f32(f32(pos[2] / w.projScale) * 220);
+    const lim = f32(f32(pos[2] / w.projScale) * (220 + (w.sideRoom ?? 0)));
     let x = pos[0];
     if (x <= -lim) {
       if (x < lim) x = lim;
@@ -206,7 +206,7 @@ export class TypingHud {
   shatter(w: World, pos: [number, number, number], width: number, size: number) {
     const s = f32(size * f32(0.95));
     const p = { x: pos[0], y: pos[1], z: pos[2], s };
-    fitToScreen(p, width, w.projScale);
+    fitToScreen(p, width, w.projScale, w.sideRoom);
     const c = Math.trunc((width - 1) / 2) - Math.trunc(width / 2);
     for (let r = 1; r > -4; r--) {
       for (let k = Math.trunc(width / 2), n = width; n > 0; n--, k--) {
@@ -311,11 +311,13 @@ export class TypingHud {
       const f = g.t * f32(1 / 60);
       out.push({ model: g.model, world: toWorld(scaleLocal(m, s * k, s * k, s * k)), overlay: true, alpha: f32(1 - f * f) });
     }
-    for (const p of this.popups) p.draw(w.projScale, toWorld, out);
+    for (const p of this.popups) p.draw(w.projScale, toWorld, out, w.sideRoom);
+    // widescreen: out at the sides (the 1UP is at depth 5.12)
+    const out5 = ((w.sideRoom ?? 0) * 5.12) / w.projScale;
     this.ps.forEach((h, p) => {
       for (const f of h.oneUps) {
         // FUN_004ad9d0: view space, no 0.1 scale on the position but x; player 2's at +18.79 with models 0x11e5 …
-        const m = scaleLocal(rotateZLocal(translateLocal(identity(), f32(f32(p === 0 ? -18.79 : 18.79) * f32(0.1)), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
+        const m = scaleLocal(rotateZLocal(translateLocal(identity(), f32(f32(p === 0 ? -18.79 : 18.79) * f32(0.1)) + (p === 0 ? -out5 : out5), f32(1.597), f32(-5.12)), 0x8000), 0.1, 0.1, 0.1);
         out.push({ model: (p === 0 ? 0x11b3 : 0x11e5) + f, world: toWorld(m), overlay: true });
       }
       if (h.on && this.perfectOn) this.drawPlayer(w, h, p, toWorld, out);
@@ -325,7 +327,7 @@ export class TypingHud {
 
   /** FUN_004ad520 / FUN_004adb50 for player `p` (player 2's 436 px to the left: x 0xe0 / 0x136 − 0x1b4). */
   private drawPlayer(w: World, h: PlayerHud, pl: number, toWorld: (m: Mat4) => Mat4, out: HudItem[]) {
-    const dx = pl === 0 ? 0 : -0x1b4;
+    const dx = pl === 0 ? (w.sideRoom ?? 0) : -0x1b4 - (w.sideRoom ?? 0);
     // FUN_004ad520: PERFECT and two digits (n ≤ 99); Drill mode's block 0xd three (n ≤ 999: the hundreds on the tens'
     // models, the tens on the ones', the ones 1.15 (@0058e3e8) further right)
     const three = !!w.drill && w.block === 0xd;

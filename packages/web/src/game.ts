@@ -919,7 +919,7 @@ function titleFrame(now: number) {
 
 function drawTitleScreen(t: TitleRun) {
   const r = renderer!, canvas = r.canvas;
-  const { cw, ch } = gameCanvasSize();
+  const { cw, ch } = gameCanvasSize(true);
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = renderDpr(ch);
@@ -941,8 +941,9 @@ function drawTitleScreen(t: TitleRun) {
   const cw2 = Math.round(rect.width * dpr), ch2 = Math.round(rect.height * dpr);
   if (cv.width !== cw2 || cv.height !== ch2) { cv.width = cw2; cv.height = ch2; }
   const ctx = cv.getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
-  const s = cv.width / 640;
+  const s = centre2D(ctx, cv.width, cv.height);
   const o = t.scene.overlay();
   const put = (id: number, x: number, y: number, flags: number, alpha = 1) => {
     const img = spriteImages.get(id);
@@ -961,6 +962,7 @@ function drawTitleScreen(t: TitleRun) {
     put(0x247, 183, 426, 0);
   }
   if (o.prompt) put(0x974, 160, 334, 5);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 // --- the how-to-play scene (screen 9, engine objects/tutorial.ts) -------------------------------------------------
@@ -2326,13 +2328,14 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
 
 function draw(g: Game) {
   const r = renderer!, canvas = r.canvas;
-  // 640×480 picture, as large as fits the window.
-  const { cw, ch } = gameCanvasSize();
+  // 640×480 picture (or a wider one), as large as fits the window.
+  const { cw, ch } = gameCanvasSize(wideFrame(g));
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = renderDpr(ch);
   const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  g.world.sideRoom = sideRoomOf(w, h);
 
   const p = g.player;
   // the boss card (FUN_00425150 / FUN_004251d0): the light colour steps (c − 0.4) / 30 down a frame for t < 30, back
@@ -2751,10 +2754,10 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   const ov = $('game-overlay');
   const rect = canvas.getBoundingClientRect();
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-  const sx = rect.width / 640, sy = rect.height / 480;
+  const sy = rect.height / 480, sx = g.world.sideRoom ? sy : rect.width / 640;
   const p = g.player;
   const skip = $<HTMLCanvasElement>('game-skip');
-  Object.assign(skip.style, { left: `${384 * sx}px`, top: `${18 * sy}px`, width: `${256 * sx}px`, height: `${32 * sy}px` });
+  Object.assign(skip.style, { left: `${rect.width - 256 * sx}px`, top: `${18 * sy}px`, width: `${256 * sx}px`, height: `${32 * sy}px` });
   // skip_task @00423da0: visible while frame % 60 < 45
   skip.style.visibility = p.skippable && skipSign && p.frame % 60 < 45 && !g.world.lesson ? 'visible' : 'hidden'; // none in Tutorial mode (FUN_00423da0)
   // Letterbox bars (FUN_0047f4a0): model 0x96f, 0.1 high, at view (0, ±0.35, −1) — from the edge to 0.30·P of the
@@ -2923,13 +2926,19 @@ function drawNameEntry(ctx: CanvasRenderingContext2D, e: NameEntryView, s: numbe
 
 /** The chapter title card's sprites, centred on their 640×480 points (FUN_004ac0e0 with anchor flags 10). */
 function drawTitle(g: Game, rect: DOMRect) {
+  const ctx = $<HTMLCanvasElement>('game-title').getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawTitleLayer(g, rect);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // (the other screens draw on it too)
+}
+function drawTitleLayer(g: Game, rect: DOMRect) {
   const cv = $<HTMLCanvasElement>('game-title');
   const dpr = renderDpr(rect.height);
   const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
-  const s = w / 640;
+  const s = centre2D(ctx, w, h), side = g.world.sideRoom ?? 0;
   if (g.world.results) drawResults(ctx, g.world.results, s);
   if (g.world.nameEntry) drawNameEntry(ctx, g.world.nameEntry, s); // Drill mode's records: "Is this name OK?"
   const se = g.scoreEntry?.view;
@@ -2998,20 +3007,20 @@ function drawTitle(g: Game, rect: DOMRect) {
       const img = spriteImages.get(id);
       if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
     };
-    topLeft(0x62b, 30, 412);
-    for (let i = 0; i < me.lives; i++) topLeft(0x736 + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 60 + 32 * i, 412);
+    topLeft(0x62b, 30 - side, 412);
+    for (let i = 0; i < me.lives; i++) topLeft(0x736 + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 60 - side + 32 * i, 412);
     // player 2 (FUN_00487d40): "2P" 0x62c at (584, 412), the torches 0x73e … from x 548 leftwards
     const p2 = players[1];
     if (p2 && (p2.state === 'playing' || p2.state === 'continue')) {
-      topLeft(0x62c, 584, 412);
-      for (let i = 0; i < p2.lives; i++) topLeft(0x73e + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 548 - 32 * i, 412);
+      topLeft(0x62c, 584 + side, 412);
+      for (let i = 0; i < p2.lives; i++) topLeft(0x73e + (Math.trunc((g.world.frame + i * 4) / 3) % 7), 548 + side - 32 * i, 412);
     }
     // a seat not in (state 9, FUN_00483cf0 → FUN_004113f0): the start prompt at @00598c58[p] (50 / 392, 412) — here
     // sprite 0x971 (@004ddfe8: x − 8, scale 1.4), blinking (two thirds of each 96 frames)
     players.forEach((q, p) => {
       if (q.state !== 'waiting' || Math.trunc(g.world.frame / 32) % 3 === 2) return;
       const img = spriteImages.get(0x971);
-      if (img) blit(ctx, img, ((p === 0 ? 50 : 392) - 8) * s, 412 * s, img.width * 1.4 * s, img.height * 1.4 * s);
+      if (img) blit(ctx, img, ((p === 0 ? 50 - side : 392 + side) - 8) * s, 412 * s, img.width * 1.4 * s, img.height * 1.4 * s);
     });
   }
   // sprite draw with the exe's anchor (FUN_004c0320: corners (1,3)…(3,1) half-sizes minus (flags & 3, flags >> 2 & 3);
@@ -3187,14 +3196,53 @@ function renderDpr(cssH: number): number {
   return RES_LINES && cssH > 0 ? Math.min(dpr, RES_LINES / cssH) : dpr;
 }
 const VK_NAV_H = 52; // px, the nav strip's height (matches style.css)
-/** Canvas size (4:3) fitting the window, or the area above the device keyboard on mobile (visualViewport − nav strip). */
-function gameCanvasSize(): { cw: number; ch: number } {
+/**
+ * Widescreen (port only): the 3D scenes fill the window's shape up to WIDEST — the camera's vertical angle stays, so more
+ * shows at the sides; the full-screen 2D pages stay 4:3. On unless the device is a phone / tablet; the button by the
+ * volume (kept in this browser) or `?wide=0|1` sets it.
+ */
+const WIDEST = 2;
+let wideOn = (() => {
+  const q = new URLSearchParams(location.search).get('wide') ?? localStorage.getItem('ttotd.wide');
+  return q === null ? !window.matchMedia('(pointer: coarse)').matches : q !== '0';
+})();
+function setUpWideButton() {
+  const b = $<HTMLButtonElement>('game-wide');
+  const label = () => (b.textContent = wideOn ? 'Wide' : '4:3');
+  label();
+  b.addEventListener('click', () => {
+    wideOn = !wideOn;
+    localStorage.setItem('ttotd.wide', wideOn ? '1' : '0');
+    label();
+    b.blur();
+  });
+}
+setUpWideButton();
+/** The game's frame can be shown wide: a 3D scene, not a full-screen 640×480 page. */
+function wideFrame(g: Game): boolean {
+  const w = g.world;
+  if (w.sceneOff || w.resultsUp || w.lesson || !g.view || w.hud?.mode === 8) return false;
+  if ((w.sprites2d ?? []).some((o) => o.id === 0xe83)) return false; // the tiled backdrop (FUN_004a8f30)
+  return !g.objects.some((o) => o instanceof OpeningCard && o.picture() !== undefined);
+}
+/** What shows beyond each side of the 4:3 picture, in its 640ths. */
+const sideRoomOf = (w: number, h: number) => Math.max(0, ((w / h) * 480 - 640) / 2);
+/** The 2D layer drawn on 640×480 points in the middle of a `w` × `h` canvas: the scale. */
+function centre2D(ctx: CanvasRenderingContext2D, w: number, h: number): number {
+  const side = sideRoomOf(w, h), s = side > 0.5 ? h / 480 : w / 640;
+  ctx.setTransform(1, 0, 0, 1, side > 0.5 ? Math.round((w - 640 * s) / 2) : 0, 0);
+  return s;
+}
+
+/** Canvas size (4:3, or `wide`) fitting the window, or the area above the device keyboard on mobile (visualViewport − nav strip). */
+function gameCanvasSize(wide = false): { cw: number; ch: number } {
   const mob = document.body.classList.contains('mobile-kbd');
   const vv = window.visualViewport;
   const availW = mob && vv ? vv.width : window.innerWidth;
   const availH = (mob ? (vv ? vv.height : window.innerHeight) - VK_NAV_H : window.innerHeight);
-  const cw = Math.min(availW, (availH * 4) / 3);
-  return { cw, ch: (cw * 3) / 4 };
+  const aspect = wide && wideOn ? Math.min(WIDEST, Math.max(4 / 3, availW / Math.max(1, availH))) : 4 / 3;
+  const cw = Math.min(availW, availH * aspect);
+  return { cw, ch: cw / aspect };
 }
 let vkInput: HTMLElement | undefined;
 const vkPress = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));

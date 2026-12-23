@@ -210,7 +210,7 @@ export class ItemSlots {
     // FUN_004adf70 (FUN_004ade50: scale · 0.4)
     const s = itemState(w), s4 = f32(0.4);
     for (let i = 0; i < 4; i++) {
-      const x = 267 - 40 * i - (this.player === 0 ? 0 : 436), item = s.collected[i]!;
+      const x = 267 - 40 * i - (this.player === 0 ? -(w.sideRoom ?? 0) : 436 + (w.sideRoom ?? 0)), item = s.collected[i]!;
       put(FRAME, x, -175, s4, 0x8000);
       if (item === 0) {
         put(EMPTY, x + 21, -184, 2 * s4, 0).color = [1, 1, 1];

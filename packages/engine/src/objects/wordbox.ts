@@ -459,7 +459,7 @@ export class WordBox {
 
   /** FUN_004b01a0 (with FUN_004affd0 / FUN_004afd50 applied to `p`): the nine frame pieces. */
   private frame(p: { x: number; y: number; z: number; s: number }, items: DrawItem[], toWorld: (m: Mat4) => Mat4) {
-    fitToScreen(p, this.width, this.projScale);
+    fitToScreen(p, this.width, this.projScale, this.sideRoom);
     const w = this.width, s = p.s;
     const span = f32((w - 2) * s), half = f32(span * 0.5);
     const left = f32(p.x - half), right = f32(left + span), mid = f32(half + left);
@@ -505,6 +505,8 @@ export class WordBox {
   /** Set by the owner of the box list each frame (g_rng_counter for the blink, DAT_00a11a10). */
   frameCounter = 0;
   projScale = 1;
+  /** World.sideRoom. */
+  sideRoom = 0;
 }
 
 /** FUN_004b3bc0: 0 within 20 of the player, 1 beyond 60. */
@@ -519,14 +521,14 @@ function dangerOf(o: WordOwner, w: World): number {
 }
 
 /** FUN_004afd50 + FUN_004affd0: bring a near box to depth 10, size by depth, keep it on screen. */
-export function fitToScreen(p: { x: number; y: number; z: number; s: number }, width: number, projScale: number) {
+export function fitToScreen(p: { x: number; y: number; z: number; s: number }, width: number, projScale: number, side = 0) {
   if (-10 < p.z) {
     const z = p.z;
     p.z = -10;
     p.x = f32(f32(p.x / z) * -10);
     p.y = f32(f32(p.y / z) * -10);
   }
-  const room = f32(270 - f32(width + width) * p.s * 4);
+  const room = f32(270 + side - f32(width + width) * p.s * 4);
   if (p.z < -32) p.s = f32((f32(-32 - p.z) / 32 + 1) * p.s);
   if (-28 < p.z) p.s = f32((1 - f32(p.z + 28) / 28) * p.s);
   const r = f32(p.z / projScale);
@@ -542,14 +544,14 @@ export function fitToScreen(p: { x: number; y: number; z: number; s: number }, w
 }
 
 /** FUN_004aec20's first pass: push overlapping boxes apart vertically (screen space, 96 px). */
-export function separateBoxes(boxes: WordBox[], projScale: number) {
-  const s = projScale;
+export function separateBoxes(boxes: WordBox[], projScale: number, side = 0) {
+  const s = projScale, wide = 270 + side;
   boxes.forEach((a, i) => {
     boxes.forEach((b, j) => {
       if (i === j || a.pos[2] === 0 || b.pos[2] === 0) return;
       const ra = f32(a.pos[2] / s), rb = f32(b.pos[2] / s);
       for (const [box, r] of [[a, ra], [b, rb]] as const) {
-        box.pos[0] = Math.min(Math.max(box.pos[0], f32(r * 270)), f32(r * -270));
+        box.pos[0] = Math.min(Math.max(box.pos[0], f32(r * wide)), f32(r * -wide));
         box.pos[1] = Math.min(Math.max(box.pos[1], f32(r * 150)), f32(r * -150));
       }
       const ya = f32((s * a.pos[1]) / a.pos[2]), yb = f32((s * b.pos[1]) / b.pos[2]);
@@ -707,11 +709,12 @@ export class WordBoxes {
       b.update(w);
       b.frameCounter = w.frame;
       b.projScale = w.projScale;
+      b.sideRoom = w.sideRoom ?? 0;
     }
     this.boxes = this.boxes.filter((b) => !b.dead);
     // FUN_004aec20: the overlap separation runs once a game frame — it moves each box's position, so doing it in the
     // draw (once per displayed frame) made the boxes jitter against a still enemy at refresh rates above 60 Hz.
-    separateBoxes(this.boxes.filter((b) => b.shown), w.projScale);
+    separateBoxes(this.boxes.filter((b) => b.shown), w.projScale, w.sideRoom);
     this.slots.update(w, this.boxes.some((b) => b.shown && b.word !== undefined));
   }
 

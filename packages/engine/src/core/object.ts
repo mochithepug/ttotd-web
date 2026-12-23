@@ -131,6 +131,9 @@ export interface World {
   view: Mat4;
   /** Projection scale DAT_00a11a10 = 240 / tan(fov / 2). */
   projScale: number;
+  /** Port only (widescreen): 640ths of the picture shown beyond each side of the 4:3 one. Placement of the HUD and the word
+   * boxes only — nothing of the game may depend on it (the other side of a network game can have another shape). */
+  sideRoom?: number;
   /** Camera mode DAT_00a39448 = 2: a fight. */
   inFight: boolean;
   /** Word state (DAT_00839cc0 …). */

@@ -44,7 +44,7 @@ const send = (method, params = {}) => new Promise((r) => {
 });
 await send('Runtime.enable');
 await send('Page.enable');
-await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 960, deviceScaleFactor: 1, mobile: false });
+await send('Emulation.setDeviceMetricsOverride', { width: Number(process.env.CDP_W ?? 1280), height: Number(process.env.CDP_H ?? 960), deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
 for (const s of steps) {
   const [k, ...rest] = s.split(':');
