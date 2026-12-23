@@ -122,6 +122,8 @@ export interface LessonState {
   restore?: boolean;
   startBlock?: number;
   exit?: 'menu' | 'modes';
+  /** Typing is on (not a menu, a briefing or results): the host keeps Esc for cancelling a word and quits by another key. */
+  playing?: boolean;
   /** Lesson 3's keys (FUN_0049c470: up to 8) and repeats. */
   custom: { keys: string; repeats: number };
   /** +0x136c: the hint under the title (0 none, 1 "SELECT / OK", 2 "PRESS Enter", 3 "SKIP Enter"). */
@@ -773,6 +775,7 @@ export class Lesson implements GameObject {
 
   update(w: World) {
     this.extra = [];
+    this.st.playing = false;
     this.stepFn(w);
   }
 
@@ -1043,6 +1046,7 @@ export class Lesson implements GameObject {
   /** FUN_0049d1b0: a part runs — its flags' tasks each frame; Esc back to the menu; flag 0xf2 its end. */
   private running(w: World) {
     const st = this.st;
+    st.playing = true;
     if (ready(st)) this.frame(w);
     this.t2++;
     for (let i = 0; i < 10; i++) if (w.flags[i] === 1) this.flagTask(w, i);

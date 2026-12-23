@@ -291,7 +291,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   quitGame(scene?.keepMusic);
   const my = ++token;
   $('game').hidden = false;
-  $('game-help').textContent = scene && scene.screen !== 6 ? 'Enter: to the title' : playMode ? 'Enter: skip scene · Esc: back to the title' : 'Enter: skip scene · Esc: quit';
+  $('game-help').textContent = scene && scene.screen !== 6 ? 'Enter: to the title' : ''; // (in play: updateHelp)
   (document.activeElement as HTMLElement | null)?.blur();
   setStatus('Loading…');
   if (assets?.fs !== fs) {
@@ -2025,6 +2025,7 @@ export function quitGame(keepMusic = false) {
   quitRankings();
   quitOptions();
   quitGameOver();
+  quitAsked(false);
   gameSound?.stopAll(keepMusic);
   gameSound = undefined;
   token++;
@@ -2791,6 +2792,43 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   $('game-debug').textContent = dev && !g.scene && me && deck ? `lives ${me.lives} · rank ${deck.effectiveRank} · word level ${deck.level === 0 ? '0 (two-letter)' : deck.level}` : '';
   if (p.done && !g.scene && !g.world.bossMode) setStatus(`End of Stage ${g.stage} so far — Esc to quit`);
   else setStatus(g.note ?? '');
+  updateHelp(g);
+}
+
+/**
+ * Being played — words can be typed: a stage, a boss, a drill or a lesson's part, the ending's staff roll; not a menu, a
+ * briefing, a name entry or the demo. There Esc only cancels the word begun, and Tab, pressed twice, leaves.
+ */
+function inPlay(g: Game): boolean {
+  const w = g.world;
+  if (w.drill) return !!w.drill.playing;
+  if (w.lesson) return !!w.lesson.playing;
+  if (g.scene) return g.scene.screen === 6;
+  return !g.player.done && !w.arcade?.live && !w.bossMode?.selecting && !w.results?.entry && !g.evaluation && !g.scoreEntry && !g.scoreShow && !g.bossResult;
+}
+
+function updateHelp(g: Game) {
+  if (g.scene && g.scene.screen !== 6) return;
+  const el = $('game-help'), text = inPlay(g) ? 'Enter: skip scene · Esc: cancel word · Tab twice: quit' : 'Enter: next · Esc: back';
+  if (el.textContent !== text) el.textContent = text;
+}
+
+/** The first Tab asks, a second one soon after leaves: Tab is next to Q and A, so one stray press must not end the game. */
+const QUIT_MS = 2500;
+let quitTimer: ReturnType<typeof setTimeout> | undefined;
+function quitAsked(on: boolean) {
+  clearTimeout(quitTimer);
+  quitTimer = on ? setTimeout(() => quitAsked(false), QUIT_MS) : undefined;
+  const el = $('game-quit');
+  el.textContent = document.body.classList.contains('mobile-kbd') ? 'Tap Quit again to quit' : 'Press Tab again to quit';
+  el.hidden = !on;
+}
+function quitKey(g: Game) {
+  if (quitTimer === undefined) return quitAsked(true);
+  quitAsked(false);
+  // a drill or a lesson goes back to its own menu (their 'Escape'); the rest is over
+  if (g.world.drill || g.world.lesson) g.stepper.keys.push('Escape');
+  else endGame();
 }
 
 /**
@@ -3297,7 +3335,7 @@ function buildMobileInput() {
 
   const nav = document.createElement('div');
   nav.id = 'vk-nav';
-  for (const [label, key] of [['Esc', 'Escape'], ['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight'], ['⏎', 'Enter']] as const) {
+  for (const [label, key] of [['Esc', 'Escape'], ['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight'], ['⏎', 'Enter'], ['Quit', 'Tab']] as const) {
     const b = document.createElement('button');
     b.textContent = label;
     b.tabIndex = -1;
@@ -3472,14 +3510,21 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
-  // Drill mode: on the select, the briefing and the retry question the arrows and Esc are the frame's keys; in a drill
-  // Esc with nothing typed leaves it (the exe's '<'), with a word begun it cancels the word
+  // In play Esc only cancels the word begun (the exe's key ')'); Tab, twice, leaves (inPlay)
+  if (game && inPlay(game) && (e.key === 'Tab' || e.key === 'Escape')) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.key === 'Tab') quitKey(game);
+    // (keys still waiting — always so with the network's delay — may be about to begin a word)
+    else if (net || game.stepper.keys.length || game.world.targets[localPlayer()] !== -1) game.stepper.keys.push(CANCEL_KEY);
+    return;
+  }
+  // Drill mode: on the select, the briefing and the retry question the arrows and Esc are the frame's keys
   const dr = game?.world.drill;
   if (dr && game) {
     if (e.key === 'Enter') {
       if (!e.repeat) game.enter = true;
-    } else if (e.key === 'Escape') game.stepper.keys.push(game.world.targets[0] !== -1 ? CANCEL_KEY : 'Escape');
-    else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Delete', 'Home', 'End'].includes(e.key)) game.stepper.keys.push(e.key);
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'Backspace', 'Delete', 'Home', 'End'].includes(e.key)) game.stepper.keys.push(e.key);
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) game.stepper.keys.push(e.key.toUpperCase());
     else return;
     e.preventDefault();
@@ -3500,9 +3545,8 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
-  // Esc cancels the word being typed (the exe's key ')'); with nothing to cancel it leaves PLAY.
-  if (e.key === 'Escape' && game && game.world.targets[0] !== -1) game.stepper.keys.push(CANCEL_KEY);
-  else if (e.key === 'Escape') endGame();
+  // not in play (the demo, a finished stage, still loading): Esc leaves
+  if (e.key === 'Escape') endGame();
   // Original mode's item slots (objects/item-slots.ts)
   else if (game?.world.gameMode === 1 && ITEM_KEYS.includes(e.key)) {
     if (!e.repeat) game.stepper.keys.push(e.key);

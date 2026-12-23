@@ -98,6 +98,8 @@ export interface DrillState {
   jump?: number;
   startBlock?: number;
   exit?: 'modes';
+  /** Typing is on (not a menu, a briefing or results): the host keeps Esc for cancelling a word and quits by another key. */
+  playing?: boolean;
   save?: () => void;
 }
 
@@ -230,6 +232,7 @@ export class DrillTask implements GameObject {
 
   update(w: World) {
     this.items = [];
+    this.st.playing = false;
     this.step(w);
   }
 
@@ -503,6 +506,7 @@ export class DrillTask implements GameObject {
   // the drill (FUN_004a7090) -------------------------------------------------------------------------------------------
 
   private play(w: World) {
+    this.st.playing = true;
     const me = w.players?.[0];
     // (the lives are set back to 1 after the drill's own check: block 0xf ends at 2)
     const lives = me?.lives ?? 1;
