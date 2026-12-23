@@ -20,9 +20,11 @@
  Also: its trail copies (FUN_0046ec90), hit sparks (FUN_00412010 kinds 0x50 / 0x35), death bursts (model 0xc8a) and
  * its draw hook's flickering models (FUN_00470bb0), its aura and sparks of the last phase (FUN_0046f4c0, FUN_0046f640),
  * the minions' trails (FUN_004708d0), the red flashes of a hit and the warm light from its hands (FUN_00471080).
- * Not ported: states 6 / 7 (not reached by @005b8758), two players.
+ * One wrong key while it circles (word flag 0x200000, FUN_004b3e50) and it dashes at once at the player who typed it,
+ * the warning 0xb84 blinking (FUN_004b3e70). Its dash waits for a free attack slot (FUN_004712c0).
+ * Not ported: states 6 / 7 (not reached by @005b8758).
  */
-import { gameCount, hitPlaying, victimPlaying } from '../core/two-players.ts';
+import { gameCount, hitPlaying, playerCount, victimPlaying, zombieVictim } from '../core/two-players.ts';
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -107,6 +109,29 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.flags = ((this.flags | (1 << (player + 1)) | 8) & ~0x1000) >>> 0;
   }
 
+  /** +0x121: the attack slot it holds (DAT_00a11840), −1 none. */
+  private slot = -1;
+
+  /** FUN_004712c0: an attack slot, of a player who can be hit. */
+  private takeSlot(w: World): boolean {
+    const v = w.attackLock ? -1 : zombieVictim(w, () => (this.anchor?.[0] ?? 0) > 0);
+    if (v < 0 || !w.inFight || !victimPlaying(w, v)) return false;
+    w.attackSlots[v] = 1;
+    this.slot = v;
+    return true;
+  }
+
+  /** FUN_00471410. */
+  private freeSlot(w: World) {
+    if (this.slot >= 0) w.attackSlots[this.slot] = 0;
+    this.slot = -1;
+  }
+
+  /** FUN_004b3e70: the warning after a wrong key. */
+  private warn(w: World) {
+    w.mistypeSign = w.mistyped !== undefined && !((w.animFrame ?? w.frame) & 8);
+  }
+
   private threshold() {
     return f32(Math.trunc(this.maxHp / 10) * this.pe.f32(0x005b875c + this.phase * 8));
   }
@@ -136,6 +161,7 @@ export class Stage5Boss implements GameObject, WordOwner {
 
   update(w: World) {
     this.items = [];
+    w.mistypeSign = false;
     w.bossBar = this.hp < 1 ? 0 : this.hp / this.maxHp;
     this.takeHit(w);
     switch (this.state) {
@@ -301,6 +327,7 @@ export class Stage5Boss implements GameObject, WordOwner {
 
   /** State 8 (FUN_0046e690): circling, typable. */
   private circle(w: World) {
+    this.warn(w);
     if (this.sub === 0) {
       this.mode = 1;
       this.leg = 0;
@@ -311,6 +338,8 @@ export class Stage5Boss implements GameObject, WordOwner {
       this.flags = (this.flags & ~0x4100) >>> 0;
       w.words?.setup(0, 600);
       if (this.rig.motion !== 0x90) this.rig.blendTo(0x90, 0, 4);
+      if (playerCount(w) === 0) return; // (it waits for somebody to go on)
+      this.freeSlot(w);
       this.legs = this.firstCircle ? -2 : 0;
       this.firstCircle = false;
       this.dir = (w.rand() & 1) === 0 ? 1 : -1;
@@ -334,12 +363,13 @@ export class Stage5Boss implements GameObject, WordOwner {
         this.sub = 4;
       }
     } else if (this.sub === 4) {
-      if (--this.t <= 0) {
+      if (w.mistyped !== undefined) this.sub = 5;
+      else if (--this.t <= 0) {
         if (++this.legs < this.tab(0x005b8830, 2)) this.sub = 2;
         else this.sub = 5;
       }
     }
-    if (this.sub === 5) {
+    if (this.sub === 5 && this.takeSlot(w)) {
       this.state = 9;
       this.sub = 0;
     }
@@ -349,6 +379,7 @@ export class Stage5Boss implements GameObject, WordOwner {
 
   /** State 9 (FUN_0046e9a0): the dash. */
   private dash(w: World) {
+    this.warn(w);
     const rig = this.rig;
     if (this.sub === 0) {
       this.flags = (this.flags | 0x10000100) >>> 0;
@@ -368,8 +399,12 @@ export class Stage5Boss implements GameObject, WordOwner {
       if (this.t > 0) return;
       this.stop();
       w.sound?.(0xd23a9);
-      hitPlaying(w, 1, 7); // FUN_0046e9a0: every player in play (no target DAT_005ea72c)
-      this.rankAdd(-3);
+      // FUN_0046e9a0: who typed the wrong key, else every player in play
+      const by = w.mistyped, playing = [0, 1].some((q) => w.inFight && victimPlaying(w, q) && (by === undefined || by === q));
+      if (by === undefined) hitPlaying(w, 1, 7);
+      else if (playing) w.hitPlayer(by, 1, 7);
+      w.mistyped = undefined;
+      if (playing) this.rankAdd(-3);
       this.sub = 2;
     }
     if (rig.frame >= w.motions.frames(rig.motion) - 2) {
@@ -383,6 +418,7 @@ export class Stage5Boss implements GameObject, WordOwner {
   private flinch(w: World) {
     const rig = this.rig;
     if (this.sub === 0) {
+      this.freeSlot(w);
       if (this.mode >= 0 && (this.mode < 2 || this.mode === 3)) {
         w.sound?.(0x1123a9);
         rig.blendTo(this.hp >= this.threshold() ? 0x8a : 0x8b, 0, 4);
@@ -444,11 +480,12 @@ export class Stage5Boss implements GameObject, WordOwner {
         this.t = 0x96;
         return;
       case 2:
-        if (--this.t >= 1) return;
+        if (playerCount(w) === 0 || --this.t >= 1) return;
         this.flags = (this.flags & ~0x100) >>> 0;
         this.sub = 3;
       // falls through
       case 3:
+        if (playerCount(w) === 0) return;
         this.vel[1] = f32(0.2);
         rig.blendTo(0x96, 0, 4);
         w.sound?.(0xb23a9);
@@ -459,7 +496,7 @@ export class Stage5Boss implements GameObject, WordOwner {
         if (rig.frame === 0xa5) {
           w.sound?.(0xc23a9);
           this.stop();
-          w.words?.setup(0, 200);
+          w.words?.setup(0, playerCount(w) === 2 ? 300 : 200);
           this.typed = 0;
           this.sub = 5;
         } else {
@@ -489,6 +526,7 @@ export class Stage5Boss implements GameObject, WordOwner {
         this.sub = 3;
         return;
       case 8:
+        if (playerCount(w) === 0) return;
         w.words?.setup(0, 700);
         this.vel[1] = f32(0.2);
         rig.blendTo(0x96, 0, 4);

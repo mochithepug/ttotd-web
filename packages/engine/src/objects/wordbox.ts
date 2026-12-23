@@ -354,15 +354,22 @@ export class WordBox {
     const at = this.typedBy[p];
     if (!this.nextKeyMatches(key, at)) {
       addKeyTime(st, t[at], 0x14); // FUN_004013b0: a miss on the key waited for
-      // FUN_004b32f0, a wrong key (outside mode 5): the PERFECT count is broken, the word is marked (not for word
-      // flag 0x200000 owners, which FUN_004b3e50 handles — not ported)
+      // FUN_004b32f0, a wrong key (outside mode 5): the PERFECT count is broken, the word is marked
       this.misses++;
       this.hud?.miss(p);
       w.sound?.(p === 0 ? 0x5517a9 : 0x5617a9); // FUN_004b32f0: MISINPUT1 / MISINPUT2
       if (p === 0) w.missFlag = true; // DAT_00a1450e + p · 0x208
       else w.missFlag2 = true;
       if (w.run && p === 0) w.run.missed = true; // block +0x14e (kept for the run)
+      if (w.stage === 5) w.clearChallenge?.(); // a wrong key fails Stage 5's challenges
       if (!(this.owner.wordFlags & 0x200000)) this.missedBy[p] = true;
+      else {
+        // the Stage 5 boss: the box breaks (FUN_0040a330), every word goes, and it attacks (FUN_004b3e50)
+        this.hud?.shatter(w, [this.pos[0], this.pos[1], this.pos[2]], this.width, this.size);
+        w.words?.onSetup?.();
+        this.owner.flags = (this.owner.flags | 0x100) >>> 0;
+        w.mistyped = p;
+      }
       return false;
     }
     st.correct++; // FUN_00484da0: a hit / the word complete

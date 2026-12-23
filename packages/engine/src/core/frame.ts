@@ -393,7 +393,7 @@ export class FrameStepper {
     w.block = p.block;
     for (; this.fightEnds < p.fightEnds; this.fightEnds++) {
       // FUN_004b29d0: the targets are dropped, the item timer ticks
-      w.targets[0] = -1;
+      w.targets[0] = w.targets[1] = -1;
       itemTimerTick(w);
     }
     w.key = this.keys.shift();

@@ -36,9 +36,9 @@
  *     to the motion's end; in the flinch they fade by (8 − t) / 8 a frame (t + 1 a frame while blending).
  * The fight's end gives +700 points (FUN_00484c40). Mode 2 (Stage 6's rematch, block 2): no opening
  * — the fight starts at flag 0 —, hp 150 less 21 a right answer, the heads staying 0xf0 frames after the fight's end.
- * Not ported: two players, the shot queue, the question line's fit (FUN_004b0ff0).
+ * Not ported: the shot queue, the question line's fit (FUN_004b0ff0).
  */
-import { playerCount, playersIn } from '../core/two-players.ts';
+import { anyInFight, pickVictim, playerCount, setTypingFlags, typingFlagsOf, victimPlaying } from '../core/two-players.ts';
 import { identity, invert, mul, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -138,10 +138,9 @@ export function boss3Voice(w: World, n: number) {
   if (id) w.sound?.(id);
 }
 
-/** A player can be hit (DAT_00a39448 = 2 and a player in state 5). */
-function playerInPlay(w: World) {
-  const p = w.players?.[0];
-  return !p || p.state === undefined || p.state === 'playing';
+/** FUN_004b2700(0 / 1): both players' keys are ignored, or count again. */
+function lockKeys(w: World, on: boolean) {
+  for (const p of [0, 1]) setTypingFlags(w, p, on ? typingFlagsOf(w, p) | 0x20 : typingFlagsOf(w, p) & ~0x20);
 }
 
 /** FUN_00405390: every head loses its word (FUN_004b3cb0) and is hidden (word flags | 0x800400, not the answer). */
@@ -162,7 +161,7 @@ function hideWrong(w: World, s: Boss3Shared) {
     const h = s.heads[i];
     if (!h || h.wordFlags & 0x1000000) continue;
     h.wordFlags = (h.wordFlags | 0x400) >>> 0;
-    if (h.boxSlot !== undefined && w.targets[0] === h.boxSlot) w.targets[0] = -1;
+    for (const p of [0, 1]) if (h.boxSlot !== undefined && w.targets[p] === h.boxSlot) w.targets[p] = -1;
   }
 }
 
@@ -536,8 +535,9 @@ export class Boss3Head implements GameObject, WordOwner {
     this.flags = (f & ~8) >>> 0;
     this.flashes.push({ part: this.headJ, frame: 0 }); // FUN_00411ab0
     if (!(this.wordFlags & 0x1000000)) {
-      // a wrong answer: the targets go (FUN_00496840), the right head attacks next frame
-      w.targets[0] = -1;
+      // a wrong answer: the targets go (FUN_00496840), nobody can type until the bite, the right head attacks next frame
+      w.targets[0] = w.targets[1] = -1;
+      lockKeys(w, true);
       s.countdown = 1;
       hideWrong(w, s);
       s.typedBy = p;
@@ -583,7 +583,7 @@ export class Boss3Head implements GameObject, WordOwner {
             looped = true;
           } else this.sideSwitch(w);
         }
-        if (this.chosen === 0 && looped && playerInPlay(w)) {
+        if (this.chosen === 0 && looped && anyInFight(w)) {
           const k = rnd(w, this.attackN - 1);
           this.state = 5;
           rig.play(pe.i16(this.attackTab + k * 4));
@@ -592,7 +592,7 @@ export class Boss3Head implements GameObject, WordOwner {
           this.attackT = 0;
           hideWrong(w, s);
           // FUN_004042d0: two playing → FUN_00405160(1) (rand % 2), else the one playing
-          this.victim = playerCount(w) === 2 ? w.rand() % 2 : Math.max(0, playersIn(w));
+          this.victim = pickVictim(w);
         }
         break;
       }
@@ -602,8 +602,11 @@ export class Boss3Head implements GameObject, WordOwner {
         if (this.attackT === 0xf) boss3Voice(w, 2);
         const c = rig.counter++;
         if (c === this.hitFrame) {
-          if (playerInPlay(w)) {
-            w.hitPlayer(s.typedBy === -1 ? this.victim : s.typedBy, 1, 9); // FUN_004846d0(p, 1, 9)
+          if (w.inFight && playerCount(w) > 0 && victimPlaying(w, this.victim)) {
+            // FUN_004846d0(p, 1, 9): who gave the wrong answer; nobody: both with two playing
+            const hit = s.typedBy !== -1 ? [s.typedBy] : playerCount(w) === 2 ? [0, 1] : [this.victim];
+            for (const p of hit) w.hitPlayer(p, 1, 9);
+            lockKeys(w, false);
             s.rank -= 3;
             clearAll(s);
             s.quiz = -4;
@@ -648,7 +651,7 @@ export class Boss3Head implements GameObject, WordOwner {
     }
     // the box's danger: the countdown / 180 (FUN_004b3da0(180, 0, n) → FUN_004b3d90)
     this.danger = s.countdown < 0 ? 0 : Math.min(1, f32(s.countdown / 180));
-    if (this.big && playerInPlay(w)) {
+    if (this.big && anyInFight(w)) {
       if (s.quiz === -4) {
         this.newQuestion(w);
         s.quiz = -1;

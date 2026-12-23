@@ -123,6 +123,11 @@ export function hitPlayersIn(w: World, hit: number, damage: number) {
   if (set === 1 || set === 2) w.hitPlayer(1, hit, damage);
 }
 
+/** Somebody can be hit: a fight (DAT_00a39448 = 2) and a player in state 5 (the bosses' test before an attack). */
+export function anyInFight(w: World): boolean {
+  return w.inFight && (victimPlaying(w, 0) || (!!w.players?.[1] && victimPlaying(w, 1)));
+}
+
 /** Each player in a fight and playing (FUN_00437180) takes the hit (e.g. FUN_0046e9a0 with no target). */
 export function hitPlaying(w: World, hit: number, damage: number) {
   for (const p of [0, 1]) if (w.inFight && victimPlaying(w, p) && (p === 0 || w.players?.[1])) w.hitPlayer(p, hit, damage);

@@ -416,8 +416,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   }
   await loadSprite(a, 0x69f);
   // the boss cards' scrolls (FUN_004251d0): scr_tod_boss1 0xb85…0xb8c; phase two's run sprite 0xb8d and "3, 2, 1"
-  // 0xb8e…0xb90 (FUN_004b54f0)
-  for (let id = 0xb85; id <= 0xb90; id++) await loadSprite(a, id);
+  // 0xb8e…0xb90 (FUN_004b54f0); 0xb84 the Stage 5 boss's warning (FUN_004b3e70)
+  for (let id = 0xb84; id <= 0xb90; id++) await loadSprite(a, id);
   // G's file (FUN_00425420): the cover, the pages, Stage 1's picture page and the boss's name plates
   for (const id of [0x81e, 0x81f, 0x18d1]) await loadModel(a, id);
   for (const id of [0xcf, 0xdd]) await loadSprite(a, id);
@@ -3017,6 +3017,8 @@ function drawTitle(g: Game, rect: DOMRect) {
   // phase two's "3, 2, 1" and run sprite (FUN_004b54f0 → FUN_00493cb0): centred at (320, 180), fading
   const cnt = g.world.bossCount;
   if (cnt) sprite(cnt.id, 320, 180, 10, cnt.alpha);
+  // the Stage 5 boss: a wrong key's warning (FUN_004b3e70)
+  if (g.world.mistypeSign) sprite(0xb84, 320, 340, 10);
   const ch = g.world.challengeHud, pe = assets?.assets.pe;
   if (ch && pe) {
     const big = (n: number) => pe.i16(0x0058ce0c + n * 2), small = (n: number) => pe.i16(0x0058ce20 + n * 2);

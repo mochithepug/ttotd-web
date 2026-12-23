@@ -639,7 +639,7 @@ export class BossDaemon extends Daemon implements WordOwner {
           w.sound?.(0x3018a9);
         }
         if (this.i++ > 0xb3) {
-          w.targets[0] = -1;
+          w.targets[0] = w.targets[1] = -1;
           b.blendTo(M.run, 0, 3);
           w.sound?.(0x4317a9); // the run
           this.flags = (this.flags & ~0x100) >>> 0;

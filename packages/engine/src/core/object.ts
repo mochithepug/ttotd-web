@@ -351,6 +351,12 @@ export interface World {
    * 1 − (i % 60) / 60) and 0xb8d for the run's first 30 steps (alpha 1 − (i % 30) / 30).
    */
   bossCount?: { id: number; alpha: number };
+  /**
+   * DAT_005ea72c (undefined = −1): the player who typed a wrong key at the Stage 5 boss (word flag 0x200000,
+   * FUN_004b3e50) — it goes for them at once; `mistypeSign`: its sprite 0xb84 at (320, 340) this frame (FUN_004b3e70).
+   */
+  mistyped?: number;
+  mistypeSign?: boolean;
   /** Camera path `id` at time `t` (FUN_0040e8b0), for objects that drive the camera themselves (G's file). */
   sampleCamera?(id: number, t: number): { eye: number[]; target: number[] } | undefined;
   /** G's file's name plates (objects/boss-file.ts), for the screen layer. */
