@@ -269,6 +269,7 @@ export class BossClock implements GameObject {
     switch (this.state) {
       case 0:
         if (w.words) w.words.rank = [0, 4, 7, 10, 12][st.level] ?? 0;
+        st.introDone = st.bookShown = st.bookDone = false; // this fight's (the state lasts the whole session)
         this.state = 1;
       // falls through
       case 1:

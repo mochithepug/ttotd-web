@@ -303,6 +303,15 @@ export class BossDaemon extends Daemon implements WordOwner {
         body.daemon = this;
       }
       this.state = 1;
+      if (w.gameMode === 4) {
+        // Boss mode: no flight in — at its place, G's file at once
+        b.play(M.intro);
+        w.flags[2] = 1;
+        this.place.pos = [-1054, 30, F(0xc3ef8ccd)];
+        this.place.angles = [0, 0xc6dd, 0];
+        this.state = 2;
+        this.i = 0;
+      }
     }
     if (this.state === 1) {
       this.follow(w, 0x125);
@@ -333,7 +342,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         this.i = 0;
       }
     } else if (this.state === 3) {
-      if (++this.i < 0xb4) {
+      if (w.gameMode !== 4 && ++this.i < 0xb4) {
         this.showBox(false);
         w.bossCard = this.i; // FUN_004251d0(i, 0xb85, 0): the light fade and the scroll (web game.ts)
         w.bossCardBase = 0xb85;
@@ -574,7 +583,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         break;
       case 3:
         // FUN_004251d0(i, 0xb89, 0): the light fade and the scroll "Zeal will attack you when the counter reaches zero!"
-        if (++this.i < 0xb4) {
+        if (w.gameMode !== 4 && ++this.i < 0xb4) {
           w.bossCard = this.i;
           w.bossCardBase = 0xb89;
           break;
@@ -910,6 +919,15 @@ export class BossBody implements GameObject {
   private intro(w: World) {
     if (this.kind === 1) return this.introRematch(w);
     const r = this.rig, t = w.camTime, floor = w.defaultFloor ?? 0;
+    if (this.state === 0 && w.gameMode === 4) {
+      // Boss mode: already down, at its place
+      r.play(0x3b8);
+      this.place.pos = [F(0xc482599a), floor, F(0xc3edd99a)];
+      this.place.angles = [0, 0xc6dd, 0];
+      this.state = 4;
+      r.counter++;
+      return;
+    }
     switch (this.state) {
       case 0:
         if (w.camPath === 0x3f && t < 0x203) return;

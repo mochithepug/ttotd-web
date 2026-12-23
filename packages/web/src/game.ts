@@ -384,6 +384,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   let worldRef: World | undefined;
   const player = new EventPlayer(ef, {
     sound: (id) => sound.play(id),
+    gameMode: bossRun && !scene ? 4 : (arcade?.run?.mode ?? 0), // DAT_00a3e760 (op 0x73, Boss mode's missing lines)
     rules: readBlockRules(a.pe, stage - 1, 64, ef.blocks().length),
     // FUN_004239a0: the variant by the players in (DAT_00a39540: 0 James, 1 Gary, 2 both)
     dialogue: (id) => {
@@ -560,10 +561,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   worldRef = world;
 
   // Word files the stage's script can ask for (event op 0x61: groups 0 and 2), decoded up front — and the bosses' own:
-  // Stage 3's quiz (group 3, FUN_00405190), Stage 4's chain (group 6, FUN_0048c1a0), Stage 6's last phase (group 8,
+  // Stage 3's quiz and its rematch in Stage 6 (group 3, FUN_00405190), Stage 4's chain (group 6, FUN_0048c1a0), Stage 6's last phase (group 8,
   // FUN_00415910)
   const wordFiles = new Map<string, WordEntry[]>();
-  for (const group of stage === 3 ? [0, 2, 3] : stage === 4 ? [0, 2, 6] : stage === 6 ? [0, 2, 8] : [0, 2])
+  for (const group of stage === 3 ? [0, 2, 3] : stage === 4 ? [0, 2, 6] : stage === 6 ? [0, 2, 3, 8] : [0, 2])
     for (let level = 1; ; level++) {
       const name = wordFileName(a.pe, group, level);
       if (!name) break;

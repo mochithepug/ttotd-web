@@ -805,7 +805,7 @@ export class Stage2Boss implements GameObject, WordOwner {
   private scroll(w: World) {
     if (this.sub === 0) {
       this.playEntry(8);
-      w.bossCard = 0; // FUN_00425150
+      w.bossCard = w.gameMode === 4 ? 0xb4 : 0; // FUN_00425150 (Boss mode: no card)
       w.bossCardBase = 0xbe0;
       this.sub = 1;
       return;

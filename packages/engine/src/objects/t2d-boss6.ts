@@ -167,6 +167,18 @@ export class Stage6Boss implements GameObject, WordOwner {
       this.parts.push(p);
       w.addObject?.(p);
     }
+    if (w.gameMode === 4) {
+      // Boss mode (FUN_004134f0): no arrival — at its end (object path 0x1a7 at 1810), G's file (flag 0x32), state 2
+      const s = w.path(0x1a7, 1810);
+      if (s) {
+        this.place.pos = [...s.pos];
+        this.place.angles = [...s.angles];
+      }
+      this.rig.play(0xa5);
+      w.flags[0x32] = 1;
+      this.signal = 1;
+      this.state = 2;
+    }
   }
 
   wordDone(_w: World, player: number) {

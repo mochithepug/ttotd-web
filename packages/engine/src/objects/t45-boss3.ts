@@ -971,7 +971,7 @@ export class Boss3Book implements GameObject {
     } else if (this.state === 1 || this.state === 2) {
       this.state = 2;
       if (this.t === 300) {
-        w.bossCard = 0; // FUN_00425150
+        w.bossCard = w.gameMode === 4 ? 0xb4 : 0; // FUN_00425150 (Boss mode: no card)
         w.bossCardBase = 0xe50;
         this.state = 3;
       } else {

@@ -406,7 +406,8 @@ export class EventPlayer {
 
   /** Show dialogue `id` as a subtitle (event op 0x2D; a civilian's op 0x1D → FUN_004239a0) and play its voice. */
   say(id: number, who = '') {
-    const speech = this.opts.dialogue(id);
+    // (FUN_004239a0: none while a scene is skipped, nor in Boss mode)
+    const speech = this.opts.gameMode === 4 ? undefined : this.opts.dialogue(id);
     if (speech && !this.skipping) {
       this.subtitle = { speech, remaining: speech.durationFrames, line: 0 };
       if (speech.voiceSound) this.opts.sound?.(speech.voiceSound); // FUN_004239a0: FUN_00495660(the voice)

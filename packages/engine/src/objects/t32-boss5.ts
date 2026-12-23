@@ -89,6 +89,16 @@ export class Stage5Boss implements GameObject, WordOwner {
     w.enemies++;
     w.attackers++;
     w.addObject?.(new BossFile(pe, 0x005b8aa8)); // FUN_004253d0
+    if (w.gameMode === 4) {
+      // Boss mode (FUN_00470a20): in place at once (object path 0x1a2 at 598), G's file (flag 0x16)
+      const s = w.path(0x1a2, 598);
+      if (s) {
+        this.place.pos = [...s.pos];
+        this.place.angles = [...s.angles];
+      }
+      this.sub = 3;
+      w.flags[0x16] = 1;
+    }
   }
 
   wordDone(_w: World, player: number) {
@@ -368,7 +378,7 @@ export class Stage5Boss implements GameObject, WordOwner {
         this.wordFlags = (this.wordFlags | 0x400) >>> 0;
         this.flags = (this.flags | 0x100) >>> 0;
         this.mode = 3;
-        w.bossCard = 0; // FUN_00425150
+        w.bossCard = w.gameMode === 4 ? 0xb4 : 0; // FUN_00425150 (Boss mode: no card)
         w.bossCardBase = 0xdb1;
         this.sub = 0x15;
         return;

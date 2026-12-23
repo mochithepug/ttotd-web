@@ -134,7 +134,7 @@ export class AgileZombie implements GameObject, WordOwner {
   /** FUN_00438780 with FUN_00436750 / FUN_00436890: this frame's hits. */
   private takeHits(w: World) {
     if (!(this.flags & 8)) return;
-    const hit = (this.flags & 2) !== 0;
+    const hit = (this.flags & 6) !== 0; // either player's (FUN_00436750 takes each)
     this.flags = (this.flags & ~(8 | 2 | 4)) >>> 0;
     if (!hit) return;
     const part = 2; // +0x190: left over in the object's memory (see the header)
