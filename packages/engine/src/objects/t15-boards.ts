@@ -8,9 +8,11 @@
  * Each frame: the water height (objects/water.ts, + 2.5) at (x ± 20, z ± 5); the board at their mean, turned towards
  * the plane of the highest corner and its two neighbours by at most 0x60 a frame; drawn T · rotX · rotZ · rotY, the
  * mesh registered with that matrix (flags 0x51).
- * Not ported: the bob from the wading ripples (DAT_00a11a80 …: the boss's steps).
+ * The Stage 2 boss's feet (World.footWeights) press on the board they stand over (its z ± 5): it tilts towards them, by
+ * distance · weight · 0.65536, and sinks by weight · 0.005, a quarter of the way a frame. Let go, it rocks by a cosine
+ * (0x400 a frame; the exe means it to die down but tests the cosine for exactly 0, so it goes on).
  */
-import { identity, rotateXLocal, rotateYLocal, rotateZLocal, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
+import { identity, mul, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { waterHeight, Splash } from './water.ts';
 
@@ -28,6 +30,13 @@ export class Board implements GameObject {
   private timer: number;
   private items: DrawItem[] = [];
   collision?: { mesh: number; matrix: Mat4; owner: Board };
+
+  /** The boss's weight on it (task +0x10 … +0x30): the tilt about an axis, the sinking, and the rocking after it. */
+  private tilt = 0;
+  private axis: Vec3 = [1, 0, 0];
+  private sink = 0;
+  private pressed = false;
+  private rock = { tilt: 0, sink: 0, phase: 0 };
 
   private readonly idx: number;
   private readonly d: DataView;
@@ -69,10 +78,50 @@ export class Board implements GameObject {
     };
     this.pitch = ease(this.pitch, -Math.atan(sz) * SEGA);
     this.roll = ease(this.roll, Math.atan(sx) * SEGA);
-    const m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), p[0], y, p[2]), this.pitch), this.roll), this.yaw);
+    this.press(w, y);
+    let m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), p[0], f32(y - this.sink), p[2]), this.pitch), this.roll), this.yaw);
+    if (this.tilt !== 0) m = mul(aboutAxis(this.axis, this.tilt), m);
     this.items = [{ model: d.getInt16(0, true) & 0xffff, world: m }];
     const mesh = d.getInt32(4, true);
     if (mesh !== -1) this.collision = { mesh: mesh >>> 0, matrix: m, owner: this };
+  }
+
+  private press(w: World, y: number) {
+    const p = this.pos;
+    let m = this.tilt !== 0 ? aboutAxis(this.axis, -this.tilt) : identity(), sink = 0;
+    for (const f of w.footWeights ?? []) {
+      const [x, fy, z] = f.at;
+      if (f.weight === 0 || z > p[2] + 5 || z < p[2] - 5) continue;
+      const d = Math.hypot(x - p[0], fy - y, z - p[2]);
+      m = mul(aboutAxis([z - p[2], 0, p[0] - x], Math.trunc(d * f.weight * f32(0.65536))), m);
+      sink = f32(f.weight * f32(0.005) + sink);
+    }
+    if (sink === 0) {
+      const r = this.rock;
+      if (this.pressed) [r.tilt, r.sink, r.phase] = [this.tilt, this.sink, 0];
+      this.pressed = false;
+      const c = Math.cos((r.phase += 0x400) / SEGA);
+      if (r.tilt !== 0) this.tilt = Math.trunc(c * r.tilt);
+      if (r.sink !== 0) this.sink = f32(c * r.sink);
+      return;
+    }
+    this.pressed = true;
+    this.rock.tilt = this.rock.sink = 0;
+    const lean = (a: Mat4) => {
+      const v = transformDir(a, [0, 1, 0]);
+      return { axis: [v[2]!, 0, -v[0]!] as Vec3, angle: Math.trunc(Math.atan(Math.hypot(v[0]!, v[2]!)) * SEGA) };
+    };
+    const want = lean(m), part = Math.trunc(want.angle / 4);
+    if (this.tilt === 0) {
+      this.tilt = part;
+      if (part !== 0) this.axis = want.axis;
+    } else {
+      let a = aboutAxis(this.axis, this.tilt);
+      if (part !== 0) a = mul(aboutAxis(want.axis, part), a);
+      const now = lean(a);
+      [this.tilt, this.axis] = [now.angle, now.axis];
+    }
+    this.sink = f32((sink - this.sink) * 0.25 + this.sink);
   }
 
   private remove() {
@@ -86,12 +135,25 @@ export class Board implements GameObject {
   }
 }
 
+/** FUN_004c2150: a turn by `angle` about an axis (none for a zero axis). */
+function aboutAxis(axis: Vec3, angle: number): Mat4 {
+  const n = Math.hypot(...axis);
+  if (n === 0) return identity();
+  const [x, y, z] = axis.map((v) => v / n) as Vec3, c = Math.cos(angle / SEGA), s = Math.sin(angle / SEGA), k = 1 - c;
+  const m = identity();
+  [m[0], m[1], m[2]] = [x * x * k + c, z * s + y * x * k, z * x * k - y * s];
+  [m[4], m[5], m[6]] = [y * x * k - z * s, y * y * k + c, x * s + z * y * k];
+  [m[8], m[9], m[10]] = [y * s + z * x * k, z * y * k - x * s, z * z * k + c];
+  return m;
+}
+
 /** FUN_0042ecc0: the boards (the first returned, the rest through w.addObject). */
 export function createType15(rec: SpawnRecord, w: World): GameObject | undefined {
   const t = rec.tail;
   if (!rec.pos || !t || t.byteLength < 0x28) return undefined;
   const d = new DataView(t.buffer, t.byteOffset, t.byteLength);
   const n = d.getInt8(0x24), stay = d.getInt8(0x25), step = d.getInt16(0x26, true);
+  w.footWeights = undefined;
   const boards: Board[] = [];
   let timer = 0;
   for (let left = n; left > 0; left--) {

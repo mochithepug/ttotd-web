@@ -39,6 +39,8 @@ export interface DrawItem {
   lightTint?: { intensity: number; color: [number, number, number]; dir?: [number, number] };
   /** FUN_004a38b0: the radar model's vertices pushed out by these five grades (0 best … 4) — the web layer rewrites them. */
   radar?: number[];
+  /** FUN_0045cac0: the water sheet's waves — `phase` of the heights, `n` frames of texture drift since frame `from`. */
+  sheet?: { phase: number; from: number; n: number };
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }
@@ -141,6 +143,8 @@ export interface World {
   typingFlags2?: number;
   /** DAT_005fa664: Stage 2's water (objects/water.ts). */
   water?: import('../objects/water.ts').Water;
+  /** DAT_00a11a80 … (4 × {weight, x, y, z}): where the Stage 2 boss's feet press on the floating boards. */
+  footWeights?: { weight: number; at: [number, number, number] }[];
   /** Arcade's chapter select state (DAT_00a11a20, the choice): kept by the game across stages. */
   arcade?: import('../objects/chapter-select.ts').ArcadeSelect;
   /** 2D sprites (640 × 480) an object puts up this frame (Training mode's messages and clock). */

@@ -2529,6 +2529,32 @@ function wakeModel(r: Renderer, w: World, model: number): GpuModel | undefined {
 }
 
 /**
+ * FUN_0045cac0: the water sheet — each vertex's height a ripple from (−472.5, −1230.7), and its texture drifting by
+ * 0.0004 sin / cos of (frame · 0x180 + trunc(x or z) · 600), added up frame by frame (here the sum in one step).
+ */
+function sheetModel(m: PolModel, s: { phase: number; from: number; n: number }): PolModel {
+  const K = (2 * Math.PI) / 65536, step = 0x180 * K;
+  const grow = Math.sin((s.n * step) / 2) / Math.sin(step / 2), mid = (s.from + (s.n - 1) / 2) * step;
+  return {
+    ...m,
+    meshes: m.meshes.map((me) => ({
+      ...me,
+      prims: me.prims.map((pr) => {
+        const v = new Float32Array(pr.vertices);
+        for (let k = 0; k < v.length; k += 8) {
+          const x = v[k]!, z = v[k + 2]!;
+          const r2 = (x + 472.51580810546875) ** 2 + (z + 1230.6944580078125) ** 2;
+          v[k + 1] = Math.sin(Math.trunc(r2 * 400 + s.phase) * K) * 0.1 - 4.805453777313232;
+          v[k + 6] = v[k + 6]! + grow * Math.sin(mid + Math.trunc(x) * 600 * K) * 0.0004;
+          v[k + 7] = v[k + 7]! + grow * Math.cos(mid + Math.trunc(z) * 600 * K) * 0.0004;
+        }
+        return { ...pr, vertices: v };
+      }),
+    })),
+  };
+}
+
+/**
  * FUN_004a38b0: the radar's vertices — per strip vertex k, axis @005e9c58[k], grade slot @005e9c68[axis] (0: none),
  * x / y = @005e9c84 / 88[axis] · f · 1e-4 with f = 1 or (5 − grade) · 0.2.
  */
@@ -2629,6 +2655,7 @@ function drawScene3D(
       }
       let gpu = (game && wakeModel(r, game.world, d.model)) || m.gpu;
       if (d.radar) temp.push((gpu = r.upload([radarModel(m.model, d.radar)])));
+      if (d.sheet) temp.push((gpu = r.upload([sheetModel(m.model, d.sheet)])));
       if (d.hiddenMeshes?.length) {
         const key = `${d.model}|${d.hiddenMeshes.join(',')}`;
         let v = meshVariants.get(key);

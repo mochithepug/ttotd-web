@@ -16,11 +16,13 @@
  * strike (a hit at frame 0x3c), 9 / 12 leap at the player (gravity −0.068, a hit on landing), 10 the boss scroll
  * (0xbe0), 11 the phase change scene (to (270 / 190, −2150); flags 0xc), 13 / 14 back from the side, 15 the camera
  * scene (paths 0x7c / 0x7d), 16 flinch, 17 knocked down, 18 / 19 / 20 the deaths by phase (flags 0x11 / 0x1f).
- * Not ported: the legs' ground solving (FUN_00468dc0 — the legs keep the animation's pose), the wading ripples
- * (DAT_00a11a80…), FUN_0044c630's position fix on motion 0x2e, sounds of the scenes, score.
+ * Its legs (FUN_00467d30): the body follows the ground under the foot that carries it, 0.3 a frame at most; a foot that
+ * carries weight (the motion entry's modes) or would sink stands on the ground — the hip and the knee bend to it (two
+ * bones, FUN_00468dc0) half of the way a frame. The feet's weight goes to the boards (World.footWeights).
+ * Not ported: FUN_0044c630's position fix on motion 0x2e, sounds of the scenes, score.
  */
 import { livesWeightedVictim, playerCount, playersIn } from '../core/two-players.ts';
-import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
+import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -34,6 +36,13 @@ type Vec3 = [number, number, number];
 const f32 = Math.fround;
 const RAD = 9.587379924285257e-5;
 const G_JUMP = f32(-0.068055555);
+
+/** Its thigh and shin (joints 13 / 10 → 14 / 11 → 15 / 12). */
+const THIGH = f32(8.432), SHIN = f32(9.514);
+/** FUN_00467d30's weights on the right and the left foot, by the motion entry's mode. */
+const WEIGHTS = [[75, 75], [150, 150], [150, 0], [0, 150], [300, 0], [0, 300], [0, 0]] as const;
+/** FUN_00468dc0: the angle between two sides p, q (their squares b, c) facing the side whose square is a. */
+const corner = (a: number, b: number, c: number, p: number, q: number) => toAngle(Math.acos(Math.max(-1, Math.min(1, (b + c - a) / (2 * p * q)))));
 
 export class Stage2Boss implements GameObject, WordOwner {
   readonly rig: CharacterRig;
@@ -336,9 +345,77 @@ export class Stage2Boss implements GameObject, WordOwner {
     this.rank = Math.max(0, Math.min(15, this.rank));
   }
 
+  /** The legs' turns (own block +0x64 … +0x78): right, left. */
+  private readonly bend = [{ hip: 0, yaw: 0, knee: 0 }, { hip: 0, yaw: 0, knee: 0 }];
+
+  /** FUN_00467d30: the feet's weights by the motion's frame, and the legs bent to the ground. */
+  private legs(w: World) {
+    const J = this.rig.joints, SIDES = [[13, 14, 15], [10, 11, 12]] as const;
+    if (SIDES.some((s) => s.some((j) => !J[j]))) return;
+    const soles = SIDES.map(([, , foot]) => transformPoint(J[foot]!.matrix, [0, f32(-1.25), 0]) as Vec3);
+    if (!(this.bflags & 2)) {
+      let mode = 0;
+      if (this.pe) {
+        // @005b82e0[entry]: the motion, then (frame, mode) pairs, the last frame −1
+        let a = this.pe.u32(0x005b82e0 + this.entry * 4) + 2;
+        while (this.pe.i16(a) !== -1 && this.rig.frame > this.pe.i16(a)) a += 4;
+        mode = this.pe.i16(a + 2);
+      }
+      const [r, l] = WEIGHTS[mode] ?? [0, 0];
+      const at = (s: number, z: number) => transformPoint(J[SIDES[s]![2]]!.matrix, [0, f32(-1.25), z]) as Vec3;
+      w.footWeights = [{ weight: r, at: at(0, 2.5) }, { weight: l, at: at(1, 2.5) }, { weight: r, at: at(0, -2.5) }, { weight: l, at: at(1, -2.5) }];
+    }
+    const weight = [w.footWeights?.[0]?.weight ?? 0, w.footWeights?.[1]?.weight ?? 0];
+    const knee0 = SIDES.map(([thigh, shin]) => {
+      const v = transformDir(invert(J[thigh]!.matrix), transformDir(J[shin]!.matrix, [0, 1, 0]));
+      return toAngle(Math.atan2(v[2]!, v[1]!));
+    });
+    const want = [{ hip: 0, yaw: 0, knee: 0 }, { hip: 0, yaw: 0, knee: 0 }];
+    let dy = 0;
+    if (!(this.flags & 0x20000) && !(this.rig.flags & 1)) {
+      const ground = soles.map((s) => this.floor(w, s));
+      const p = this.place.pos;
+      if (weight[0] !== 0) dy = ground[0]! - soles[0]![1];
+      else if (weight[1] !== 0) dy = ground[1]! - soles[1]![1];
+      else dy = this.floor(w) - p[1];
+      dy = Number.isFinite(dy) ? f32(Math.max(f32(-0.3), Math.min(f32(0.3), dy))) : 0;
+      p[1] = f32(p[1] + dy);
+      SIDES.forEach(([thigh, , foot], s) => {
+        if (!Number.isFinite(ground[s]!) || (weight[s] === 0 && dy + soles[s]![1] >= ground[s]!)) return;
+        // where the ankle has to be, seen from the thigh
+        const f = J[foot]!.matrix.slice() as Mat4;
+        [f[12], f[13], f[14]] = [soles[s]![0], ground[s]!, soles[s]![2]];
+        const ankle = transformPoint(f, [0, f32(1.25), 0]);
+        const hip = J[thigh]!.matrix.slice() as Mat4;
+        hip[13] = hip[13]! + dy;
+        let v = transformPoint(invert(hip), ankle);
+        const yaw = Math.abs(v[0]!) < 1 || Math.abs(v[2]!) < 1 ? 0 : toAngle(Math.atan2(-v[0]!, -v[2]!));
+        v = transformPoint(invert(rotateYLocal(hip, yaw)), ankle);
+        const d2 = v[1]! * v[1]! + v[2]! * v[2]!;
+        want[s] = {
+          yaw,
+          hip: toAngle(Math.atan2(-v[2]!, -v[1]!)) - corner(SHIN * SHIN, d2, THIGH * THIGH, Math.sqrt(d2), THIGH),
+          knee: 0x8000 - knee0[s]! - corner(d2, SHIN * SHIN, THIGH * THIGH, SHIN, THIGH),
+        };
+      });
+    }
+    if (dy !== 0) for (const j of J) if (j) j.matrix = mul(j.matrix, translateLocal(identity(), 0, dy, 0));
+    SIDES.forEach(([thigh, shin, foot], s) => {
+      const b = this.bend[s]!;
+      for (const k of ['hip', 'yaw', 'knee'] as const) b[k] += Math.trunc((((want[s]![k] - b[k]) << 16) >> 16) / 2); // FUN_00468e60
+      const a = rotateXLocal(rotateYLocal(J[thigh]!.matrix, b.yaw), b.hip);
+      const c = rotateXLocal(translateLocal(a, 0, -THIGH, 0), b.knee + knee0[s]!);
+      const e = transformPoint(c, [0, -SHIN, 0]);
+      const f = J[foot]!.matrix.slice() as Mat4;
+      [f[12], f[13], f[14]] = [e[0], e[1], e[2]];
+      [J[thigh]!.matrix, J[shin]!.matrix, J[foot]!.matrix] = [a, c, f];
+    });
+  }
+
   /** FUN_00467d30: the pose, the motion counter, the head models and the word gate. */
   private poseAndHead(w: World) {
     this.rig.pose(this.place);
+    this.legs(w);
     if (!(this.flags & 0x4000)) this.rig.counter++;
     const e = this.eye;
     if (e.wait !== 0) e.wait--;
@@ -1291,6 +1368,7 @@ export class Stage2Boss implements GameObject, WordOwner {
           if (j[1] <= this.water(w, j)) {
             this.flags = (this.flags | 0x20000) >>> 0;
             this.bflags |= 2;
+            w.footWeights = undefined;
             this.splash(w, j, 0, 3);
             this.splash(w, j, 2, 3, false);
             this.sub = 3;

@@ -26,9 +26,8 @@ found / not ported. Each line: what, where to look in the game, what the port do
    ends are untyped flying creatures and the boss's own, and the count is 0 again by the results.)
 
 7. **The boss (type 0x14, block 35).**
-   - Its legs keep the animation's pose: the exe bends them to the ground under each foot (FUN_00468dc0's two-bone
-     solve) and moves the body ±0.3 a frame with it. *Check:* feet floating over / sinking into the canal floor.
-   - The wading ripples it makes (DAT_00a11a80…, used by the floating boards) are not made.
+   - Its legs bend to the ground under each foot and its weight tilts the floating boards (ported 2026-12-23).
+     *Check:* the boards rock on for ever once it steps off — the exe tests a cosine for exactly 0 to calm them.
    - Its word can be typed only while its second head model is "open" (word flag 0x10000) — by rank: ranks 0–3
      open 600 frames then for good, higher ranks open 120–90 frames / closed 35–90. *Check:* whether the word is
      sometimes untypeable in the original.

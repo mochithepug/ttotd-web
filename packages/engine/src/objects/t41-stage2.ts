@@ -37,7 +37,8 @@
  *                                     links from two above it).
  *   25  case 0x19 / FUN_0045c8b0      a lever: the prop skeleton type 10 motion 0x1f0, a word (flags 0x208); typed in
  *                                     block 23 → route 1 and the motion; one enemy until then (or 0xfe frames).
- *   26  FUN_00456550 / FUN_0045cac0   world-space 0x1a33 at half alpha (its wave not ported). Gone with flag 0x77.
+ *   26  FUN_00456550 / FUN_0045cac0   world-space 0x1a33 at half alpha — a water sheet, its waves
+ *                                     and drifting texture made by the web layer (DrawItem.sheet). Gone with flag 0x77.
  *   27  case 0x1b / FUN_0045cc90      a box 0x185d; flag 0x61 → the prop skeleton type 7 motion 0x1fc plays.
  *   28  case 0x1c / FUN_0045cd80      the prop skeleton type 10 motion 0x1f0 at T · rotY · rotX(a) · T(0, 0, −6.5);
  *                                     flag 0x60: it falls flat (a +0x10, +0x20 a frame to 0x4000).
@@ -269,10 +270,13 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
     case 26: {
       const s = new Scenery();
       s.life = life(w, rec.hp);
-      s.parts.push({ model: 0x1a33, m: identity() });
+      const from = w.frame ?? 0;
+      let n = 0;
       s.react = (w2) => {
         if (w2.flags[0x77]) s.dead = true;
+        n++;
       };
+      s.draw = () => (s.dead || n === 0 ? [] : [{ model: 0x1a33, world: identity(), alpha: 0.5, sheet: { phase: (n - 1) * 0x200, from, n } }]);
       return s;
     }
     case 27: {
