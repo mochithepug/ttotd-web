@@ -14,16 +14,19 @@
  * Two players: player 2's body (skeleton 58) is drawn only while their player task is the playing one (state 5,
  * FUN_00483770 runs FUN_004844d0); the seat x is @00518230[p + DAT_00a3b840 · 2]: one player −4.6755, two — player 1
  * −4.6755 (the driver), player 2 +4.6755.
- * Not ported: the standing routine (camera mode 0x12 1, `FUN_00487140` — not used in Stage 1), the node
- * extras of motions 0x353 / 0x37f (`FUN_004873d0`).
+ *   standing (camera mode 0x12 1 → `FUN_00487140`; Stage 2's block 6): at @00518248[p + (players − 1)·2], motion
+ *     @00518274[p + players·2] — 0x37f (yaw 0xee05), its first frame until camera time 0x29, then to its last
+ *     (`FUN_00487260`), picking up model 0x110f from frame 0x37 on (`FUN_004873d0`, joint 8); of two players the first
+ *     stays on motion 0x372's first frame (yaw 0xf8e3, `FUN_00487240`).
+ * `FUN_004873d0`'s extra for motion 0x353 is left out: no routine plays that motion.
  */
 import { playerCount } from '../core/two-players.ts';
-import { identity, rotateYLocal, transformPoint, translateLocal } from '@ttotd/formats';
+import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 
 const f32 = Math.fround;
-type Routine = 'eye' | 'seatedStart' | 'seated' | 'hold';
+type Routine = 'eye' | 'seatedStart' | 'seated' | 'hold' | 'standStart' | 'stand' | 'still';
 
 export class PlayerBody implements GameObject {
   dead?: boolean;
@@ -44,6 +47,7 @@ export class PlayerBody implements GameObject {
   /** Camera mode 0x12 [n] (FUN_0040de70). */
   setRoutine(n: number) {
     if (n === 0) this.routine = 'seatedStart';
+    else if (n === 1) this.routine = 'standStart';
   }
 
   /** Ops 0x31 / 0x32 / 0x4D, a fight starting: hidden, back at the eye. */
@@ -58,10 +62,22 @@ export class PlayerBody implements GameObject {
     this.items = [];
     const playing = this.player === 0 || (w.players?.[this.player]?.state ?? 'waiting') === 'playing';
     if (this.shown && !w.titleUp && playing) {
-      this.rig.pose(this.place);
-      this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos)];
+      const joints = this.rig.pose(this.place);
+      this.items = [...this.rig.draw(), ...this.prop(joints[8]?.matrix), ...this.rig.shadow(this.place.pos)];
     }
     this.rig.counter++;
+  }
+
+  /** FUN_004873d0, motion 0x37f: model 0x110f where it stands, from frame 0x37 in the hand (joint 8). */
+  private prop(hand: DrawItem['world'] | undefined): DrawItem[] {
+    if (this.rig.motion !== 0x37f || !hand) return [];
+    let m: DrawItem['world'];
+    if (this.rig.counter < 0x37) {
+      m = rotateYLocal(translateLocal(identity(), f32(-728.8), f32(36.01), f32(-1319.8)), this.place.angles[1]);
+      m = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(m, f32(-0.937), 0, f32(-7.9278)), 0xfb8d), 0xf476), 0x4133);
+    } else m = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(hand, f32(0.1), -1.5, 0.5), 64000), 0x9c00), 0x1700);
+    const s = f32(0.4);
+    return [{ model: 0x110f, world: scaleLocal(m, s, s, s), lightSet: 1 }];
   }
 
   private runRoutine(w: World) {
@@ -79,6 +95,29 @@ export class PlayerBody implements GameObject {
         return;
       case 'seated':
         return this.seated(w);
+      case 'standStart': {
+        // FUN_00487140
+        const pe = w.pe, players = Math.max(1, playerCount(w));
+        if (!pe) return;
+        const a = 0x00518248 + (this.player - 2 + players * 2) * 0xc, still = players === 2 && this.player === 0;
+        this.place.pos = [pe.f32(a), pe.f32(a + 4), pe.f32(a + 8)];
+        this.place.angles = [0, still ? 0xf8e3 : 0xee05, 0];
+        this.shown = true;
+        this.rig.play(pe.i16(0x00518274 + (this.player + players * 2) * 2));
+        w.prefetchModels?.([0x110f]);
+        this.routine = still ? 'still' : 'stand';
+        return;
+      }
+      case 'still':
+        this.rig.counter = 0; // FUN_00487240
+        return;
+      case 'stand': {
+        // FUN_00487260
+        if (w.camTime < 0x29) this.rig.counter = 0;
+        const F = w.motions.frames(this.rig.motion);
+        if (this.rig.counter >= F - 1) this.rig.counter = F - 2;
+        return;
+      }
       case 'hold': {
         // FUN_00487100: the get-out motion held at its last frame
         const F = w.motions.frames(this.rig.motion);
