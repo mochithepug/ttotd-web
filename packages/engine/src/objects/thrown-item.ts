@@ -2,14 +2,14 @@
  * A thrown item (task `FUN_00449d20`, created by `FUN_00449980` when a thrower zombie — behaviour 33 — lets go):
  * one model (+0x13f4), its own word box (flags 0x38000A12: a single letter, always shown), flying from the hand to
  * a point just in front of the camera (`FUN_004497a0`). States by type (@005a27e0): 1 = spinning item (models
- * 0x271–0x278: axes, spin 0xB00) `FUN_00448cc0`, 2 = other items (spin 0x1600, `FUN_00448fa0` — not ported, not in
- * Stage 1), 3 = typed `FUN_004493f0`.
+ * 0x271–0x278: axes, spin 0xB00) `FUN_00448cc0`, 2 = other items (`FUN_00448fa0`: spin 0x1600 about y,
+ * a curved flight, damage 6), 3 = typed `FUN_004493f0`.
  * - Flight: frames = distance / speed (@005ea6e8[rank] × 1.5 for kind-7 throwers); on arrival it hits the player
  *   (FUN_004846d0(p, 1, 4)), sticks in front of the camera for 30 frames, blinks for 60, frees the attack slot and
  *   ends.
  * - Typed (word complete): the attack slot is freed (not in Drill mode's axe drills) and it flies off to a random point
- *   near where it was, 1.5 a frame, until it gets there or 180 frames pass. (The debris effect FUN_00412010 is not
- *   ported.)
+ *   near where it was, 1.5 a frame, until it gets there or 180 frames pass. (The exe also puts a
+ *   debris effect at (x, 0, 0) — it only fills in x —, far from the view: not made here.)
  * - Sounds: the looping whoosh KNIFE1_44 from the throw, its _OFF on the hit or when typed, the metal ping
  *   BULLET_MET3_22 when typed.
  * While flying it registers for the fight (FUN_004205d0) with aim point y + 1.5, so the camera follows it.
@@ -19,6 +19,7 @@ import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
 import { statsOf } from '../core/stats.ts';
+import { playerCount } from '../core/two-players.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -55,17 +56,23 @@ export class ThrownItem implements GameObject, WordOwner {
   /** 1 flying (axe), 3 typed. */
   behaviour: number;
   state = 0;
-  private readonly spin: number;
+  private spin: number;
   private readonly speed: number;
   private vel: Vec3 = [0, 0, 0];
+  /** +0x58: the curve's acceleration (type 2). */
+  private acc: Vec3 = [0, 0, 0];
+  private readonly hand: number;
+  private readonly from: Vec3;
   private frames = 0;
   private target: Vec3 = [0, 0, 0];
   private timer = 0;
   private count = 0;
   private visible = true;
 
-  constructor(w: World, opts: { pos: Vec3; model: number; player: number; strong: boolean }) {
+  constructor(w: World, opts: { pos: Vec3; model: number; player: number; strong: boolean; hand?: number; from?: Vec3 }) {
     this.pos = [...opts.pos];
+    this.hand = opts.hand ?? 5;
+    this.from = opts.from ?? this.pos;
     this.model = opts.model;
     this.player = Math.max(0, opts.player);
     this.behaviour = isAxe(this.model) ? 1 : 2;
@@ -76,9 +83,10 @@ export class ThrownItem implements GameObject, WordOwner {
     this.angles[1] = toAngle(Math.atan2(this.target[0] - this.pos[0], this.target[2] - this.pos[2]));
   }
 
-  /** FUN_004497a0: the point it flies to, 4 ahead of the camera (axes 1.5 lower). */
+  /** FUN_004497a0: the point it flies to, 4 ahead of the camera (axes 1.5 lower; with two players 0.6 to their side). */
   private frontOfCamera(w: World): Vec3 {
-    const p = transformPoint(invert(w.view), [0, isAxe(this.model) ? -1.5 : 0, -4]);
+    const x = playerCount(w) === 1 ? 0 : f32((1 - 2 * this.player) * f32(-0.6));
+    const p = transformPoint(invert(w.view), [x, isAxe(this.model) ? -1.5 : 0, -4]);
     return [p[0]!, p[1]!, p[2]!];
   }
 
@@ -109,22 +117,44 @@ export class ThrownItem implements GameObject, WordOwner {
     }
   }
 
-  /** FUN_00448cc0 (also used for other item types here). */
+  /**
+   * FUN_00449240: the curved flight — thrown along z (within 45° of it, seen from the thrower) it bends in x, else in
+   * z: 0.001 a frame² from hand 5, −0.001 from the other; the frames from the distance in the other two axes.
+   */
+  private curve(d: Vec3) {
+    const yaw = toAngle(Math.atan2(this.target[0] - this.from[0], this.target[2] - this.from[2])) & 0x7fff;
+    const k = yaw <= 0x2000 || yaw >= 0x6000 ? 0 : 2;
+    const a = f32(this.hand === 5 ? 0.001 : -0.001);
+    const n = (this.frames = f32(Math.hypot(d[2 - k]!, d[1]) / this.speed));
+    this.vel = [f32(d[0] / n), f32(d[1] / n), f32(d[2] / n)];
+    this.vel[k] = f32((2 * d[k]! - a * n * n) / (n + n));
+    this.acc[k] = a;
+  }
+
+  /** FUN_00448cc0 (type 1), FUN_00448fa0 (type 2). */
   private fly(w: World) {
+    const curved = this.behaviour === 2;
     if (this.state === 0) {
       const d: Vec3 = [this.target[0] - this.pos[0], this.target[1] - this.pos[1], this.target[2] - this.pos[2]];
-      this.frames = f32(Math.hypot(d[0], d[1], d[2]) / this.speed);
-      this.vel = [f32(d[0] / this.frames), f32(d[1] / this.frames), f32(d[2] / this.frames)];
+      if (curved) this.curve(d);
+      else {
+        this.frames = f32(Math.hypot(d[0], d[1], d[2]) / this.speed);
+        this.vel = [f32(d[0] / this.frames), f32(d[1] / this.frames), f32(d[2] / this.frames)];
+      }
       // the spinning whoosh (looping KNIFE1_44) — in the axe drills not while another axe already has it going
       if (!(drillThrows(w) && !w.drillOver && axesFlying(w) >= 2)) w.sound?.(0x4f17a9);
       this.state = 1;
     }
     if (this.state === 1) {
-      this.angles[0] = (this.angles[0] + this.spin) & 0xffff;
-      for (let k = 0; k < 3; k++) this.pos[k] = f32(this.pos[k]! + this.vel[k]!);
+      const s = curved ? 1 : 0;
+      this.angles[s] = (this.angles[s]! + this.spin) & 0xffff;
+      for (let k = 0; k < 3; k++) {
+        this.vel[k] = f32(this.acc[k]! + this.vel[k]!);
+        this.pos[k] = f32(this.pos[k]! + this.vel[k]!);
+      }
       this.frames = f32(this.frames - 1);
       if (this.frames > 0) return;
-      w.hitPlayer(this.player, 1, 4); // FUN_004846d0(p, 1, 4)
+      w.hitPlayer(this.player, 1, curved ? 6 : 4); // FUN_004846d0(p, 1, 4 / 6)
       w.sound?.(0x5017a9); // the whoosh off (KNIFE1_44_OFF)
       this.state = 2;
     }
@@ -176,6 +206,7 @@ export class ThrownItem implements GameObject, WordOwner {
       };
       const p = transformPoint(invert(w.view), [v[0]! + off(), v[1]! + off(), v[2]!]);
       this.target = [p[0]!, p[1]!, p[2]!];
+      this.spin = Math.trunc((1 - 2 * (w.rand() & 1)) * this.spin * f32(1.3));
       this.timer = 5;
       this.state = 2;
       return;

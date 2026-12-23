@@ -164,14 +164,15 @@ export class FrameStepper {
   private shakeTimer = 0;
   private shake = 0;
   /** FUN_00487b90: the hit on the screen. */
-  private readonly hitOverlay = new HitOverlay();
+  private readonly hitOverlays = [new HitOverlay(0), new HitOverlay(1)];
 
   /** FUN_00484640 (task FUN_004842d0): a hit (DAT_00a14430) starts 0x30 frames; the value trunc(cos(n · 0x1800) · n). */
   private stepShake(w: World) {
     if (w.hitEffect) {
       w.hitEffect = false;
       this.shakeTimer = 0x30;
-      this.hitOverlay.start(w.hitDamage ?? 0); // FUN_00484530 → FUN_00487ce0
+      this.hitOverlays.forEach((o, p) => w.hitDamage?.[p] !== undefined && o.start(w, w.hitDamage[p]!)); // FUN_00484530 → FUN_00487ce0
+      w.hitDamage = undefined;
     }
     if (w.shakeStart) {
       this.shakeTimer = w.shakeStart; // another object sets DAT_00a3b84c directly
@@ -249,7 +250,7 @@ export class FrameStepper {
     this.objects.push({ obj: this.marks, type: -1 });
     // FUN_00451f60 → FUN_0047f3c0: the rain's drops (150 rand calls at the stage's start), task FUN_0047f1c0
     this.objects.push({ obj: new Rain(world.rand), type: -1 });
-    this.objects.push({ obj: this.hitOverlay, type: -1 });
+    for (const obj of this.hitOverlays) this.objects.push({ obj, type: -1 });
     // the item messages' queue (FUN_0040b0b0 … tasks FUN_0040b110 / FUN_0040b220)
     const messages = new ItemMessages();
     world.itemMessages = messages;

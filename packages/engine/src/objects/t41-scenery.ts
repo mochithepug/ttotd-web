@@ -18,7 +18,7 @@
  *   44  FUN_00456dc0 / FUN_0045fe90    7 things from @005b6458 {i16 x y z ·0.01, i32 angles}: the first two the prop
  *                                      skeleton type 0x13 (motion 0x1fb, frame 0), the rest 0x10a1; shadow 0x110e.
  *   45  case 0x2d / FUN_004600b0       banners at y 65 from @005b6758 / @005b67b0 (the first five only after camera
- *                                      path 0x3a time 500), two 0x17e9; gone in block 14.
+ *                                      path 0x3a time 500), two 0x17e9; gone in block 14. 0x17e5 … 0x17e8 wave (DrawItem.sheet).
  *   50  FUN_00456f70 / FUN_0045a800    a set of models (@005b6c68[record skeleton byte], 0x1c bytes; set 5's z scales
  *                                      @005b6c50): translate · rotZ · rotY · rotX · scale.
  *   52  FUN_004570f0 / FUN_0045a800    two models 0x1848 / 0x1849 at (±9.29, 11.5, 22.68) from the record, yaw +0 / 0x8000.
@@ -29,8 +29,7 @@
  *   77  case 0x4d / nothing            no draw.
  * Lifetime (FUN_00454a20): the record hp counts script changes. Most of these react when the player's shot hits
  * them (flag 8: books fall, shutters open, signs swing) — the shot hit test (FUN_0040ed70) is not ported, so they stay
- * intact. Not ported: kinds 0 (stacked barrels), 3 (the opening car's vertex patch), 40, the banners' wave (vertex
- * animation of 0x17e5–0x17e8).
+ * intact. Not ported: kinds 0 (stacked barrels), 3 (the opening car's vertex patch).
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, poseProp, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -60,6 +59,8 @@ interface Part {
   shadow?: { x: number; z: number; s: number };
   /** Drawn under this light colour (FUN_004c2b30). */
   light?: Vec3;
+  /** Its vertices move (DrawItem.sheet). */
+  sheet?: DrawItem['sheet'];
 }
 
 export class Scenery implements GameObject {
@@ -110,7 +111,7 @@ export class Scenery implements GameObject {
         const m = w.motions.prop?.(p.prop.motion, p.prop.type);
         const f = m?.wrapFrame(this.breakFrame) ?? 0;
         if (m) for (const n of poseProp(m, f, p.m, f - 1, () => w.rand())) if (n.node.model > 0) this.items.push({ model: n.node.model, world: n.matrix });
-      } else this.items.push({ model: p.model, world: p.m, ...(p.light ? { lightTint: { color: p.light } } : {}) });
+      } else this.items.push({ model: p.model, world: p.m, ...(p.light ? { lightTint: { color: p.light } } : {}), ...(p.sheet ? { sheet: p.sheet } : {}) });
     }
     const a = this.anim;
     if (a) {
@@ -407,6 +408,12 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
         const m = rotateYLocal(translateLocal(identity(), pe.f32(a), 65, pe.f32(a + 4)), i < 5 ? 0x145e : 0x3c4d);
         s.parts.push({ model: pe.u16(0x005b67b0 + i * 2), m, when: i < 5 ? () => s.lateShown : undefined });
       }
+      // the wave (+0x1d8, from the record's yaw): each of the four models in turn, 0x200 on after each
+      let phase = rec.angles?.[1] ?? 0;
+      s.react = () => {
+        for (const p of s.parts) if (p.model >= 0x17e5 && p.model <= 0x17e8) p.sheet = { banner: [(p.model - 0x17e5) * 5, phase + (p.model - 0x17e5) * 0x200] };
+        phase = (phase + 0x800) & 0xffff;
+      };
       s.parts.push({ model: 0x17e9, m: rotateYLocal(translateLocal(identity(), f32(-515.82), 65, f32(-454.82)), 0x3c4d) });
       s.parts.push({ model: 0x17e9, m: rotateYLocal(translateLocal(identity(), f32(-654.8), 65, f32(-504.37)), 0x145e) });
       return s;

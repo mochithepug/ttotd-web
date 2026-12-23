@@ -119,9 +119,9 @@ export function hurtPlayer(w: World, p: number, hit = 1, damage = 0): boolean {
   w.words?.adjustRank(-2);
   s.grace = 0x5a;
   // hit ≠ 0: DAT_00a14430 = 1, DAT_00a14432 = damage — the shake (FUN_00484640) and the hit on the screen (FUN_00487ce0)
-  if (p === 0 && hit) {
+  if (hit) {
     w.hitEffect = true;
-    w.hitDamage = damage;
+    (w.hitDamage ??= [])[p] = damage;
   }
   restartAttackTimer(w);
   if (!w.inFight && s.lives < 1) s.lives = 1;

@@ -8,7 +8,7 @@
  *
  *   1   FUN_004562b0 / FUN_00460950   a world-space model @005b5afc[skeleton byte]; 0x13f6 adds 0x13f4, 0x13f8 adds
  *                                     0x13fb; flag 9: 0x13f6 → 0x13f8, 0x13ef → 0x13f1. Gone with flag 0x77, or in
- *                                     block 35 at script 2. (Its vertex wave is not ported.)
+ *                                     block 35 at script 2. Water: its texture drifts (DrawItem.sheet).
  *   5   — / FUN_00459770              model (record hp) at translate · rotZ · rotY · rotX; gone with flag 0x13.
  *   8   case 8 / FUN_00459a60         a raft 0x1aea − hp (×2.5) bobbing: its centre circles 0.15 (+0x180 a frame),
  *                                     x / z tilt sin / cos (+0x100 a frame) · 384, about the circle's point; three
@@ -117,6 +117,13 @@ class WordProp extends Scenery implements WordOwner {
   }
 }
 
+/** One more frame of a sheet's texture drift (DrawItem.sheet). */
+function drift(d: { sin: number; cos: number }, frame: number) {
+  const a = (frame * 0x180 * Math.PI) / 0x8000;
+  d.sin += Math.sin(a);
+  d.cos += Math.cos(a);
+}
+
 /** The word flags of a kind (@005b5410). */
 const kindWords = (pe: PeImage, kind: number) => pe.u32(0x005b5410 + kind * 4);
 
@@ -129,9 +136,12 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
       const s = new Scenery();
       let model = pe.u16(0x005b5afc + sk * 2);
       s.life = life(w, rec.hp);
+      const flow = { sin: 0, cos: 0, k: 0.00075, maxZ: sk ? undefined : -1870 };
       s.react = (w2) => {
         if (w2.flags[0x77] || (w2.block === 0x23 && w2.scene === 2)) s.dead = true;
-        const out = [{ model, m: identity() }];
+        // FUN_00460950: the texture of its vertices drifts, but for a few moments
+        if ((model !== 0x13f6 || w2.flags[8]) && (model !== 0x13ef || w2.camPath === 0x7e) && !w2.flags[0x6a] && !(w2.camPath === 0x8e && w2.camTime === 0x163)) drift(flow, w2.frame);
+        const out: Scenery['parts'] = [{ model, m: identity(), sheet: { drift: { ...flow } } }];
         if (model === 0x13f6) out.push({ model: 0x13f4, m: identity() });
         if (model === 0x13f8) out.push({ model: 0x13fb, m: identity() });
         s.parts = out;
@@ -272,13 +282,14 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
     case 26: {
       const s = new Scenery();
       s.life = life(w, rec.hp);
-      const from = w.frame ?? 0;
+      const flow = { sin: 0, cos: 0, k: 0.0004 };
       let n = 0;
       s.react = (w2) => {
         if (w2.flags[0x77]) s.dead = true;
+        drift(flow, w2.frame);
         n++;
       };
-      s.draw = () => (s.dead || n === 0 ? [] : [{ model: 0x1a33, world: identity(), alpha: 0.5, sheet: { phase: (n - 1) * 0x200, from, n } }]);
+      s.draw = () => (s.dead || n === 0 ? [] : [{ model: 0x1a33, world: identity(), alpha: 0.5, sheet: { heights: (n - 1) * 0x200, drift: { ...flow } } }]);
       return s;
     }
     case 27: {

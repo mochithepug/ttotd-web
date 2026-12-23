@@ -19,7 +19,7 @@
  * Its legs (FUN_00467d30): the body follows the ground under the foot that carries it, 0.3 a frame at most; a foot that
  * carries weight (the motion entry's modes) or would sink stands on the ground — the hip and the knee bend to it (two
  * bones, FUN_00468dc0) half of the way a frame. The feet's weight goes to the boards (World.footWeights).
- * Not ported: FUN_0044c630's position fix on motion 0x2e, sounds of the scenes, score.
+ * Not ported: sounds of the scenes, score.
  */
 import { livesWeightedVictim, playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
@@ -1364,7 +1364,7 @@ export class Stage2Boss implements GameObject, WordOwner {
           if (s === 0x14) this.t9c = 0x1e;
           this.sub = 3;
         } else if (s === 0x12) {
-          const j = this.jointWorld(7);
+          const j = this.jointWorld(1);
           if (j[1] <= this.water(w, j)) {
             this.flags = (this.flags | 0x20000) >>> 0;
             this.bflags |= 2;
@@ -1382,12 +1382,12 @@ export class Stage2Boss implements GameObject, WordOwner {
           this.integrate();
           if (s === 0x14) {
             if (--this.t9c === 0) {
-              this.splash(w, this.jointWorld(11), 0, 8);
+              this.splash(w, this.jointWorld(2), 0, 8);
               this.t9c = 0x5a;
               this.sub = 4;
             }
           } else {
-            const j = this.jointWorld(11);
+            const j = this.jointWorld(2);
             if (j[1] <= this.water(w)) {
               this.splash(w, j, 0, 8);
               this.splash(w, j, 2, 3, false);
@@ -1434,6 +1434,7 @@ export class Stage2Boss implements GameObject, WordOwner {
   /** The motion 0x2e drift on the water (deaths, sub 3 → 4/5). */
   private floatOn(w: World) {
     this.entry = 0x12;
+    this.rig.keepPlace(this.place, 0x2e);
     this.rig.blendTo(0x2e, 0, 10);
     this.vel = [f32(-0.03), 0, f32(-0.005)];
     this.grav = f32(0.0006805556);

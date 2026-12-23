@@ -529,6 +529,7 @@ export class Stage4Boss implements GameObject {
     const rig = this.rig, p = this.place.pos, pl = w.player ?? w.eye;
     if (this.sub === 0) {
       this.aimH = 6;
+      rig.keepPlace(this.place, 0x73);
       rig.blendTo(0x73, 0, 10);
       const [pitch, yaw] = lookAngles(p[0]! - pl[0]!, p[1]! - pl[1]!, p[2]! - pl[2]!);
       const k = (Math.PI * 2) / 65536, c = Math.cos(-pitch * k);
@@ -536,7 +537,6 @@ export class Stage4Boss implements GameObject {
       this.grav = f32(-0.054444443);
       w.sound?.(0x281ba9);
       this.sub = 1;
-      return;
     }
     if (this.sub === 1) {
       p[0] = f32(p[0]! + this.vel[0]);

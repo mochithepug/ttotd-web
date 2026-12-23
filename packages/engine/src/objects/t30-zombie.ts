@@ -14,8 +14,8 @@
  * Behaviour 35 (0x23) `FUN_0044a310`: a scripted attack on its civilian (parent, +0x1398) — steps from the record
  * (extra data +4, or +8 when re-entered as the next behaviour, FUN_0044c1c0): {motion, start, repeats, kill frame};
  * on the kill frame the civilian gets the dead flag 0x4000000 (FUN_0044c380: its sound); after the last step, or
- * once the civilian is dead, the next behaviour (FUN_0044c080). Not ported: 0x22 / 0x24 / 0x28 / 0x2d, the
- * per-motion flags (0x1ca / 0x1ce / 0x1d2 / 0xb4 …).
+ * once the civilian is dead, the next behaviour (FUN_0044c080). Not ported: the per-motion flags (0x1ca / 0x1ce /
+ * 0x1d2 / 0xb4 …) and behaviour 43 (no record has it).
  * Typed letters (FUN_004b32f0 → FUN_00442f30): each correct letter hits a body part (FUN_004b3a60) and shows the
  * impact effect (FUN_004430d0 → FUN_00411bc0 / FUN_00411ae0); the finished word kills: behaviour 6
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
@@ -24,13 +24,14 @@
  * effects pass). Voices: zombieVoice (FUN_00437ab0). Not ported: score, some sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
-import { victimPlaying, zombieVictim } from '../core/two-players.ts';
+import { playerCount, victimPlaying, zombieVictim } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, readSteps, type CharNode, type Mat4, type SpawnRecord, type StepEntry } from '@ttotd/formats';
 import { anglesFromMatrix, rotationMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { pushTest, takePush, type Pushable } from '../core/push.ts';
 import { HeldItem, onScreen } from './held-item.ts';
 import { BloodPool } from './blood-pool.ts';
+import { Splash } from './water.ts';
 import { FlyingHead, GroundEffect, WaterRing } from './effects.ts';
 import { partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
@@ -1230,6 +1231,10 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 0x19) this.chestOpens(w);
     else if (this.behaviour === 0x1f) this.dormant(w);
     else if (this.behaviour === 29) this.rideBoat(w);
+    else if (this.behaviour === 0x20) this.timedAttack(w);
+    else if (this.behaviour === 0x29) this.walkAndSteer(w);
+    else if (this.behaviour === 0x2a) this.untilCue(w);
+    else if (this.behaviour === 0x2c) this.leapOnCivilian(w);
     else if (this.behaviour === 0x2e) this.onRide(w);
     else if (this.behaviour === 0x30) this.jumpFromRide(w);
     else if (this.behaviour === 30) this.jumpOff(w);
@@ -1581,6 +1586,62 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /**
+   * Behaviour 32 (FUN_0044dff0; Stage 5's boat chase): it stands (motion set entry 0, or 1 with flags2 0x200000) and
+   * attacks once, by the clock: i16 +4 frames after it came, then i16 +6 frames of the fight, at player i8 +8 (−1
+   * either) — if they are not playing or their slot is taken, at the other, else it tries again. The swing from where
+   * it stands, the hit at the row's frame. 21 frames after the boat has burst (its flag 0x40000000) it is gone.
+   */
+  private timedAttack(w: World) {
+    const r = this.rig, table = w.attackTable(this.skeleton, this.kind), t = this.tail;
+    const i16 = (o: number) => (((t?.[o] ?? 0) | ((t?.[o + 1] ?? 0) << 8)) << 16) >> 16;
+    if (this.state === 0) {
+      this.clock = i16(4);
+      this.state = 1;
+    }
+    if (this.state === 1 && --this.clock <= 0) {
+      this.clock = i16(6);
+      this.state = 3;
+    }
+    if (this.state === 3 && w.inFight) this.state = 4;
+    if (this.state === 4 && --this.clock <= 0 && w.inFight) {
+      let v = ((t?.[8] ?? 0) << 24) >> 24;
+      if (v === -1) v = w.rand() & 1;
+      const free = (p: number) => victimPlaying(w, p) && !w.attackSlots[p];
+      this.victim = free(v) ? v : free(1 - v) ? 1 - v : -1;
+      if (this.victim !== -1) {
+        w.attackSlots[this.victim] = 1;
+        this.aim(w);
+        this.flags = (this.flags | 0x10000000) >>> 0;
+        this.attackRow = table?.picks[((w.rand() >> 4) % 10) + (this.damage & 7) * 10] ?? 0;
+        const row = table?.rows[this.attackRow];
+        if (row) r.blendTo(row.attack, 0, 5);
+        zombieVoice(w, this.skeleton, 3);
+        this.state = 5;
+      }
+    }
+    if (this.state === 5) {
+      this.aim(w);
+      const row = table?.rows[this.attackRow];
+      if (row && r.frame === row.hitFrame && ((this.damage & 7) & row.arms) !== row.arms) w.hitPlayer(this.victim, this.flags & 0x2000000 ? 0 : 1, row.damage); // FUN_00445590
+      if (r.frame >= w.motions.frames(r.motion) - 1) {
+        this.releaseAttack(w);
+        this.flags = (this.flags & ~0x10000000) >>> 0;
+        this.state = 6;
+      }
+    }
+    const idle = w.motionSet(this.skeleton, this.kind)?.[(this.flags2 >>> 21) & 1];
+    if (!(this.flags & 0x10000000) && idle !== undefined && r.motion !== idle) r.blendTo(idle, w.rand() % 5, 5);
+    if (!w.boat || !(w.boat.flags & 0x40000000)) this.boatGone = 0;
+    else if (++this.boatGone > 0x14) {
+      this.behaviour = 10;
+      this.state = 0;
+    }
+  }
+  /** Behaviour 32's clock (+0x1334) and frames since the boat burst (+0x1338). */
+  private clock = 0;
+  private boatGone = 0;
+
+  /**
    * Behaviour 30 (FUN_00447c50): off the boat. Wait (record +2 = 0x16: until camera time i32 +0x18; else i32 +0x18
    * frames), the crouch (skeleton 0: 0x129 to frame 0x21; others 0x3ca to 0x2c), flags | 0x2000, then the jump to
    * (f +4, +8, +0xc) in i32 +0x10 frames — the exe's phase-table jump (FUN_0043ca10 / FUN_0043c860 / FUN_0043c690)
@@ -1886,7 +1947,7 @@ export class Zombie implements GameObject, WordOwner {
     this.rig.modelOverride.set(hand, hand === 5 ? H.empty5 : H.empty8);
     const j = this.rig.joints[hand]?.matrix;
     const p = j ? transformPoint(j, [0, 0, 0]) : this.place.pos;
-    w.addObject?.(new ThrownItem(w, { pos: [p[0]!, p[1]!, p[2]!], model, player: this.victim, strong: this.kind === 7 }));
+    w.addObject?.(new ThrownItem(w, { pos: [p[0]!, p[1]!, p[2]!], model, player: this.victim, strong: this.kind === 7, hand, from: [...this.place.pos] as [number, number, number] }));
   }
 
   /** +0x38 bits 2 / 4: the counts DAT_00a3ba4a / DAT_00a39546 already dropped for it. */
@@ -2243,9 +2304,11 @@ export class Zombie implements GameObject, WordOwner {
 
   /** FUN_00445000, one player: face the player at once; the attack point is the player. */
   private aim(w: World) {
-    const e = (w.player ?? w.eye);
-    this.place.angles[1] = heading(this.place.pos[0] - e[0], this.place.pos[2] - e[2]);
-    this.attackPoint = [e[0], e[1], e[2]];
+    let e = (w.player ?? w.eye) as readonly number[];
+    // with two players: 1.2 to the victim's side of the camera and 1.5 before it
+    if (this.victim !== -1 && playerCount(w) !== 1) e = transformPoint(rotateYLocal(translateLocal(identity(), e[0]!, e[1]!, e[2]!), w.camYaw), [f32((1 - 2 * this.victim) * f32(-1.2)), 0, -1.5]);
+    this.place.angles[1] = heading(this.place.pos[0] - e[0]!, this.place.pos[2] - e[2]!);
+    this.attackPoint = [e[0]!, e[1]!, e[2]!];
   }
 
   /** Ground distance to the attack point. */
@@ -2342,7 +2405,7 @@ export class Zombie implements GameObject, WordOwner {
    * FUN_0044c080: the next behaviour (the record's next; back to 1 if that was it), with its start state:
    * 34 → 1 unless the civilian is already dead (then on again); 35 / 36 → 1 with the step list; 40 → 1, or 1 (the
    * behaviour) at once when the point is already behind; 41 → 1. Flags 0x2000 / 0x400 / 0x100 cleared unless 34.
-   * Behaviour 1 with record +0xC ≠ −1 becomes 42 in the exe (not ported; Stage 1 has −1).
+   * Behaviour 1 with record +0xC ≠ −1 becomes 42 around it (untilCue), out of the fight till then (as 41 is).
    */
   private nextBehaviour() {
     const next = ((this.tail?.[3] ?? 0) << 24) >> 24;
@@ -2361,8 +2424,15 @@ export class Zombie implements GameObject, WordOwner {
       const L = this.rawList();
       if (L && this.pointBehind([L.getFloat32(0, true), L.getFloat32(4, true), L.getFloat32(8, true)])) this.behaviour = 1;
       else this.state = 1;
-    } else if (this.behaviour === 0x29) this.state = 1;
-    // (behaviour 1 with record +0xC ≠ −1 → 42 in the exe: not ported; Stage 1 records have −1)
+    } else if (this.behaviour === 0x29) {
+      this.state = 1;
+      if (this.i32(0xc) !== -1) this.flags = (this.flags | 0x10000) >>> 0;
+    }
+    if (this.behaviour === 1 && this.i32(0xc) !== -1) {
+      this.inner = 1;
+      this.behaviour = 0x2a;
+      this.flags = (this.flags | 0x10000) >>> 0;
+    }
     if (this.behaviour !== 0x22) this.flags = (this.flags & 0xffffdaff) >>> 0;
   }
 
@@ -2382,6 +2452,7 @@ export class Zombie implements GameObject, WordOwner {
     this.stepRepeats = s.repeats;
     this.killFrame = s.kill;
     this.stepIdx++;
+    if (this.rig.motion === 0xb4 || this.rig.motion === 0xb9) this.flags2 = (this.flags2 | 0x100002) >>> 0; // out of the water
     if (s.kill < 0) this.flags = (this.flags & ~0x10000000) >>> 0;
     else {
       zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
@@ -2476,6 +2547,159 @@ export class Zombie implements GameObject, WordOwner {
     }
     if (!(this.flags & 0x40000000) && r.motion !== this.stepMotion && this.stepMotion > 0) r.blendTo(this.stepMotion, 0, 10);
   }
+
+  /**
+   * Behaviour 41 (0x29, FUN_0044b5e0): as 40, but steering at the point (at most 0x1a0 a frame) until within 5 of it.
+   */
+  private walkAndSteer(w: World) {
+    const r = this.rig, p = this.place.pos;
+    if (this.state === 0 || this.state === 1) {
+      const L = this.rawList();
+      if (!L) return this.nextBehaviour();
+      this.walkTo = [L.getFloat32(0, true), L.getFloat32(4, true), L.getFloat32(8, true)];
+      const m = L.getInt16(12, true);
+      if (r.motion !== m) r.blendTo(m, L.getInt16(14, true), this.state === 0 ? 0 : 10);
+      this.stepMotion = m;
+      this.stepList = this.rawSteps(16);
+      this.state = 2;
+    } else if (this.state === 2) {
+      const t = this.walkTo;
+      if (Math.hypot(p[2] - t[2], p[0] - t[0]) > 5) this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - t[0], p[2] - t[2]), 0x1a0);
+      else if ((this.stepList[0]?.motion ?? 0) < 1) this.nextBehaviour();
+      else {
+        this.behaviour = 0x23;
+        this.state = 1;
+        this.stepIdx = 0;
+      }
+    }
+    if (!(this.flags & 0x40000000) && r.motion !== this.stepMotion && this.stepMotion > 0) r.blendTo(this.stepMotion, 0, 10);
+  }
+
+  /** Behaviour 42: the behaviour it runs (+0x1330). */
+  private inner = 1;
+
+  /**
+   * Behaviour 42 (0x2a, FUN_0044b780): another behaviour (from 1 on) while out of the fight, without attacking — until
+   * the camera is at path i16 +0xc, time i16 +0xe: then it goes on as that one, in the fight.
+   */
+  private untilCue(w: World) {
+    const was = this.inner;
+    this.behaviour = was;
+    this.runBehaviour(w);
+    if (this.dead) return;
+    const cue = this.i32(0xc);
+    if (w.camPath === (cue << 16) >> 16 && w.camTime === cue >> 16) {
+      this.flags = (this.flags & ~0x10000) >>> 0;
+      this.behaviour = was;
+      return;
+    }
+    if (this.behaviour === 3) {
+      this.inner = 2;
+      if (this.victim >= 0) w.attackSlots[this.victim] = 0;
+    } else this.inner = this.behaviour;
+    this.behaviour = 0x2a;
+  }
+
+  /**
+   * Behaviour 44 (0x2c, FUN_0044ba90; Stage 2's crawlers): leap on the civilian. One at a time (her block's +0x64 = it;
+   * the others stand, 0x458): the crouch 0x455, at frame 10 off to a point 1 above and 2.5 before her head in 30
+   * frames (gravity −0.0408), the last frame held; past it 0x456 — she is dead — then 0x453, at frame 10 off again
+   * ahead (0.5 up and along); on the floor it bounces (× −0.6, × 0.6 along) until slower than 0.4 → the next behaviour.
+   */
+  private leapOnCivilian(w: World) {
+    const r = this.rig, p = this.place.pos;
+    const civ = this.parent as (GameObject & { rig?: CharacterRig; flags?: number; leaper?: unknown }) | undefined;
+    const hers = civ?.rig?.joints[2]?.matrix, mine = r.joints[2]?.matrix;
+    if (!civ || !hers || !mine) return;
+    const at = transformPoint(hers, [0, 1, 2.5]), from: Vec3 = [mine[12]!, mine[13]!, mine[14]!];
+    const g = f32(-0.040833332);
+    const floor = () => w.floorAt?.(p[0], f32(p[1] + 100), p[2]) ?? -Infinity;
+    const stop = () => {
+      this.vel = [0, 0, 0];
+      this.leapGravity = 0;
+    };
+    if (this.state === 0) {
+      if (civ.leaper && !(civ.leaper as { dead?: boolean }).dead) {
+        if (r.motion !== 0x458) r.blendTo(0x458, 0, 10);
+        this.stepMotion = 0x458;
+        if (this.civilianGone() && this.behaviour !== 0x28) this.pauseThenResume();
+        return;
+      }
+      if (this.parentDead) return this.nextBehaviour();
+      civ.leaper = this;
+      this.state = 1;
+    }
+    if (this.state === 1) {
+      this.flags = (this.flags | 0x10000000) >>> 0;
+      r.blendTo(0x455, 0, 10);
+      this.leapGravity = 0;
+      this.state = 2;
+    } else if (this.state === 2) {
+      this.vel[1] = f32(this.vel[1] + this.leapGravity);
+      this.place.angles[1] = turnTowards(this.place.angles[1], heading(p[0] - at[0]!, p[2] - at[2]!), 0x1a0);
+      if (r.frame === 10) {
+        const k = f32(1 / 30);
+        this.flags = (this.flags | 0x20000) >>> 0;
+        this.flags2 = (this.flags2 | 0x100000) >>> 0;
+        this.leapGravity = g;
+        this.vel = [f32((at[0]! - from[0]) * k), f32(f32((at[1]! - from[1]) * k) + f32(0.6125)), f32((at[2]! - from[2]) * k)];
+      } else if (r.frame === w.motions.frames(r.motion) - 1) {
+        this.state = 3;
+        this.flags = (this.flags | 0x4000) >>> 0;
+      }
+    } else if (this.state === 3) {
+      this.vel[1] = f32(this.vel[1] + this.leapGravity);
+      const d: Vec3 = [at[0]! - from[0], at[1]! - from[1], at[2]! - from[2]];
+      if (transformDir(invert(rotationMatrix(this.place.angles)), d)[2]! > 0) {
+        r.blendTo(0x456, 0, 1);
+        this.flags = (this.flags & ~0x4000) >>> 0;
+        stop();
+        civ.flags = ((civ.flags ?? 0) | 0x4000000) >>> 0;
+        w.sound?.(0xd16a9);
+        this.state = 4;
+      } else if (this.vel[1] < 0) {
+        if (from[1] <= at[1]!) {
+          this.vel[1] = 0;
+          this.leapGravity = 0;
+          p[1] = f32(at[1]! - from[1] + p[1]);
+        } else {
+          const y = floor();
+          if (p[1] <= y) {
+            p[1] = f32(y);
+            this.vel[1] = 0;
+            this.leapGravity = 0;
+          }
+        }
+      }
+    } else if (this.state === 4) {
+      if (r.frame === 2) {
+        r.blendTo(0x453, 0, 1);
+        this.state = 5;
+      }
+    } else if (this.state === 5) {
+      if (r.frame === 10) {
+        const a = (this.place.angles[1] * Math.PI) / 0x8000;
+        this.leapGravity = g;
+        this.vel = [f32(Math.sin(a) * 0.5), 0.5, f32(Math.cos(a) * 0.5)];
+        this.state = 6;
+        this.flags = (this.flags | 0x4000) >>> 0;
+      }
+    } else if (this.state === 6) {
+      this.vel[1] = f32(this.vel[1] + this.leapGravity);
+      if (this.vel[1] < 0 && p[1] < floor()) {
+        if (this.vel[1] >= f32(-0.4)) {
+          this.flags = (this.flags & 0xeffdbfff) >>> 0;
+          this.flags2 = (this.flags2 & ~0x100000) >>> 0;
+          stop();
+          civ.leaper = undefined;
+          return this.nextBehaviour();
+        }
+        this.vel = [f32(this.vel[0] * f32(0.6)), f32(this.vel[1] * f32(-0.6)), f32(this.vel[2] * f32(0.6))];
+      }
+    }
+  }
+  /** Behaviour 44: +0x5c. */
+  private leapGravity = 0;
 
   /** The step motion keeps running (the tail of FUN_0044a310 / FUN_0044aaf0 / FUN_0044af70). */
   private keepStepMotion(w: World) {
@@ -2642,6 +2866,19 @@ export class Zombie implements GameObject, WordOwner {
     if (!this.dead) this.keepStepMotion(w);
   }
 
+  /**
+   * Motion 0xba (skeletons 0xf–0x11 up out of the water): at frames 0x15 / 0x1b a splash 0x62 1.5 before it on the
+   * surface, at 0x1b two rings as well.
+   */
+  private climbSplash(w: World) {
+    const r = this.rig, p = this.place.pos;
+    if (r.motion !== 0xba || (r.frame !== 0x15 && r.frame !== 0x1b)) return;
+    const y = f32(w.floorAt?.(p[0], f32(p[1] + 20), p[2]) ?? p[1]);
+    if (r.frame === 0x1b) for (const s of [1, 0.5]) w.addObject?.(new WaterRing(w, [p[0], y, p[2]], s));
+    const q = transformPoint(rotateYLocal(translateLocal(identity(), p[0], y, p[2]), this.place.angles[1]), [0, 0, -1.5]);
+    w.addObject?.(new GroundEffect(w, { pos: [q[0]!, q[1]!, q[2]!], kind: 0x62, facing: 1 }));
+  }
+
   /** Behaviour 35 (0x23, FUN_0044a310): the scripted attack on the civilian. */
   private attackCivilian(w: World) {
     const r = this.rig;
@@ -2663,6 +2900,7 @@ export class Zombie implements GameObject, WordOwner {
       const m = r.motion;
       if ((m === 0x1d2 || m === 0x1ca || m === 0x1ce) && this.parentDead) return this.nextBehaviour();
       if (r.frame === w.motions.frames(m) - 1) {
+        if (m === 0xb4 || m === 0xb9) this.flags2 = (this.flags2 & ~0x100000) >>> 0;
         if (!this.parentDead) {
           if (--this.stepRepeats === 0) {
             if ((this.stepList[this.stepIdx]?.motion ?? 0) >= 1) this.state = 1;
@@ -2674,7 +2912,8 @@ export class Zombie implements GameObject, WordOwner {
           this.nextBehaviour();
           if (this.behaviour !== 0x28 && (this.stepList[this.stepIdx]?.motion ?? -1) === -1) this.pauseThenResume();
         }
-      }
+      } else if (m === 0xb4 && r.frame === 0x16) w.addObject?.(new Splash(w, [...this.place.pos], [0, w.camYaw, 0], 0, 1));
+      else this.climbSplash(w);
     }
     // keep the step's motion running (FUN_0044a310's tail)
     if (this.behaviour === 0x23 && !(this.flags & 0x40000000) && r.motion !== this.stepMotion && this.stepMotion > 0) {
@@ -2699,7 +2938,7 @@ export class Zombie implements GameObject, WordOwner {
       this.state = 2;
       this.flags = (this.flags & ~0x4100) >>> 0;
     }
-    // (motion 0xba: dust at frames 0x15 / 0x1b — FUN_00412010, not ported)
+    this.climbSplash(w);
     if (r.frame >= w.motions.frames(r.motion) - 1) {
       if (((this.tail?.[3] ?? 0) << 24) >> 24 === 0x0f) {
         this.walkDistance = f32(this.i32(8) >>> 0);

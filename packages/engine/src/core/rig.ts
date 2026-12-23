@@ -459,6 +459,21 @@ export class CharacterRig {
   }
 
   /**
+   * FUN_0044c630: before the switch to motion `id`, move the object so that joint 1 stays where it is now in `id`'s
+   * frame 0, and take that frame's root (the blend then turns the joints only).
+   */
+  keepPlace(obj: Placement, id: number) {
+    const now = this.joints[1]?.matrix, f = this.frameData(id, 0, 0);
+    if (!now || !f) return;
+    const [ax, ay, az] = obj.angles, off = (this.type.root.children[0] ?? this.type.root).offset;
+    let m = rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...obj.pos), ax), az), ay);
+    m = translateLocal(m, f.pos[0], f.pos[1], f.pos[2]);
+    m = translateLocal(rotateXLocal(rotateYLocal(rotateZLocal(m, f.rot[2]), f.rot[1]), f.rot[0]), off[0], off[1], off[2]);
+    for (let k = 0; k < 3; k++) obj.pos[k] = Math.fround(now[12 + k]! - m[12 + k]! + obj.pos[k]!);
+    this.setRoot(f.pos[0], f.pos[2], f.pos[1]);
+  }
+
+  /**
    * The current root (+0x6c..+0x74 — what a blend starts from; the root-motion reference is +0x1160): set x / z (and
    * y when given). FUN_00481970 sets it to the new motion's frame so the blend does not slide the root across.
    */

@@ -12,8 +12,7 @@
  *                         the pending change DAT_00a11d14 (−2 per hit, core/player.ts); 0–15; when it drops the
  *                         0x708 timer restarts; read capped at 12 in Stage 1.
  * Item word lists (DAT_00a3bac0 & 4 / 8) are applied by WordBoxes.applySetup (objects/items.ts).
- * Not ported: category 0's special picks (FUN_004b1f80 for hp-1 enemies),
- * DAT_00839d08 filters, the starting rank from the save's clear count (DAT_00a118b0[stage] → @004f43cc).
+ * Not ported: the starting rank from the save's clear count (DAT_00a118b0[stage] → @004f43cc).
  */
 import { charsetToAscii, readBuiltinWords, readWordLevelTables, wordFileName, wordLevel, type PeImage, type WordEntry } from '@ttotd/formats';
 import type { CrtRand } from './rand.ts';

@@ -2528,13 +2528,9 @@ function wakeModel(r: Renderer, w: World, model: number): GpuModel | undefined {
   return st.gpu;
 }
 
-/**
- * FUN_0045cac0: the water sheet — each vertex's height a ripple from (−472.5, −1230.7), and its texture drifting by
- * 0.0004 sin / cos of (frame · 0x180 + trunc(x or z) · 600), added up frame by frame (here the sum in one step).
- */
-function sheetModel(m: PolModel, s: { phase: number; from: number; n: number }): PolModel {
-  const K = (2 * Math.PI) / 65536, step = 0x180 * K;
-  const grow = Math.sin((s.n * step) / 2) / Math.sin(step / 2), mid = (s.from + (s.n - 1) / 2) * step;
+/** A model whose vertices move by themselves: the water sheets and the banners (DrawItem.sheet). */
+function sheetModel(m: PolModel, s: NonNullable<DrawItem['sheet']>): PolModel {
+  const K = Math.PI / 0x8000, { heights, drift: d, banner } = s;
   return {
     ...m,
     meshes: m.meshes.map((me) => ({
@@ -2542,11 +2538,18 @@ function sheetModel(m: PolModel, s: { phase: number; from: number; n: number }):
       prims: me.prims.map((pr) => {
         const v = new Float32Array(pr.vertices);
         for (let k = 0; k < v.length; k += 8) {
-          const x = v[k]!, z = v[k + 2]!;
-          const r2 = (x + 472.51580810546875) ** 2 + (z + 1230.6944580078125) ** 2;
-          v[k + 1] = Math.sin(Math.trunc(r2 * 400 + s.phase) * K) * 0.1 - 4.805453777313232;
-          v[k + 6] = v[k + 6]! + grow * Math.sin(mid + Math.trunc(x) * 600 * K) * 0.0004;
-          v[k + 7] = v[k + 7]! + grow * Math.cos(mid + Math.trunc(z) * 600 * K) * 0.0004;
+          const x = v[k]!, y = v[k + 1]!, z = v[k + 2]!;
+          if (heights !== undefined) {
+            // FUN_0045cac0: a ripple from (−472.5, −1230.7)
+            const r2 = (x + 472.51580810546875) ** 2 + (z + 1230.6944580078125) ** 2;
+            v[k + 1] = Math.sin(Math.trunc(r2 * 400 + heights) * K) * 0.1 - 4.805453777313232;
+          }
+          if (d && (d.maxZ === undefined || z <= d.maxZ)) {
+            const a = Math.trunc(x) * 600 * K, b = Math.trunc(z) * 600 * K;
+            v[k + 6] = v[k + 6]! + d.k * (d.sin * Math.cos(a) + d.cos * Math.sin(a));
+            v[k + 7] = v[k + 7]! + d.k * (d.cos * Math.cos(b) - d.sin * Math.sin(b));
+          }
+          if (banner && Math.trunc(y) !== 0) v[k + 2] = y * -0.1 * Math.sin(((banner[0] - Math.trunc(y)) * 0x200 + banner[1]) * K);
         }
         return { ...pr, vertices: v };
       }),

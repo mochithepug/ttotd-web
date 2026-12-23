@@ -40,8 +40,13 @@ export interface DrawItem {
   lightTint?: { intensity?: number; color: [number, number, number]; dir?: [number, number]; set?: 1 };
   /** FUN_004a38b0: the radar model's vertices pushed out by these five grades (0 best … 4) — the web layer rewrites them. */
   radar?: number[];
-  /** FUN_0045cac0: the water sheet's waves — `phase` of the heights, `n` frames of texture drift since frame `from`. */
-  sheet?: { phase: number; from: number; n: number };
+  /**
+   * Vertices moved in the model itself — the web layer rebuilds them. `heights` (FUN_0045cac0): the water sheet's
+   * ripples, this phase. `drift` (also FUN_00460950): the texture moved by k · the sum over the frames so far of
+   * sin / cos(frame · 0x180 + trunc(x / z) · 600), given as the sums of sin and cos(frame · 0x180); only vertices with
+   * z ≤ `maxZ`. `banner` (FUN_004600b0): z = −0.1 · y · sin((row − trunc(y)) · 0x200 + phase) — [row, phase].
+   */
+  sheet?: { heights?: number; drift?: { sin: number; cos: number; k: number; maxZ?: number }; banner?: [number, number] };
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }
@@ -214,10 +219,10 @@ export interface World {
   itemMessages?: { push(item: number, y?: number, extra?: number): void };
   /** DAT_00a3b804 (event op 0x1D): 1 = it rains (objects/rain.ts). */
   rain?: number;
-  /** DAT_00a14430: an attack hit player 1 this frame (FUN_004846d0) — the screen shake starts (core/frame.ts). */
+  /** DAT_00a14430[player]: an attack hit a player this frame (FUN_004846d0) — the screen shake starts (core/frame.ts). */
   hitEffect?: boolean;
-  /** DAT_00a14432: that attack's damage (which mark the screen shows, objects/hit-overlay.ts). */
-  hitDamage?: number;
+  /** DAT_00a14432[player]: that attack's damage (which mark the screen shows, objects/hit-overlay.ts). */
+  hitDamage?: (number | undefined)[];
   /** Player camera yaw (DAT_00a149f0), Sega units. */
   camYaw: number;
   /** DAT_00a1112c: a scene was skipped this frame (scene objects finish). */

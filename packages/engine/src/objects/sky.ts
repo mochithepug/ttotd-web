@@ -5,7 +5,8 @@
  * spins the other way — scaled ×1.2, draw the row's sky model; then its second layer at the eye, unturned.
  * Rows 8, 10 and 11 (Stage 5's boss, Stage 6's) stand still before the camera, in view space (`FUN_0047f020`: row 10,
  * T(0, 3000, −50) · rotX(0xdb00); `FUN_0047f140`: T(0, −500, −50) · rotX(0xde00) · rotY(−camera yaw)), unscaled, their
- * texture scrolling by v − 0.005 a frame (`FUN_0047f080`; not in mode 2).
+ * texture scrolling by v − 0.005 a frame (`FUN_0047f080`; not in mode 2). (Row 8 has a light of its own while event op
+ * 0x13 (`FUN_0044ed90`) turned it on; the event files only ever turn it off.)
  */
 import { identity, invert, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type SkyRow } from '@ttotd/formats';
 import type { DrawItem } from '../core/object.ts';
