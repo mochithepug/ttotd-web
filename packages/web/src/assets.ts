@@ -50,6 +50,7 @@ export class Assets {
     if (!p) {
       const path = `pol/${name}`;
       p = this.file(path).then((b) => {
+        this.files.delete(path.toLowerCase()); // parsed: the raw bytes needn't stay cached
         const c = classifyBin(path.toLowerCase(), b);
         return c.kind === 'lz' || c.kind === 'raw' ? parsePolFile(c.data) : [];
       });
@@ -77,12 +78,13 @@ export class Assets {
     const path = `tex/${name}`;
     if (!set || !set.textures.length || !this.fs.has(path)) return undefined;
     const { data } = classifyBin(path.toLowerCase(), await this.file(path));
-    const decoded = new Map<number, ReturnType<TextureSource['get']>>();
+    this.files.delete(path.toLowerCase()); // unpacked: the raw bytes needn't stay cached
     const { pe, palettes } = this;
     return {
       key: `${set.name}|${forModels}`,
+      // decoded on each call, not kept: the renderer keeps the GPU texture and sprites keep a canvas, so a cached RGBA
+      // copy here only doubled what every texture costs (too much for a phone)
       get(i) {
-        if (decoded.has(i)) return decoded.get(i);
         const t = set.textures[i];
         let out: ReturnType<TextureSource['get']>;
         if (t) {
@@ -93,7 +95,6 @@ export class Assets {
             out = undefined;
           }
         }
-        decoded.set(i, out);
         return out;
       },
     };

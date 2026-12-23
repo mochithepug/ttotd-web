@@ -3,7 +3,7 @@
  * (sound/SE, sound/voice, sound/bgm), decoded once. Effects are one-shots; music loops (the file's `smpl` loop when it
  * has one) and replaces the track playing; a voice replaces the voice playing; stop requests end the music / voices.
  */
-import { parseWav, readSoundTables, resolveSound, type PeImage, type SoundTables } from '@ttotd/formats';
+import { parseWav, readSoundTables, resolveSound, type PeImage, type SoundTables, type WavInfo } from '@ttotd/formats';
 
 /** One audio context for every screen: a new one made without a recent key press or click starts muted. */
 let shared: AudioContext | undefined;
@@ -32,11 +32,45 @@ export function audioBlocked() {
   return shared?.state === 'suspended';
 }
 
+/**
+ * Decoded sound kept in memory (bytes). Every WAV played used to stay decoded forever — a stage's music alone is ~30 MB
+ * as floats — which on a phone runs the tab out of memory ("Array buffer allocation failed"). Past this, the least
+ * recently used sounds are dropped and decoded again if needed.
+ */
+const DECODED_BUDGET = 48 * 1048576;
+
+/**
+ * A PCM WAV (8 / 16-bit) as an AudioBuffer at its own sample rate. decodeAudioData resamples to the context's rate
+ * (48 kHz on most phones): over twice the memory for these 22 kHz files, with nothing gained — the browser resamples
+ * at playback anyway. Undefined for other formats (the browser decodes those).
+ */
+function pcmBuffer(ctx: BaseAudioContext, ab: ArrayBuffer, info: WavInfo): AudioBuffer | undefined {
+  const bits = info.bitsPerSample, ch = info.channels;
+  if (info.formatTag !== 1 || (bits !== 8 && bits !== 16) || !ch || info.sampleRate < 3000 || info.sampleRate > 768000) return undefined;
+  const avail = Math.min(info.dataLength, ab.byteLength - info.dataOffset);
+  const frames = Math.floor(avail / ((bits / 8) * ch));
+  if (frames < 1) return undefined;
+  const buf = ctx.createBuffer(ch, frames, info.sampleRate);
+  const out = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
+  if (bits === 16) {
+    const s16 = info.dataOffset % 2 === 0 ? new Int16Array(ab, info.dataOffset, frames * ch) : undefined;
+    const v = new DataView(ab, info.dataOffset);
+    for (let i = 0, k = 0; i < frames; i++) for (let c = 0; c < ch; c++, k++) out[c]![i] = (s16 ? s16[k]! : v.getInt16(k * 2, true)) / 32768;
+  } else {
+    const u8 = new Uint8Array(ab, info.dataOffset, frames * ch);
+    for (let i = 0, k = 0; i < frames; i++) for (let c = 0; c < ch; c++, k++) out[c]![i] = (u8[k]! - 128) / 128;
+  }
+  return buf;
+}
+
 export class GameSound {
   private ctx?: AudioContext;
   private master?: GainNode;
   private readonly tables: SoundTables;
   private readonly buffers = new Map<string, Promise<{ buf: AudioBuffer; loop?: [number, number] } | undefined>>();
+  /** Decoded bytes per cached sound, and their total — kept under DECODED_BUDGET (least recently used evicted). */
+  private readonly sizes = new Map<string, number>();
+  private decodedBytes = 0;
   private voice?: AudioBufferSourceNode;
   private readonly effects = new Set<AudioBufferSourceNode>();
   /** Looping effects by id (the rain, a burning car…), stopped by their _OFF ids. */
@@ -99,28 +133,49 @@ export class GameSound {
 
   private load(path: string) {
     let p = this.buffers.get(path);
-    if (!p) {
-      p = (async () => {
-        const bytes = await this.read(path);
-        if (!bytes) return undefined;
-        const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-        let loop: [number, number] | undefined;
-        try {
-          const info = parseWav(ab);
-          const l = info.loops[0];
-          if (l) loop = [l.start / info.sampleRate, (l.end + 1) / info.sampleRate];
-        } catch {
-          /* not a WAV the parser knows: let the browser try */
-        }
-        try {
-          return { buf: await this.audio().decodeAudioData(ab.slice(0)), loop };
-        } catch {
-          return undefined;
-        }
-      })();
+    if (p) {
+      // least recently used first: a hit moves to the end
+      this.buffers.delete(path);
       this.buffers.set(path, p);
+      return p;
     }
+    p = (async () => {
+      const bytes = await this.read(path);
+      if (!bytes) return undefined;
+      const ab = (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer) as ArrayBuffer;
+      let info: WavInfo | undefined;
+      let loop: [number, number] | undefined;
+      try {
+        info = parseWav(ab);
+        const l = info.loops[0];
+        if (l) loop = [l.start / info.sampleRate, (l.end + 1) / info.sampleRate];
+      } catch {
+        /* not a WAV the parser knows: let the browser try */
+      }
+      let buf: AudioBuffer | undefined;
+      try {
+        buf = (info && pcmBuffer(this.audio(), ab, info)) || (await this.audio().decodeAudioData(ab));
+      } catch {
+        return undefined;
+      }
+      this.keep(path, buf.length * buf.numberOfChannels * 4);
+      return { buf, loop };
+    })();
+    this.buffers.set(path, p);
     return p;
+  }
+
+  /** Record a decoded sound's size and evict the least recently used ones past the budget (a playing source keeps its own buffer alive). */
+  private keep(path: string, bytes: number) {
+    this.sizes.set(path, bytes);
+    this.decodedBytes += bytes;
+    for (const key of this.buffers.keys()) {
+      if (this.decodedBytes <= DECODED_BUDGET) break;
+      if (key === path || !this.sizes.has(key)) continue; // the new one, or still decoding
+      this.decodedBytes -= this.sizes.get(key)!;
+      this.sizes.delete(key);
+      this.buffers.delete(key);
+    }
   }
 
   /** FUN_00495660(id). */
