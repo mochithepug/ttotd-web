@@ -39,6 +39,8 @@ const f32 = Math.fround;
 /** An overlay item in game view space; `light` = FUN_0046d780's angles for its light (default 0x2000, 0x2000). */
 export interface HudItem extends DrawItem {
   light?: [number, number];
+  /** The typing layer's white light at this level instead of 1 (FUN_004c2b30): a word box that can't be typed, dimmed. */
+  lightLevel?: number;
 }
 
 export interface HudPos {

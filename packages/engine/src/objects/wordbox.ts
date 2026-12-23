@@ -14,7 +14,7 @@
  * DAT_0087b5e0 + p · 0x150, set from the word's start when the player takes the box); player 2 is served first; the
  * first to finish the word completes the box and both lose it as a target. With both in play the box shows both
  * players' lines (FUN_004b0c90, DAT_00839cb4); brackets red for player 1, blue for player 2 alone.
- * Not ported yet: flags 0x200 / 0x100 draws, the box's finishing animation (FUN_004b3b30).
+ * Not ported yet: the flag 0x200 draw (FUN_004b1100), the box's finishing animation (FUN_004b3b30).
  */
 import { addKeyTime, addRankTotals, statsOf, wordDifficulty, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
@@ -23,7 +23,7 @@ import type { WordDeck } from '../core/words.ts';
 import { restartAttackTimer } from '../core/player.ts';
 import { itemWordSetup } from './items.ts';
 import { cursorAt } from '../core/shot.ts';
-import { TypingHud } from './typing-hud.ts';
+import { TypingHud, type HudItem } from './typing-hud.ts';
 import { keyOf, playersIn, setKeyOf, typingFlagsOf, setTypingFlags, typingInPlay } from '../core/two-players.ts';
 
 type Vec3 = [number, number, number];
@@ -430,6 +430,10 @@ export class WordBox {
       this.line(items, toWorld, this.word, x, f32(y0 - s * this.pe.f32(0x0058f0bc)), p.z, s8, false, this.shownTyped(0));
       this.line(items, toWorld, this.word, x, f32(y0 - f32(s8 * this.pe.f32(0x0058f0b8))), p.z, s8, false, this.shownTyped(1));
     } else this.line(items, toWorld, this.word, f32(centre * s * 0.75 + x0), f32(y0 - s * f32(1.3)), p.z, s, false, shown);
+    // FUN_004aec20: box flag 0x100 (set while the owner has word flag 0x10000 — shown, but it can't be typed: the
+    // Stage 2 boss's closed eye) → the box drawn with the light at 0.1 (FUN_004c2b30(0.1, 0.1, 0.1)) instead of 1:
+    // frame and letters dimmed
+    if (this.owner.wordFlags & 0x10000) for (const it of items as HudItem[]) it.lightLevel = f32(0.1);
     return items;
   }
 

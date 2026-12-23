@@ -2412,7 +2412,9 @@ function drawTypingLayer(r: Renderer, opts: SceneOpts, gameView: Mat4, items: (t
       if (m === undefined) void loadModel(assets!.assets, d.model);
       continue;
     }
-    const lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
+    let lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
+    // a word box that can't be typed (HudItem.lightLevel, FUN_004c2b30(0.1…)): the same light, dimmed
+    if (d.lightLevel !== undefined) lighting = { ...lighting, lightDiffuse: [d.lightLevel, d.lightLevel, d.lightLevel] };
     const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha) } : {};
     r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting, fog: false, colorOverride: d.color, normalizeNormals: true, ...fade });
   }
