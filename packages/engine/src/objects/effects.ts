@@ -86,8 +86,10 @@ export class GroundEffect implements GameObject {
   private model: number;
   private readonly last: number;
   private readonly world: Mat4;
+  private readonly kind: number;
 
   constructor(w: World, s: GroundEffectSpec) {
+    this.kind = s.kind;
     const [first, last, base] = KINDS[s.kind] ?? DEFAULT_KIND;
     this.model = first;
     this.last = last;
@@ -128,7 +130,11 @@ export class GroundEffect implements GameObject {
       this.items = [];
       return;
     }
-    this.items = [{ model: this.model++, world: this.world }];
+    // FUN_00412740: kind 0x50 under an orange light, 0x53 under a dim one and × 0.75 up to model 0x128
+    const small = this.kind === 0x53 && this.model < 0x129;
+    const color: Vec3 | undefined = this.kind === 0x50 ? [1, f32(0.3), 0] : this.kind === 0x53 ? [f32(0.85), f32(0.85), 0.75] : undefined;
+    const world = small ? scaleLocal(this.world, 0.75, 0.75, 0.75) : this.world;
+    this.items = [{ model: this.model++, world, ...(color ? { lightTint: { color } } : {}) }];
   }
 
   draw(): DrawItem[] {

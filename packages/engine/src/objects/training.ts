@@ -12,7 +12,8 @@
  * 0xe65 "You will lose 5 seconds…" at (320, 300); 1 "TIME UP!!" and 2 "STAGE CLEAR!!" "Training Mode is now over!"
  * 0xbd4 there. The clock reaching 2 puts up message 1 (the clock stops). After 1 or 2: 61 frames (FUN_004b27e0), 30
  * more, then the mode is over (DAT_00a3b1a8 → DAT_00a3baa8 = 5). Message 2 also plays the voice 0x20000144.
- * Not ported: the light dimmed to half during the end (FUN_004a4130), player 2.
+ * The end dims both light sets to half in 30 frames, then — the message gone — to black (FUN_004a4130).
+ * Not ported: player 2.
  */
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 
@@ -89,6 +90,7 @@ export class TrainingTask implements GameObject {
       st.clock = false;
       this.over = true;
       [this.phase, this.hold] = [0, 0xb4];
+      w.lightFadeTo = 0.5;
     }
     if (!this.over && this.last !== st.msg) {
       this.last = st.msg;
@@ -130,7 +132,10 @@ export class TrainingTask implements GameObject {
           } else [this.phase, this.wait] = [3, 0];
         }
       } else if (this.phase === 3) {
-        if (++this.wait >= 0x3d) [this.phase, this.wait] = [4, 0x1e];
+        if (++this.wait >= 0x3d) {
+          [this.phase, this.wait] = [4, 0x1e];
+          w.lightFadeTo = 0;
+        }
       } else if (this.phase === 4 && --this.wait <= 0) {
         st.msg = 0;
         w.trainingOver = true;

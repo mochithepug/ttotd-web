@@ -18,7 +18,8 @@
  * (joints 8 / 5) at the throw frame, fly to a random screen point (kind 5 from off screen, ×1.25 the time) in
  * @005b8940[rank] frames and hit the player if still on screen; kind 2 rides the dash.
  Also: its trail copies (FUN_0046ec90), hit sparks (FUN_00412010 kinds 0x50 / 0x35), death bursts (model 0xc8a) and
- * its draw hook's flickering models (FUN_00470bb0).
+ * its draw hook's flickering models (FUN_00470bb0), its aura and sparks of the last phase (FUN_0046f4c0, FUN_0046f640),
+ * the minions' trails (FUN_004708d0), the red flashes of a hit and the warm light from its hands (FUN_00471080).
  * Not ported: states 6 / 7 (not reached by @005b8758), two players.
  */
 import { gameCount, hitPlaying, victimPlaying } from '../core/two-players.ts';
@@ -65,7 +66,7 @@ export class Stage5Boss implements GameObject, WordOwner {
   minions = 0;
   typed = 0;
   private thrown = 0;
-  private readonly ex: { u8(o: number): number; i8(o: number): number; f32(o: number): number; i32(o: number): number };
+  readonly ex: { u8(o: number): number; i8(o: number): number; f32(o: number): number; i32(o: number): number };
   private items: DrawItem[] = [];
   readonly pe: PeImage;
 
@@ -86,6 +87,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.hp = this.maxHp = rec.hp || 300;
     this.flags = (rec.param | 1) >>> 0;
     this.state = this.ex.i8(2);
+    w.prefetchModels?.([...Array.from({ length: 20 }, (_, k) => 0xb4 + k), ...Array.from({ length: 33 }, (_, k) => 0x12c5 + k)]);
     w.enemies++;
     w.attackers++;
     w.addObject?.(new BossFile(pe, 0x005b8aa8)); // FUN_004253d0
@@ -175,7 +177,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.place.angles[1] = lookAngles(p[0]! - pl[0], p[1]! - pl[1], p[2]! - pl[2])[1];
     this.rig.pose(this.place);
     if (!(this.flags & 0x4000)) this.rig.counter++;
-    this.items = boss5Overlays(this.rig.draw(), w.frame);
+    this.items = this.lit(boss5Overlays(this.rig.draw(), w.frame), w);
     const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
     this.worldAnchor = a;
     this.anchor = transformPoint(w.view, a) as Vec3;
@@ -183,6 +185,41 @@ export class Stage5Boss implements GameObject, WordOwner {
       w.active++;
       w.aims?.push({ pos: [...p], aim: a, slot: -1 });
     }
+  }
+
+  /** +0x1338: frames of red flashes left (a hit or a death burst: 8). */
+  flash = 0;
+  /** +0x1370 & 0x20: the last phase's aura is on. */
+  aura = false;
+
+  /**
+   * FUN_00471080: the models under the characters' light; in the dash and the last phase (from step 4) both light sets
+   * turn to shine from the last drawn joint to joint 8, warm on the boss; while it flashes red and black in turn.
+   */
+  private lit(items: DrawItem[], w: World): DrawItem[] {
+    let color: Vec3 | undefined;
+    if (this.state === 9 || (this.state === 10 && this.sub > 3 && this.sub < 0x14)) {
+      const a = this.rig.joints[8]?.matrix, b = items.at(-1)?.world;
+      if (a && b) {
+        const [pitch, yaw] = lookAngles(a[12]! - b[12]!, a[13]! - b[13]!, a[14]! - b[14]!);
+        w.sceneLightSet = { pitch, yaw };
+        w.charLightSet = { pitch, yaw };
+      }
+      color = [1, f32(0.781), f32(0.565)];
+    }
+    if (this.flash > 0) color = [this.flash-- & 1, 0, 0];
+    return items.map((d) => (color ? { ...d, lightTint: { color, set: 1 as const } } : { ...d, lightSet: 1 as const }));
+  }
+
+  /** The point between its hands (joints 8 and 5). */
+  hands(): Vec3 | undefined {
+    const a = this.rig.joints[8]?.matrix, b = this.rig.joints[5]?.matrix;
+    return a && b ? [f32((a[12]! + b[12]!) * 0.5), f32((a[13]! + b[13]!) * 0.5), f32((a[14]! + b[14]!) * 0.5)] : undefined;
+  }
+
+  /** FUN_0046ee90: a spark between its hands on 44 of 45 frames until frame 0x95 of the throw. */
+  private sparks(w: World) {
+    if (this.rig.frame < 0x95 && w.frame % 0x2d !== 0) w.addObject?.(new Boss5Spark(this, w));
   }
 
   /** FUN_0046de10 / FUN_0046e000. */
@@ -205,11 +242,13 @@ export class Stage5Boss implements GameObject, WordOwner {
       return;
     }
     if (this.flags & 0x4000000) {
+      this.flash = 8;
       this.state = 2;
       this.sub = 0;
       return;
     }
     if (this.hp >= before) return;
+    this.flash = 8;
     if (this.mode === 1) {
       if (--this.hitsLeft > 0) return;
     } else if (this.hp >= this.threshold()) return;
@@ -391,6 +430,8 @@ export class Stage5Boss implements GameObject, WordOwner {
         this.flyTo([580, -3, -8677], 0x1e);
         rig.blendTo(0x8f, 0, 4);
         w.sound?.(0xf23a9);
+        this.aura = true;
+        w.addObject?.(new Boss5Aura(this));
         this.sub = 1;
         return;
       }
@@ -421,7 +462,10 @@ export class Stage5Boss implements GameObject, WordOwner {
           w.words?.setup(0, 200);
           this.typed = 0;
           this.sub = 5;
-        } else this.throwMinions(w);
+        } else {
+          this.sparks(w);
+          this.throwMinions(w);
+        }
         return;
       case 5:
         if (this.typed === 3) {
@@ -460,6 +504,7 @@ export class Stage5Boss implements GameObject, WordOwner {
           this.hitOnce = true;
           return;
         }
+        this.sparks(w);
         if (rig.frame === 0x14) w.addObject?.(new Boss5Minion(this, 6, w));
         return;
       case 10:
@@ -573,6 +618,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     if (this.sub === 0) {
       this.flags = (this.flags | 0x10000) >>> 0;
       w.flags[0x18] = 1;
+      this.aura = false;
       this.place.angles[1] = 0x8000;
       this.sub = 1;
       return;
@@ -624,16 +670,29 @@ export class Boss5Minion implements GameObject, WordOwner {
   private growTo: number;
   private delay: number;
   private model = 0xb39;
-  private fade = 0xff;
+  /** +0x1324: only dims its light (FUN_00470390) — 1 / (255 / fade). */
+  fade = 0xff;
+  /** +0x1344 a frame until +0x1354 (record +0x1c frames, +0x20 the end; an eighth of them once it has hit or is typed). */
+  private fadeStep = 0;
+  private fadeEnd = 0;
+  private hitPlayer = false;
+  /** +0x1338 / +0x1334: a trail copy every so many frames; +0x1340: none before a sixth of the flight. */
+  private readonly every: number;
+  private trailCount = 0;
+  private quiet = 0;
+  /** +0x131e: the boss's mode when it was made. */
+  readonly mode: number;
   private readonly boss: Stage5Boss;
 
   constructor(boss: Stage5Boss, kind: number, w: World) {
+    this.mode = boss.trailMode;
     this.boss = boss;
     let k = kind, mul = 1;
     this.bright = kind !== 5;
     if (kind === 6) mul = 5;
     if (kind === 4 || kind === 5 || kind === 6) k = 4;
     this.kind = k;
+    this.every = k === 2 ? boss.ex.i8(0x1a) : boss.ex.i8(0x12);
     boss.minions++;
     this.growTo = k === 4 ? f32(mul * 1.6) : f32(1.75);
     this.grow = 0.5;
@@ -672,9 +731,15 @@ export class Boss5Minion implements GameObject, WordOwner {
           w.sound?.(0x3c16a9);
           boss.minions--;
           this.sub = 1;
+          let n = boss.ex.i32(0x1c);
+          if (this.hitPlayer || (this.mode === 3 && this.flags & 8)) n = Math.trunc(n / 8);
+          this.scale = f32(this.scale * 1.5);
+          this.fadeEnd = boss.ex.i32(0x20);
+          this.fadeStep = Math.trunc((0xff - this.fadeEnd) / Math.max(1, n));
+          this.fade = 0xff;
         }
-        this.fade -= 12;
-        if (this.fade <= 0) this.dead = true;
+        this.fade -= this.fadeStep;
+        if (this.fade <= this.fadeEnd || this.fadeStep < 1) this.dead = true;
         break;
     }
     if (this.delay-- <= 0) {
@@ -684,9 +749,28 @@ export class Boss5Minion implements GameObject, WordOwner {
     const p = this.pos;
     this.anchor = transformPoint(w.view, p) as Vec3;
     this.worldAnchor = [...p];
+    if (this.state !== 3) this.trail(w);
   }
 
   dropWord?: boolean;
+
+  /** FUN_00470390's end. */
+  private trail(w: World) {
+    let n = this.every;
+    if (this.kind === 4) {
+      if (this.state === 0) n *= 8;
+      else if (--this.quiet > 0) n = this.trailCount + 2;
+    }
+    if (++this.trailCount >= n) {
+      this.trailCount = 0;
+      w.addObject?.(new MinionTrail(this, w));
+    }
+  }
+
+  /** What a trail copy takes over (FUN_00470830). */
+  get look() {
+    return { pos: [...this.pos] as Vec3, ang: [...this.ang] as Vec3, scale: this.scale, model: this.model };
+  }
 
   /** State 0 (FUN_0046f7d0): between the boss's hands until the throw frame. */
   private appear(w: World) {
@@ -733,6 +817,7 @@ export class Boss5Minion implements GameObject, WordOwner {
       let n = this.boss.pe.i32(0x005b8940 + boss.rank * 4);
       if (!this.bright) n = (n >> 2) + n;
       this.t = n;
+      this.quiet = Math.trunc(n / 6);
       this.vel = [f32((this.target[0] - this.pos[0]) / n), f32((this.target[1] - this.pos[1]) / n), f32((this.target[2] - this.pos[2]) / n)];
       if (this.bright) w.sound?.(0xd23a9);
       this.sub = 1;
@@ -754,6 +839,7 @@ export class Boss5Minion implements GameObject, WordOwner {
           if (w.inFight && victimPlaying(w, q)) w.hitPlayer(q, 1, 7);
         }
         boss.rank = Math.max(0, boss.rank - 3);
+        this.hitPlayer = true; // +0x1370 | 0x40
       }
       this.state = 3;
       this.sub = 0;
@@ -772,8 +858,9 @@ export class Boss5Minion implements GameObject, WordOwner {
     if (this.flags & 0x8000 && this.state === 0 && this.kind !== 2) return [];
     const [x, y, z] = this.pos, s = this.scale;
     const m = scaleLocal(rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), x, y, z), this.ang[2]), this.ang[1]), this.ang[0]), s, s, s);
-    const alpha = Math.max(0, Math.min(1, this.fade / 255));
-    return [{ model: this.model, world: m, alpha }];
+    const v = dim(this.fade), b = this.boss;
+    const color: Vec3 = b.state === 10 && b.sub > 7 && b.sub < 0x14 ? [f32(v * f32(0.1)), f32(v * 0.5), 1] : [1, v, v];
+    return [{ model: this.model, world: m, lightTint: { color } }];
   }
 }
 
@@ -824,7 +911,7 @@ class Boss5Trail implements GameObject {
     const mode = this.boss.rank > 14 ? 3 : this.boss.trailMode;
     const color: [number, number, number] = mode === 0 ? [0, f32(v * 0.125), v] : mode === 1 ? [v, f32(v * 0.125), 0] : [v, v, v];
     const [x, y, z] = this.pos, [ax, ay, az] = this.ang;
-    this.items = [{ model: 0x616, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), x, y, z), az), ay), ax), color }];
+    this.items = [{ model: 0x616, world: rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), x, y, z), az), ay), ax), lightTint: { color } }];
   }
   draw(): DrawItem[] {
     return this.items;
@@ -843,11 +930,104 @@ class Boss5Burst implements GameObject {
     const s = (w.rand() & 3) + 1;
     this.m = scaleLocal(rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...p), az), ay), ax), s, s, s);
     w.sound?.(0xb16a9);
+    if (boss.flash < 1) boss.flash = 8;
   }
   update() {
     if (++this.model > 0xc9f) this.dead = true;
   }
   draw(): DrawItem[] {
     return this.dead ? [] : [{ model: this.model, world: this.m }];
+  }
+}
+
+/** A fading copy's light: 1 / (255 / fade), whole numbers. */
+const dim = (fade: number) => f32(1 / Math.max(1, Math.trunc(0xff / Math.max(1, fade))));
+
+/**
+ * FUN_00470830 / FUN_004708d0: a minion's trail copy — where it was, a little larger and shrinking, drifting up
+ * ((rand & 3) + 1) · 0.003 faster each frame, for as long as its fade (−5 a frame) is over 90. Orange in the last phase.
+ */
+class MinionTrail implements GameObject {
+  dead?: boolean;
+  private fade: number;
+  private vy = 0;
+  private readonly ay: number;
+  private readonly mode: number;
+  private readonly at: Minion['look'];
+  constructor(m: Boss5Minion, w: World) {
+    this.at = m.look;
+    this.at.scale = f32(this.at.scale + f32(0.15));
+    this.ay = f32(((w.rand() & 3) + 1) * f32(0.003));
+    this.fade = m.fade;
+    this.mode = m.mode;
+  }
+  update() {
+    const a = this.at;
+    this.vy = f32(this.vy + this.ay);
+    a.pos[1] = f32(a.pos[1] + this.vy);
+    a.scale = f32(a.scale - f32(0.03));
+    if (a.scale < 0.1) a.scale = f32(0.1);
+    this.fade -= 5;
+    if (this.fade < 0x5b) this.dead = true;
+  }
+  draw(): DrawItem[] {
+    if (this.dead) return [];
+    const { pos, ang, scale: s, model } = this.at, v = dim(this.fade);
+    const color: Vec3 = this.mode === 3 ? [v, f32(v * f32(0.4)), f32(v * f32(0.1))] : [f32(v + 0.5), v, v];
+    return [{ model, world: scaleLocal(rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), ...pos), ang[2]), ang[1]), ang[0]), s, s, s), lightTint: { color } }];
+  }
+}
+type Minion = Boss5Minion;
+
+/** FUN_0046f4c0: the last phase's aura — models 0xb4 … 0xc7 round and round, 15 over the boss, half transparent. */
+class Boss5Aura implements GameObject {
+  dead?: boolean;
+  private model = 0xb3;
+  private v = 0;
+  private items: DrawItem[] = [];
+  private readonly boss: Stage5Boss;
+  constructor(boss: Stage5Boss) {
+    this.boss = boss;
+  }
+  update() {
+    const b = this.boss;
+    if (!b.aura || b.dead) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    if (++this.model > 199) this.model = 0xb4;
+    this.v = Math.min(1, f32(this.v + f32(0.05)));
+    const [x, y, z] = b.place.pos as Vec3, [ax, ay, az] = b.place.angles as Vec3;
+    const m = rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), x, f32(y + 15), z), az), ay), ax);
+    this.items = [{ model: this.model, world: m, alpha: f32(this.v * 0.5), group: 9, lightTint: { color: [this.v, f32(this.v * 0.25), 0] } }];
+  }
+  draw(): DrawItem[] {
+    return this.items;
+  }
+}
+
+/** FUN_0046f5e0 / FUN_0046f640: a spark between the boss's hands, models 0x12c6 … 0x12e5, one a frame. */
+class Boss5Spark implements GameObject {
+  dead?: boolean;
+  private model = 0x12c5;
+  private readonly roll: number;
+  private items: DrawItem[] = [];
+  private readonly boss: Stage5Boss;
+  constructor(boss: Stage5Boss, w: World) {
+    this.boss = boss;
+    this.roll = w.rand() & 0xffff;
+  }
+  update() {
+    const p = this.boss.hands();
+    if (++this.model > 0x12e5 || !p) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    this.items = [{ model: this.model, world: rotateZLocal(translateLocal(identity(), ...p), this.roll), lightTint: { color: [1, 9.5, f32(0.54)] } }];
+  }
+  draw(): DrawItem[] {
+    return this.items;
   }
 }

@@ -39,6 +39,8 @@ import { BloodPool } from './blood-pool.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
+/** FUN_00427170 / FUN_00427530: its shade on the water — the characters' light at a tenth. */
+const SHADE: DrawItem['lightTint'] = { color: [f32(0.1), f32(0.1), f32(0.1)], set: 1 };
 const SEGA = (2 * Math.PI) / 65536;
 const sin = (a: number) => Math.sin(a * SEGA);
 const angle = (x: number, z: number) => Math.round(Math.atan2(x, z) / SEGA) & 0xffff;
@@ -376,7 +378,10 @@ export class FlyingCreature implements GameObject, WordOwner {
         return;
       }
     }
-    this.items = [{ model: this.model, world: scaleLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...p), this.yaw), this.pitch), 0.3, 0.3, 0.3) }];
+    // under the water only its shade is drawn, shrinking
+    this.items = this.reflect
+      ? [{ model: this.model, world: scaleLocal(rotateYLocal(translateLocal(identity(), p[0], f32(this.water + f32(0.05)), p[2]), this.yaw), this.alpha, 0.01, this.alpha), lightTint: SHADE }]
+      : [{ model: this.model, world: scaleLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...p), this.yaw), this.pitch), 0.3, 0.3, 0.3), lightSet: 1 }];
     this.anchor = undefined;
   }
 
@@ -392,8 +397,8 @@ export class FlyingCreature implements GameObject, WordOwner {
     else if (this.state === 5) m = rotateXLocal(rotateZLocal(base(p[1]), 0x4000), this.yaw);
     else m = rotateXLocal(base(f32(p[1] - f32(0.4))), this.pitch);
     if (this.reflect && this.state < 4 && p[1] < this.water)
-      items.push({ model: this.model, world: scaleLocal(base(f32(this.water + f32(0.07))), 0.4, 0.01, 0.4), alpha: 0.3 });
-    const item: DrawItem = { model: this.model, world: scaleLocal(m, 0.3, 0.3, 0.3) };
+      items.push({ model: this.model, world: scaleLocal(base(f32(this.water + f32(0.07))), 0.4, 0.01, 0.4), lightTint: SHADE }); // flat on the water, nearly black
+    const item: DrawItem = { model: this.model, world: scaleLocal(m, 0.3, 0.3, 0.3), lightSet: 1 };
     if (!this.reflect && this.alpha < 1) item.alpha = this.alpha;
     items.push(item);
     this.items = items;

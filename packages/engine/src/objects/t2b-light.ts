@@ -20,6 +20,23 @@ const f32 = Math.fround;
 /** @00a10c20: the slots taken (FUN_00472610 / FUN_00472650), per world. */
 const taken = new WeakMap<World, Set<number>>();
 
+/** FUN_00472610: takes the first free slot from 3 (16: none). */
+export function takeLightSlot(w: World): number {
+  let used = taken.get(w);
+  if (!used) taken.set(w, (used = new Set()));
+  let k = 3;
+  while (k < 16 && used.has(k)) k++;
+  if (k < 16) used.add(k);
+  return k;
+}
+
+/** FUN_00472650, with the slot disabled. */
+export function freeLightSlot(w: World, slot: number) {
+  if (slot <= 2 || slot >= 16) return;
+  if (w.pointLights) w.pointLights[slot] = undefined;
+  taken.get(w)?.delete(slot);
+}
+
 export class PointLightObject implements GameObject {
   dead?: boolean;
   private readonly kind: number;
@@ -45,10 +62,7 @@ export class PointLightObject implements GameObject {
   }
 
   private end(w: World) {
-    if (this.slot > 2 && this.slot < 16) {
-      if (w.pointLights) w.pointLights[this.slot] = undefined;
-      taken.get(w)?.delete(this.slot);
-    }
+    freeLightSlot(w, this.slot);
     this.dead = true;
   }
 
@@ -60,14 +74,7 @@ export class PointLightObject implements GameObject {
       this.end(w);
       return;
     }
-    if (this.slot < 0) {
-      // FUN_00472610: the first free slot from 3
-      let used = taken.get(w);
-      if (!used) taken.set(w, (used = new Set()));
-      this.slot = 3;
-      while (this.slot < 16 && used.has(this.slot)) this.slot++;
-      used.add(this.slot);
-    }
+    if (this.slot < 0) this.slot = takeLightSlot(w);
     if (this.slot >= 16) return;
     if (!w.light2On) {
       lights[this.slot] = undefined;

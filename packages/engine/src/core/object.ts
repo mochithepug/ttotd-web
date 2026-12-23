@@ -35,8 +35,9 @@ export interface DrawItem {
   /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */
   lightSet?: 1 | 2;
   /** FUN_004af820(intensity, pitch, yaw, r, g, b): its own light for this draw (e.g. a boss's hit flush) — set 0's
-   * direction unless `dir` (pitch, yaw) is given. */
-  lightTint?: { intensity: number; color: [number, number, number]; dir?: [number, number] };
+   * direction unless `dir` (pitch, yaw) is given; without an intensity only the colour changes (FUN_004c2b30).
+   * `set` 1: over the characters' light (after FUN_004af880). */
+  lightTint?: { intensity?: number; color: [number, number, number]; dir?: [number, number]; set?: 1 };
   /** FUN_004a38b0: the radar model's vertices pushed out by these five grades (0 best … 4) — the web layer rewrites them. */
   radar?: number[];
   /** FUN_0045cac0: the water sheet's waves — `phase` of the heights, `n` frames of texture drift since frame `from`. */
@@ -235,7 +236,11 @@ export interface World {
   /** The save's settings (the Options screen: DAT_00a3c1e0 …). */
   settings?: import('../objects/options.ts').GameSettings;
   /** The scene light (set 0) set this frame (the title card: FUN_0046d810 / FUN_00451410) — applied after the updates. */
-  sceneLightSet?: { pitch: number; yaw: number; intensity: number };
+  sceneLightSet?: { pitch: number; yaw: number; intensity?: number };
+  /** The same for light set 1 (DAT_00a14158 / 5c). */
+  charLightSet?: { pitch: number; yaw: number };
+  /** FUN_004a4130: both sets' light colours fade to this value in 30 frames (taken by the frame loop). */
+  lightFadeTo?: number;
   /** Live enemies (DAT_00a39546): +1 at set-up, −1 when the death motion ends. */
   enemies: number;
   /** Enemies not yet dying (DAT_00a3ba4a): +1 at set-up, −1 when the death starts (FUN_00445660). */

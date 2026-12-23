@@ -58,6 +58,8 @@ interface Part {
   prop?: { type: number; motion: number };
   /** A round shadow at (x, default floor + 0.2, z), scale (s, 1, s). */
   shadow?: { x: number; z: number; s: number };
+  /** Drawn under this light colour (FUN_004c2b30). */
+  light?: Vec3;
 }
 
 export class Scenery implements GameObject {
@@ -78,6 +80,8 @@ export class Scenery implements GameObject {
   life?: LifeTime;
   /** Removed at these camera (path, time) pairs. */
   removeAt: [number, number][] = [];
+  /** Runs once when it is removed (kind 48 frees its light). */
+  onRemove?: () => void;
   /** Removed in this block (DAT_00a11874). */
   removeInBlock?: number;
   /** Animated model: base + frame, frame 0 … last (kinds 6 / 31). */
@@ -106,7 +110,7 @@ export class Scenery implements GameObject {
         const m = w.motions.prop?.(p.prop.motion, p.prop.type);
         const f = m?.wrapFrame(this.breakFrame) ?? 0;
         if (m) for (const n of poseProp(m, f, p.m, f - 1, () => w.rand())) if (n.node.model > 0) this.items.push({ model: n.node.model, world: n.matrix });
-      } else this.items.push({ model: p.model, world: p.m });
+      } else this.items.push({ model: p.model, world: p.m, ...(p.light ? { lightTint: { color: p.light } } : {}) });
     }
     const a = this.anim;
     if (a) {
@@ -140,6 +144,7 @@ export class Scenery implements GameObject {
 
   private remove() {
     this.dead = true;
+    this.onRemove?.();
     this.items = [];
   }
 
@@ -514,7 +519,7 @@ export function createScenery(rec: SpawnRecord, w: World, pe: PeImage): Scenery 
  * 0.01 · sin(rand % 513 + k·0x666), rand % 81 · 0.01, … cos), spins rand % 1025 − 0x200, gravity 0.02722, the default
  * floor + 1 at ×−0.4, scale @005b63fc[set] · 0.01, for 100 frames. Registered while whole at (x, y + 2.5 (set 0) /
  * 8 (0x187a) / 5 (0x183a, 0x1764) / 0, z), radius 5.5. Removed at camera path 0x74 time 0x50 / 0x77 time 10.
- * Not ported: the light change while the shards fly (FUN_004c2b30), set 9's extra model, sets 7 / 8 / 11–14 angles
+ * The shards fly under their own light colour (FUN_004c2b30). Not ported: set 9's extra model, sets 7 / 8 / 11–14 angles
  * beyond the table (only sets 0, 1, 10 are in Stage 1).
  */
 const paneFlags = new WeakMap<object, Uint8Array>();
@@ -585,7 +590,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
             q.p[1] = floor;
             q.v[1] = f32(q.v[1] * f32(-0.4));
           }
-          c.parts.push({ model: 0xcdc + k, m: place(q.p, q.a, [shardScale, shardScale, shardScale]) });
+          c.parts.push({ model: 0xcdc + k, m: place(q.p, q.a, [shardScale, shardScale, shardScale]), light: w2.stage === 1 && w2.block === 1 ? [0.5, 1, 0.5] : [1, 1, f32(0.8)] });
         });
         t++;
       }

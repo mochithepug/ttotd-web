@@ -176,7 +176,7 @@ export class Door13 implements GameObject {
  * slides along the angle π/2 by (data +0x10) a frame — once flag data +0x20 is set — until it has gone data +0x14; flag
  * data +0x21 or camera path 0xf0 time 0x35c removes it. The lift's doors (models 0xb33–0xb36) are placed in the lift's
  * frame — T(557.5, −57.8 in block 0 else 2492.2, −9880.2) · rotY(0x7555) — turned 0x7555 and slide along 4.4506 rad.
- * Not ported: model 0x1950's light model 0x17e4 and the mesh flag sweep on its first frame.
+ * Model 0x1950 has a nearly black 0x17e4 over its opening. Not ported: the mesh flag sweep on its first frame.
  */
 export class Door12 implements GameObject {
   dead?: boolean;
@@ -231,6 +231,12 @@ export class Door12 implements GameObject {
     }
     const m = rotateYLocal(translateLocal(identity(), ...this.pos), this.yaw);
     this.items = [{ model: this.model, world: m }];
+    if (this.model === 0x1950)
+      this.items.push({
+        model: 0x17e4,
+        world: scaleLocal(translateLocal(m, f32(18.8691), f32(27.4992), f32(-0.4117)), f32(0.0089), 1, f32(0.66)),
+        lightTint: { color: [0, f32(0.01), f32(0.01)] },
+      });
     if (this.mesh !== -1) this.collision = { mesh: this.mesh >>> 0, matrix: m, owner: this };
   }
 

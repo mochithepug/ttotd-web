@@ -442,6 +442,14 @@ export class FrameStepper {
       Object.assign(p.light, w.sceneLightSet);
       w.sceneLightSet = undefined;
     }
+    if (w.charLightSet) {
+      Object.assign(p.light1, w.charLightSet);
+      w.charLightSet = undefined;
+    }
+    if (w.lightFadeTo !== undefined) {
+      p.fadeLights(w.lightFadeTo, 30);
+      w.lightFadeTo = undefined;
+    }
     // FUN_0040ed70: last frame's shots against what registered this frame
     const shots = w.shots ?? [];
     w.shots = [];

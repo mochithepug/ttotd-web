@@ -1179,6 +1179,12 @@ export class EventPlayer {
     this.add('light', `${which ? 'character ' : ''}fade ${ks.join('/')} → ${target.toFixed(2)} over ${frames} frames`);
   }
 
+  /** FUN_004a4130 (Training mode's end): both sets' colours to `target` over `frames` frames. */
+  fadeLights(target: number, frames: number) {
+    for (const [L, fades] of [[this.light, this.fades], [this.light1, this.fades1]] as const)
+      for (const k of ['r', 'g', 'b']) fades.set(k, { target, step: Math.abs(target - this.lightValue(L, k)) / frames });
+  }
+
   private lightValue(L: SceneLight, k: string): number {
     return ({ fogStart: L.fogStart, fogEnd: L.fogEnd, fogR: L.fogColor[0], fogG: L.fogColor[1], fogB: L.fogColor[2], r: L.color[0], g: L.color[1], b: L.color[2], intensity: L.intensity } as Record<string, number>)[k]!;
   }

@@ -55,7 +55,8 @@
  *   42  FUN_00456da0 / FUN_0045f950   world-space 0x18d7, gone at script 2.
  *   47  FUN_00456eb0 / FUN_00460300   0x13d2 (×0.4, turned −0x4000 about x) at alpha 0.8; gone with flag 0x11 / script 2.
  *   48  FUN_00456ef0 / FUN_00460390   a lamp 0x1860 (×3, 2 up); shot → 30 shards 0xcdc + k (×0.5) for 90 frames,
- *                                     0x1861 (×2) left. (Its point light is not ported.)
+ *                                     0x1861 (×2) left. While it is there a flickering
+ *                                     point light of the second set shines from it (none 90 frames after the shot).
  *   49  case 0x31 / FUN_00460c70      a pot 0x1fa with its shadow; shot → it rocks (springs back, /32 a frame).
  *   58  case 0x3a / FUN_00461ae0      0x1f9; shot → it slides off (+0.5 x / z a frame, falling after 9) spinning.
  *   60  case 0x3c / FUN_00461d50      0x200 (×(0.25, 0.5, 0.25)); shot → it flies (0.3 up, x ±0.5) spinning.
@@ -64,6 +65,7 @@
  * Shots burst (FUN_00459600 / FUN_00459e90: effects.ts HitBurst). Not ported: the hit statistics (FUN_004581a0),
  * the lights some of them turn.
  */
+import { freeLightSlot, takeLightSlot } from './t2b-light.ts';
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { Scenery } from './t41-scenery.ts';
@@ -1032,6 +1034,15 @@ function gasLamp(rec: SpawnRecord, w: World, pos: Vec3, ang: Vec3): Scenery {
   let burst = -1;
   const shards: { p: Vec3; a: Vec3; v: Vec3; s: Vec3 }[] = [];
   s.target = { at: [pos[0], f32(pos[1] - f32(1.2)), pos[2]], radius: 3 };
+  // its light (DAT_00a10c20's slots): diffuse (20, 20, 15), attenuation (0.15, 0, k), range 1024
+  const slot = takeLightSlot(w);
+  let phase = 0;
+  s.onRemove = () => freeLightSlot(w, slot);
+  const shine = (w2: World, k: number | undefined) => {
+    if (slot >= 16) return;
+    (w2.pointLights ??= Array<undefined>(16).fill(undefined))[slot] =
+      k === undefined ? undefined : { type: 1, pos: [...pos], dir: [0, 0, 0], diffuse: [20, 20, 15], att: [f32(0.15), 0, f32(k)], range: 1024 };
+  };
   s.react = (w2) => {
     if (s.flags & 8 && burst < 0) {
       s.flags &= ~8;
@@ -1051,10 +1062,13 @@ function gasLamp(rec: SpawnRecord, w: World, pos: Vec3, ang: Vec3): Scenery {
       }
     }
     if (burst < 0) {
+      shine(w2, Math.sin(((phase & 0x7fff) * 2 * Math.PI) / 65536) * 0.01 + 0.02);
+      phase += 0x800;
       s.parts = [{ model: 0x1860, m: scaleLocal(rotateYLocal(T([pos[0], pos[1] + 2, pos[2]]), ang[1]), 3, 3, 3) }];
       return;
     }
     const parts: typeof s.parts = [];
+    shine(w2, burst < 0x59 ? burst * 0.01 + 0.02 : undefined);
     if (++burst < 0x5a)
       shards.forEach((d, k) => {
         d.v[1] = f32(d.v[1] - f32(0.02722));
