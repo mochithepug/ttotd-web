@@ -1063,7 +1063,7 @@ function tutorialFrame(now: number) {
     }
   }
   const r = renderer!, canvas = r.canvas;
-  const { cw, ch } = gameCanvasSize();
+  const { cw, ch } = gameCanvasSize(true); // (the HUD and the captions that point at it stay in the 4:3 middle)
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
   const dpr = renderDpr(ch);
@@ -1083,8 +1083,9 @@ function tutorialFrame(now: number) {
   const cw2 = Math.round(rect.width * dpr), ch2 = Math.round(rect.height * dpr);
   if (cv.width !== cw2 || cv.height !== ch2) { cv.width = cw2; cv.height = ch2; }
   const ctx = cv.getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
-  const s = cv.width / 640;
+  const s = centre2D(ctx, cv.width, cv.height);
   const put = (id: number, x: number, y: number) => {
     const img = spriteImages.get(id);
     if (img) blit(ctx, img, x * s, y * s, img.width * s, img.height * s);
@@ -1092,6 +1093,7 @@ function tutorialFrame(now: number) {
   for (const o of t.scene.overlay()) put(o.id, o.x, o.y);
   // FUN_00410ee0 on screen 9: "PRESS ENTER KEY" at (160, 398)
   if (t.scene.frame > 3 && (t.scene.frame & 0x20) === 0) put(0x974, 160, 398);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 // --- the gameplay demo (screen 5, FUN_00411820) -----------------------------------------------------------------
@@ -3255,7 +3257,7 @@ const VK_NAV_H = 52; // px, the nav strip's height (matches style.css)
  * shows at the sides; the full-screen 2D pages stay 4:3. On unless the device is a phone / tablet; the button by the
  * volume (kept in this browser) or `?wide=0|1` sets it.
  */
-const WIDEST = 2;
+const WIDEST = 2.4; // covers the usual ultrawides: 2560×1080 (2.37), 3440×1440 (2.39)
 let wideOn = (() => {
   const q = new URLSearchParams(location.search).get('wide') ?? localStorage.getItem('ttotd.wide');
   return q === null ? !window.matchMedia('(pointer: coarse)').matches : q !== '0';
