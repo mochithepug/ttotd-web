@@ -69,6 +69,11 @@ export function restartAttackTimer(w: World) {
   w.attackTimer = pe ? pe.i32(pe.u32(table) + rank * 4) : 390;
 }
 
+/** FUN_004b1410(3): an agile zombie is hit — at least 120 frames more before an attack. */
+export function holdAttackTimer(w: World) {
+  w.attackTimer = Math.max(w.attackTimer ?? 0, 0x78);
+}
+
 /**
  * The gameplay demo's typist (screen 5: FUN_00483770 → FUN_00453e10, player 1, before the enemies and their boxes):
  * one life always; the attack timer restarted (FUN_004b1410(2)); the demo flags cleared (FUN_004b2770), then
