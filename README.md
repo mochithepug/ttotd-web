@@ -173,7 +173,7 @@ re/
   notes/     reverse-engineering findings
   scripts/   Ghidra headless scripts, peek.py
 docs/        progress, per-stage doubts and checks
-tools/       cdp.mjs (headless Chrome), audits, unpack
+tools/       cdp.mjs (headless Chrome), scenery-check.mjs (holes at the sides of a wide picture), audits, unpack
 ```
 
 ---
