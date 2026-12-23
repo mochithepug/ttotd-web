@@ -74,7 +74,11 @@ export function lzDecompress(src: Uint8Array, outSize: number): LzResult {
 export function unpackFile(file: Uint8Array): LzResult {
   if (file.length < 4) throw new LzError('file too small');
   const size = file[0]! | (file[1]! << 8) | (file[2]! << 16) | (file[3]! << 24);
-  if (size < 0) throw new LzError(`implausible size ${size >>> 0}`);
+  // classifyBin probes every file with this, so for an uncompressed one these 4 bytes are just data: reject a size no
+  // real stream could have BEFORE allocating it (the game's own files decompress to ≤ 2.4 MB, ratio ≤ 61×). Allocating
+  // a bogus size up to 2 GB happened to succeed on desktop, but on a phone it throws a RangeError ("Array buffer
+  // allocation failed"), which is not an LzError and so crashed the texture load.
+  if (size < 0 || size > 16 << 20 || size > file.length * 128) throw new LzError(`implausible size ${size >>> 0}`);
   const r = lzDecompress(file.subarray(4), size);
   return { data: r.data, consumed: r.consumed + 4 };
 }
