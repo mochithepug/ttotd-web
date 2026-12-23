@@ -34,8 +34,9 @@
  *   While attacking the side heads lean towards the player: each joint gets extra angles (rotZ, rotY, rotX before
  *     the motion's) (0, (516 − 258·hp)·f, (288 − 144·hp)·f), f rising from frame 0x28 to the hit frame and falling
  *     to the motion's end; in the flinch they fade by (8 − t) / 8 a frame (t + 1 a frame while blending).
- * The fight's end gives +700 points (FUN_00484c40). Not ported: two players, mode 2 (block 2) and boss mode
- * (DAT_00a3e760 = 4), the shot queue, FUN_00406630's sway (mode 2), the question line's fit (FUN_004b0ff0).
+ * The fight's end gives +700 points (FUN_00484c40). Mode 2 (Stage 6's rematch, block 2): no opening
+ * — the fight starts at flag 0 —, hp 150 less 21 a right answer, the heads staying 0xf0 frames after the fight's end.
+ * Not ported: two players, the shot queue, the question line's fit (FUN_004b0ff0).
  */
 import { playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, mul, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
@@ -89,6 +90,7 @@ export interface Boss3Shared {
 /** DAT_005f1a01 by block (15 / 17 — the retries of 11 / 13 — keep the mode they had: taken as 0 / 1). */
 export function boss3Mode(w: World): number {
   const b = w.block ?? 0;
+  if (b === 2 && w.gameMode !== 4) return 2; // Stage 6's rematch
   return b === 0xd || b === 0x11 ? 1 : 0;
 }
 
@@ -105,7 +107,7 @@ function shared(w: World, reset: boolean): Boss3Shared {
     s.quiz = -4;
     s.question = undefined;
     s.typedBy = -1;
-    s.hp = 180; // 0x96 + 0x1e (mode ≠ 2)
+    s.hp = maxHp(s);
     s.rank = Math.max(0, Math.min(15, w.words?.effectiveRank ?? 0)); // FUN_00437c60
     s.attacking = 0;
     s.lastAttacker = 2;
@@ -113,6 +115,9 @@ function shared(w: World, reset: boolean): Boss3Shared {
   }
   return s;
 }
+
+/** DAT_005f1a30 at the start: 0x96, + 0x1e in Stage 3. */
+const maxHp = (s: Boss3Shared) => (s.mode === 2 ? 150 : 180);
 
 /** @00597928[rank]: {base, range} → base + rand % (range + 1). */
 function newCountdown(w: World, s: Boss3Shared): number {
@@ -258,6 +263,7 @@ export class Boss3Head implements GameObject, WordOwner {
     this.rig.jointHook = (j) => {
       if (!this.extraOn || j >= this.nJ) return undefined;
       if (j === 0) this.leanExtras(w);
+      if (j === 0x19 && this.big && this.s.mode === 2 && this.state === 4) this.blink(w);
       const e = this.extra;
       return { pre: [e[j * 3]!, e[j * 3 + 1]!, e[j * 3 + 2]!] };
     };
@@ -324,6 +330,21 @@ export class Boss3Head implements GameObject, WordOwner {
     }
   }
 
+  /**
+   * FUN_00406630, Stage 6's big head while idle: every 300–450 frames its joints 0x19 / 0x1a (the lids) turn about z
+   * by ∓(sin · A − B) over half a turn at 0x200 a frame (A @004dd54c, B @004dd548).
+   */
+  private blinkT = -300;
+  private blink(w: World) {
+    if (this.blinkT < 0) this.blinkT++;
+    if (this.blinkT < 0) return;
+    this.blinkT += 0x200;
+    const pe = this.pe, a = Math.sin(this.blinkT * 9.587379924285257e-5) * pe.f32(0x004dd54c), b = pe.f32(0x004dd548);
+    this.extra[0x19 * 3 + 2] = Math.trunc(a - b);
+    this.extra[0x1a * 3 + 2] = Math.trunc(b - a);
+    if (this.blinkT > 0x7fff) this.blinkT = -300 - rnd(w, 0x96);
+  }
+
   private resetExtras() {
     this.extra.fill(0);
   }
@@ -366,6 +387,17 @@ export class Boss3Head implements GameObject, WordOwner {
           } else this.rig.counter++;
           break;
         }
+        if (s.mode === 2) {
+          // Stage 6: no opening — the fight starts at flag 0
+          if (w.flags[0] === 1) {
+            w.addObject?.(new LifeBar(320, 35));
+            w.bossBar = 1;
+            s.phase = 1;
+          }
+          if (this.introT++ === 0x4b) boss3Voice(w, 3);
+          this.rig.counter++;
+          break;
+        }
         if (this.idx === 0 || this.idx === 4) this.opening(w);
         else this.rig.counter++;
         if (this.big) {
@@ -387,6 +419,7 @@ export class Boss3Head implements GameObject, WordOwner {
           w.attackers--;
           s.phase = 3;
           this.t = 0;
+          if (s.mode === 2) break; // (Stage 6's stays for phase 3's wait)
           this.dead = true;
           return;
         }
@@ -402,6 +435,7 @@ export class Boss3Head implements GameObject, WordOwner {
         if (!this.rig.ended) this.rig.counter++;
         break;
       case 3:
+        if (s.mode === 2 && ++this.t < 0xf0) break;
         this.dead = true;
         return;
     }
@@ -508,13 +542,13 @@ export class Boss3Head implements GameObject, WordOwner {
       hideWrong(w, s);
       s.typedBy = p;
     } else {
-      s.hp -= 30;
+      s.hp -= s.mode === 2 ? 21 : 30;
       s.quiz = -3;
       if (s.hp < 1) s.lives = 0;
       s.countdown = newCountdown(w, s);
       clearAll(s);
     }
-    w.bossBar = Math.max(0, f32(s.hp * f32(1 / 180)));
+    w.bossBar = Math.max(0, f32(s.hp * f32(1 / maxHp(s))));
     if (s.rank < 15) s.rank++;
     if (s.lives === 0) {
       this.t = 0;

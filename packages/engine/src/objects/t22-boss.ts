@@ -787,7 +787,8 @@ export class BossDaemon extends Daemon implements WordOwner {
       case 5:
         if (this.i > 299) {
           w.cameraOverride = undefined;
-          w.flags[3] = 1; // DAT_00a396c3 — the event script's wait_flag 3
+          // the event script's wait_flag: 3 in Stage 1 (DAT_00a396c3), 0 for Stage 5's (kind 2, DAT_00a396c0)
+          w.flags[this.rec.kind === 2 ? 0 : 3] = 1;
           this.state = 6;
         }
         break;
@@ -795,7 +796,8 @@ export class BossDaemon extends Daemon implements WordOwner {
     if (this.state > 1 && this.state < 6) {
       this.i++;
       const v = rotY((this.place.angles[1] + this.i * 8) & 0xffff, [10, 0, -20]);
-      w.cameraOverride = { eye: [p[0] + v[0], 30, p[2] + v[2]], target: [p[0], p[1], p[2]] };
+      const y = this.rec.kind === 2 ? Math.fround(-32.6) : 30; // (Stage 5’s is lower)
+      w.cameraOverride = { eye: [p[0] + v[0], y, p[2] + v[2]], target: [p[0], p[1], p[2]] };
     }
   }
 }
