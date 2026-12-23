@@ -70,6 +70,10 @@ export class Civilian implements GameObject {
   private next = 0;
   /** [0x15] (op 0x1e / 0x1f): the segment to go on with in place of the next, once. */
   private jump = 0;
+  /** [7] (op 0x11): segments to pass over once this one's wait is over; 0 at each run's start. */
+  private skipCount = 0;
+  /** While looking ahead (FUN_00480de0): the frame the motions read so far would be at. */
+  private aheadFrame?: number;
   /** Movement ([0x10]: 0 none, −1 the player, −2 mirrored, >0 a point), target ([0xc..0xe]), distance ([0xf]). */
   private moving = 0;
   private target: [number, number, number] = [0, 0, 0];
@@ -145,11 +149,12 @@ export class Civilian implements GameObject {
     if (!pe || !addr) return;
     const old = this.segFlags;
     this.runFlags = old;
+    this.skipCount = 0;
     let a = addr;
     for (let guard = 0; guard < 64; guard++) {
       if (pe.i32(a) === 0x10) {
         const fn = pe.u32(a + 4);
-        if (fn) a = this.callback(fn, a);
+        if (fn) a = this.callback(w, fn, a);
         else {
           this.hook = undefined; // FUN_00403090
           a += 8;
@@ -267,6 +272,9 @@ export class Civilian implements GameObject {
         this.moveDist = new Float32Array(new Int32Array([a[1]!]).buffer)[0]!;
         if (a[0]! > 0) this.target = this.point(w, a[0]!);
         break;
+      case 0x08: this.place.angles[1] = a[0]!; break;
+      case 0x11: this.skipCount = (a[0]! << 16) >> 16; break;
+      case 0x12: this.leaving = (a[0]! << 16) >> 16; break;
       case 0x06:
         this.target = this.point(w, a[0]!);
         break;
@@ -363,6 +371,14 @@ export class Civilian implements GameObject {
         if (w.pe) this.heldPick = pickHeldItem(w.pe, a[0]! >>> 0, w.rand);
         this.log.push(`pick 0x${this.heldPick.toString(16)}`);
         break;
+      case 0x27: // rig +0x116c: the scale of its offsets
+        this.rig.scale = new Float32Array(new Int32Array([a[0]!]).buffer)[0]!;
+        break;
+      case 0x2a: this.cry = (a[0]! << 24) >> 24; break;
+      case 0x16: // the hit sphere's radius (+0x128) moved to a[0] over a[1] frames, 0x17: what it is centred on —
+      case 0x17: // for the gun game's shots only
+      case 0x28: // the joint a shot's blood comes from
+        break;
       default:
         this.log.push(`op 0x${op.toString(16)} ${a.join(' ')} (not ported)`);
     }
@@ -428,7 +444,7 @@ export class Civilian implements GameObject {
       (!(f & 8) || this.civiliansAt < (w.civilians ?? 0)) &&
       (!(f & 4) || this.attackersAt < this.attackersLeft) &&
       (!(f & 0x100) || this.loops !== 0) &&
-      (!(f & 0x200) || this.rig.frame !== this.frameTarget) &&
+      (!(f & 0x200) || (this.aheadFrame ?? this.rig.frame) !== this.frameTarget) &&
       (!(f & 0x400) || this.cbDone === 0) &&
       !(f & 0x800) &&
       (!(f & 0x2000) || !w.flags[this.flagIndex]) &&
@@ -458,6 +474,8 @@ export class Civilian implements GameObject {
     // motion start FUN_00481970 sees the flags the run began with)
     const oldFlags = this.segFlags;
     let seg = this.jump || this.next;
+    // op 0x11: segments passed over unread
+    if (!this.jump) for (; this.skipCount > 0; this.skipCount--) seg = this.skipSegment(w, seg) ?? seg;
     this.jump = 0;
     for (let guard = 0; guard < 32; guard++) {
       if (pe.i32(seg) !== 0x2c) break;
@@ -465,7 +483,7 @@ export class Civilian implements GameObject {
       this.timer = -1;
       const after = this.skipSegment(w, seg);
       if (after === undefined || pe.i32(after) === 0x2d) break;
-      this.segFlags = (flags & ~0x4000000) >>> 0;
+      this.segFlags = flags; // as in the script: 0x4000000 / 0x10000000 there mean it is never passed over
       if (!this.segmentDone(w)) break;
       this.log.push(`segment 0x${this.segFlags.toString(16)} passed over`);
       seg = after;
@@ -473,6 +491,7 @@ export class Civilian implements GameObject {
     [this.loops, this.attackersAt, this.countLimit, this.civiliansAt, this.cuePath, this.cueTime, this.frameTarget, this.flagIndex] = saved;
     this.segFlags = oldFlags;
     this.timer = -1;
+    this.aheadFrame = undefined;
     return seg;
   }
 
@@ -483,7 +502,11 @@ export class Civilian implements GameObject {
     for (let guard = 0; guard < 64 && pe.i32(a) <= 0x2b; guard++) {
       const c = readCivilianCommand(pe, a);
       if (!c) return undefined;
-      if (c.op === 0 || c.op === 1) this.loops = (c.args[1]! << 16) >> 16; // (and the rig frame: not modelled)
+      if (c.op === 0 || c.op === 1) {
+        // (and the rig's frame: where that motion would start — so a 0x200 wait isn't judged by the old motion's)
+        this.loops = (c.args[1]! << 16) >> 16;
+        this.aheadFrame = c.op === 1 ? c.args[2]! : 0;
+      }
       else if ([0x04, 0x05, 0x06, 0x07, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20].includes(c.op)) this.exec(w, c.op, c.args);
       a += (c.args.length + 1) * 4;
     }
@@ -501,17 +524,24 @@ export class Civilian implements GameObject {
    *     attackers left; ends when she is dead.
    * Segment flag 0x400 waits until +0x18 ≠ 0.
    */
-  private hook?: 'fall' | 'face';
+  private hook?: 'fall' | 'face' | 'move';
   private cbDone = 0;
   private fallV = 0;
 
   /** Op 0x10 at `a`: the callback's set-up; returns where the script goes on. */
-  private callback(fn: number, a: number): number {
+  private callback(w: World, fn: number, a: number): number {
     this.cbDone = 0;
     if (fn === 0x00483010) {
       this.hook = 'fall';
       this.fallV = 0;
     } else if (fn === 0x004830b0) this.hook = 'face';
+    else if (fn === 0x004831b0) {
+      // → FUN_004831e0: y + a constant speed (the script's next word) a frame; flag 0x80000
+      this.hook = 'move';
+      this.fallV = w.pe!.f32(a + 8);
+      this.flags = (this.flags | 0x80000) >>> 0;
+      return a + 12;
+    }
     else this.log.push(`callback 0x${fn.toString(16)} not ported`);
     return a + 8;
   }
@@ -528,7 +558,8 @@ export class Civilian implements GameObject {
         this.cbDone = 1;
         this.hook = undefined;
       }
-    } else if (this.hook === 'face') {
+    } else if (this.hook === 'move') p[1] = Math.fround(p[1] + this.fallV);
+    else if (this.hook === 'face') {
       if (this.flags & 0x4000000) {
         this.hook = undefined;
         return;
@@ -543,6 +574,19 @@ export class Civilian implements GameObject {
 
   /** Killed (dead flag 0x4000000, set by her attacker on its kill frame): her "if hit" script has started. */
   private dying = false;
+
+  /** +0x81 (op 0x2a): the cry to use, −1 by who she is. */
+  private cry = -1;
+  /** FUN_004827a0: the cry as she is killed — op 0x2a's (0–4), else by her skeleton. */
+  private deathCry(): number {
+    const ids = [0x2000001a, 0x20000012, 0x2000000b, 0x20000011, 0x2000000d];
+    if (this.cry >= 0 && this.cry < 5) return ids[this.cry]!;
+    const k = this.skeleton;
+    if (k === 0x20 || k === 0x23 || k === 0x2d) return ids[4]!;
+    if (k === 0x21 || k === 0x22) return ids[3]!;
+    if ([0x24, 0x25, 0x2e, 0x31, 0x32, 0x33].includes(k)) return ids[0]!;
+    return k >= 0x26 && k <= 0x2c ? ids[2]! : ids[1]!;
+  }
 
   /** DAT_00a3e7a8 − 1, once (state [1] bit 1). */
   private counted = true;
@@ -572,7 +616,13 @@ export class Civilian implements GameObject {
       const s = this.onHit;
       this.onHit = 0;
       this.loops = 0;
+      this.timer = -1;
+      this.moving = 0;
+      this.voiceList = 0;
+      this.voiceIn = 0;
       this.run(w, s);
+      this.jump = 0;
+      w.sound?.(this.deathCry());
     }
     // FUN_004820c0: attackers marked dead leave the list
     for (let i = this.attackers.length - 1; i >= 0; i--) {

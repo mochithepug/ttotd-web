@@ -96,7 +96,7 @@ export class CharacterRig {
   rootMotion = true;
   /** Order of the object rotation (+0x68, FUN_00474bb0): 5 = rotZ, rotY, rotX; 1 = rotX, rotZ, rotY; 2 = rotY, rotX, rotZ. */
   order = 5;
-  readonly scale: number;
+  scale: number;
   private rootCur: Vec3 = [0, 0, 0];
   /** The motion's root offset y this frame (rig +0x70: the object's +0x208). */
   get rootY(): number {

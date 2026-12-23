@@ -11,7 +11,7 @@
  *   5  the flinch (0x8a / 0x8b, then 0x8f); below the phase's threshold (max / 10 · @005b875c: 8.5, 7.5, 6, 4.5, 0) the
  *      next phase — phase 4 is 10
  *   10 the last phase: the card 0xdb1, to (580, −3, −8677), then it rises (vy 0.2, motion 0x96) and from frame 0xa5
- *      throws minions (kind 4 with words — five each —, every third kind 5 without; at most @005b8990[rank]); three
+ *      throws minions (kind 4 with a word each, every third kind 5 without; at most @005b8990[rank]); three
  *      minions typed → words (0, 700), it rises again and at 0xa5 is hit (−20 hp); back in 40 frames, rank + 1, again
  *   2 / 3 / 4  the death: bursts, then away along object path 0x1a3, flag 0x1e, gone (+1300 points)
  * Minions (FUN_004701b0 → FUN_00470390): model 0xb39 → 0xb6a, growing to 1.6; kind 4 / 5 appear between its hands
@@ -674,7 +674,6 @@ export class Boss5Minion implements GameObject, WordOwner {
     const p = this.pos;
     this.anchor = transformPoint(w.view, p) as Vec3;
     this.worldAnchor = [...p];
-    this.flags = (this.flags & ~0xe) >>> 0;
   }
 
   dropWord?: boolean;
@@ -750,7 +749,7 @@ export class Boss5Minion implements GameObject, WordOwner {
       this.sub = 0;
     }
     if (this.flags & 8) {
-      this.flags = (this.flags & ~8) >>> 0;
+      // nothing clears the hit: its hp (5) runs out over the next frames — one word brings it down
       if (--this.hp < 1) {
         this.state = 3;
         this.sub = 0;

@@ -1814,8 +1814,13 @@ export class Zombie implements GameObject, WordOwner {
         this.behaviour = 15;
         this.state = 1;
       } else {
-        this.behaviour = 0x1a; // leap with record +0x10.. (not used by Stage 1's throwers)
+        // leap at once to the record's point +0x10…, gravity +0x20 (Stage 3's throwers), a kind 5 from then on
+        this.behaviour = 0x1a;
         this.state = 1;
+        this.wait = 0;
+        this.target = [this.f(0x10), this.f(0x14), this.f(0x18)];
+        this.gravity = this.f(0x20);
+        if (this.kind === 7) this.kind = 5;
       }
     }
   }
@@ -2569,7 +2574,7 @@ export class Zombie implements GameObject, WordOwner {
         fall = f32(fall - g);
         n++;
         y = f32(fall + y);
-      } while (target[1] < y);
+      } while (target[1] < y && n < 3600); // (never for a real record: no endless loop without gravity)
     }
     this.acc = [0, -g, 0];
     this.vel = [f32((target[0] - p[0]) / n), f32((n * n * g + (target[1] - p[1]) + (target[1] - p[1])) / (n + n)), f32((target[2] - p[2]) / n)];
