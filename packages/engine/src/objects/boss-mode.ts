@@ -292,7 +292,9 @@ export class BossClock implements GameObject {
         if (this.t++ > 0x78) this.state = 6;
         break;
     }
-    if ((this.state > 2 && this.state !== 5) || (this.state === 5 && this.t % 0x1e < 0x14)) {
+    // The clock shows only from the boss's start (state 4, clockOn), not during state 3 — in boss mode state 3 is the
+    // flipping-book intro, with the letterbox fully in, so a clock drawn then just sits hidden behind the bottom bar.
+    if ((this.state > 3 && this.state !== 5) || (this.state === 5 && this.t % 0x1e < 0x14)) {
       const v = st.time % 0x34bc0, m = Math.trunc(v / 0xe10), sec = Math.trunc((v % 0xe10) / 0x3c), cs = Math.trunc(((v % 0x3c) * 100) / 0x3c);
       const d = (n: number, x: number) => put(w, 0xe72 + n, x, 420, f32(0.8), 1, 1, 1, 10);
       if (m >= 10) d(Math.trunc(m / 10), 220);
