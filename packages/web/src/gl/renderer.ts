@@ -468,7 +468,8 @@ export class Renderer {
         if (st.depthFunc !== zf) gl.depthFunc((st.depthFunc = zf));
         this.depthMask(s.zWrite && !faded);
         if (!pass) {
-          const [src, dst] = faded && s.opaque ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
+          // faded (model_draw_fade: TSP & 0x3ffff7f | 0x94000080): always alpha blended, the texture's alpha modulated
+          const [src, dst] = faded ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
           if (st.src !== src || st.dst !== dst) gl.blendFunc((st.src = src), (st.dst = dst));
         }
         const tex = textures && m.texture >= 0 ? this.texture(textures, m.texture) : null;
@@ -476,7 +477,7 @@ export class Renderer {
         const sm = this.sampler(s);
         if (st.sampler !== sm) gl.bindSampler(0, (st.sampler = sm));
         this.setI('uHasTex', tex ? 1 : 0);
-        this.setI('uAlphaSelect', s.alphaOp === 2 ? 1 : 0);
+        this.setI('uAlphaSelect', s.alphaOp === 2 && !faded ? 1 : 0);
         this.setI('uAlphaTest', s.alphaTest ? 1 : 0);
         this.setV('uColor', o.colorOverride ?? m.color, 'uniform3fv');
         this.setF('uAlpha', m.alpha * (o.alphaScale ?? 1));
