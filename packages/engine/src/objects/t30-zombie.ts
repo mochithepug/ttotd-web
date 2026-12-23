@@ -14,8 +14,7 @@
  * Behaviour 35 (0x23) `FUN_0044a310`: a scripted attack on its civilian (parent, +0x1398) — steps from the record
  * (extra data +4, or +8 when re-entered as the next behaviour, FUN_0044c1c0): {motion, start, repeats, kill frame};
  * on the kill frame the civilian gets the dead flag 0x4000000 (FUN_0044c380: its sound); after the last step, or
- * once the civilian is dead, the next behaviour (FUN_0044c080). Not ported: the per-motion flags (0x1ca / 0x1ce /
- * 0x1d2 / 0xb4 …) and behaviour 43 (no record has it).
+ * once the civilian is dead, the next behaviour (FUN_0044c080). Behaviour 43 is in no record.
  * Typed letters (FUN_004b32f0 → FUN_00442f30): each correct letter hits a body part (FUN_004b3a60) and shows the
  * impact effect (FUN_004430d0 → FUN_00411bc0 / FUN_00411ae0); the finished word kills: behaviour 6
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
