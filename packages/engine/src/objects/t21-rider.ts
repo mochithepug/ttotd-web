@@ -32,7 +32,8 @@
  * (DAT_00839558 + 1) as in play. While the drill is over (DAT_00a397b2) it is only drawn. The bike (`FUN_004419a0` →
  * `FUN_00441a20`) waits the same way, then rides its own time on the path (0x719a9 at @004f11b6[path]) until its end.
  * Past 30 riders each one's start takes 100 frames off the script's current wait (DAT_00a3b2c4).
- * Not ported: blood and score (FUN_00411df0 / FUN_00484b00 — typing mode counts no points), the kill statistics.
+ * No hit blood (FUN_00411df0 never runs on PC: DAT_005fa150 is never set — re/notes/overview.md, effects pass) and no
+ * score (FUN_00484b00 — typing mode counts no points). Not ported: the kill statistics.
  */
 import { identity, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, pathLength, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';

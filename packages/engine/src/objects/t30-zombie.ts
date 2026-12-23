@@ -20,7 +20,8 @@
  * impact effect (FUN_004430d0 → FUN_00411bc0 / FUN_00411ae0); the finished word kills: behaviour 6
  * `FUN_00443d70` (death motion by direction, FUN_00445320; attack slot freed) → 7 `FUN_00443f70` (sinks 0.04 a
  * frame for 120 frames, then gone); the live-enemy count (DAT_00a39546) drops when the death motion ends.
- * One-player rules only. Not ported: blood and score (FUN_00411df0), voices, groans and other sounds, kind-6 effects,
+ * One-player rules only. No hit blood (FUN_00411df0 never runs on PC: DAT_005fa150 is never set — re/notes/overview.md,
+ * effects pass). Not ported: score, voices, groans and other sounds, kind-6 effects,
  * translucent part models (FUN_00442510's fades). Checked branch by branch: docs/stage1-branch-check.md.
  */
 import { victimPlaying, zombieVictim } from '../core/two-players.ts';
