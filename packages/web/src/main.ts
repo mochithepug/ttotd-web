@@ -12,6 +12,7 @@ import {
   saveHandle,
   type GameFile,
   type GameFS,
+  type ReadOpts,
 } from './ingest/gamefs';
 import { buildReport, type CategoryReport, type Report, type Status } from './ingest/inventory';
 import { Previewer } from './audio';
@@ -144,6 +145,35 @@ function errorBanner(msg: string) {
   el.textContent += `\n${msg}`;
 }
 
+/**
+ * Play from a folder: at most 4 file reads at once (the loaders fire dozens in parallel, which stalls Android's
+ * Storage Access Framework) and, once a burst of reads lasts over half a second, a small "Loading game files… N" note
+ * — the canvas stays black while the game loads, so a slow phone otherwise looks frozen.
+ */
+const bootReads: ReadOpts = { maxReads: 4, onRead: loadingNote };
+let burstStart = 0;
+let noteHide: ReturnType<typeof setTimeout> | undefined;
+function loadingNote(n: number) {
+  const now = performance.now();
+  if (!burstStart) burstStart = now;
+  let el = document.getElementById('loading-note');
+  if (now - burstStart > 500) {
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'loading-note';
+      el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2500;color:#aaa;font:13px system-ui,sans-serif;pointer-events:none';
+      document.body.append(el);
+    }
+    el.textContent = `Loading game files… ${n}`;
+    el.hidden = false;
+  }
+  clearTimeout(noteHide);
+  noteHide = setTimeout(() => {
+    burstStart = 0;
+    if (el) el.hidden = true;
+  }, 1500);
+}
+
 function glInfo(): string {
   const gl = document.createElement('canvas').getContext('webgl2');
   if (!gl) return 'no WebGL 2';
@@ -188,7 +218,7 @@ if (playMode) {
     if (!canPickDirectory()) return;
     const h = await loadHandle().catch(() => undefined);
     if (!h) return;
-    if (await hasReadPermission(h).catch(() => false)) return play(await fsFromDirectoryHandle(h, false, (n) => ($('play-busy').textContent = `Scanning ${h.name}… ${n} files`)));
+    if (await hasReadPermission(h).catch(() => false)) return play(await fsFromDirectoryHandle(h, false, (n) => ($('play-busy').textContent = `Scanning ${h.name}… ${n} files`), bootReads));
     const b = $<HTMLButtonElement>('play-reopen');
     b.textContent = `Reopen “${h.name}”`;
     b.hidden = false;
@@ -200,7 +230,7 @@ if (playMode) {
             $('play-busy').textContent = 'Permission not granted. Click Reopen again and choose Allow, or open the folder.';
             return;
           }
-          await play(await fsFromDirectoryHandle(h, false, (n) => ($('play-busy').textContent = `Scanning ${h.name}… ${n} files`)));
+          await play(await fsFromDirectoryHandle(h, false, (n) => ($('play-busy').textContent = `Scanning ${h.name}… ${n} files`), bootReads));
         })
         .catch(showError);
     };
@@ -210,7 +240,7 @@ if (playMode) {
     try {
       const h = await pickDirectory();
       $('play-busy').textContent = `Scanning ${h.name}…`;
-      const fs = await fsFromDirectoryHandle(h, false, (n) => ($('play-busy').textContent = `Scanning ${h.name}… ${n} files`)); // play: skip per-file size scan (slow on Android SAF)
+      const fs = await fsFromDirectoryHandle(h, false, (n) => ($('play-busy').textContent = `Scanning ${h.name}… ${n} files`), bootReads); // play: skip per-file size scan (slow on Android SAF)
       await saveHandle(h);
       await play(fs);
     } catch (e) {

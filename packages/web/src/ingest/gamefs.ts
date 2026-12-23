@@ -23,6 +23,12 @@ export interface GameFS {
   read(path: string): Promise<ArrayBuffer>;
 }
 
+/** Read throttling / progress for a GameFS: at most `maxReads` file reads at once; `onRead` after each, with the count. */
+export interface ReadOpts {
+  maxReads?: number;
+  onRead?: (n: number) => void;
+}
+
 export const normPath = (p: string) => p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
 
 class BaseFS implements GameFS {
@@ -30,8 +36,16 @@ class BaseFS implements GameFS {
   readonly name: string;
   private readonly byKey = new Map<string, () => Promise<File>>();
 
-  constructor(name: string, entries: { path: string; size: number; open: () => Promise<File> }[]) {
+  private readonly maxReads: number;
+  private readonly onRead?: (n: number) => void;
+  private active = 0;
+  private reads = 0;
+  private readonly waiting: (() => void)[] = [];
+
+  constructor(name: string, entries: { path: string; size: number; open: () => Promise<File> }[], opts: ReadOpts = {}) {
     this.name = name;
+    this.maxReads = opts.maxReads ?? Infinity;
+    this.onRead = opts.onRead;
     this.files = entries
       .map((e) => ({ key: normPath(e.path), path: e.path, size: e.size }))
       .sort((a, b) => a.key.localeCompare(b.key));
@@ -45,13 +59,23 @@ class BaseFS implements GameFS {
   async read(path: string): Promise<ArrayBuffer> {
     const open = this.byKey.get(normPath(path));
     if (!open) throw new Error(`file not found in game folder: ${path}`);
-    return (await open()).arrayBuffer();
+    // at most maxReads reads in flight: the loaders fire dozens at once (Promise.all), which floods Android's
+    // Storage Access Framework until it stalls
+    if (this.active >= this.maxReads) await new Promise<void>((go) => this.waiting.push(go));
+    this.active++;
+    try {
+      return await (await open()).arrayBuffer();
+    } finally {
+      this.active--;
+      this.waiting.shift()?.();
+      this.onRead?.(++this.reads);
+    }
   }
 }
 
 /** A GameFS from already-enumerated entries (e.g. files unpacked into OPFS). */
-export function fsFromEntries(name: string, entries: { path: string; size: number; open: () => Promise<File> }[]): GameFS {
-  return new BaseFS(name, entries);
+export function fsFromEntries(name: string, entries: { path: string; size: number; open: () => Promise<File> }[], opts?: ReadOpts): GameFS {
+  return new BaseFS(name, entries, opts);
 }
 
 const IGNORED = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
@@ -63,7 +87,7 @@ const ignored = (name: string) => IGNORED.has(name.toLowerCase()) || name.starts
  * Android's Storage Access Framework a `getFile()` per file is thousands of slow IPC calls that hang on "Scanning…", so
  * play passes false: the walk only lists handles, and reads happen on demand.
  */
-export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, withSizes = true, onProgress?: (files: number) => void): Promise<GameFS> {
+export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, withSizes = true, onProgress?: (files: number) => void, reads?: ReadOpts): Promise<GameFS> {
   const entries: { path: string; size: number; open: () => Promise<File> }[] = [];
   async function walk(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
     const subdirs: Promise<void>[] = [];
@@ -82,7 +106,7 @@ export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, wit
   await walk(root, '');
   if (withSizes) for (let i = 0; i < entries.length; i += 16) await Promise.all(entries.slice(i, i + 16).map(async (e) => void (e.size = (await e.open()).size))); // batched, so SAF isn't flooded
   onProgress?.(entries.length);
-  return new BaseFS(root.name, entries);
+  return new BaseFS(root.name, entries, reads);
 }
 
 /** From an `<input type=file webkitdirectory>` selection (all browsers). */
