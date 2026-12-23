@@ -26,6 +26,7 @@
  * 0x11–0x13 / 0x17 (not reached: the next move +0x74 is always 0x10, FUN_0048d5e0). (The arena's walls, FUN_0048c970, act only with
  * state flag 0x20, which nothing sets.) The face model by damage (@00519088) is ported.
  */
+import { turnLookTowards } from '../core/fightcam.ts';
 import { gameCount, livesWeightedVictim, playerCount, playersIn } from '../core/two-players.ts';
 import { identity, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { toAngle } from '../core/angles.ts';
@@ -395,13 +396,20 @@ export class Stage4Boss implements GameObject {
       this.camEnd = pe.i16(e + 2);
       this.camStep = pe.f32(e + 4);
       this.camPath = pe.i16(e + 8);
+      w.setFightTimes?.(this.camT, this.camEnd); // DAT_00a3960c / DAT_00a39610: where the fight's camera stands at his death
       this.bf &= ~8;
     }
     if (this.camStep === 0) return;
     if (this.flags & 0x4000000 || (this.camPath !== 0xdb && this.camPath !== 0xdc)) {
       // a plain scene: the path's camera from t0 to t1
       const s = w.sampleCamera?.(this.camPath, this.camT);
-      if (s) w.cameraOverride = { eye: [s.eye[0]!, s.eye[1]!, s.eye[2]!], target: [s.target[0]!, s.target[1]!, s.target[2]!] };
+      if (s) {
+        // FUN_0040d7a0 / FUN_0040e2f0: the look turns to him by 1/17 of the angle, from where it was
+        const eye: Vec3 = [s.eye[0]!, s.eye[1]!, s.eye[2]!], p = this.place.pos;
+        const was = w.cameraOverride?.target ?? [s.target[0]!, s.target[1]!, s.target[2]!];
+        const aim: Vec3 = this.flags & 0x10000 ? [s.target[0]!, s.target[1]!, s.target[2]!] : [p[0]!, f32(p[1]! + this.aimH), p[2]!];
+        w.cameraOverride = { eye, target: turnLookTowards(eye, aim, was, 16) };
+      }
       if (this.camT < this.camEnd) this.camT = f32(this.camT + this.camStep);
       else {
         this.camStep = 0;
@@ -450,7 +458,7 @@ export class Stage4Boss implements GameObject {
     const s = w.sampleCamera?.(this.camPath, this.camT);
     if (s) {
       const eye: Vec3 = [s.eye[0]!, s.eye[1]!, s.eye[2]!];
-      w.cameraOverride = { eye, target: [s.target[0]!, s.target[1]!, s.target[2]!], player: eye };
+      w.cameraOverride = { eye, target: [s.target[0]!, Math.min(59, s.target[1]!), s.target[2]!], player: eye }; // the look no higher than 59 (@00519140)
       if (w.player) {
         w.player[0] = eye[0];
         w.player[2] = eye[2];

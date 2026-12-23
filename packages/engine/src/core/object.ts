@@ -384,6 +384,8 @@ export interface World {
   staffRoll?: StaffRollState;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
   cameraOverride?: { eye: [number, number, number]; target: [number, number, number]; player?: [number, number, number] };
+  /** Sets the moving fight's path times (DAT_00a3960c / DAT_00a39610). */
+  setFightTimes?: (from: number, to: number) => void;
   /** The default floor (event op 0x1A, DAT_00a3b80c). */
   defaultFloor?: number;
   /** DAT_00a3946f: this frame the fight camera rests on its default view with nothing registered, or is back. */

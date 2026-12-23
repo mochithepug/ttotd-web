@@ -437,7 +437,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   for (let id = 0xb84; id <= 0xb90; id++) await loadSprite(a, id);
   // G's file (FUN_00425420): the cover, the pages, Stage 1's picture page and the boss's name plates
   for (const id of [0x81e, 0x81f, 0x18d1]) await loadModel(a, id);
-  for (const id of [0xcf, 0xdd]) await loadSprite(a, id);
+  // (each boss's own pair, from its record: Stage 1 … 6 = 0xcf … 0xd4 and 0xdd … 0xe2)
+  for (let k = 0; k < 6; k++) for (const id of [0xcf + k, 0xdd + k]) await loadSprite(a, id);
   // the boss's life bar (FUN_00423ae0): blue 0xc9, red 0xca, yellow 0xcb, the frame 0xcc
   for (let id = 0xc9; id <= 0xcc; id++) await loadSprite(a, id);
   // the results screen (FUN_00492a60): the layout atlas 0x240, the gauge 0xdb5 / 0xdb6, the portraits 0 / 1

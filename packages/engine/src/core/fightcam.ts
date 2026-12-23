@@ -106,6 +106,20 @@ export class FightCamera {
   }
 
   /**
+   * An object's own camera this frame (DAT_00a3e768 = 1, FUN_0040cda0's state 6: nothing runs): the eye and the look
+   * are one state for all cameras (DAT_00a149e0 / DAT_00a149f8), so the fight camera goes on from there.
+   */
+  override(eye: readonly number[], target: readonly number[], speed: number) {
+    this.eye = [eye[0]!, eye[1]!, eye[2]!];
+    this.target = [target[0]!, target[1]!, target[2]!];
+    this.speed = speed;
+  }
+
+  get turnSpeed() {
+    return this.speed;
+  }
+
+  /**
    * One frame. `s` = the path camera now (fight eye / default target); `aims` = last frame's registrations.
    * Returns the camera to show, and (in 'return') whether it is back on the path.
    */

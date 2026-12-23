@@ -373,7 +373,8 @@ export class Boss3Head implements GameObject, WordOwner {
             bm.bookShown = true;
             w.addObject?.(new Boss3Book(this.pe));
           }
-          if (bm.bookDone) {
+          // (DAT_00a396c2: the script's own go — with the letterbox's end; on the first route that is 40 frames later)
+          if (bm.bookDone && w.flags[2]) {
             this.state = 4;
             this.flags = (this.flags & ~0x8000) >>> 0;
             if (this.idx === 0 && !bm.clockOn) {

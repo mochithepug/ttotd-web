@@ -322,6 +322,11 @@ export class Stage6Piece implements GameObject {
         this.items = [];
         return;
       }
+    } else if (w.gameMode === 4) {
+      // Boss mode (FUN_004867c0's DAT_00a3e760 == 4): in place at once, closed and still
+      at(1310);
+      this.pos[1] = f32(2781.1);
+      this.still = true;
     } else if (cam === 0xf2 && t > 0x51d) {
       if (t > 0x628) this.pos[1] = f32(2781.1);
       else {

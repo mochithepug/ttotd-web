@@ -118,6 +118,8 @@ export class EventPlayer {
   fightEyeGlide = false;
   /** Path stored by a flag-2 shot, for a moving fight (6 / 7) to follow. */
   resume?: { pathId: number; from: number; to: number };
+  /** The moving fight's times an object set itself (DAT_00a3960c / DAT_00a39610: the Stage 4 boss, FUN_0048ce70). */
+  private fightTimes?: { from: number; to: number };
   halted = false;
   done = false;
   queue: CameraShot[] = [];
@@ -265,6 +267,7 @@ export class EventPlayer {
     this.fixedCamera = undefined;
     this.pendingCamera = 0;
     this.resume = undefined;
+    this.fightTimes = undefined;
     this.remaining = 0x7fffffff;
     this.subtitle = undefined;
     this.skippable = false;
@@ -283,6 +286,13 @@ export class EventPlayer {
       if (f && o !== undefined && o + 4 <= f.data.length) return new DataView(f.data.buffer, f.data.byteOffset).getFloat32(o, true);
     }
     return undefined;
+  }
+
+  /** DAT_00a3960c / DAT_00a39610 written by an object: the running moving fight's times, or the next one's. */
+  setFightTimes(from: number, to: number) {
+    const s = this.shot;
+    if (s?.fight !== undefined && (s.fightKind === 6 || s.fightKind === 7)) this.shot = { ...s, from, to, t: from };
+    else this.fightTimes = { from, to };
   }
 
   /**
@@ -1385,9 +1395,11 @@ export class EventPlayer {
   private startFight(n: number) {
     this.bodyHidden++; // FUN_0040e2a0(2, n): the fight's routines put the players' bodies at the eye, not drawn
     const base = this.shot ?? { pathId: -1, from: 0, to: 0, t: 0 };
-    const r = this.resume;
+    // the times are the stored path's (FUN_0040dba0) or the ones an object set since (setFightTimes)
+    const r = this.resume ?? (this.fightTimes && { pathId: base.pathId, ...this.fightTimes });
     if ((n === 6 || n === 7) && r) {
       this.resume = undefined;
+      this.fightTimes = undefined;
       this.shot = { pathId: r.pathId, from: r.from, to: r.to, t: r.from, fight: this.opts.holdFrames, fightKind: n };
     } else this.shot = { ...base, fight: this.opts.holdFrames, fightKind: n };
     this.cameraHeld = false;

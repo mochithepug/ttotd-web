@@ -54,8 +54,8 @@
 
 ## Doubts
 - The level marks' screen direction (32k up from the centre line) is read from FUN_00409ec0's view-space placement.
-- The objects' other mode-4 checks below (intros skipped, boss card / G's file shortened, no subtitles' voices, the
-  word files table @00505054) are not ported: the bosses play their full intros.
+- (All nine fights checked against the mode-4 branches below, 2026-12-24; the word files table @00505054 is only the
+  tail of each stage's own list, so nothing to port.)
 - Held arrows (the pad tables repeat every 60 frames) turn the strip once a press here.
 
 ## The objects' mode-4 checks (triage)
@@ -71,3 +71,15 @@
 - FUN_0041ea20 (the ending in mode 4 → back to the select, Stage 1 block 0x10), FUN_0041ed00 / FUN_004b1910 (the
   "all" run's ending as Arcade's).
 - FUN_00460950 (a prop), FUN_004521d0 (screen 7: Sleep(1000)).
+
+## The nine fights, checked (2026-12-24)
+- G's file: every boss has its own two name plates (record +0x20 / +0x30: 0xcf … 0xd4, 0xdd … 0xe2).
+- Stage 3's boss: the clock and the bar start at flag 2 (DAT_00a396c2), the script's own go: 40 frames after the book on
+  block 15, with it on block 17.
+- Stage 4's boss sets the fight's path times (DAT_00a3960c / DAT_00a39610, FUN_0048ce70: 0–220 on path 0xdb, 0–100 on
+  0xdc). FUN_00452a30 runs them behind the arena camera, so at his death (DAT_00a3e768 = 0, still registered for 70
+  frames) the fight camera stands at their end and turns to him. On 0xdc (block 29) a wall is in the way from there.
+- DAT_00a3946d = 1 set by a boss (FUN_00406b90, FUN_004716c0, FUN_00415c90) ends the fight's camera at once: op 0x44 goes
+  on next frame, with no glide back.
+- An object's own camera and the fight camera share one eye / look (DAT_00a149e0 / DAT_00a149f8).
+- Stage 6's platform pieces (type 0x26 hp 6 / 7, FUN_004867c0): at path time 1310, y 2781.1, closed and still.

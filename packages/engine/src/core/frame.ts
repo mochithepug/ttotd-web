@@ -231,6 +231,7 @@ export class FrameStepper {
     world.recordAt = (ptr) => this.player.recordAt(ptr);
     world.eventWord = (ptr) => this.player.wordAt(ptr);
     world.sampleCamera = (id, t) => this.sample(id, t);
+    world.setFightTimes = (from, to) => this.player.setFightTimes(from, to);
     world.floorAt ??= (x, y, z) => floorAt(this.player, this.coli, x, y, z, this.propMeshes());
     world.floorHit ??= (x, y, z) => floorHitAt(this.player, this.coli, x, y, z, this.propMeshes());
     world.segment ??= (a, b) => segmentAt(this.player, this.coli, a, b, this.propMeshes());
@@ -444,6 +445,8 @@ export class FrameStepper {
         o.obj.update(w);
       }
     w.updating = undefined;
+    // an object that ends its fight's camera itself (DAT_00a3946d = 1): the script goes on next frame, before the camera
+    if (w.fightCamDone && !p.fightDone) p.endFight();
     if (w.sceneLightSet) {
       Object.assign(p.light, w.sceneLightSet);
       w.sceneLightSet = undefined;
@@ -574,10 +577,11 @@ export class FrameStepper {
     } else this.glideEye = undefined;
     // the player's position DAT_00a396a0 (set before the fight camera moves the eye)
     const fightEye = s.eye;
+    const o = w.cameraOverride, speed = this.fightCam.turnSpeed;
     const r = this.fightCam.step(s, mode, this.aims);
-    w.fightCamAimed = r.aimed ?? false;
-    if (mode === 'return' && r.back) p.endFight();
-    const o = w.cameraOverride;
+    if (o) this.fightCam.override(o.eye, o.target, speed);
+    w.fightCamAimed = !o && (r.aimed ?? false);
+    if (!o && mode === 'return' && r.back) p.endFight();
     let c = cameraFromSample(o ? { eye: [...o.eye], target: [...o.target], roll: 0 } : r.cam);
     // FUN_0040c690: the look-at again through T(eye)·rotY(yaw)·rotX(pitch)·(0, shake, −1000) — the hit's shake
     // (DAT_00a3e7a4) tips it up and down; with 0 it gives the same angles, so only a shake rebuilds it
