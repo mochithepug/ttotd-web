@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bossBlock, BossSelect, clampBossRank, raiseLevel, type BossModeState } from '../src/objects/boss-mode.ts';
 import { loadScene } from './scene.ts';
+import { BossBody } from '../src/index.ts';
 
 const dir = process.env.TTOTD_DIR;
 
@@ -74,5 +75,30 @@ describe('Boss mode (re/notes/boss-mode.md)', () => {
     expect(st.result).toEqual({ kind: 'boss', stage: 2, block: 41 });
     expect(st.boss).toBe(1);
     expect(st.selecting).toBe(false);
+  }, 120000);
+
+  it.skipIf(!dir)('boss 1: the letterbox is up during the book, and its body only swings after walking up', () => {
+    const s = loadScene(dir!, 1, 16, Infinity, false, undefined, true), w = s.world, st = state();
+    [w.gameMode, w.bossMode] = [4, st];
+    const me = { lives: 5, grace: 0, hits: 0, state: 'playing' };
+    w.players = [me] as never;
+    for (let f = 0; f < 10; f++) s.step(false);
+    expect(w.barsHidden).toBe(true);
+    s.step(true);
+    expect(st.result).toEqual({ kind: 'boss', stage: 1, block: 16 });
+    const body = () => s.objects.map((o) => o.obj).find((o): o is BossBody => o instanceof BossBody);
+    for (let f = 0; f < 100; f++) s.step(false);
+    expect(w.bossFile).toBeDefined(); // the book is open
+    expect([w.barsHidden, w.hud?.bars, w.titleUp]).toEqual([false, 1, false]);
+    let start = -1, swing = -1;
+    for (let f = 0; f < 1500 && swing < 0; f++) {
+      s.step(false);
+      if (start < 0 && st.clockOn) start = f;
+      if (body()?.state === 2) swing = f;
+    }
+    expect(start).toBeGreaterThan(0);
+    expect(swing - start).toBeGreaterThan(180);
+    expect(me.lives).toBe(5);
+    expect(w.hud?.bars).toBe(0);
   }, 120000);
 });

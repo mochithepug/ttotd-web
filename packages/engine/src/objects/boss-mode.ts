@@ -171,6 +171,7 @@ export class BossSelect implements GameObject {
           st.result = { kind: 'boss', ...bossBlock(this.pe, st.boss) };
         }
         w.enemies = 0;
+        w.barsHidden = false; // the first boss goes on in this scene: its letterbox, then the lives and the gauge
         st.selecting = false;
         this.dead = true;
       }

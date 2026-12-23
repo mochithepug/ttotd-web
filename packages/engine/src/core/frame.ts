@@ -590,9 +590,11 @@ export class FrameStepper {
     this.camera = c;
     w.eye = c.eye;
     w.view = cameraView(c);
+    // an object's own camera (DAT_00a3e768 = 1: a boss's book …) does not move the player: FUN_0040cda0's state 6 is
+    // empty and DAT_00a396a0 stays the path's
     w.player =
       mode === 'path' && !unaimed // fight 7's player: FUN_00452b60, the path's eye − 15 in y
-        ? (transformPoint(invert(w.view), [0, -15, 0]).slice(0, 3) as [number, number, number])
+        ? (transformPoint(invert(o ? cameraView(cameraFromSample(r.cam)) : w.view), [0, -15, 0]).slice(0, 3) as [number, number, number])
         : [fightEye[0], Math.fround(fightEye[1] - 15), fightEye[2]];
     // an object that moves the player with its camera (the Stage 4 boss's arena: DAT_00a396a0 / a8 = the eye's x / z)
     const op = o?.player;
