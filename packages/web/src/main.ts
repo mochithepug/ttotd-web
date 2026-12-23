@@ -29,6 +29,32 @@ import { BUILD } from './version';
 // which build this is (the start screen; also in the ?fps=on meter): commit, + for uncommitted changes, build time
 document.getElementById('play-version')!.textContent = `Build ${BUILD}`;
 console.info(`TTOTD build ${BUILD}`);
+void showStorage();
+
+/**
+ * The start screen's storage line: what this site stores (the ?data_url copy in OPFS, mostly) against the browser's
+ * quota, whether that copy is complete, and whether the browser has agreed not to evict it (navigator.storage.persist).
+ */
+async function showStorage() {
+  const el = document.getElementById('play-storage');
+  if (!el) return;
+  if (!window.isSecureContext || !navigator.storage?.estimate) {
+    el.textContent = 'Storage: unavailable (needs https or localhost)';
+    return;
+  }
+  const size = (b: number) => (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.round(b / (1 << 20))} MB`);
+  try {
+    const [{ usage = 0, quota = 0 }, persisted, cached] = await Promise.all([
+      navigator.storage.estimate(),
+      navigator.storage.persisted?.().catch(() => false) ?? Promise.resolve(false),
+      import('./ingest/opfs').then((m) => m.opfsReady()).catch(() => false),
+    ]);
+    const pct = quota ? ` (${((usage / quota) * 100).toFixed(1)}%)` : '';
+    el.textContent = `Storage: ${size(usage)} used of ${size(quota)}${pct} · game copy ${cached ? 'cached' : 'not cached'} · ${persisted ? 'persistent' : 'may be evicted'}`;
+  } catch (e) {
+    el.textContent = `Storage: unknown (${(e as Error).message})`;
+  }
+}
 
 // --- tiny DOM helpers --------------------------------------------------------------------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
