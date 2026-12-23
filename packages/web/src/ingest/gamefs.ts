@@ -21,8 +21,6 @@ export interface GameFS {
   readonly files: readonly GameFile[];
   has(path: string): boolean;
   read(path: string): Promise<ArrayBuffer>;
-  /** The file as a Blob without reading it into memory (a File backed by the disk, for a folder or the OPFS copy). */
-  blob?(path: string): Promise<Blob>;
 }
 
 /** Read throttling / progress for a GameFS: at most `maxReads` file reads at once; `onRead` after each, with the count. */
@@ -56,12 +54,6 @@ class BaseFS implements GameFS {
 
   has(path: string) {
     return this.byKey.has(normPath(path));
-  }
-
-  async blob(path: string): Promise<Blob> {
-    const open = this.byKey.get(normPath(path));
-    if (!open) throw new Error(`file not found in game folder: ${path}`);
-    return open();
   }
 
   async read(path: string): Promise<ArrayBuffer> {
