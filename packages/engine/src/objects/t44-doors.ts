@@ -18,7 +18,8 @@
  *   hp 17 `FUN_004654a0` / `FUN_00466950`: a fixed model (tail +4), T(pos) · rotY(yaw) · scale(tail +0x14..+0x1c);
  *     removed by flag tail +0x11.
  * Collision meshes (tail +8 → +0x14c, flags 0x51; FUN_0040fc70): see `collision`; a shot on one sets flag 8 — the
- * hinged door swings (FUN_00465710). Not ported: sounds, other stages' specials (0xa91, 0x191a, 0x1d0a).
+ * hinged door swings (FUN_00465710). Sounds: the church doors' 0x1816a9 at listed frames, the gate's 0x1116a9 at four.
+ * Not ported: other stages' specials (0xa91, 0x191a, 0x1d0a — with their sounds 0x1f16a9 / 0x2116a9 / 0x361ba9).
  */
 import { identity, poseProp, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -58,6 +59,8 @@ export class Door implements GameObject {
   /** The hinged door's hit swing (+0x34 0x40000000): phase +0x1f0, base yaw +0x1fc. */
   private swing = -1;
   private swingBase = 0;
+  /** The church doors' place in their sound frame list (+0x2ac for prop type 2, +0x2b0 for type 3). */
+  private soundAt = 0;
 
   /** `half` (hp 2): which of the pair, 0 / 1. */
   constructor(rec: SpawnRecord, pe: PeImage, half = 0) {
@@ -173,6 +176,15 @@ export class Door implements GameObject {
     const type = church ? (this.model === 0x1444 ? 2 : 3) : 0xb;
     const motion = church ? 0x1fe : 0x1fd;
     if (w.flags[this.openFlag] === 1 && this.t < w.motions.frames(motion) - 2) this.t++;
+    if (church) {
+      // FUN_004655c0: 0x1816a9 as the frame reaches the next entry of @005b7fec (prop type 2) / @005b8000 (type 3);
+      // −1 ends the list (back to its start)
+      const list = type === 2 ? 0x005b7fec : 0x005b8000;
+      if (this.pe.i16(list + this.soundAt * 2) === this.t) {
+        w.sound?.(0x1816a9);
+        if (this.pe.i16(list + ++this.soundAt * 2) === -1) this.soundAt = 0;
+      }
+    } else if (this.t === 0x41 || this.t === 0x58 || this.t === 100 || this.t === 0x6e) w.sound?.(0x1116a9); // FUN_00465b10
     this.items = [];
     const m = w.motions.prop?.(motion, type);
     if (!m) return;
