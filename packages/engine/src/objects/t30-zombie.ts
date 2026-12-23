@@ -97,6 +97,8 @@ const FOOTSTEPS: Record<number, [number, number[]]> = {
 };
 
 /** Drill mode's block (DAT_00a3e760 = 3 / DAT_00a10c08 = 7: DAT_00a11874), else 0. */
+/** DAT_00a397b1: a drill or a lesson before its GO — its zombies stand still. */
+const beforeGo = (w: World) => !!w.drill && w.flags[0xf1] !== 1;
 const drillBlock = (w: World) => (w.drill ? (w.block ?? 0) : 0);
 
 /** FUN_004ab7e0: Drill block 1's throw rhythm by player 1's hits landed (DAT_00a143e6). */
@@ -208,7 +210,12 @@ export class Zombie implements GameObject, WordOwner {
     this.flags2 = ((rec.flagsWord ?? 0) | 0x60000000) >>> 0;
     this.secondLight = (this.flags2 & 0x20) !== 0; // FUN_00441f90: +0x38 | 8
     this.flags = (rec.param | 1) >>> 0;
-    // FUN_00441f90: record param 0x20 — no word box (+0x194 | 0x400), the bit cleared
+    // FUN_00441f90: record param 2 — a thrower that stays once its hands are empty; 4 — on the boat it turns to the
+    // player; 8 — its place is kept relative to the boat (FUN_0044df30)
+    this.staysPut = (this.flags & 2) !== 0;
+    this.turnsOnBoat = (this.flags & 4) !== 0;
+    this.flags = (this.flags & ~6) >>> 0;
+    // record param 0x20 — no word box (+0x194 | 0x400), the bit cleared
     if (this.flags & 0x20) {
       this.flags = (this.flags & ~0x20) >>> 0;
       this.wordFlags = (this.wordFlags | 0x400) >>> 0;
@@ -216,6 +223,27 @@ export class Zombie implements GameObject, WordOwner {
     this.place = { pos: [...(rec.pos ?? [0, 0, 0])], angles: [...(rec.angles ?? [0, 0, 0])] };
     this.rig = new CharacterRig(w.skeletons[this.skeleton]!, this.skeleton, 0x3f5, w.motions, w.skins[this.skeleton]);
     this.rig.order = 1; // obj +0x200 = 1: rotX, rotZ, rotY
+    if (this.flags & 8) {
+      this.boatSpot = { pos: [...this.place.pos] as Vec3, yaw: this.place.angles[1]! };
+      this.flags2 = (this.flags2 | 0x10100000) >>> 0;
+      this.flags = (this.flags & ~8) >>> 0;
+      this.placeOnBoat(w);
+    }
+    if (this.skeleton === 2 || this.skeleton === 3) {
+      // its weapon hums (one loop for all of them); skeleton 2 idles one cycle before it asks to attack
+      if (this.skeleton === 2) this.flags2 = (this.flags2 | 0x400) >>> 0;
+      this.flags = (this.flags | 0x400) >>> 0;
+      if (!w.weaponHum) w.sound?.(this.skeleton === 2 ? 0x4d17a9 : 0x1f25a9);
+      w.weaponHum = (w.weaponHum ?? 0) + 1;
+      this.hums = true;
+    }
+    if (this.skeleton === 0x12) {
+      // unseen at first and out of reach (0x100): it shows itself after 100 frames, or at once when it attacks
+      this.unseen = { wait: 100, alpha: 0 };
+      this.flags2 = (this.flags2 & 0x9fffffff) >>> 0;
+      this.flags = (this.flags | 0x48500) >>> 0;
+      w.addObject?.(new OuterFigure(this, w));
+    }
     if (this.skeleton === 10) w.prefetchModels?.(ChestCreature.models);
     if (this.skeleton === 0xc) {
       // FUN_00441f90: its legs can come off; kind 4 has none from the start (FUN_0044d1d0: a crawling half)
@@ -315,7 +343,8 @@ export class Zombie implements GameObject, WordOwner {
       case 2: {
         const c = (m5 === 0x1f1f ? 1 : 0) + (m8 === 0x1f19 ? 1 : 0);
         if (c) this.kind = c;
-        keep = c !== 0; // c = 0: FUN_00445700 (a groan, not played) and kind 0
+        keep = c !== 0; // c = 0: kind 0
+        if (!keep) this.stopHum(w);
         break;
       }
       case 0xe:
@@ -557,15 +586,80 @@ export class Zombie implements GameObject, WordOwner {
   }
 
   /**
-   * FUN_00445170 (kinds other than 4–6; the 0x136c special cases are not ported): flag 0x1000000 — a zombie on a
-   * ledge — falls over it with motion 0x432 (then behaviour 12), else FUN_00445320 by direction.
+   * FUN_00445170: kind 4 (crawling) 0x43d or 0x453, or 0x413 from frame 0x19 (flags2 0x2000000 and 0x8000000); kinds 5 / 6
+   * without a side 0x414; the others: flag 0x1000000 — a zombie on a ledge — falls over it with motion 0x432 (then
+   * behaviour 12); while it holds its civilian the scene's own (heldDeath); skeleton 10 once its creature is out
+   * (flags2 0x8000) none; skeletons 0xf–0x11 in the water (flags2 0x100000) 0x414; else FUN_00445320 by direction.
    */
   private pickDeathMotion(w: World) {
-    if (this.flags & 0x1000000 && (this.kind < 4 || this.kind > 6)) {
-      this.rig.blendTo(0x432, 0, 1);
-      this.flags &= ~0x4000;
-    } else this.pickDeathByDirection(w);
+    const f2 = this.flags2, sk = this.skeleton;
+    let m: number | undefined, start = 0;
+    if (this.kind === 4) {
+      if (f2 & 0x2000000 && f2 & 0x8000000) [m, start] = [0x413, 0x19];
+      else m = w.rand() & 1 ? 0x453 : 0x43d;
+    } else if (this.kind === 5 || this.kind === 6) {
+      if (!(f2 & 7)) m = 0x414;
+    } else if (this.flags & 0x1000000) m = 0x432;
+    else if (this.heldDeath) m = this.heldDeath;
+    else if (sk === 10 && f2 & 0x8000) m = 0;
+    else if (sk >= 0xf && sk <= 0x11 && f2 & 0x100000) m = 0x414;
+    if (m === undefined) this.pickDeathByDirection(w);
+    else if (m) this.rig.blendTo(m, start, 5);
+    this.flags = (this.flags & ~0x4000) >>> 0;
     this.deathTable(w);
+  }
+
+  /** +0x136c & 8 / 0x10 / 0x40 / 0x80: the death in the grip of a scene with a civilian (set by its motions). */
+  private get heldDeath(): number {
+    const g = this.grip;
+    return g & 8 ? 0x1d3 : g & 0x10 ? 0x1cc : g & 0x40 ? 0x2a2 : g & 0x80 ? 0x252 : 0;
+  }
+  private grip = 0;
+  /** The step's motion marks the grip (FUN_0044a310; 0x25d and 0x2a0 only as the first step). */
+  private markGrip(m: number, first: boolean) {
+    this.grip |= m === 0x1ca || m === 0x1ce ? 0x10 : m === 0x1d2 ? 8 : first && m === 0x25d ? 0x80 : first && m === 0x2a0 ? 0x40 : 0;
+  }
+
+  /** +0x131f: this zombie's weapon hums. FUN_00445700: it stops; the last one stops the loop. */
+  private hums = false;
+  stopHum(w: World) {
+    if (!this.hums) return;
+    this.hums = false;
+    if (w.weaponHum === 1) w.sound?.(this.skeleton === 2 ? 0x4e17a9 : 0x2025a9);
+    w.weaponHum = Math.max(0, (w.weaponHum ?? 0) - 1);
+  }
+
+  /** +0x38 & 0x10 / 0x20 (record param 2 / 4). */
+  private readonly staysPut: boolean;
+  private readonly turnsOnBoat: boolean;
+  /** FUN_0044df30: its place relative to the boat (+0x13dc, +0x1360). */
+  private readonly boatSpot?: { pos: Vec3; yaw: number };
+  private placeOnBoat(w: World) {
+    const b = w.boat, s = this.boatSpot;
+    if (!b || !s) return;
+    const yaw = b.angles[1] + 0x8000;
+    this.place.pos = [...transformPoint(rotateYLocal(translateLocal(identity(), ...b.pos), yaw & 0xffff), s.pos)] as Vec3;
+    this.place.angles[1] = (((yaw << 16) >> 16) + s.yaw) & 0xffff;
+  }
+
+  /** +0x136c & 0x20: still unseen — frames to wait (+0x1350), its alpha (+0x1390). */
+  private unseen?: { wait: number; alpha: number };
+  /** FUN_00442510, joint model 0x1fb9: after the wait it fades in, 1/30 a frame; solid once it attacks. */
+  private showItself(w: World) {
+    const u = this.unseen;
+    if (!u) return;
+    let full = false;
+    if (--u.wait < 0) full = (u.alpha = f32(u.alpha + f32(1 / 30))) > 1;
+    if (!full && !(this.flags & 0x10000000)) return;
+    this.unseen = undefined;
+    this.flags2 = (this.flags2 | 0x60000000) >>> 0;
+    this.flags = (this.flags & ~0x8100) >>> 0;
+    w.sound?.(0x2225a9);
+  }
+
+  /** What its outer figure copies (FUN_00442310). */
+  get figure() {
+    return { place: this.place, rig: this.rig, flags: this.flags, kind: this.kind };
   }
 
   /** FUN_004454f0: the death motion's effect frames (+0x13a4): @005a2720 + (motion − 0x412) · 12, else none. */
@@ -644,6 +738,7 @@ export class Zombie implements GameObject, WordOwner {
   private deathStart(w: World) {
     this.flags = (this.flags | 0x22000) >>> 0;
     this.flags2 = ((this.flags2 & ~0x200) | 0x60000000) >>> 0;
+    this.stopHum(w); // FUN_00445700
     this.releaseAttack(w);
     // FUN_004456a0: once (+0x38 & 1 clear); its −1 through FUN_00445660 (once, +0x38 & 2)
     if (!(this.dropped & 1)) {
@@ -1074,6 +1169,7 @@ export class Zombie implements GameObject, WordOwner {
     if (!this.begun) this.begin(w);
     this.flinchDone(w);
     this.takeHits(w);
+    if (this.flags2 & 0x10000000) this.placeOnBoat(w);
     this.runBehaviour(w);
     if (this.ride) this.rideChecks(w);
     for (let k = 0; k < 3; k++) this.place.pos[k] = f32(this.place.pos[k]! + this.vel[k]!);
@@ -1116,19 +1212,21 @@ export class Zombie implements GameObject, WordOwner {
    * FUN_00474ff0 with the node hook FUN_00442bc0 → FUN_00442510: each joint's model, joint 2 turned towards the player
    * (FUN_00442c60, unless flag 0x40000: pitch / yaw eased 0xc0 a frame within ±0x4000 of ahead, model only), and the
    * models that animate by model id (DAT_00a143b0 + slot·10 frames; skeleton 7's head 0x229f a 60-frame loop by
-   * +0x132c, and other skeletons' cases); then the skins. Translucency (+0x136c & 0x20, +0x1390) is not drawn.
+   * +0x132c, and other skeletons' cases); then the skins. While unseen (FUN_00442b50) everything at its alpha.
    */
   private drawNodes(w: World, big?: { joint: number; s: [number, number, number] }): DrawItem[] {
     const out: DrawItem[] = [];
     const joints = this.rig.joints;
     const phase = (w.animFrame ?? 0) + (this.boxSlot ?? 0) * 10;
+    const waiting = beforeGo(w);
     for (let j = 1; j < joints.length; j++) {
       const pj = joints[j];
       let base = this.rig.model(j);
       if (!pj || base <= 0) continue;
-      // Drill mode (DAT_00a3e760 = 3): the hook is FUN_00442ba0 — the joint's model only (FUN_00442b50): no head turn,
-      // no animated or added models, no big heads
-      if (w.drill) {
+      if (base === 0x1fb9 && !waiting) this.showItself(w);
+      // Drill mode (DAT_00a3e760 = 3) before GO: the hook is FUN_00442ba0 — the joint's model only (FUN_00442b50): no
+      // head turn, no animated or added models
+      if (waiting) {
         out.push({ model: base, world: pj.matrix });
         continue;
       }
@@ -1184,6 +1282,7 @@ export class Zombie implements GameObject, WordOwner {
       put(base);
     }
     out.push(...this.rig.skinItems());
+    if (this.unseen) for (const d of out) d.alpha = this.unseen.alpha;
     return out;
   }
 
@@ -1302,10 +1401,16 @@ export class Zombie implements GameObject, WordOwner {
       this.state = 3;
     }
     if (this.state === 3 && --this.sinkTimer < 1) {
-      this.behaviour = 3; // (+0x136c | 1 and the cool-down +0x1340 = i16(+0x10): not ported)
+      this.behaviour = 3;
+      this.once = true;
+      this.coolDown = this.i16(0x10);
       this.state = 0;
     }
   }
+
+  /** +0x136c & 1 / +0x1340: after appearing it strikes from where it stands, then waits this long before the next. */
+  private once = false;
+  private coolDown = 0;
 
   /** Behaviour 20 (FUN_00446920): its motion (+4) until event flag i32(+8) is set, then the next behaviour. */
   private waitFlag(w: World) {
@@ -1559,6 +1664,12 @@ export class Zombie implements GameObject, WordOwner {
     }
   }
 
+  /** FUN_00437250: turn to the player, at most `step` a frame. */
+  private facePlayer(w: World, step: number) {
+    const e = w.player ?? w.eye;
+    this.place.angles[1] = turnTowards(this.place.angles[1], heading(this.place.pos[0] - e[0], this.place.pos[2] - e[2]), step);
+  }
+
   /** Boat offset (+0x13e8): the record position, taken as relative to the boat. */
   private boatOffset: [number, number, number] = [0, 0, 0];
 
@@ -1579,6 +1690,7 @@ export class Zombie implements GameObject, WordOwner {
     if (m !== undefined && this.rig.motion !== m) this.rig.blendTo(m, start, 10);
     if (!b) return;
     for (let k = 0; k < 3; k++) this.place.pos[k] = Math.fround(this.boatOffset[k]! + b.pos[k]!);
+    if (this.turnsOnBoat) this.facePlayer(w, 0x1a0);
     if (b.flags & 0x10000000) {
       this.flags2 = (this.flags2 & ~0x100000) >>> 0;
       this.behaviour = this.recordNext;
@@ -1632,6 +1744,7 @@ export class Zombie implements GameObject, WordOwner {
     }
     const idle = w.motionSet(this.skeleton, this.kind)?.[(this.flags2 >>> 21) & 1];
     if (!(this.flags & 0x10000000) && idle !== undefined && r.motion !== idle) r.blendTo(idle, w.rand() % 5, 5);
+    if (this.turnsOnBoat) this.facePlayer(w, 0x1a0);
     if (!w.boat || !(w.boat.flags & 0x40000000)) this.boatGone = 0;
     else if (++this.boatGone > 0x14) {
       this.behaviour = 10;
@@ -1924,7 +2037,7 @@ export class Zombie implements GameObject, WordOwner {
       w.active++;
       w.aims?.push({ pos: [...this.place.pos], aim: [...(this.worldAnchor ?? this.place.pos)] as Vec3, slot: this.victim });
     }
-    if (!(this.flags & 0x4000)) {
+    if (!(this.flags & 0x4000) && !beforeGo(w)) {
       this.rig.counter++;
       this.rig.counter1++; // FUN_004438b0: both channels
     }
@@ -2109,6 +2222,12 @@ export class Zombie implements GameObject, WordOwner {
       this.throwTimer = this.i32(0xc);
       this.state = 5;
     }
+    if (this.state === 6) {
+      holdIdle();
+      if (w.enemies > 0 || !w.inFight || --this.throwTimer > 0) return;
+      this.dead = true;
+      return;
+    }
     if (this.state === 7) {
       holdIdle();
       if (--this.throwTimer > 0) return;
@@ -2123,6 +2242,17 @@ export class Zombie implements GameObject, WordOwner {
     if (this.state === 5) {
       holdIdle();
       if (--this.throwTimer > 0) return;
+      if (this.staysPut) {
+        // record param 2: its word goes and it counts as gone, but it stands there until the others are beaten
+        this.dropWord = true; // FUN_004b3cb0
+        this.dropAttacker(w);
+        this.dropEnemy(w);
+        this.releaseAttack(w);
+        this.throwTimer = this.i32(0x1c);
+        this.flags = (this.flags | 0x10100) >>> 0;
+        this.state = 6;
+        return;
+      }
       this.flags = (this.flags & ~0x1000000) >>> 0;
       if (drill === 1) {
         this.behaviour = ((this.tail?.[3] ?? 0) << 24) >> 24;
@@ -2210,15 +2340,19 @@ export class Zombie implements GameObject, WordOwner {
       this.state = 0;
       return;
     }
-    // Allowed to ask: no +0x400 flag, within the queue allowance, fewer than 3 ready ahead (the cool-down +0x1340 is
-    // only set by behaviour 0x13 — not in Stage 1)
-    if (!(this.flags2 & 0x400) && this.queuePlace < this.allowance && this.queueReady < 3 && this.requestAttack(w)) {
+    if (!this.once) this.coolDown = 0;
+    else if (this.flags2 & 0x40000 && --this.coolDown < 1) this.once = false;
+    // Allowed to ask: no +0x400 flag, within the queue allowance, fewer than 3 ready ahead, no cool-down
+    if (this.coolDown < 1 && !(this.flags2 & 0x400) && this.queuePlace < this.allowance && this.queueReady < 3 && this.requestAttack(w)) {
       this.behaviour = this.kind === 4 ? 0x34 : 3;
       this.state = 0;
       return;
     }
     const set = w.motionSet(this.skeleton, this.kind);
-    if (set && this.rig.motion !== set[0]) this.rig.blendTo(set[0]!, w.rand() % 5, 10); // + voice 0x1917a9
+    if (set && this.rig.motion !== set[0]) {
+      this.rig.blendTo(set[0]!, w.rand() % 5, 10);
+      w.sound?.(0x1917a9); // a groan
+    }
     if (this.flags2 & 0x400 && w.motions.frames(this.rig.motion) - 2 <= this.rig.frame) this.flags2 &= ~0x400;
     const target = heading(this.place.pos[0] - (w.player ?? w.eye)[0], this.place.pos[2] - (w.player ?? w.eye)[2]);
     this.place.angles[1] = turnTowards(this.place.angles[1], target, 0x40); // FUN_00437250
@@ -2385,7 +2519,7 @@ export class Zombie implements GameObject, WordOwner {
     const row = table?.rows[this.attackRow];
     if (this.state === 1) {
       this.aim(w);
-      if (row && this.attackDistance() > row.distance) {
+      if (row && this.attackDistance() > row.distance && !this.once) {
         if (r.motion !== row.approach) r.blendTo(row.approach, 0, 10);
         return;
       }
@@ -2428,6 +2562,7 @@ export class Zombie implements GameObject, WordOwner {
     const far = this.backTimer > 0xf0 || near < d || (this.kind === 4 && near * Math.fround(0.7) < d);
     const r = this.rig;
     if (far && (r.motion !== 0x11d || r.frame >= w.motions.frames(0x11d) - 1)) {
+      if (!this.once) this.coolDown = 0;
       this.flags = (this.flags & ~0x20000000) >>> 0;
       this.releaseAttack(w);
       this.behaviour = 2;
@@ -2505,6 +2640,7 @@ export class Zombie implements GameObject, WordOwner {
     this.killFrame = s.kill;
     this.stepIdx++;
     if (this.rig.motion === 0xb4 || this.rig.motion === 0xb9) this.flags2 = (this.flags2 | 0x100002) >>> 0; // out of the water
+    this.markGrip(this.rig.motion, first);
     if (s.kill < 0) this.flags = (this.flags & ~0x10000000) >>> 0;
     else {
       zombieVoice(w, this.skeleton, 3); // FUN_00437ab0(obj, 3): the attack / landing voice
@@ -3284,4 +3420,54 @@ export function anglesXZY(m: Mat4): [number, number, number] {
   const g = transformDir(rotateXLocal(rotateZLocal(identity(), -az & 0xffff), -ax & 0xffff), fw);
   const ay = s16(Math.atan2(g[0]!, g[2]!) * C);
   return [ax & 0xffff, ay & 0xffff, az & 0xffff];
+}
+
+/**
+ * The outer figure of the see-through zombie (skeleton 9, hp 999; FUN_00441f90 case 0x12, task FUN_00442310): it stands
+ * where the zombie stands, in the same motion and frame, as chrome at alpha 0.25; after 100 frames it fades, 1/60 a
+ * frame. Once the zombie attacks it is left behind where it is; gone when faded or when the zombie dies.
+ */
+class OuterFigure implements GameObject {
+  dead?: boolean;
+  private readonly rig: CharacterRig;
+  private place: Placement;
+  private wait = 100;
+  private alpha = 0.25;
+  private items: DrawItem[] = [];
+  private readonly of: Zombie;
+
+  constructor(of: Zombie, w: World) {
+    this.of = of;
+    const f = of.figure;
+    this.place = { pos: [...f.place.pos], angles: [...f.place.angles] };
+    this.rig = new CharacterRig(w.skeletons[9]!, 9, f.rig.motion, w.motions, w.skins[9]);
+    this.rig.order = 1;
+    w.prefetchModels?.(this.rig.modelIds());
+  }
+
+  update(w: World) {
+    const f = this.of.figure;
+    if (this.alpha <= 0 || f.flags & 0x4000000 || this.of.dead) {
+      this.dead = true;
+      this.items = [];
+      return;
+    }
+    if (!(f.flags & 0x10000000)) {
+      this.place = { pos: [...f.place.pos], angles: [...f.place.angles] };
+      if (this.rig.motion !== f.rig.motion) this.rig.play(f.rig.motion);
+      this.rig.counter = f.rig.counter;
+      this.rig.counter1 = f.rig.counter1;
+    }
+    this.rig.pose(this.place);
+    const out = this.rig.draw();
+    if (--this.wait < 0) this.alpha = Math.max(0, f32(this.alpha - f32(1 / 60)));
+    for (const d of out) d.alpha = this.alpha;
+    this.items = out;
+    this.rig.counter++;
+    this.rig.counter1++;
+  }
+
+  draw(): DrawItem[] {
+    return this.items;
+  }
 }

@@ -27,6 +27,7 @@ uniform float uPower;
 uniform int uPType[8];
 uniform vec3 uPPos[8], uPDir[8], uPDiff[8], uPAtt[8];
 uniform float uPRange[8];
+uniform bool uEnv;        // FUN_004c2e90: the texture coordinates from the normal in the view (chrome)
 uniform vec4 uUVX;        // the texture coordinates scaled and moved (models whose vertex UVs the exe rewrites)
 out vec4 vDiffuse;
 flat out vec4 vDiffuseFlat;
@@ -40,6 +41,10 @@ void main() {
   gl_Position = vec4(clip.xy, clip.z * 2.0 - clip.w, clip.w); // D3D depth [0,1] → GL [-1,1]
   vW = clip.w; // eye depth for W-based table fog
   vUV = aUV * uUVX.xy + uUVX.zw;
+  if (uEnv) {
+    vec3 en = mat3(uView) * (mat3(uWorld) * aNormal);
+    vUV = vec2(1.0 - en.x, 1.0 + en.y) * 0.5;
+  }
   vec4 col = vec4(uColor, uAlpha);
   vec3 spec = vec3(0.0);
   if (uLit) {
@@ -127,6 +132,7 @@ interface GpuPrim {
   list: boolean;
   cull: number;
   smooth: boolean;
+  env: boolean;
 }
 interface GpuMesh {
   state: MeshState;
@@ -266,12 +272,13 @@ export class Renderer {
         // Batch per (cull mode, shade mode) into triangle lists. Each triangle keeps D3D's winding and
         // is rotated so D3D's *first* vertex (the flat-shading colour source) is last — GL's provoking
         // vertex. Strip triangle i is (i, i+1, i+2) for even i and (i, i+2, i+1) for odd i.
-        const groups = new Map<string, { cull: number; smooth: boolean; data: number[] }>();
+        const groups = new Map<string, { cull: number; smooth: boolean; env: boolean; data: number[] }>();
         for (const p of mesh.prims) {
           const cull = CULL_TABLE[p.cull]!;
-          const key = `${cull}|${p.smooth}`;
+          const env = !!m.envMap && (p.flags & 0x100) !== 0;
+          const key = `${cull}|${p.smooth}|${env}`;
           let g = groups.get(key);
-          if (!g) groups.set(key, (g = { cull, smooth: p.smooth, data: [] }));
+          if (!g) groups.set(key, (g = { cull, smooth: p.smooth, env, data: [] }));
           const out = g.data;
           const v = p.vertices, n = v.length / 8;
           const push = (i: number) => { for (let c = 0; c < 8; c++) out.push(v[i * 8 + c]!); };
@@ -282,7 +289,7 @@ export class Renderer {
           }
         }
         const prims: GpuPrim[] = [];
-        for (const { cull, smooth, data } of groups.values()) {
+        for (const { cull, smooth, env, data } of groups.values()) {
           if (!data.length) continue;
           const vao = gl.createVertexArray()!;
           const buf = gl.createBuffer()!;
@@ -297,7 +304,7 @@ export class Renderer {
           gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
           bufs.push(buf);
           vaos.push(vao);
-          prims.push({ vao, buf, count: data.length / 8, list: true, cull, smooth });
+          prims.push({ vao, buf, count: data.length / 8, list: true, cull, smooth, env });
         }
         meshes.push({
           state: meshState(mesh),
@@ -496,6 +503,7 @@ export class Renderer {
             if (st.front !== front) gl.frontFace((st.front = front));
           }
           this.setI('uFlat', p.smooth ? 0 : 1);
+          this.setI('uEnv', p.env ? 1 : 0);
           if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
           gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
         }

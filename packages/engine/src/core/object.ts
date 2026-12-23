@@ -264,6 +264,8 @@ export interface World {
   aims?: AimEntry[];
   /** DAT_00a11a78: an attack began off screen — no other may start until it is released (FUN_00444e90). */
   attackLock?: boolean;
+  /** DAT_00a3b434: zombies whose weapon hums (the chainsaw, the laser sword): one looping sound for all. */
+  weaponHum?: number;
   /** DAT_005ea728: frames before any zombie may start an attack (core/player.ts restartAttackTimer). */
   attackTimer?: number;
   /** Zombies allowed per distance band (event op 0x0F, DAT_00a3b7f0..). */

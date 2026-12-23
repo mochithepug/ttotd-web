@@ -201,12 +201,19 @@ let gameSound: GameSound | undefined;
 /** Models by global id (null while loading or missing). */
 const modelCache = new Map<number, { gpu: GpuModel; tex?: TextureSource; model: PolModel } | null>();
 
+/**
+ * The models drawn through FUN_00488480 → FUN_004c2e90 (the last boss's forms, 0xce…0x124 and 0x75c…0x817; the see-through
+ * zombie's outer figure, 0x1fbe…0x1fcd): the parts so marked in the file get their texture as a reflection.
+ */
+const isChrome = (id: number) => (id >= 0xce && id <= 0x124) || (id >= 0x75c && id <= 0x817) || (id >= 0x1fbe && id <= 0x1fcd && id !== 0x1fc9);
+
 async function loadModel(a: Assets, id: number) {
   if (modelCache.has(id)) return;
   modelCache.set(id, null);
   const ref = modelRef(a.pe, id);
   if (!ref) return;
   const m = (await a.models(ref.file))[ref.index];
+  if (m) m.envMap = isChrome(id);
   if (m && renderer) modelCache.set(id, { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m });
 }
 

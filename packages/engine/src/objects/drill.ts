@@ -1017,6 +1017,7 @@ export class DrillTask implements GameObject {
         } else if (o instanceof Frog) {
           o.knockAway(); // skeleton 0x1b: state data +4 = 8
         } else if (o instanceof Zombie) {
+          o.stopHum(w); // FUN_00445700
           if (o.skeleton === 0x19 && o.behaviour !== 6) {
             [o.behaviour, o.state] = [6, 0];
             o.flags2 = (o.flags2 | 0x200000) >>> 0;

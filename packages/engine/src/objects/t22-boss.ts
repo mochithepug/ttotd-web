@@ -471,7 +471,7 @@ export class BossDaemon extends Daemon implements WordOwner {
             // FUN_004b1990: the word set-up again (a fresh list for a random-file budget), and 0x3018a9
             const last = w.words?.lastSetup;
             if (last) w.words!.setup(last[0], last[1]);
-            w.sound?.(0x3018a9);
+            w.sound?.(this.rec.kind === 2 ? 0x3323a9 : 0x3018a9);
             this.taunt = 0;
             this.t = 0;
             this.pathN = (w.rand() % 3) + 0x1e; // FUN_004b7380
@@ -638,7 +638,7 @@ export class BossDaemon extends Daemon implements WordOwner {
         if (this.i === 1) {
           const last = w.words?.lastSetup;
           if (last) w.words!.setup(last[0], last[1]);
-          w.sound?.(0x3018a9);
+          w.sound?.(this.rec.kind === 2 ? 0x3323a9 : 0x3018a9);
         }
         if (this.i++ > 0xb3) {
           w.targets[0] = w.targets[1] = -1;
@@ -1012,7 +1012,7 @@ export class BossBody implements GameObject {
         const steps = r.motion === 958 ? [0x37, 0x81, 0xcf, 0x11a] : r.motion === 959 ? [0x2d, 0x67, 0xa7, 0xe1] : [];
         if (steps.includes(r.frame)) {
           w.shakeIfIdle = 0x18;
-          w.sound?.(0x218a9);
+          w.sound?.(this.kind === 1 ? 0x2523a9 : 0x218a9);
         }
         this.place.angles[1] = heading(p[0] - e[0], p[2] - e[2]) & 0xffff;
         const rank = w.words?.effectiveRank ?? 0;
@@ -1023,7 +1023,7 @@ export class BossBody implements GameObject {
         if (a.range < d || this.flags & 0x40000000) break;
         r.blendTo(a.motion, 0, 5);
         w.shakeIfIdle = 0x18;
-        w.sound?.(0x218a9); // the swing's step
+        w.sound?.(this.kind === 1 ? 0x2523a9 : 0x218a9); // the swing's step
         this.state = 2;
         this.flags = (this.flags | 0x10000000) >>> 0;
         break;
@@ -1031,7 +1031,7 @@ export class BossBody implements GameObject {
       case 2: {
         const a = row(this.speedSet + this.variant * 2);
         // the row's voice frame (+8): the swing's roar
-        if (pe && r.frame === pe.i16(0x00518ac0 + (this.speedSet + this.variant * 2) * 12 + 8) && !(this.flags & 0x40000000)) w.sound?.(0x18a9);
+        if (pe && r.frame === pe.i16(0x00518ac0 + (this.speedSet + this.variant * 2) * 12 + 8) && !(this.flags & 0x40000000)) w.sound?.(this.kind === 1 ? 0x2423a9 : 0x18a9);
         if (r.frame === a.hit && !(this.flags & 0x40000000)) {
           if (dm) dm.bodyHits++;
           hitPlayersIn(w, 1, a.damage); // FUN_0048a200: by DAT_00a39540, both with two
@@ -1051,7 +1051,7 @@ export class BossBody implements GameObject {
         const back = r.motion === 955 ? [0x4b, 0xa6] : r.motion === 956 ? [0x3c, 0x84] : [];
         if (back.includes(r.frame)) {
           w.shakeIfIdle = 0x18;
-          w.sound?.(0x418a9);
+          w.sound?.(this.kind === 1 ? 0x2723a9 : 0x418a9);
         }
         if (70 <= d) {
           r.blendTo(this.t([953, 954]), 0, 5);
@@ -1072,6 +1072,14 @@ export class BossBody implements GameObject {
         break;
       case 6: {
         const fl = this.t([947, 948]), back = this.t([950, 951]);
+        // the flinch: two steps back (a light shake each), then on getting up three sounds
+        const hop = r.motion === 947 ? [0x39, 0x5a] : r.motion === 948 ? [0x2f, 0x48] : [];
+        if (r.motion === fl && hop.includes(r.frame)) {
+          w.shakeIfIdle = 0x18;
+          w.sound?.(this.kind === 1 ? 0x2723a9 : 0x418a9);
+        }
+        const up = r.motion === 950 ? [0xf, 0x1e, 0x28] : r.motion === 951 ? [0xd, 0x18, 0x1e] : [];
+        if (r.motion === back && up.includes(r.frame)) w.sound?.(0x3c16a9);
         if (r.motion === fl && this.ended(w)) r.blendTo(back, 0, 5);
         if (r.motion !== back || !this.ended(w)) break;
         if (this.saved >= 1 && this.saved <= 3) {
@@ -1090,10 +1098,16 @@ export class BossBody implements GameObject {
     }
     this.flags = this.state < 1 || this.state > 4 ? (this.flags | 0x100) >>> 0 : (this.flags & ~0x100) >>> 0;
     if (dm) dm.danger = this.state === 2 ? 0 : d < 44 ? 0 : d > 70 ? 1 : (d - 44) / (70 - 44); // FUN_004b3da0(70, 44, d)
-    // the arena (kind 0)
-    if (p[0] < -1040) p[0] = -1040;
-    if (-462 < p[2]) p[2] = -462;
-    if (p[2] < -500) p[2] = -500;
+    // the arena: Stage 1's, or Stage 5's (@00518b3c…00518b50)
+    if (this.kind === 0) {
+      if (p[0] < -1040) p[0] = -1040;
+      if (-462 < p[2]) p[2] = -462;
+      if (p[2] < -500) p[2] = -500;
+    } else {
+      if (p[0] < 550) p[0] = 550;
+      if (610 < p[0]) p[0] = 610;
+      if (p[2] < -1200) p[2] = -1200;
+    }
     r.counter++;
     // FUN_00436f00(6.0)
     const h = r.rootPosition();

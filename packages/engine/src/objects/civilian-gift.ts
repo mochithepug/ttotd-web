@@ -14,7 +14,7 @@
  * Not ported: the sounds, the second model of kinds 7–10 / 0xe–0x12 (drawn upright in view space).
  */
 import { pickVictim } from '../core/two-players.ts';
-import { rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
+import { identity, invert, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { addLife } from '../core/stats.ts';
 
@@ -32,6 +32,11 @@ export function pickHeldItem(pe: PeImage, list: number, rand: () => number): num
 
 /** The second model by kind (FUN_00482370's switch; kinds 3–6 at the same place). */
 const SECOND: Record<number, number> = { 3: 0x10e2, 4: 0x10e4, 5: 0x10e6, 6: 0x10e0 };
+/** Kinds whose second model faces the camera: the model and the height of its middle in the item's frame. */
+const FACING: Record<number, [number, number]> = {
+  7: [0x10bc, 6.5], 8: [0x10be, 6.5], 9: [0x10c0, 6.5], 0xa: [0x10ba, 6.5],
+  0xe: [0x10d5, 2], 0xf: [0x10d6, 2], 0x10: [0x10c9, 2], 0x12: [0x10c8, 2],
+};
 
 export class HeldItems {
   private held: { rec: number; mask: number }[] = [];
@@ -58,6 +63,11 @@ export class HeldItems {
         items.push({ model: pe.i32(r + 4), world: m });
         const second = SECOND[pe.i32(r + 8)];
         if (second) items.push({ model: second, world: m });
+        const f = FACING[pe.i32(r + 8)];
+        if (f) {
+          const v = transformPoint(mul(m, w.view), [0, f[1], 0]);
+          items.push({ model: f[0], world: mul(translateLocal(scaleLocal(translateLocal(identity(), v[0]!, v[1]!, v[2]!), s, s, s), 0, -f[1], 0), invert(w.view)) });
+        }
       }
       if (segFlags & h.mask) {
         segFlags = (segFlags & ~h.mask) >>> 0;
@@ -85,7 +95,7 @@ export class HeldItems {
 
   /** Every model a held item can draw (for preloading). */
   static models(pe: PeImage): number[] {
-    const out = new Set<number>(Object.values(SECOND));
+    const out = new Set<number>([...Object.values(SECOND), ...Object.values(FACING).map((f) => f[0])]);
     for (let r = 0x00512ac8; r <= 0x00513148; r += 0x80) out.add(pe.i32(r + 4));
     return [...out];
   }

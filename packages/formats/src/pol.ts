@@ -53,6 +53,8 @@ export interface PolMesh {
 }
 
 export interface PolModel {
+  /** Its primitives with flag 0x100 are drawn as chrome: texture coordinates from the view normals (FUN_004c2e90). */
+  envMap?: boolean;
   index: number;
   offset: number;
   flags: number;

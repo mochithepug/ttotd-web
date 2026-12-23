@@ -389,6 +389,7 @@ export class FrameStepper {
     if (p.segmentStarts !== this.segments) {
       this.segments = p.segmentStarts;
       w.animFrame = 0; // FUN_0044eab0: DAT_00a143b0 = 0
+      w.weaponHum = 0; // DAT_00a3b434
     }
     w.scene = p.sceneCount;
     w.block = p.block;
