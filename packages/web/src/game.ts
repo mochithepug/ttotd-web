@@ -4,6 +4,7 @@
  * the registry picks the class for a spawn record's type, unported types are skipped), then drawing.
  * Fights last until their enemies are dead (typing kills them); the enemies' attacks cost the player lives (core/player.ts).
  */
+import { setUpFullscreen } from './fullscreen.ts';
 import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
@@ -3232,6 +3233,7 @@ function setUpWideButton() {
   });
 }
 setUpWideButton();
+setUpFullscreen($<HTMLButtonElement>('game-full'));
 /** The game's frame can be shown wide: a 3D scene, not a full-screen 640×480 page. */
 function wideFrame(g: Game): boolean {
   const w = g.world;

@@ -205,7 +205,9 @@ main.wide { max-width: none; padding: 0 20px 20px; }
 #game-help { position: absolute; right: 12px; bottom: 8px; color: #555; font-size: 11px; }
 #game-volume { position: absolute; left: 12px; bottom: 6px; background: transparent; border: 1px solid #333; color: #777; font-size: 11px; padding: 1px 8px; cursor: pointer; }
 #game-wide { position: absolute; left: 12px; bottom: 30px; background: transparent; border: 1px solid #333; color: #777; font-size: 11px; padding: 1px 8px; cursor: pointer; }
-#game-wide:hover { color: #bbb; border-color: #666; }
+#game-full { position: absolute; left: 12px; bottom: 54px; background: transparent; border: 1px solid #333; color: #777; font-size: 11px; padding: 1px 8px; cursor: pointer; }
+#game-full[hidden] { display: none; }
+#game-full:hover, #game-wide:hover { color: #bbb; border-color: #666; }
 #game-volume:hover { color: #bbb; border-color: #666; }
 
 #play-from input { width: 3.5em; }
