@@ -123,6 +123,33 @@ const playMode = !params.has('dev') && !params.has('tools');
 if (playMode) {
   document.body.classList.add('play');
   updateMobileKeyboard();
+  // An error the game doesn't catch (in the frame loop, a promise) or a lost WebGL context would otherwise leave a
+  // silent black screen — on a phone there is no console to look at. Show it as a banner, with the GPU named.
+  window.addEventListener('error', (e) => errorBanner(`Error: ${e.message}`));
+  window.addEventListener('unhandledrejection', (e) => errorBanner(`Error: ${(e.reason as Error)?.message ?? e.reason}`));
+  $('game-canvas').addEventListener('webglcontextlost', () => errorBanner('The WebGL context was lost (the GPU ran out of memory or was reset)'));
+  if (!document.createElement('canvas').getContext('webgl2')) errorBanner('This browser has no WebGL 2, which the game needs');
+}
+
+/** A red banner at the top listing uncaught errors, first line naming the browser's GPU (WebGL renderer). */
+function errorBanner(msg: string) {
+  let el = document.getElementById('error-banner');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'error-banner';
+    el.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:3000;background:#400;color:#fdd;font:13px/1.4 ui-monospace,monospace;padding:6px 10px;white-space:pre-wrap;max-height:40vh;overflow:auto';
+    el.textContent = `GPU: ${glInfo()}`;
+    document.body.append(el);
+  }
+  el.textContent += `\n${msg}`;
+}
+
+function glInfo(): string {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return 'no WebGL 2';
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  return `${name} · max texture ${gl.getParameter(gl.MAX_TEXTURE_SIZE)}`;
 }
 
 async function play(fs: GameFS) {
