@@ -50,7 +50,7 @@ import { createStage2Prop } from './objects/t41-stage2.ts';
 import { createType51 } from './objects/t51-bat.ts';
 import { createType53 } from './objects/t53-animal.ts';
 import { createType42 } from './objects/t42-hopper.ts';
-import { createType43 } from './objects/t43-fly.ts';
+import { createType43 } from './objects/t43-owl.ts';
 import { createType13 } from './objects/t13-model.ts';
 import { createType15 } from './objects/t15-boards.ts';
 import { Lesson } from './objects/lesson.ts';

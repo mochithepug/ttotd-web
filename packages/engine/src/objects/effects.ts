@@ -367,9 +367,13 @@ export class WaterSplash implements GameObject {
   private readonly base: Mat4;
   private readonly s: number;
 
-  constructor(pos: Vec3, yaw: number, s: number) {
-    this.base = rotateYLocal(translateLocal(identity(), ...pos), yaw & 0xffff);
+  private readonly fade: number;
+
+  /** `pitch` and `fade` (its last frames): the big owl's, FUN_004364d0. */
+  constructor(pos: Vec3, yaw: number, s: number, pitch = 0, fade = 0x1e) {
+    this.base = rotateXLocal(rotateYLocal(translateLocal(identity(), ...pos), yaw & 0xffff), pitch);
     this.s = s;
+    this.fade = fade;
   }
 
   update(w: World) {
@@ -391,7 +395,7 @@ export class WaterSplash implements GameObject {
       return;
     }
     // FUN_0042c120: t counts up; past 0x1d the fade counter n too; past 0x1d of that, gone (the exe draws that frame)
-    if (++this.t > 0x1d && ++this.n > 0x1d + 1) {
+    if (++this.t > 0x1d && ++this.n > this.fade) {
       this.dead = true;
       this.items = [];
       return;

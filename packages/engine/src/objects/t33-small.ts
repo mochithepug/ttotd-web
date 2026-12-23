@@ -204,7 +204,7 @@ export class Boat implements GameObject {
     if (this.flags & 0x40000000 && ++this.burstT >= 0x14) {
       if (this.burstT === 0x14) w.sound?.(0x723a9);
       const p: Vec3 = [f(0x24), f(0x28), f(0x2c)];
-      const e = w.player ?? w.eye;
+      const e = w.eye;
       const yaw = Math.round((Math.atan2(e[0] - p[0], e[2] - p[2]) / RAD)) & 0xffff;
       if (++this.flame > 0x1d98) this.flame = 0x1d71;
       this.items.push({ model: this.flame, world: rotateYLocal(translateLocal(identity(), ...p), yaw) });

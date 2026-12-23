@@ -21,14 +21,13 @@
  * Typed (flag 8): the impact flash, counts − 1, the turn passes on; the splat 0x8ab + n (×0.6), falling to the floor
  * and sinking 0.025 a frame, gone after 60 frames, with a splash (FUN_0042bf90) at the floor + 1.
  * (The exe splits one hit while still falling into halves, 0x8a6 / 0x8a7: only a gun can — its word shows once it has
- * landed.) Not ported: score; player 2.
+ * landed.) Not ported: score.
  */
-import { pickVictim, playerCount } from '../core/two-players.ts';
+import { pickVictim, playerCount, victimPlaying } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
-import { hurtPlayer } from '../core/player.ts';
 import { ViewFlash, WaterSplash } from './effects.ts';
 
 type Vec3 = [number, number, number];
@@ -50,6 +49,9 @@ class Hopper implements GameObject, WordOwner {
   hp = 1;
   anchor?: Vec3;
   worldAnchor?: Vec3;
+  /** +0x121: the player it leaps at, and +0x1dc: how far to their side. */
+  private victim = 0;
+  private aside = 0;
   private state = 0;
   private c = 0;
   private t: number;
@@ -110,7 +112,7 @@ class Hopper implements GameObject, WordOwner {
 
   update(w: World) {
     if (this.dying) return this.splat(w);
-    const p = this.pos, e = w.player ?? w.eye;
+    const p = this.pos, e = w.eye;
     if (this.flags & 8 && this.state !== 7) {
       if (this.anchor) w.addObject?.(new ViewFlash(this.anchor));
       this.uncount(w);
@@ -174,7 +176,7 @@ class Hopper implements GameObject, WordOwner {
         this.wob = (this.wob + 0x800) & 0xffff;
         const s = f32(Math.sin(this.wob * SEGA) * 0.5 + 1.25), c = f32(Math.cos(this.wob * SEGA) * 0.5 + 1);
         this.scale = [f32((s - this.saved[0]) * 0.25 + this.saved[0]), f32((c - this.saved[1]) * 0.25 + this.saved[1]), f32((s - this.saved[2]) * 0.25 + this.saved[2])];
-        const want = angle(p[0] - e[0], p[2] - e[2]);
+        const want = angle(p[0] - e[0], p[2] - e[2]) + this.aside;
         this.yaw = (this.yaw & 0xffff) + Math.trunc(wrap(want - this.yaw) / 10);
         if (this.pack.turn === this.i) {
           const f = this.c;
@@ -182,7 +184,10 @@ class Hopper implements GameObject, WordOwner {
           if (++this.c > 9) {
             this.start = [...p];
             [this.c, this.t, this.state] = [0, 0, 5];
-            this.yaw = want;
+            // FUN_0041cfd0: the victim; with two playing it leaps to their side
+            this.victim = pickVictim(w);
+            this.aside = playerCount(w) === 2 ? this.victim * 0x800 - 0x400 : 0;
+            this.yaw = angle(p[0] - e[0], p[2] - e[2]) + this.aside;
             this.dist = Math.hypot(e[0] - p[0], e[2] - p[2]);
           }
         }
@@ -206,7 +211,7 @@ class Hopper implements GameObject, WordOwner {
         }
         for (let a = 0; a < 3; a++) this.scale[a] = f32(this.tbl(0x004de6e8 + a * 2, t * 3) * f32(0.0001));
         if (++this.t > 0x3b) {
-          hurtPlayer(w, pickVictim(w), 1, 9); // (p: FUN_0041cfd0's victim)
+          if (victimPlaying(w, this.victim)) w.hitPlayer(this.victim, 1, 9);
           this.v = [f32((p[0] - this.last[0]) * -5), f32((p[1] - this.last[1]) * 10), f32((p[2] - this.last[2]) * -5)];
           this.state = 6;
           this.passTurn();
@@ -257,6 +262,7 @@ class Hopper implements GameObject, WordOwner {
     const a: Vec3 = [p[0], f32(p[1] + 1.25), p[2]];
     this.worldAnchor = a;
     this.anchor = transformPoint(w.view, a) as Vec3;
+    w.aims?.push({ pos: [...p], aim: [...a], slot: this.victim }); // FUN_004205d0: the fight camera
   }
 
   /** FUN_0041e0f0: the splat. */

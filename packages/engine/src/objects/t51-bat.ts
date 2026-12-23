@@ -9,7 +9,7 @@
  *   0 FUN_00426860 — fly on by (vx, vz), alpha +0.02 to 1; after the state-0 frames → 1.
  *   1 FUN_004268f0 — bob: y = home y + sin(phase) · amplitude (not below home y), phase +0x333, every 0x50 frames a
  *     bob; pitch from 0xe000 +0xcc a frame. After the bobs, FUN_00426100: a free slot of four (DAT_00a118c0) at
- *     view (∓1.5, y, −6) (slots 1 / 3: y − 2; y 1 for kind 2) — the swoop (2) over its frames from here to there;
+ *     view (∓1.5, y, −6) (slots 1 / 3: y − 2; y 1 for kind 2; two playing: slots 0 / 1 are player 1's) — the swoop (2) over its frames from here to there;
  *     no slot free: it leaves (FUN_00427500: on at home height for 60 frames, then fades).
  *   2 FUN_00426a60 — the swoop: kind 0 x, z by the speed, y = start + sin(t·0x4000/n) · dy; kind 1 adds sin(t·0x8000/n)
  *     · 6; kind 2 x = start + sin(t·0x4000/n) · dx + sin(t·0x8000/n) · ±2, y, z by the speed. Within 8 of the player
@@ -27,14 +27,13 @@
  * surface (0.5 going under, 0.3 coming out), at the swoop's second frame (0.6) and when it falls in (0.8, with the
  * green pool FUN_00413050); two rings (FUN_00427910: 0xba8 at the level − 0.2) on state 5's second frame. Kind 1 falls
  * to the floor below it instead: on ground it lies still (sound 0x2616a9, no rings). Dead it is model 0xba6 (0xba7
- * typed under the water). Not ported: the score, player 2's slots.
+ * typed under the water). Not ported: the score.
  */
-import { pickVictim } from '../core/two-players.ts';
+import { playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import type { WordOwner } from './wordbox.ts';
 import type { ShotTarget } from '../core/shot.ts';
-import { hurtPlayer } from '../core/player.ts';
 import { BloodPool } from './blood-pool.ts';
 
 type Vec3 = [number, number, number];
@@ -60,6 +59,8 @@ export class FlyingCreature implements GameObject, WordOwner {
   hp: number;
   anchor?: Vec3;
   worldAnchor?: Vec3;
+  /** +0x121: the player its swoop goes for; −1 before. */
+  private victim = -1;
   dropWord?: boolean;
   private pos: Vec3;
   private home: Vec3;
@@ -108,7 +109,7 @@ export class FlyingCreature implements GameObject, WordOwner {
     w.enemies++;
     w.prefetchModels?.([0xba6, 0xba7, 0xba8, ...Array.from({ length: 30 }, (_, k) => 0x1384 + k)]);
     // FUN_00426010
-    const p = w.player ?? w.eye;
+    const p = w.eye;
     const dx = f32(p[0] - this.pos[0]), dz = f32(p[2] - this.pos[2]), dist = Math.hypot(dx, dz);
     const vx = d.getFloat32(0, true), vz = d.getFloat32(4, true);
     this.v = dist === 0 ? [f32(0.001), 0, f32(0.001)] : [f32((dx * vx) / dist), 0, f32((dz * vz) / dist)];
@@ -195,10 +196,10 @@ export class FlyingCreature implements GameObject, WordOwner {
         if (this.t > n * 2 - 1) this.retreat(w);
         // FUN_004270d0: near the player — the hit
         else {
-          const e = w.player ?? w.eye;
+          const e = w.eye;
           const d = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]);
           if (d < 8) {
-            hurtPlayer(w, pickVictim(w), 1, 9); // (p: FUN_00426100's victim)
+            w.hitPlayer(this.victim, 1, 9);
             this.retreat(w);
           } else if (d > 200) this.retreat(w);
         }
@@ -305,6 +306,8 @@ export class FlyingCreature implements GameObject, WordOwner {
 
   /** FUN_00426100. */
   private takeSlot(w: World): boolean {
+    const two = playerCount(w);
+    if (two < 1) return false;
     const s = slotsOf(w);
     let k = w.rand() & 3;
     if (s[k] !== 0) {
@@ -313,6 +316,7 @@ export class FlyingCreature implements GameObject, WordOwner {
     }
     s[k] = 1;
     this.slot = k;
+    this.victim = two === 2 ? (k < 2 ? 0 : 1) : playersIn(w) === 0 ? 0 : 1;
     const y0 = this.kind === 2 ? 1 : 0;
     const local: Vec3 = [k < 2 ? -1.5 : 1.5, k & 1 ? y0 - 2 : y0, -6];
     const at = transformPoint(invert(w.view), local);
@@ -337,7 +341,7 @@ export class FlyingCreature implements GameObject, WordOwner {
     if (!this.underwater) {
       this.state = 4;
       this.model = this.deadModel(w, 0xba6);
-      const e = w.player ?? w.eye;
+      const e = w.eye;
       const dx = f32(p[0] - e[0]), dz = f32(p[2] - e[2]), d = Math.hypot(dx, dz) * 2;
       this.v = d === 0 ? [0, f32(0.4), 0] : [f32(dx / d), f32(0.4), f32(dz / d)];
       if (w.rand() % 100 < 0x32) {
@@ -405,6 +409,8 @@ export class FlyingCreature implements GameObject, WordOwner {
     if (this.state <= 3) {
       this.worldAnchor = [...p];
       this.anchor = transformPoint(w.view, p) as Vec3;
+      // FUN_004276d0: what the fight camera looks at
+      if (this.state < 3 && !this.leaving) w.aims?.push({ pos: [...p], aim: [...p], slot: this.victim });
     } else this.anchor = undefined;
   }
 
