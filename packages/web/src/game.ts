@@ -153,6 +153,15 @@ let skipSign: HTMLCanvasElement | undefined;
 /** 2D sprites by exe sprite id (g_sprite_set @005c1258 / g_sprite_tex @005c5028, 4-byte entries). */
 const spriteImages = new Map<number, HTMLCanvasElement | undefined>();
 
+/** The game's sound over `fs`: WAVs read uncached (useless once decoded); music streamed from the file itself where it can. */
+function newGameSound(a: Assets, fs: GameFS) {
+  return new GameSound(
+    a.pe,
+    async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined),
+    fs.blob ? async (path) => (fs.has(path) ? fs.blob!(path) : undefined) : undefined,
+  );
+}
+
 /** Load sprite `id`: its texture set's file and the texture with that global id. */
 async function loadSprite(a: Assets, id: number) {
   if (spriteImages.has(id)) return;
@@ -365,7 +374,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   // the game's sounds (FUN_00495660 → web sound.ts): the WAVs of the player's own game folder
   gameSound?.stopAll(scene?.keepMusic);
-  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound = newGameSound(a, fs);
   const sound = gameSound;
   sound.arcadeMusic = !!scene; // FUN_00495660: the typing table only on screen 6
   sound.holdMusic = !!scene?.keepMusic;
@@ -833,7 +842,7 @@ export async function startTitle(fs: GameFS) {
   for (const id of [...TITLE_LOGO, 0x970, 0xb15, 0x247, 0x974]) await loadSprite(a, id);
   if (my !== token) return;
   gameSound?.stopAll();
-  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound = newGameSound(a, fs);
   const sound = gameSound;
   // FUN_004959f0 at the set-up: the sounds and the music stop — the title and the menu have no music, only the voice
   sound.arcadeMusic = true;
@@ -970,7 +979,7 @@ export async function startTutorial(fs: GameFS) {
   for (const id of [...panels, ...TUTORIAL_HUD, 0x974]) await loadSprite(a, id);
   if (my !== token) return;
   gameSound?.stopAll();
-  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound = newGameSound(a, fs);
   const sound = gameSound;
   sound.arcadeMusic = true;
   const rng = new CrtRand(Date.now() & 0x7fffffff);
@@ -1572,7 +1581,7 @@ export async function startModeSelect(fs: GameFS) {
   for (const s of [...MODE_BACKGROUND, ...MODE_LOGO]) await loadSpriteQuad(a, s.id);
   if (my !== token) return;
   gameSound?.stopAll();
-  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound = newGameSound(a, fs);
   const sound = gameSound;
   sound.arcadeMusic = true; // FUN_004959f0 at the set-up: no music
   sound.play(0x20000131); // FUN_00497f00's set-up: the voice
@@ -1748,7 +1757,7 @@ export async function startRankings(fs: GameFS) {
   renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
   if (my !== token) return;
   gameSound?.stopAll();
-  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound = newGameSound(a, fs);
   gameSound.play(0x10000006);
   const world = { frame: 0, sound: (id: number) => gameSound?.play(id) } as unknown as World;
   rankings = { fs, screen: new RankingsScreen(a.pe, rankingData), world, input: {}, acc: 0, last: performance.now() };
@@ -1844,7 +1853,7 @@ export async function startOptions(fs: GameFS) {
   renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
   if (my !== token) return;
   gameSound?.stopAll();
-  gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
+  gameSound = newGameSound(a, fs);
   const world = { frame: 0, sound: (id: number) => gameSound?.play(id) } as unknown as World;
   options = { fs, screen: new OptionsScreen(a.pe, gameSettings(a.pe), pieceStore().unlocks), world, input: {}, acc: 0, last: performance.now() };
   setStatus('');

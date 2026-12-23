@@ -1,7 +1,8 @@
 /**
  * The game's sound requests (FUN_00495660 → formats/sound.ts) on Web Audio: the WAVs from the player's own game folder
- * (sound/SE, sound/voice, sound/bgm), decoded once. Effects are one-shots; music loops (the file's `smpl` loop when it
- * has one) and replaces the track playing; a voice replaces the voice playing; stop requests end the music / voices.
+ * (sound/SE, sound/voice, sound/bgm), decoded once. Effects are one-shots; music loops and replaces the track playing; a
+ * voice replaces the voice playing; stop requests end the music / voices. Music STREAMS from an <audio> element (see
+ * playMusic) rather than being decoded whole: a 2½-minute track is ~25 MB of floats, which a phone may fail to allocate.
  */
 import { parseWav, readSoundTables, resolveSound, type PeImage, type SoundTables, type WavInfo } from '@ttotd/formats';
 
@@ -9,7 +10,7 @@ import { parseWav, readSoundTables, resolveSound, type PeImage, type SoundTables
 let shared: AudioContext | undefined;
 let sharedMaster: GainNode | undefined;
 /** The music playing, kept across screens (the opening's track runs on into the title and the menu). */
-const track: { src?: AudioBufferSourceNode; path?: string } = {};
+const track: { src?: { stop(): void }; path?: string } = {};
 
 /** Call from a key press / click: lets the shared context play (the browser's autoplay rule). */
 export function unlockAudio() {
@@ -76,6 +77,8 @@ export class GameSound {
   /** Looping effects by id (the rain, a burning car…), stopped by their _OFF ids. */
   private readonly loops = new Map<number, AudioBufferSourceNode>();
   private readonly read: (path: string) => Promise<Uint8Array | undefined>;
+  /** The file as a Blob without reading it (a disk-backed File), where the source can: music streams from it. */
+  private readonly blob?: (path: string) => Promise<Blob | undefined>;
   muted = false;
   /**
    * FUN_00495660's music table: the typing-mode table (@005c8f68) only on screen 6 in typing mode; every other
@@ -87,9 +90,10 @@ export class GameSound {
   /** The master volume, 0–1 (kept in local storage). */
   private volume = GameSound.savedVolume();
 
-  constructor(pe: PeImage, read: (path: string) => Promise<Uint8Array | undefined>) {
+  constructor(pe: PeImage, read: (path: string) => Promise<Uint8Array | undefined>, blob?: (path: string) => Promise<Blob | undefined>) {
     this.tables = readSoundTables(pe);
     this.read = read;
+    this.blob = blob;
   }
 
   static savedVolume(): number {
@@ -196,23 +200,17 @@ export class GameSound {
     if (r.kind === 'effect' && r.loop && this.loops.has(id)) return; // already looping
     if (r.kind === 'music' && this.holdMusic) return;
     if (r.kind === 'music' && track.path === r.path && track.src) return;
-    if (r.kind === 'music') track.path = r.path;
+    if (r.kind === 'music') return this.playMusic(r.path);
     const seq = this.voiceSeq;
     if (r.kind === 'voice') this.voicePending++;
     void this.load(r.path).then((b) => {
       if (r.kind === 'voice') this.voicePending--;
       if (!b || this.muted) return;
       if (r.kind === 'voice' && seq !== this.voiceSeq) return; // stopped meanwhile
-      if (r.kind === 'music' && track.path !== r.path) return; // replaced meanwhile
       const ctx = this.audio(), src = ctx.createBufferSource();
       src.buffer = b.buf;
       src.connect(this.master!);
-      if (r.kind === 'music') {
-        track.src?.stop();
-        src.loop = true;
-        if (b.loop) [src.loopStart, src.loopEnd] = b.loop;
-        track.src = src;
-      } else if (r.kind === 'voice') {
+      if (r.kind === 'voice') {
         this.voice?.stop();
         this.voice = src;
         this.voiceUntil = performance.now() + b.buf.duration * 1000;
@@ -228,6 +226,51 @@ export class GameSound {
       }
       src.start();
     });
+  }
+
+  /**
+   * Music: streamed by an <audio> element (decoded a little at a time) routed into the master volume, looping the whole
+   * file (no game track has a `smpl` loop). Decoding a track whole costs ~25 MB of floats in one block, which on a phone
+   * fails ("allocation failed", swallowed: no music while the effects still played). From a folder or the OPFS copy
+   * the element reads the disk-backed File directly, so the track isn't held in memory at all.
+   */
+  private playMusic(path: string) {
+    track.path = path;
+    void (async () => {
+      let blob = await this.blob?.(path).catch(() => undefined);
+      if (!blob) {
+        const bytes = await this.read(path);
+        if (bytes) blob = new Blob([bytes as BlobPart], { type: 'audio/wav' });
+      }
+      if (!blob || this.muted || track.path !== path) return; // missing, or replaced meanwhile
+      const ctx = this.audio();
+      const url = URL.createObjectURL(blob);
+      const el = new Audio();
+      el.src = url;
+      el.loop = true;
+      const node = ctx.createMediaElementSource(el);
+      node.connect(this.master!);
+      let alive = true;
+      // starts with the context: while the browser holds the sound back (no key press yet) the element would run on
+      // silently and be heard from the middle of the track
+      const start = () => alive && void el.play().catch(() => alive && window.addEventListener('pointerdown', start, { once: true }));
+      const onState = () => ctx.state === 'running' && (ctx.removeEventListener('statechange', onState), start());
+      track.src?.stop();
+      track.src = {
+        stop() {
+          alive = false;
+          ctx.removeEventListener('statechange', onState);
+          window.removeEventListener('pointerdown', start);
+          el.pause();
+          node.disconnect();
+          el.removeAttribute('src');
+          el.load();
+          URL.revokeObjectURL(url);
+        },
+      };
+      if (ctx.state === 'running') start();
+      else ctx.addEventListener('statechange', onState);
+    })();
   }
 
   stopMusic() {
