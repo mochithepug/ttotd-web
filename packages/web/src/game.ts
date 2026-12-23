@@ -713,7 +713,7 @@ function bootFrame(now: number) {
   const ov = $('game-overlay');
   const rect = canvas.getBoundingClientRect();
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(rect.height);
   const cv = $<HTMLCanvasElement>('game-title');
   const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -885,7 +885,7 @@ function drawTitleScreen(t: TitleRun) {
   const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(ch);
   const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   r.clear(0, 0, 0);
@@ -1025,7 +1025,7 @@ function tutorialFrame(now: number) {
   const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(ch);
   const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   r.clear(0, 0, 0);
@@ -1640,7 +1640,7 @@ function drawModeSelect(m: MenuRun) {
   const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(ch);
   const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   r.clear(0, 0, 0);
@@ -1783,7 +1783,7 @@ function drawRankings(rr: RankRun) {
   const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(ch);
   const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   r.clear(0, 0, 0);
@@ -2222,7 +2222,7 @@ function draw(g: Game) {
   const { cw, ch } = gameCanvasSize();
   canvas.style.width = `${cw}px`;
   canvas.style.height = `${ch}px`;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(ch);
   const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 
@@ -2773,7 +2773,7 @@ function drawNameEntry(ctx: CanvasRenderingContext2D, e: NameEntryView, s: numbe
 /** The chapter title card's sprites, centred on their 640×480 points (FUN_004ac0e0 with anchor flags 10). */
 function drawTitle(g: Game, rect: DOMRect) {
   const cv = $<HTMLCanvasElement>('game-title');
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = renderDpr(rect.height);
   const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d')!;
@@ -3009,6 +3009,20 @@ window.addEventListener('keyup', (e) => {
  * field's text is intercepted (`beforeinput`) and turned into the same synthetic `keydown` the physical keys use, then
  * cleared, so nothing is shown or kept. The native keyboard has no arrows / Esc, so a thin nav strip supplies those.
  */
+/**
+ * `?res=<lines>`: draw the game at that many pixel rows (480 = the original 640×480, 720, 1080…) and let the browser
+ * stretch it to fit, instead of at the screen's full pixel density. A phone at 3× density draws ~9× the pixels per CSS
+ * pixel, which its GPU pays for every frame. Only ever lowers the resolution; absent (or `native`) = device pixels.
+ */
+const RES_LINES = (() => {
+  const n = Number(new URLSearchParams(location.search).get('res'));
+  return n >= 120 ? n : undefined;
+})();
+/** Canvas pixels per CSS pixel for a view `cssH` CSS pixels tall. */
+function renderDpr(cssH: number): number {
+  const dpr = window.devicePixelRatio || 1;
+  return RES_LINES && cssH > 0 ? Math.min(dpr, RES_LINES / cssH) : dpr;
+}
 const VK_NAV_H = 52; // px, the nav strip's height (matches style.css)
 /** Canvas size (4:3) fitting the window, or the area above the device keyboard on mobile (visualViewport − nav strip). */
 function gameCanvasSize(): { cw: number; ch: number } {
