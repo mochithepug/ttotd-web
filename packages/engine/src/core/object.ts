@@ -26,6 +26,8 @@ export interface DrawItem {
   world: Mat4;
   /** Skin models: vertices moved this frame. */
   patch?: VertexPatch[];
+  /** The model takes a shape between two others, t of the way (FUN_0047a6f0: positions, normals and materials). */
+  morph?: { from: number; to: number; t: number };
   /** The rug over the crawling creatures: its vertices this frame come from ripplePatch (objects/eel-rug.ts). */
   ripple?: Ripple;
   /** Material colour for every mesh (FUN_00489140). */

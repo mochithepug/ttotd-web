@@ -66,7 +66,7 @@ import {
 import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
-import { patchedModel, rippledModel } from './gl/patch';
+import { morphedModel, patchedModel, rippledModel } from './gl/patch';
 import { Renderer, hasTranslucent, type DrawOptions, type GpuModel, type TextureSource } from './gl/renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -2704,6 +2704,10 @@ function drawScene3D(
         let v = meshVariants.get(key);
         if (!v) meshVariants.set(key, (v = r.upload([{ ...m.model, meshes: m.model.meshes.filter((_, i) => !d.hiddenMeshes!.includes(i)) }])));
         gpu = v;
+      }
+      if (d.morph) {
+        const from = modelCache.get(d.morph.from), to = modelCache.get(d.morph.to);
+        if (from && to) temp.push((gpu = r.upload([morphedModel(m.model, from.model, to.model, d.morph.t)])));
       }
       if (d.ripple) temp.push((gpu = r.upload([rippledModel(m.model, d.ripple)])));
       if (d.patch?.length) temp.push((gpu = r.upload([patchedModel(m.model, d.patch)])));

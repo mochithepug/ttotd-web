@@ -28,6 +28,8 @@ import { toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
 import { muzzleAlpha } from './opening-effects.ts';
+import { effectModels, GroundEffect } from './effects.ts';
+import { impactFlashes } from './t30-zombie.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -72,6 +74,13 @@ export class Actor implements GameObject {
   /** The record's own override of joint 2 (the hook draws it when no talk / blink head applies). */
   private baseHead?: number;
   private prefetched = false;
+  /** Op 0x11's task (its sub), and the falls' speeds. */
+  private special?: number;
+  private vy = 0;
+  private ay = 0;
+  private thrown?: number;
+  /** Op 0x10's flashes. */
+  private flashes: { part: number; frame: number }[] = [];
   private ran = false;
   private items: DrawItem[] = [];
   /** Extra +6: the model set drawn with it (FUN_0047aaf0 — Stage 3's boat). */
@@ -145,8 +154,16 @@ export class Actor implements GameObject {
         if (TALK[this.skel] !== undefined) ids.push(TALK[this.skel]! + off);
         if (BLINK[this.skel] !== undefined) ids.push(BLINK[this.skel]! + off);
       }
+      // … and what its ops bring: the flash of a hit, the splashes, Stage 6’s cloth piece with its key shapes
+      const has = (op: number, sub?: number) => Array.from({ length: (this.cmds?.byteLength ?? 0) >> 3 }, (_, k) => k * 8).some((o) => this.sh(o) === op && (sub === undefined || this.sh(o + 2) === sub));
+      if (has(0x10)) for (let k = 0; k <= 0x18; k++) ids.push(0x3a + k);
+      if (has(0x11, 0)) ids.push(...effectModels([0x61]));
+      if (has(0x11, 3)) ids.push(...effectModels([0x41]));
+      if (has(0x11, 5)) ids.push(0x1ce);
+      if (has(0x11, 7)) for (let m = 0x1ce; m <= 0x1f4; m++) ids.push(m);
       w.prefetchModels?.(ids);
     }
+    if (this.special !== undefined && !w.sceneSkipped) return this.runSpecial(w);
     if ((w.sceneSkipped && !firstFrame) || (this.flags & 0x2000000 ? w.flags[this.cue[0]] === 1 : w.camPath === this.cue[0] && this.cue[1] <= w.camTime)) {
       this.dead = true;
       this.items = [];
@@ -269,9 +286,36 @@ export class Actor implements GameObject {
         this.idle = true;
         return;
       }
-      if (op === 0xd || op === 0xc || op === 0x10 || op === 0x11) {
-        // sound / head look / hit effects / special tasks: none of these happen in Stage 1's scripts
+      if (op === 0xd) {
+        w.sound?.(((y & 0xffff) << 16 | (x & 0xffff)) >>> 0);
         next();
+        continue;
+      }
+      if (op === 0x10) {
+        // hit: the flash at joint x (FUN_00411bc0, 0.75) and its model for damage y (@004e7898[skeleton])
+        this.flashes.push({ part: x, frame: 0 });
+        const hurt = this.pe.u16(this.pe.u32(0x004e7898 + this.skel * 4) + (x * 6 + y) * 2);
+        if (hurt > 2) this.rig.modelOverride.set(x, hurt);
+        next();
+        continue;
+      }
+      if (op === 0x11) {
+        next();
+        if (sub === 3) {
+          // the water where it falls in
+          const pos: Vec3 = w.block === 9 ? [f32(-189.3), f32(-24.9), -1505] : [-1264, f32(-24.9), -1353];
+          w.addObject?.(new GroundEffect(w, { pos, kind: 0x41, facing: 2 }));
+          continue;
+        }
+        // its task from the next frame on; this frame goes on as usual
+        if (sub === 0 || sub === 1 || (sub >= 5 && sub <= 7)) {
+          this.special = sub;
+          break;
+        }
+        continue; // (2: an effect, 4: a fall — in no record)
+      }
+      if (op === 0xc) {
+        next(); // head look: in no record
         continue;
       }
       if (op === 0x12) {
@@ -320,6 +364,50 @@ export class Actor implements GameObject {
     this.last = [p[0], p[1], p[2]];
   }
 
+  /**
+   * Op 0x11's tasks, which take the place of the commands (the camera cue no longer ends them; a skipped scene does
+   * here): 0 `FUN_0047a410` falls into the water (effect 0x61 at y −25), 1 `FUN_0047a4c0` is thrown off, 5 – 7
+   * `FUN_0047a610` / `a940` / `a980` stay to a camera time — 5 and 7 (Stage 6) with model 0x1ce (a small cloth piece, 2 × 3), which in 7
+   * goes through 0x1cf … 0x1f4, 25 frames from one to the next (`FUN_0047a6f0`).
+   */
+  private runSpecial(w: World) {
+    const p = this.place.pos, t = w.camTime;
+    if (this.special === 0) {
+      this.vy = f32(this.vy - 0.02);
+      p[1] = f32(this.vy + p[1]);
+      if (this.rig.frame === w.motions.frames(this.rig.motion) - 1) this.frozen = true;
+      if (p[1] <= f32(-27.9998)) {
+        w.addObject?.(new GroundEffect(w, { pos: [p[0], f32(-24.9998), p[2]], kind: 0x61, facing: 1 }));
+        this.dead = true;
+      }
+    } else if (this.special === 1) {
+      if (this.thrown === undefined) [this.thrown, this.vy] = [f32(p[0] - 231.5), 20];
+      this.ay = f32(this.ay - f32(0.027222222));
+      this.vy = f32(this.ay + this.vy);
+      p[1] = f32(this.vy + p[1]);
+      p[0] = f32(this.thrown + p[0]);
+      if (p[1] < 0) this.dead = true;
+    } else if (t > (this.special === 5 ? 0x24e : this.special === 6 ? 800 : 900)) this.dead = true;
+    if (this.dead) {
+      this.items = [];
+      return;
+    }
+    let cloth: DrawItem | undefined;
+    if (this.special === 5) {
+      // (the exe morphs model 0x1aed here, but draws 0x1ce as it is)
+      cloth = { model: 0x1ce, world: rotateYLocal(translateLocal(identity(), 1615, f32(2790.3), f32(-9774.9)), 0x4000) };
+    } else if (this.special === 7) {
+      const k = t > 0x231 ? t + 9 : t, n = Math.trunc(k / 0x19) + 0x1ce;
+      const [from, to] = n >= 0x1f5 ? [0x1f4, 0x1f4] : n === 0x1ce ? [0x1cf, 0x1cf] : [n, n + 1];
+      cloth = { model: 0x1ce, world: rotateYLocal(translateLocal(identity(), f32(1606.1), f32(2790.3), f32(-9772.9)), 0x4000), morph: { from, to, t: f32((k % 0x19) * f32(0.04)) } };
+      if (t === 0x2a2) p[0] = f32(1620.1);
+      if (t === 0x352) [this.head, this.talk] = [2, 0];
+      if (t === 0x35f) [this.head, this.talk] = [0, 0];
+    }
+    this.draw0(w);
+    if (cloth && !w.titleUp) this.items.push(cloth);
+  }
+
   /** FUN_0047aaf0 with the node hook LAB_0047ad60. */
   private draw0(w: World) {
     if (w.titleUp) {
@@ -352,6 +440,7 @@ export class Actor implements GameObject {
       this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
     }
     this.shots(joints);
+    this.flashes = impactFlashes(this.flashes, joints, w, this.items);
     this.extras(w);
     if (!this.frozen) this.rig.counter++;
   }

@@ -35,3 +35,24 @@ export function rippledModel(m: PolModel, r: Ripple): PolModel {
   };
   return patchedModel(m, ripplePatch(r, rest));
 }
+
+/** A model in a shape between two others built alike (DrawItem.morph, FUN_0047a6f0); its own texture coordinates stay. */
+export function morphedModel(m: PolModel, from: PolModel, to: PolModel, t: number): PolModel {
+  return {
+    ...m,
+    meshes: m.meshes.map((me, i) => {
+      const a = from.meshes[i], b = to.meshes[i];
+      if (!a || !b) return me;
+      return {
+        ...a,
+        prims: me.prims.map((pr, j) => {
+          const va = a.prims[j]?.vertices, vb = b.prims[j]?.vertices;
+          if (!va || !vb || va.length !== pr.vertices.length || vb.length !== va.length) return pr;
+          const v = new Float32Array(pr.vertices);
+          for (let k = 0; k < v.length; k += 8) for (let c = 0; c < 6; c++) v[k + c] = va[k + c]! * (1 - t) + vb[k + c]! * t;
+          return { ...pr, vertices: v };
+        }),
+      };
+    }),
+  };
+}
