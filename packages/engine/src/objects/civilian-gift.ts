@@ -11,7 +11,6 @@
  *   `FUN_00483380` (the others): a collection count (save data DAT_00a3bae0[kind] — no save data here) and a caption
  *     (`FUN_00467470(@00512a36[kind])` → task `FUN_00467360`, see GiftCaption).
  * One player (DAT_00a3b840 = 1): the item goes to that player — no rand call.
- * Not ported: the sounds, the second model of kinds 7–10 / 0xe–0x12 (drawn upright in view space).
  */
 import { pickVictim } from '../core/two-players.ts';
 import { identity, invert, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';

@@ -19,7 +19,6 @@
  * Its legs (FUN_00467d30): the body follows the ground under the foot that carries it, 0.3 a frame at most; a foot that
  * carries weight (the motion entry's modes) or would sink stands on the ground — the hip and the knee bend to it (two
  * bones, FUN_00468dc0) half of the way a frame. The feet's weight goes to the boards (World.footWeights).
- * Not ported: sounds of the scenes, score.
  */
 import { livesWeightedVictim, playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformDir, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';

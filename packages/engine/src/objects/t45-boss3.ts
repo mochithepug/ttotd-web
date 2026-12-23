@@ -36,7 +36,7 @@
  *     to the motion's end; in the flinch they fade by (8 − t) / 8 a frame (t + 1 a frame while blending).
  * The fight's end gives +700 points (FUN_00484c40). Mode 2 (Stage 6's rematch, block 2): no opening
  * — the fight starts at flag 0 —, hp 150 less 21 a right answer, the heads staying 0xf0 frames after the fight's end.
- * Not ported: the shot queue, the question line's fit (FUN_004b0ff0).
+ * The question line's fit (FUN_004b0ff0) has no effect: FUN_004b1030 sets the size back to 1 after it.
  */
 import { anyInFight, pickVictim, playerCount, setTypingFlags, typingFlagsOf, victimPlaying } from '../core/two-players.ts';
 import { identity, invert, mul, rotateYLocal, scaleLocal, transformPoint, translateLocal, type PeImage, type SpawnRecord } from '@ttotd/formats';

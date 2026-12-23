@@ -17,10 +17,11 @@ import {
   type ObjectPathSample,
 } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
+import { playerCount } from '../core/two-players.ts';
 
 type CarInputs = Pick<World, 'camPath' | 'camTime' | 'path' | 'pathLength'> & {
-  /** DAT_00a3b840 == 2: the right door opens as well (meaning of the flag not traced yet). */
-  bothDoors?: boolean;
+  /** DAT_00a3b840: with two players playing (2) the right door opens as well. */
+  players?: World['players'];
 };
 
 const RAD = (2 * Math.PI) / 65536;
@@ -79,7 +80,7 @@ export class OpeningCar implements GameObject {
       const t = camTime < 0 || camTime > 0x31 ? 150 : camTime + 100;
       const d = w.path(0x121, t);
       if (d) this.door = d.angles[1] - 0x4000;
-      if (w.bothDoors) this.bothDoors = true;
+      if (w.players && playerCount(w as World) === 2) this.bothDoors = true;
     }
     if (this.moving) this.wheel += 0x2000;
   }

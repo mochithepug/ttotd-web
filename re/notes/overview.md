@@ -1756,3 +1756,14 @@ its distance)`; 0x400 toggled to hide the box).
 - Game over (state 6, FUN_00483b90 → FUN_00483c30): 0x78 frames, then FUN_00484430(9) (the title); FUN_004876a0's
   sprite 0x4ab (×(0.6, 0.7) at @005b99e0[p], 170) only while another player is still in play (DAT_00a3b840 ≠ 0) —
   with one player nothing is drawn.
+
+## Zombie set-up, chrome, bare words (December 2026)
+
+- Zombie record parameters (`FUN_00441d80`): 2 = a thrower that stays where it is, 4 = turns on the boat, 8 = placed on the
+  boat; skeleton 2 / 3 carry a weapon hum (stopped at death), skeleton 0x12 fades in from unseen.
+- Chrome: models flagged by id in the exe's table (0xce…0x124, 0x75c…0x817, 0x1fbe…0x1fcd) take texture coordinates from the
+  view-space normal, ((1 − n.x) / 2, (1 + n.y) / 2), on primitives with flag 0x100 (`FUN_004c2e90`).
+- Word flag 0x2000000 (only the staff roll's words, `FUN_0041f750`): letters without frame or brackets (`FUN_004b1100`).
+- Original mode's select (`FUN_00494370`): Up held + Enter opens the front chapter's pieces (`FUN_004a0a20`).
+- Placed barrel stacks 4 / 5 / 7 (`FUN_00455ca0`): flags 0x65, 0x28 and 0x77 of the script decide when they go.
+- Type 0x22 kind 3 (`FUN_004b4840`): the winged demon beside the first boss in the opening's second part.

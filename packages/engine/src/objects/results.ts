@@ -24,7 +24,6 @@
  *   (i − 4) − 10, step = 400 / K; the best mark 0x2f / 0x2d and the mean mark 0xb0 / 0xb2), sprite 0xdb5 at (61, 240)
  *   and the bar (sprite 0xdb6) up to 56 + total / (K · 1000) · 400; the portrait (sprite 0 for player 1) at (155,
  *   115) × 0.25.
- * Sounds not played.
  */
 import { highScorePlace, insertHighScore, NAME_LENGTH, NameEntry, type NameEntryView } from './name-entry.ts';
 import { readLayout, type ScreenLayout, type PeImage } from '@ttotd/formats';

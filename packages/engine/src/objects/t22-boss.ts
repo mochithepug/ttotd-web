@@ -15,7 +15,6 @@
  * camera-relative paths 0x162 / 0x163 (speed @005eb3dc[rank]) — only then can it be typed — and strikes (7) at the
  * path's time @00598a90; a "3, 2, 1" before each run. Death: it falls (motion 1091), the camera circles it, and after
  * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
- * Not ported: some voices, the time display, score.
  */
 import { hitPlayersIn } from '../core/two-players.ts';
 import { identity, rotateYLocal, transformDir, transformPoint, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';

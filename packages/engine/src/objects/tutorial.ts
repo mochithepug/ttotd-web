@@ -25,7 +25,7 @@
  *   the typing HUD FUN_004aefb0 — the boxes from frame 61 (FUN_004aec20), PERFECT (FUN_004ad520), the gauge
  *     (FUN_004adb50). Words: FUN_004b1510(−1, 100) — group 0, level 1.
  * No letterbox: screen 9's tasks never spawn FUN_0047f470.
- * Not ported: player 2's target on the second zombie (FUN_00496840(1, slot) from T2 + 120 to T6 + 120).
+ * At T2 + 120 the second zombie's script calls FUN_00496840(1, its slot) — player `slot`'s target becomes slot 1.
  */
 import { identity, invert, mul, scaleLocal, transformPoint, translateLocal, type CharacterType, type Mat4, type PeImage, type SkinPiece } from '@ttotd/formats';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -224,7 +224,10 @@ export class TutorialScene {
       this.flash = 0x30;
       this.lives = 2;
     }
-    if (this.c === T[2]! + 0x78) z.rig.blendTo(0x33b, 0, 10);
+    if (this.c === T[2]! + 0x78) {
+      z.rig.blendTo(0x33b, 0, 10);
+      this.world.targets[z.boxSlot!] = 1; // FUN_00496840(1, slot): it is in slot 1, so player 2 aims at it
+    }
     if (this.c === T[6]! + 0x78) {
       this.aim();
       z.rig.blendTo(0x40a, 0, 5);

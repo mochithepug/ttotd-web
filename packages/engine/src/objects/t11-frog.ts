@@ -15,7 +15,7 @@
  * free, else croak (7); otherwise after 0 / 4 / 7 a hop (1), after a hop a croak (1 in 6), a turn (2 in 6) or another
  * hop — a wander hop within 53 becomes a turn to the player (5), within 76 an approach hop (2).
  * The floor is the default floor (`FUN_00428320` = DAT_00a3b80c); gravity −0.0272 while above it.
- * Not ported: sounds, the score (+80), effects. The typed frog counts a hit (DAT_00a143e6, Drill mode's score).
+ * The typed frog counts a hit (DAT_00a143e6, Drill mode's score).
  */
 import { playerCount, playersIn } from '../core/two-players.ts';
 import { BloodPool } from './blood-pool.ts';

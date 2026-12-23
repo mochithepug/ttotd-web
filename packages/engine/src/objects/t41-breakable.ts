@@ -14,7 +14,7 @@
  * Draw: translate(pos), rotY(yaw); intact fixed model (+0.8 up unless 0x1a9c) or the prop skeleton; the round
  * shadow 0x110d (sub-types 0, 3, 6, 7, 10, 11: scale 10) / 0x110e (4, 5: scale 8) at the default floor + 0.2.
  * The word box anchor: the view position of (x, y + height, z) while intact.
- * The break also bursts (FUN_00459600, effects.ts HitBurst). Not ported: the shake (+0x2c8, never set for
+ * The break also bursts (FUN_00459600, effects.ts HitBurst). Left out: the shake (+0x2c8, never set for
  * these), statistics, game modes other than 0.
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, transformPoint, poseProp, type PeImage, type SpawnRecord } from '@ttotd/formats';

@@ -68,7 +68,7 @@ export function createObject(rec: SpawnRecord, w: World, parent?: GameObject): G
       return rec.pos && w.skeletons[skel] ? new Frog(rec, w) : undefined;
     }
     case 0x22:
-      return rec.kind === 0 ? new Daemon(rec, w) : rec.kind === 1 || rec.kind === 2 ? new BossDaemon(rec, w) : undefined;
+      return rec.kind === 0 || rec.kind === 3 ? new Daemon(rec, w) : rec.kind === 1 || rec.kind === 2 ? new BossDaemon(rec, w) : undefined;
     case 0x23:
       if (!w.skeletons[0x44]) return undefined;
       // FUN_00489e30: kind 0 the Stage 1 boss's body, 1 Stage 5's (its own intro), 2 Drill mode's Typing Speed 2

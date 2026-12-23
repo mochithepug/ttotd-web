@@ -4,7 +4,8 @@
  * joint 1. Behaviours @005eb3b4: 0 `FUN_004b4510` (rooftop, fly-over), 1 `FUN_004b4680` (car scene).
  * Drawn by `FUN_004b6d70` with the per-node hook `FUN_004b6f80` (talking mouth, eyes).
  * Sounds: 0x4317a9 at camera time 70 and 0x4517a9 at 170 on the rooftop, 0x4317a9 on path 0x32 at 180.
- * Not ported: kinds 1–3.
+ * Kinds 1 / 2: the bosses' (objects/t22-boss.ts). Kind 3 (`FUN_004b4840`, the opening film): stands at the record's place in
+ * its motion, the wings going, until its camera cue.
  */
 import { translateLocal, rotateXLocal, rotateZLocal, type SpawnRecord } from '@ttotd/formats';
 import { anglesFromMatrix } from '../core/angles.ts';
@@ -42,7 +43,12 @@ export class Daemon implements GameObject {
   protected items: DrawItem[] = [];
   dead?: boolean;
 
+  /** Kind 3: only its motion. */
+  private readonly still: boolean;
+
   constructor(rec: SpawnRecord, w: World) {
+    this.still = rec.kind === 3;
+    if (this.still && rec.pos) [this.place.pos, this.place.angles, this.awake] = [[...rec.pos], [...(rec.angles ?? [0, 0, 0])], true];
     const tail = rec.tail;
     const skel = 0x45;
     this.body = new CharacterRig(w.skeletons[skel]!, skel, i16(tail, 2), w.motions, w.skins[skel]);
@@ -62,6 +68,14 @@ export class Daemon implements GameObject {
 
   update(w: World) {
     this.items = [];
+    if (this.still) {
+      if (w.camPath === this.endPath && this.endTime <= w.camTime) this.dead = true;
+      else {
+        this.drawBoth(w);
+        this.body.counter++;
+      }
+      return;
+    }
     if (this.behaviour === 0) this.rooftop(w);
     else this.carScene(w);
   }
