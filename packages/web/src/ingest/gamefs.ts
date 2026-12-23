@@ -58,24 +58,28 @@ const IGNORED = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
 const ignored = (name: string) => IGNORED.has(name.toLowerCase()) || name.startsWith('._');
 
 /** From a File System Access API directory handle (Chromium). */
-export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle): Promise<GameFS> {
+/**
+ * `withSizes` fetches every file's size (one `getFile()` each) for the tools pages' display. Play never needs it, and on
+ * Android's Storage Access Framework a `getFile()` per file is thousands of slow IPC calls that hang on "Scanning…", so
+ * play passes false: the walk only lists handles, and reads happen on demand.
+ */
+export async function fsFromDirectoryHandle(root: FileSystemDirectoryHandle, withSizes = true): Promise<GameFS> {
   const entries: { path: string; size: number; open: () => Promise<File> }[] = [];
   async function walk(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
     const subdirs: Promise<void>[] = [];
-    const files: Promise<void>[] = [];
     for await (const h of dir.values()) {
       if (ignored(h.name)) continue;
       const path = prefix + h.name;
-      if (h.kind === 'directory') {
-        subdirs.push(walk(h as FileSystemDirectoryHandle, path + '/'));
-      } else {
+      if (h.kind === 'directory') subdirs.push(walk(h as FileSystemDirectoryHandle, path + '/'));
+      else {
         const fh = h as FileSystemFileHandle;
-        files.push(fh.getFile().then((f) => void entries.push({ path, size: f.size, open: () => fh.getFile() })));
+        entries.push({ path, size: 0, open: () => fh.getFile() });
       }
     }
-    await Promise.all([...files, ...subdirs]);
+    await Promise.all(subdirs);
   }
   await walk(root, '');
+  if (withSizes) for (let i = 0; i < entries.length; i += 16) await Promise.all(entries.slice(i, i + 16).map(async (e) => void (e.size = (await e.open()).size))); // batched, so SAF isn't flooded
   return new BaseFS(root.name, entries);
 }
 

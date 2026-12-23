@@ -161,7 +161,7 @@ if (playMode) {
     if (!canPickDirectory()) return;
     const h = await loadHandle().catch(() => undefined);
     if (!h) return;
-    if (await hasReadPermission(h).catch(() => false)) return play(await fsFromDirectoryHandle(h));
+    if (await hasReadPermission(h).catch(() => false)) return play(await fsFromDirectoryHandle(h, false));
     const b = $<HTMLButtonElement>('play-reopen');
     b.textContent = `Reopen “${h.name}”`;
     b.hidden = false;
@@ -173,7 +173,7 @@ if (playMode) {
             $('play-busy').textContent = 'Permission not granted. Click Reopen again and choose Allow, or open the folder.';
             return;
           }
-          await play(await fsFromDirectoryHandle(h));
+          await play(await fsFromDirectoryHandle(h, false));
         })
         .catch(showError);
     };
@@ -183,7 +183,7 @@ if (playMode) {
     try {
       const h = await pickDirectory();
       $('play-busy').textContent = `Scanning ${h.name}…`;
-      const fs = await fsFromDirectoryHandle(h);
+      const fs = await fsFromDirectoryHandle(h, false); // play: skip per-file size scan (slow on Android SAF)
       await saveHandle(h);
       await play(fs);
     } catch (e) {
