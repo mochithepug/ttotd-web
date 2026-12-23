@@ -1238,6 +1238,7 @@ export class Zombie implements GameObject, WordOwner {
     else if (this.behaviour === 0x2e) this.onRide(w);
     else if (this.behaviour === 0x30) this.jumpFromRide(w);
     else if (this.behaviour === 30) this.jumpOff(w);
+    else if (this.behaviour === 24) this.riseAndAttack(w);
   }
 
   /** The record's next behaviour (byte +3). */
@@ -1637,7 +1638,58 @@ export class Zombie implements GameObject, WordOwner {
       this.state = 0;
     }
   }
-  /** Behaviour 32's clock (+0x1334) and frames since the boat burst (+0x1338). */
+
+  /**
+   * Behaviour 24 (FUN_00446e80; Stage 3 blocks 0 and 7): out of the water beside the boat. It moves to (f +4, +8, +0xc)
+   * in i16 +0x10 frames playing motion i32 +0x14, stays at that point, and i16 +0x12 frames of the fight later attacks
+   * player i8 +0x1e (−1 either; the other if that one is not playing or their slot is taken, else it tries again):
+   * motion i32 +0x18, the hit (7) at its frame u16 +0x1c. Then the first motion again and twice the wait.
+   */
+  private riseAndAttack(w: World) {
+    const r = this.rig, p = this.place.pos;
+    if (this.state === 0) {
+      r.play(this.i32(0x14));
+      this.flags = (this.flags | 0x2000) >>> 0;
+      this.flags2 = (this.flags2 | 0x100000) >>> 0;
+      this.clock = this.i16(0x10);
+      this.vel = [(this.f(4) - p[0]) / this.clock, (this.f(8) - p[1]) / this.clock, (this.f(0xc) - p[2]) / this.clock];
+      this.state = 1;
+    }
+    if (this.state === 1 && --this.clock <= 0) {
+      this.risePoint = [p[0], p[1], p[2]];
+      this.vel = [0, 0, 0]; // FUN_0043cf20
+      this.clock = this.i16(0x12);
+      this.state = 2;
+    }
+    if (this.state === 2 && w.inFight) this.state = 3;
+    if (this.state === 3 && --this.clock <= 0 && w.inFight) {
+      let v = ((this.tail?.[0x1e] ?? 0) << 24) >> 24;
+      if (v === -1) v = w.rand() & 1;
+      const free = (n: number) => victimPlaying(w, n) && !w.attackSlots[n];
+      this.victim = free(v) ? v : free(1 - v) ? 1 - v : -1;
+      if (this.victim !== -1) {
+        w.attackSlots[this.victim] = 1;
+        this.aim(w);
+        this.flags = (this.flags & ~0x4000) >>> 0;
+        r.blendTo(this.i32(0x18), 0, 5);
+        this.state = 4;
+      }
+    }
+    if (this.state === 4 && r.frame === (this.i16(0x1c) & 0xffff)) {
+      w.hitPlayer(this.victim, 1, 7);
+      this.state = 5;
+    }
+    if (this.state === 5 && r.frame >= w.motions.frames(r.motion) - 1) {
+      this.releaseAttack(w);
+      this.clock = this.i16(0x12) << 1;
+      r.blendTo(this.i32(0x14), w.rand() % 10, 5);
+      this.state = 2;
+    }
+    if (this.state > 1 && this.risePoint) [p[0], p[1], p[2]] = this.risePoint;
+  }
+  /** Behaviour 24: the point it holds (+0x13c4). */
+  private risePoint?: [number, number, number];
+  /** Behaviour 24's and 32's clock (+0x1334) and frames since the boat burst (+0x1338). */
   private clock = 0;
   private boatGone = 0;
 
