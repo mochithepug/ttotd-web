@@ -14,7 +14,7 @@
  * DAT_0087b5e0 + p · 0x150, set from the word's start when the player takes the box); player 2 is served first; the
  * first to finish the word completes the box and both lose it as a target. With both in play the box shows both
  * players' lines (FUN_004b0c90, DAT_00839cb4); brackets red for player 1, blue for player 2 alone.
- * Not ported yet: the flag 0x200 draw (FUN_004b1100, for owners with word flag 0x2000000 — none of the ported ones).
+ * An owner with word flag 0x2000000 (box flag 0x200: the staff roll's words) gets the letters only (FUN_004b1100).
  */
 import { addKeyTime, addRankTotals, statsOf, wordDifficulty, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';
@@ -428,9 +428,10 @@ export class WordBox {
     if (!this.shown || this.word === undefined) return [];
     const items: DrawItem[] = [];
     const p = { x: this.pos[0], y: this.pos[1], z: this.pos[2], s: this.size };
-    this.frame(p, items, toWorld);
+    const bare = (this.owner.wordFlags & 0x2000000) !== 0; // FUN_004b1100: no frame, no brackets
+    if (!bare) this.frame(p, items, toWorld);
     p.z = f32(p.z + 0.01);
-    if (this.shownTarget(0) || this.shownTarget(1)) this.brackets(p, items, toWorld);
+    if (!bare && (this.shownTarget(0) || this.shownTarget(1))) this.brackets(p, items, toWorld);
     const { centre } = lineMetrics(this.pe, this.word);
     const n = [...this.word].length;
     const x0 = p.x, y0 = p.y, s = p.s;
@@ -677,12 +678,13 @@ export class WordBoxes {
     this.hud.update(w);
     this.slots.takeKey(w);
     // FUN_004b2a30: key ')' — Esc (scan code 1 → @008479f0) — with a target cancels it: the player's buffer is
-    // emptied and the word starts again (FUN_00401310 / FUN_00401ce0; sound 0x3e16a9, FUN_00484d50 not ported).
+    // emptied and the word starts again (FUN_00401310 / FUN_00401ce0) with sound 0x3e16a9.
     for (const p of [1, 0] as const) {
       if (keyOf(w, p) === CANCEL_KEY && !(typingFlagsOf(w, p) & ~0x102) && (!w.hud || w.hud.wordsOn)) {
         const t = this.boxes.find((b) => b.slot === w.targets[p]);
         if (t) t.typedBy[p] = 0;
         w.targets[p] = -1;
+        w.sound?.(0x3e16a9);
         setKeyOf(w, p, undefined);
       }
       // FUN_004b2a30: a targeted scenery box (flags 0x408000) loses the target once op 0x66 turned boxes off
@@ -691,6 +693,7 @@ export class WordBoxes {
         if (t && t.owner.wordFlags & 0x408000) {
           t.typedBy[p] = 0;
           w.targets[p] = -1;
+          w.sound?.(0x3e16a9);
         }
       }
     }

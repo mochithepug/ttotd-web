@@ -364,7 +364,10 @@ class DrumPiece implements GameObject {
  * |spin| > 0x20); 3 broken. Typed / shot (flag 8): a bottom barrel plays the prop break (type 0, motion 0x200) for
  * 0x48 frames (`FUN_00458620`), any other bursts into 15 pieces (`FUN_00458290` → `FUN_004584d0`, 0x48 frames,
  * bouncing on the floor + 1 at ×−0.8) and is gone. Shadow 0x110d ×10 under bottom / moving barrels.
- * Not ported: the burst effect FUN_00458980, sounds, the shake (+0x2c8), other stacks' specials (4, 7).
+ * Stack 7 stands 14.9 below y 0 instead, its barrel 5 falling one way too (yaw 0x8000). Stack 4 is not shot: it goes
+ * all at once with flag 0x65 (its falls would be at yaw 0x3000 / 0x5000 / 0x4000, no spin). In Stage 2 block 17 the
+ * shot counts only once flag 0x28 is set, and flag 0x77 removes any stack. (The shake +0x2c8 and the hover over another
+ * barrel read fields nothing sets for a barrel.)
  */
 export class StackedBarrel implements GameObject, WordOwner {
   dead?: boolean;
@@ -385,7 +388,9 @@ export class StackedBarrel implements GameObject, WordOwner {
   private pivot: Vec3 = [0, 0, 0];
   private contact = 0;
   private breakFrame = -1;
-  private readonly fixed: boolean;
+  /** Flag 0x1000000: the yaw (+0x206) it falls at; undefined: its own. */
+  private readonly fallYaw?: number;
+  private readonly stack: number;
   private readonly supports: number[];
   private readonly life: LifeTime;
   private readonly hull: Vec3[];
@@ -408,9 +413,11 @@ export class StackedBarrel implements GameObject, WordOwner {
     if (words !== 0 && item !== 0) this.wordFlags = words;
     const r = w.rand() & 0xffff;
     this.yaw = (r << 16) >> 16;
-    this.fixed = stack === 0 && index === 3;
-    if (this.fixed) {
-      this.yaw = 0;
+    this.stack = stack;
+    if (stack === 7) this.pos[1] = f32(f32(this.level * f32(7.5402960777282715)) - 14.9);
+    if (stack === 4) this.fallYaw = [this.yaw, this.yaw, 0x3000, 0x5000, 0x4000][index] ?? this.yaw;
+    if ((stack === 0 && index === 3) || (stack === 7 && index === 5)) {
+      this.fallYaw = stack === 0 ? 0 : -0x8000;
       this.spin = -0x80 - (w.rand() % 0x81);
     }
     this.group = group;
@@ -421,8 +428,19 @@ export class StackedBarrel implements GameObject, WordOwner {
   update(w: World) {
     if (this.breakFrame >= 0) return this.breaking(w);
     this.slots[this.index] = this.state === 3 ? undefined : this;
-    if (outlived(w, this.life)) return this.remove();
-    if (this.flags & 8 && this.state !== 3) {
+    if (outlived(w, this.life) || (w.stage === 2 && w.flags[0x77])) return this.remove();
+    const held = this.stack === 4 || (w.stage === 2 && w.block === 0x11 && !w.flags[0x28]);
+    if (this.stack === 4 && this.state === 0 && w.flags[0x65] === 1) {
+      this.state = 3;
+      if (this.level === 0) this.breakFrame = 0;
+      else {
+        w.addObject?.(new BarrelDebris(w, this.pe, this.lastWorld ?? identity()));
+        this.remove();
+        return;
+      }
+      return this.breaking(w);
+    }
+    if (this.flags & 8 && this.state !== 3 && !held) {
       this.slots[this.index] = undefined;
       this.state = 3;
       w.sound?.(0x1a16a9); // FUN_00457860: a barrel shot
@@ -493,10 +511,10 @@ export class StackedBarrel implements GameObject, WordOwner {
     this.state = 1;
     this.vel[1] = 0;
     this.pos[1] = f32(this.pos[1] + f32(3.770148));
-    if (!this.fixed) {
+    if (this.fallYaw === undefined) {
       const s = w.rand() & 1;
       this.spin = (1 - 2 * s) * ((w.rand() % 0x81) + 0x80);
-    } else this.yaw = 0;
+    } else this.yaw = this.fallYaw;
     const speed = () => f32(f32((w.rand() % 0xb) * f32(0.01)) + f32(0.1));
     const RAD = (2 * Math.PI) / 65536;
     if (this.spin < 1) {

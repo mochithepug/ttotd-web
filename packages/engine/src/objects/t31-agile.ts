@@ -606,7 +606,7 @@ export class AgileZombie implements GameObject, WordOwner {
     this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
     // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface
     if (this.behaviour === 7 || this.behaviour === 8) this.followSurface(w);
-    if (!(this.flags & 0x4000)) {
+    if (!(this.flags & 0x4000) && !this.waiting(w)) {
       this.rig.counter++;
       this.rig.counter1++; // FUN_00438ca0: both channels
     }
@@ -1584,6 +1584,11 @@ export class AgileZombie implements GameObject, WordOwner {
    * alpha +0x1390 (0x2386 a slow pulse of its own; skeleton 0x18's when dead too); skeleton 0x18's empty hands with new
    * blades growing: + 0x23c1, longer by 0.025 for each.
    */
+  /** FUN_00438ca0: Drill mode before GO (flag 0xf1) and once it is over (0xf2), but not block 0xd: the pose held. */
+  private waiting(w: World): boolean {
+    return !!w.drill && w.block !== 0xd && (w.flags[0xf1] !== 1 || !!w.flags[0xf2]);
+  }
+
   private drawNodes(w: World, big?: { joint: number; s: [number, number, number] }): DrawItem[] {
     const out: DrawItem[] = [];
     const joints = this.rig.joints;
@@ -1592,6 +1597,11 @@ export class AgileZombie implements GameObject, WordOwner {
       const pj = joints[j];
       let model = this.rig.model(j);
       if (!pj || model <= 0) continue;
+      if (this.waiting(w)) {
+        // FUN_00439060: the joint's model only
+        out.push(this.skeleton === 0x18 && this.alpha !== 1 ? { model, world: pj.matrix, alpha: this.alpha } : { model, world: pj.matrix });
+        continue;
+      }
       let M = big && j === big.joint ? scaleLocal(pj.matrix, ...big.s) : pj.matrix;
       if (j === 2 && turn) M = turnHead(this.head, w, this.place.angles[1], pj.matrix, M);
       if (!(this.flags & 0x4000000) && (model === 0x23dd || model === 0x2410)) model += 1 + ((w.animFrame ?? 0) % 0x32);

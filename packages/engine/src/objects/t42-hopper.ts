@@ -258,7 +258,7 @@ class Hopper implements GameObject, WordOwner {
     const model = this.state === 2 ? 0x88d + Math.min(this.c, 0x18) : 0x88b;
     this.items = [
       { model, world: at(p[0], p[1] + 1, p[2]) },
-      { model: 0x88c, world: at(p[0], this.floor + 2, p[2], [1, 0.1, 1]), alpha: 0.5 },
+      { model: 0x88c, world: at(p[0], this.floor + 2, p[2], [1, 0.1, 1]), alpha: 0.5, ...(w.block === 0x1a ? { lightSet: 1 as const } : {}) }, // FUN_0041dff0
     ];
     const a: Vec3 = [p[0], f32(p[1] + 1.25), p[2]];
     this.worldAnchor = a;
