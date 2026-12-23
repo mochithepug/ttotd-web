@@ -239,11 +239,16 @@ export class BossSelect implements GameObject {
   }
 }
 
+/** One of the boss clock's sprites (scale 1 × `sy`, centred: anchor 10) on the 2D layer, in front of the bars — see BossClock.update. */
+function clockSprite(w: World, id: number, x: number, y: number, sy: number) {
+  (w.sprites2d ??= []).push({ id, x, y, sx: 1, sy, alpha: 1, anchor: 10 });
+}
+
 /**
  * Type 0x60 in Boss mode (`FUN_00423250`): the rank from the level ({0, 4, 7, 10, 12}); the stage's picture (@004dece4
  * [stage] + 5r + c, z 2) until the stage's flag @004decf0[stage]; then the clock — from the boss's start (DAT_00a3e7aa)
  * it runs (a run in a row goes on from the time so far), shown as minutes / seconds / hundredths at the bottom (sprites
- * 0xe72 + d, 0x6ad / 0x6b5 between, scale 0.8); stopped, it blinks for 120 frames.
+ * 0xe72 + d, 0x6ad / 0x6b5 between, z 0.8); stopped, it blinks for 120 frames.
  */
 export class BossClock implements GameObject {
   dead?: boolean;
@@ -292,17 +297,22 @@ export class BossClock implements GameObject {
         if (this.t++ > 0x78) this.state = 6;
         break;
     }
-    // The clock shows only from the boss's start (state 4, clockOn), not during state 3 — in boss mode state 3 is the
-    // flipping-book intro, with the letterbox fully in, so a clock drawn then just sits hidden behind the bottom bar.
-    if ((this.state > 3 && this.state !== 5) || (this.state === 5 && this.t % 0x1e < 0x14)) {
-      const v = st.time % 0x34bc0, m = Math.trunc(v / 0xe10), sec = Math.trunc((v % 0xe10) / 0x3c), cs = Math.trunc(((v % 0x3c) * 100) / 0x3c);
-      const d = (n: number, x: number) => put(w, 0xe72 + n, x, 420, f32(0.8), 1, 1, 1, 10);
+    // Shown from state 3 (FUN_00423250: state > 2) — in boss mode that is the flipping-book intro, where the clock
+    // stands still at the time it will count from (DAT_00a395c0 is only restarted on entering state 4) — and blinking
+    // once stopped.
+    if ((this.state > 2 && this.state !== 5) || (this.state === 5 && this.t % 0x1e < 0x14)) {
+      const time = this.state === 3 ? (st.chain && st.boss !== 0 ? st.time : 0) : st.time;
+      const v = time % 0x34bc0, m = Math.trunc(v / 0xe10), sec = Math.trunc((v % 0xe10) / 0x3c), cs = Math.trunc(((v % 0x3c) * 100) / 0x3c);
+      // The exe queues these sprites at z 0.8 and draws them after everything, the letterbox bars included (model
+      // 0x96f, FUN_0047f4a0, drawn with the z-buffer off), so the clock sits in front of the bottom bar. Here the bars
+      // are a layer over the 3D canvas, so the clock goes on the 2D layer above them (no z) — in front, as in the exe.
+      const d = (n: number, x: number) => clockSprite(w, 0xe72 + n, x, 420, 1);
       if (m >= 10) d(Math.trunc(m / 10), 220);
       d(m % 10, 248);
-      put(w, 0x6ad, 270, 438, f32(0.8), 1, f32(0.6), 1, 10);
+      clockSprite(w, 0x6ad, 270, 438, f32(0.6));
       d(Math.trunc(sec / 10), 292);
       d(sec % 10, 320);
-      put(w, 0x6b5, 342, 438, f32(0.8), 1, f32(0.6), 1, 10);
+      clockSprite(w, 0x6b5, 342, 438, f32(0.6));
       d(Math.trunc(cs / 10), 364);
       d(cs % 10, 392);
     }
