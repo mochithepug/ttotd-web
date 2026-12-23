@@ -19,7 +19,7 @@
  * lives of the players in play: 0–1 lives 70/20/10, 2 → 50/30/20, 3 → 30/40/30, 4 → 20/30/50, 5 → 10/20/70.
  * The timer (DAT_00a3bac4) counts down when an enemy wait ends with none left (`FUN_004b29d0` → `FUN_0040b2d0`):
  * at 0 the rank goes back to the saved one and flags & 0xe6.
- * Not ported: the HUD message (FUN_0040b0b0 / FUN_0040b270), sounds, statistics (FUN_004581a0), score, the
+ * Not ported: sounds, statistics (FUN_004581a0), score, the
  * item-4 / stage-4 draw variant (FUN_00454860), game modes other than 0 (mode 1's hidden items, sub-type 11).
  */
 import { addLife, addPoints, statsOf } from '../core/stats.ts';

@@ -249,7 +249,7 @@ export interface World {
   /** This frame's zombie queue (FUN_00420720): ranked nearest first at the start of the next frame (FUN_004207c0). */
   queue?: QueueEntry[];
   /**
-   * FUN_00437100: the floor height under (x, y, z) — the collision meshes' hit (event op 0x10, not ported yet), else
+   * FUN_00437100: the floor height under (x, y, z) — the collision meshes' hit (event op 0x10; core/frame.ts floorAt), else
    * the default floor (event op 0x1A).
    */
   floorAt?(x: number, y: number, z: number): number;
@@ -415,7 +415,10 @@ export interface World {
   pushList?: import('./push.ts').PushEntry[];
   /** Shots fired by correct letters this frame (core/shot.ts), resolved after the next frame's objects. */
   shots?: { player: number; x: number; y: number }[];
-  /** DAT_00a3b84c: the screen-shake counter (not ported yet — undefined). */
+  /**
+   * DAT_00a3b84c's shake as objects read it — not set: the frame keeps the shake to itself (FrameStepper.stepShake,
+   * which moves the camera), so this stays undefined and the scenery's wobble with it (t41-scenery) never happens.
+   */
   shake?: number;
   /** Item state (objects/items.ts): DAT_00a3bac0 flags, DAT_00a3bac4 timer, DAT_00a3bac8 saved rank, counters. */
   items?: ItemState;

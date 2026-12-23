@@ -14,7 +14,7 @@
  * DAT_0087b5e0 + p · 0x150, set from the word's start when the player takes the box); player 2 is served first; the
  * first to finish the word completes the box and both lose it as a target. With both in play the box shows both
  * players' lines (FUN_004b0c90, DAT_00839cb4); brackets red for player 1, blue for player 2 alone.
- * Not ported yet: the flag 0x200 draw (FUN_004b1100), the box's finishing animation (FUN_004b3b30).
+ * Not ported yet: the flag 0x200 draw (FUN_004b1100, for owners with word flag 0x2000000 — none of the ported ones).
  */
 import { addKeyTime, addRankTotals, statsOf, wordDifficulty, wordFinishedPoints } from '../core/stats.ts';
 import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4, type PeImage } from '@ttotd/formats';

@@ -2,7 +2,7 @@
  * Game screen (PLAY): runs a stage as the game does, at a fixed 60 Hz.
  * Each frame: the event script, then every live object in spawn order (objects ported in @ttotd/engine;
  * the registry picks the class for a spawn record's type, unported types are skipped), then drawing.
- * Fights last until their enemies are dead (typing kills them; damage to the player is not ported yet).
+ * Fights last until their enemies are dead (typing kills them); the enemies' attacks cost the player lives (core/player.ts).
  */
 import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
@@ -808,7 +808,7 @@ export function setPlayMode(on: boolean) {
   playMode = on;
 }
 
-/** Play mode: the title screen, then (Enter) Stage 1 — the mode select is not ported yet. */
+/** Play mode: the title screen, then (Enter) the mode select. */
 export async function startTitle(fs: GameFS) {
   playMode = true;
   quitGame();
@@ -1594,7 +1594,7 @@ function menuFrame(now: number) {
     m.up = m.down = m.enter = false;
     const mode = m.menu.step(input, (id) => gameSound?.play(id));
     // Arcade (0, the mode the port plays: DAT_00a3e760 = 0) → Stage 1; Tutorial (2) → its menu; Drill (3) → its select;
-    // the others are not ported yet
+    // VS CPU (5) and Password Entry (8) are not ported yet
     if (mode === 0 || mode === 1) {
       // Arcade (0) / Original (1, DAT_00a3e760 = 1: the same run with the puzzle pieces and its own score table)
       void startArcade(m.fs, [], undefined, undefined, mode);
@@ -2014,7 +2014,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     }
   }
   // game over (player state 6): with one player nothing is drawn; FUN_00483c30 waits 0x78 frames, then the title
-  // (here: back to the menu — the title / name entry flow is not ported)
+  // (here: the score entry and the score table below when the run has one, then endGame → the title)
   if (g.scoreShow) {
     if (g.scoreShow.done) endGame();
     return;
@@ -2106,7 +2106,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     return;
   }
   // Arcade: the select's choice — another chapter starts at its block 0 (Stage 1 goes on in the script); Training
-  // (not ported) and Esc go back
+  // starts its stage (TRAINING_STAGE); Esc goes back
   const ar = g.world.arcade;
   if (ar?.result) {
     const r = ar.result;
@@ -2118,7 +2118,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
   }
   // Arcade's stage cleared (FUN_00451a30): the chapters before it not cleared count as cleared before (2), this one
   // just now (1); then FUN_00451ac0: back to the select (Stage 1 block 0, entry 0) while a chapter is left and this
-  // was not chapter 6 (the ending, not ported: the title)
+  // was not chapter 6 (after it: the ending, startEnding below)
   if (g.puzzle) {
     if (!g.puzzle.dead) return;
     g.puzzle = undefined;

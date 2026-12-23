@@ -10,7 +10,7 @@
  * frame) and 4 `FUN_00444ce0` (back off past the near band, free the slot → 2). Others hold still.
  * Behaviours 13 `FUN_00446080` (lie frozen with no word box — flags 0x4100 — until a camera time, get up with 0x411,
  * then 15 or 1), 14 `FUN_00446290` (walk for a number of frames, then 1) and 15 `FUN_00446350` (walk a set
- * distance, then 1). Not ported: 33 `FUN_00448310` (throw a held item: a projectile with its own word box).
+ * distance, then 1). Behaviour 33 `FUN_00448310`: throw a held item — a projectile with its own word box (throwItems).
  * Behaviour 35 (0x23) `FUN_0044a310`: a scripted attack on its civilian (parent, +0x1398) — steps from the record
  * (extra data +4, or +8 when re-entered as the next behaviour, FUN_0044c1c0): {motion, start, repeats, kill frame};
  * on the kill frame the civilian gets the dead flag 0x4000000 (FUN_0044c380: scream); after the last step, or

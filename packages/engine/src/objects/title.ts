@@ -20,7 +20,7 @@
  *     After 860 the logo, "PRESENTED BY" 0x970 centred at (372, 379), SEGA 0xb15 at (320, 454) (flags 0xe: centred,
  *     bottom) and the copyright 0x247 top-left at (183, 426). "PRESS ENTER KEY": see TitleOverlay.prompt.
  *   Enter (DAT_005f2c88): before frame 800 → frame 800 (the logo's fade starts); after → the mode select (screen 4,
- *     FUN_00472240(4)). At frame 1380 (@00598550) → the attract demo (FUN_00472210; not ported: the title restarts).
+ *     FUN_00472240(4)). At frame 1380 (@00598550) → the attract loop (FUN_00472210: screen 9, the how-to-play scene — web game.ts titleFrame).
  */
 import type { CameraSample, CharacterType, PeImage, SceneLight, SkinPiece } from '@ttotd/formats';
 import { CharacterRig, type Placement } from '../core/rig.ts';
