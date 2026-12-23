@@ -17,7 +17,7 @@
  * the rescue reward (segment flag 0x10000000: +400, rescue count), sounds, voice lines (0x1D), callbacks (0x10),
  * (the motion start FUN_00481970 is ported: root motion by segment flag 0x100000, turn / position alignment, blend).
  */
-import { mul, civilianAttackerHpPercent, civilianStartScript, identity, readCivilianCommand, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type SpawnRecord } from '@ttotd/formats';
+import { invert, lookAngles, mul, civilianAttackerHpPercent, civilianStartScript, identity, readCivilianCommand, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import { anglesFromMatrix, toAngle } from '../core/angles.ts';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -131,6 +131,7 @@ export class Civilian implements GameObject {
       this.rig.setParts(pe, Array.from({ length: parts.byteLength >> 1 }, (_, k) => pv.getInt16(k * 2, true)));
     }
     w.civilians = (w.civilians ?? 0) + 1; // FUN_0047fa70: DAT_00a3e7a8 + 1
+    w.prefetchModels?.(Array.from({ length: 9 }, (_, k) => this.rig.model(2) + 1 + k)); // her faces
     if (pe) this.run(w, civilianStartScript(pe, this.kind));
     if (!(this.segFlags & 0x8000000)) w.civiliansSeen = (w.civiliansSeen ?? 0) + 1; // FUN_0047fa70: DAT_00a110b8 + 1
     // attackers (FUN_00420050 each), hp scaled by rank
@@ -371,6 +372,21 @@ export class Civilian implements GameObject {
         if (w.pe) this.heldPick = pickHeldItem(w.pe, a[0]! >>> 0, w.rand);
         this.log.push(`pick 0x${this.heldPick.toString(16)}`);
         break;
+      case 0x23: // look at 1 the player, 2 her first attacker, 3 the camera's target, 6 ahead again
+        this.look = a[0]!;
+        this.lookAt = undefined;
+        if (a[0] === 2) {
+          this.lookAt = this.attackers[0];
+          if (this.attackersLeft === 0) this.look = 0;
+        }
+        break;
+      case 0x24: // look at a point: 4 in the world, 5 from her own place
+        this.look = a[0]!;
+        this.lookPoint = this.point(w, a[1]!);
+        break;
+      case 0x25: // her face: a[0] frames of kind a[1]
+        [this.faceLeft, this.faceKind, this.faceAt] = [a[0]!, a[1]!, 0];
+        break;
       case 0x27: // rig +0x116c: the scale of its offsets
         this.rig.scale = new Float32Array(new Int32Array([a[0]!]).buffer)[0]!;
         break;
@@ -382,6 +398,78 @@ export class Civilian implements GameObject {
       default:
         this.log.push(`op 0x${op.toString(16)} ${a.join(' ')} (not ported)`);
     }
+  }
+
+  /** [0x23] what she looks at (0 nothing), its object / point, and the turn so far (+0x94 pitch, +0x98 yaw). */
+  private look = 0;
+  private lookAt?: GameObject;
+  private lookPoint: [number, number, number] = [0, 0, 0];
+  private turn: [number, number] = [0, 0];
+  /** [0x28] / [0x29] / [0x2a]: her face's place in its table, frames left, kind (6 none). */
+  private faceAt = 0;
+  private faceLeft = 0;
+  private faceKind = 6;
+
+  /**
+   * LAB_00482850, her head (joint 2) as it is drawn: turned towards what she looks at — within 0x1800 / 0x2000 down / up
+   * and 0x3800 to either side of the body (joint 1), 0x100 a frame —, and 6 back to the motion's own.
+   */
+  private turnHead(w: World) {
+    const head = this.rig.joints[2], body = this.rig.joints[1]?.matrix;
+    if (!this.look || !head || !body) return;
+    const at = [head.matrix[12]!, head.matrix[13]!, head.matrix[14]!] as [number, number, number];
+    let to: readonly number[] | undefined;
+    if (this.look === 1) {
+      const e = w.player ?? w.eye;
+      to = [e[0], e[1] + 15, e[2]];
+    } else if (this.look === 2) {
+      type Foe = GameObject & { flags?: number; rig?: { joints: ({ matrix: ArrayLike<number> } | undefined)[] } };
+      let foe = this.lookAt as Foe | undefined;
+      if (this.attackersLeft !== 0 && (foe?.flags ?? 0) & 0x4000000) this.lookAt = foe = this.attackers[0] as Foe;
+      const m = foe?.rig?.joints[2]?.matrix;
+      if (m && (foe?.flags ?? 0) & 1) to = [m[12]!, m[13]!, m[14]!];
+      else this.look = 6;
+    } else if (this.look === 3) to = w.sampleCamera?.(w.camPath, w.camTime)?.target;
+    else if (this.look === 4) to = this.lookPoint;
+    else if (this.look === 5) {
+      const a = this.place.angles;
+      to = transformPoint(rotateYLocal(rotateZLocal(rotateXLocal(translateLocal(identity(), ...this.place.pos), a[0]), a[2]), a[1]), this.lookPoint);
+    }
+    // the head's own angles from the body (FUN_0040bf40: rotY · rotX · rotZ)
+    const inv = invert(body), rel = mul(head.matrix, inv);
+    const z = transformDir(rel, [0, 0, 1]), x = transformDir(rel, [1, 0, 0]);
+    const [pitch, yaw] = lookAngles(z[0], z[1], z[2]);
+    const flat = transformDir(rotateYLocal(rotateXLocal(identity(), -pitch), -yaw), x);
+    const roll = toAngle(Math.atan2(flat[1], flat[0]));
+    let want: [number, number] = [pitch, yaw];
+    if (to && this.look !== 6) {
+      const v = transformDir(inv, [to[0]! - at[0], to[1]! - at[1], to[2]! - at[2]]);
+      want = lookAngles(v[0], v[1] - 1.5, v[2]) as [number, number];
+    }
+    const s16 = (v: number) => (v << 16) >> 16;
+    want = [Math.max(-0x2000, Math.min(0x1800, s16(want[0]))), Math.max(-0x3800, Math.min(0x3800, s16(want[1])))];
+    if (this.look === 6) want = [pitch, yaw];
+    for (const k of [0, 1] as const) this.turn[k] += Math.max(-0x100, Math.min(0x100, s16(want[k] - [pitch, yaw][k]! - this.turn[k])));
+    if (this.look === 6 && !this.turn[0] && !this.turn[1]) {
+      this.look = 0;
+      return;
+    }
+    const m = body.slice() as Mat4;
+    [m[12], m[13], m[14]] = at;
+    head.matrix = rotateZLocal(rotateXLocal(rotateYLocal(m, yaw + this.turn[1]), pitch + this.turn[0]), roll);
+  }
+
+  /** The face model's step from the head's own (@00513288[kind]: table, length); kind 2 (a line) goes on into 3. */
+  private face(w: World): number {
+    const pe = w.pe;
+    if (!pe || this.faceKind < 0 || this.faceKind > 5) return 0;
+    const e = 0x00513288 + this.faceKind * 8, n = pe.i32(e + 4), step = pe.u8(pe.u32(e) + (this.faceAt % n));
+    if (this.faceLeft !== 0) {
+      if (--this.faceLeft !== 0) this.faceAt++;
+      else if (this.faceKind === 2) [this.faceKind, this.faceLeft, this.faceAt] = [3, pe.i32(0x00513288 + 3 * 8 + 4), 0];
+      else this.faceAt = n - 1;
+    }
+    return step;
   }
 
   /** Three floats at an exe address (a point in a script). */
@@ -622,6 +710,7 @@ export class Civilian implements GameObject {
       this.voiceIn = 0;
       this.run(w, s);
       this.jump = 0;
+      if (this.look) this.look = 6;
       w.sound?.(this.deathCry());
     }
     // FUN_004820c0: attackers marked dead leave the list
@@ -658,7 +747,10 @@ export class Civilian implements GameObject {
         this.rig.pose(this.place);
       } else for (const j of this.rig.joints) if (j) j.matrix = mul(j.matrix, M);
     }
+    this.turnHead(w);
     this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
+    const step = this.face(w), base = this.rig.model(2);
+    if (step) this.items = this.items.map((d) => (d.model === base ? { ...d, model: base + step } : d));
     // FUN_0047ffc0: op 0x21's voice when its countdown runs out
     if (this.voiceIn !== 0 && --this.voiceIn === 0) {
       w.sound?.(this.voiceId);
