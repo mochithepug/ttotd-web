@@ -351,7 +351,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   await Promise.all(HeldItems.models(a.pe).map((id) => loadModel(a, id)));
   // ground effects and water rings (objects/effects.ts: FUN_00412080's kinds, model 0xe60)
   // (+ FUN_00412890's 0x5b–0x5d: the drill body's hit sparks, objects/t23-drill-body.ts)
-  await Promise.all(effectModels([0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).map((id) => loadModel(a, id)));
+  await Promise.all(effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).map((id) => loadModel(a, id)));
   for (let k = 0; k < 0x21; k++) {
     const id = a.pe.i16(0x00512a36 + k * 4);
     if (id > 0) await loadSprite(a, id);

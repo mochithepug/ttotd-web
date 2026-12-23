@@ -467,6 +467,7 @@ export class FrameStepper {
         this.lastShot = resolveShot(s, targets, w, (o) => this.boxes.hasWordBox(o));
       }
     }
+    if (w.bossCard === 0x1e) w.sound?.(0x436a9); // FUN_004251d0: the boss card comes in
     this.boxes.update(w);
     tickPlayers(w); // FUN_00451f20: rank update, grace timers
     // FUN_0040cda0: the fight is over once no enemy is left (not dying, nothing registered) — the camera then turns

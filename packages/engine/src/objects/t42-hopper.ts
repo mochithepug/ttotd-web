@@ -128,6 +128,7 @@ class Hopper implements GameObject, WordOwner {
       this.wordFlags |= 0x400;
       this.anchor = undefined;
       // (each member's a little higher: i · @004dd5bc)
+      w.sound?.(w.stage === 1 ? 0x118a9 : 0x119a9); // FUN_0042bf90
       w.addObject?.(new WaterSplash([p[0], f32(f32(this.i * this.pe.f32(0x004dd5bc)) + this.floor + 1), p[2]], this.yaw, 1));
       return this.splat(w);
     }

@@ -236,7 +236,7 @@ export class DrillBody implements GameObject, WordOwner {
       s = f32(f32(z * f32(-0.0333333)) * base);
       if (s < 0.25) s = 0.25;
     }
-    w.addObject?.(new GroundEffect(w, { pos, kind, facing: 1, scale: [s, s, s] }));
+    w.addObject?.(new GroundEffect(w, { pos, kind, facing: 1, scale: [s, s, s], silent: true }));
   }
 
   /**

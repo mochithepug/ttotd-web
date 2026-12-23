@@ -7,7 +7,7 @@
  *   Facing (arg 10): 0 = the given angles; 1 = towards the eye (FUN_0040bd10 → pitch, yaw); 2 = the same, pitch 0.
  *   Scale: an explicit (sx, sy, sz) unless sx = −1; else kind 0x53 / other kinds (not 0x63) by the point's view depth
  *   z: others with z > −15 → max(z · −0.0667, 0.25) (smaller up close), kind 0x53 with z > −35 → |max(z, −0.001)| ·
- *   −0.02857; then uniform. Sounds (FUN_00412620) not played; kinds 0x50 / 0x53 tint the light (FUN_004c2b30, not
+ *   −0.02857; then uniform. Its sound by kind (FUN_00412620: glass, metal, water …). Kinds 0x50 / 0x53 tint the light (FUN_004c2b30, not
  *   ported). Kind 0x5a also starts 0x5b and 0x5c.
  * FlyingHead — `FUN_00437500(obj, model)` → task `FUN_004375f0`: a blown-off head (typing mode; zombie hit at hp < 1,
  *   one time in four). From its joint (world position; the joint's angles), first frame: vy = (rand % 20 + 1) · 0.01 +
@@ -15,7 +15,8 @@
  *   + 0x800) (sign: a rand & 1 first), pitch +(rand & 0x7ff + 0x800). Each frame v += g, angles += spin, pos += v; on
  *   the floor (FUN_00437100): vy · −0.25 and a small pool (FUN_00413050, 0.25 — the green pool at +0.05); once
  *   |vy| ≤ 0.15 it stops there (a pool 0.5), sinks 0.04 a frame and the spin slows by a tenth for 120 frames. Drawn
- *   T(pos) · rotY(yaw) · rotX(pitch) · S(s) — s 1, with the big-heads item 2 (skeleton 0xe: 1.8). Sounds not played.
+ *   T(pos) · rotY(yaw) · rotX(pitch) · S(s) — s 1, with the big-heads item 2 (skeleton 0xe: 1.8). A bounce
+ *   sounds 0x2616a9, on water 0x4416a9, a helmet (0x23dc / 0x210e) 0x1116a9.
  * PropDebris — `FUN_00458980(prop, player)` → task `FUN_00458a80`: a shot prop's puff, models 0x936…0x94b (one a
  *   frame; the exe ends past 0x94a but still draws that frame), at the player's cursor pushed to the prop's view depth
  *   (+0x78), facing the camera (FUN_004c27f0 clears the rotation of the view matrix), roll 0, scale 1. The exe then
@@ -30,7 +31,8 @@
  *   FUN_004c20c0(1) are a matrix push / pop): T(x, y, z) · rotY(obj yaw +0x68); 120 frames (t 0x77 … 0): a =
  *   trunc(t · 136.53), the puddle 0x1aec scaled (cos a · s · 3, 1, cos a · s · 3) — it spreads — and the bubbles
  *   0x166e + g_rng_counter % 30 (@00a11a48; here the frame counter) scaled sin a · s — they shrink; then 30 frames the
- *   puddle at (3s, 1, 3s) and 30 more fading (alpha (40 − n) · 0.025). The water creatures' death (sound not played).
+ *   puddle at (3s, 1, 3s) and 30 more fading (alpha (40 − n) · 0.025). The water creatures' death. Sound: 0x118a9 in Stage 1,
+ *   0x119a9 elsewhere.
  * BossLandWave — the boss body landing (its intro, `FUN_00489f50` state 2 at frame 0x46) → task `FUN_0048b900`: model
  *   0x187c at the body's position, yaw +8 a frame (from 0), scaled by camera path 0x169's eye point at its frame t
  *   (1, 2, … — FUN_0040e8b0 used as a curve), alpha 1 − that path's target x (FUN_00488360); gone after t 0x50.
@@ -77,9 +79,18 @@ export interface GroundEffectSpec {
   /** 0: `angles`; 1: face the eye; 2: face the eye, pitch 0. */
   facing: 0 | 1 | 2;
   angles?: [number, number];
+  /** Not one of FUN_00412080's (a task of its own that looks the same): it makes no sound here. */
+  silent?: boolean;
   /** Explicit scale (FUN_00412070's callers); else by the kind and the view depth. */
   scale?: Vec3;
 }
+
+/** FUN_00412620: the sound of an effect's kind (0x45: 0x1623a9 in Stage 5). */
+const KIND_SOUNDS: Record<number, number> = {
+  0x01: 0x1316a9, 0x33: 0x1316a9, 0x02: 0xe16a9, 0x34: 0xe16a9, 0x03: 0x1216a9, 0x35: 0x1216a9,
+  0x05: 0x1416a9, 0x37: 0x1416a9, 0x06: 0x1516a9, 0x38: 0x1516a9,
+  0x44: 0xb16a9, 0x45: 0xb16a9, 0x53: 0xb16a9, 0x61: 0xc16a9, 0x62: 0xc16a9,
+};
 
 export class GroundEffect implements GameObject {
   dead?: boolean;
@@ -119,6 +130,8 @@ export class GroundEffect implements GameObject {
       sc = [k, k, k];
     }
     this.world = scaleLocal(rotateZLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...s.pos), yaw & 0xffff), pitch & 0xffff), roll & 0xffff), ...sc);
+    const sound = s.kind === 0x45 && w.stage === 5 ? 0x1623a9 : KIND_SOUNDS[s.kind];
+    if (sound && !s.silent) w.sound?.(sound);
   }
 
   private items: DrawItem[] = [];
@@ -215,7 +228,9 @@ export class FlyingHead implements GameObject {
         p[1] = floor.y;
         this.vel[1] = f32(this.vel[1] * -0.25);
         // models 0x23dc / 0x210e: only a sound; others a small pool
-        if (this.model !== 0x23dc && this.model !== 0x210e) w.addObject?.(new BloodPool([p[0], f32(floor.y + f32(0.05)), p[2]], this.yaw, 0.25));
+        const hard = this.model === 0x23dc || this.model === 0x210e;
+        w.sound?.(hard ? 0x1116a9 : floor.material === 5 || floor.material === 0x37 ? 0x4416a9 : 0x2616a9);
+        if (!hard) w.addObject?.(new BloodPool([p[0], f32(floor.y + f32(0.05)), p[2]], this.yaw, 0.25));
         if (Math.abs(this.vel[1]) <= f32(0.15)) {
           this.gravity = 0;
           this.vel = [0, 0, 0];

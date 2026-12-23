@@ -18,7 +18,7 @@
  * a hit turns it (1, 0.25, 0.5)), hit flash (FUN_00416800), charge look (boss6Overlays) and the projectiles' effects
  * (Boss6Shot) are ported.
  */
-import { hitPlayersIn } from '../core/two-players.ts';
+import { hitPlayersIn, playerCount } from '../core/two-players.ts';
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -217,7 +217,7 @@ export class Stage6Boss implements GameObject, WordOwner {
   private typed(w: World): boolean {
     if (this.sub < 1 || this.sub > 5 || !(this.flags & 8)) return false;
     for (let k = 0; k < 2; k++) {
-      this.hp -= this.pe.i16(0x004de15e + 2);
+      this.hp -= this.pe.i16(0x004de15e + playerCount(w) * 2);
       this.rankAdd(1);
       this.glow = [1, 0.25, 0.5];
       w.addObject?.(new BossHitFlash(this)); // FUN_00416800
@@ -1380,7 +1380,7 @@ class Boss6Flash implements GameObject {
 /**
  * A phase-two projectile (FUN_00419350 / FUN_00419b10 / FUN_00419fb0 / FUN_0041a6f0), word flags 0x30000008; each waits
  * for the boss's +0x1370 = 3, is lit by a white light of 1 (FUN_004af820) and, typed (FUN_00419ec0 in its subs 2–4),
- * takes 2 · @004de15e[players] from the boss (rank + 1, sound 0x1117a9); its end clears the boss's 0x10000 and
+ * takes 2 · @004de15e[players] from the boss (rank + 1; sounds 0x3425a9 / 0x1117a9 / 0x3e25a9 / 0x316a9 by kind); its end clears the boss's 0x10000 and
  * DAT_00a11348.
  *   0 (skeleton 0x4d motion 0x445, with skeleton 0x4e motion 0xf riding its joint 0): object path 0x1b4 + rand & 1 from
  *     @004de424[i] (70 / 56), 30 frames gliding to its start (FUN_00419770: the path in the frame T(player) · rotY ·
@@ -1441,9 +1441,15 @@ class Boss6Shot implements GameObject, WordOwner {
   /** FUN_00419ec0: typed (subs 2–4). */
   private typed(w: World): boolean {
     if (this.sub < 2 || this.sub > 4 || !(this.flags & 8)) return false;
-    this.boss.hp -= this.boss.pe.i16(0x004de15e + 2) * 2;
-    this.boss.rankAdd(1);
-    w.sound?.(0x1117a9);
+    // FUN_00419ec0 / FUN_0041a4a0 / FUN_0041aa90: for each player who typed it; the other one's turn only sounds
+    for (const bit of [2, 4]) {
+      if (this.flags & bit) {
+        this.boss.hp -= this.boss.pe.i16(0x004de15e + playerCount(w) * 2) * 2;
+        this.boss.rankAdd(1);
+        w.sound?.(this.kind === 1 ? 0x1117a9 : this.kind === 2 ? 0x3e25a9 : 0x316a9);
+      } else w.sound?.(0x1116a9);
+    }
+    this.flags = (this.flags & ~6) >>> 0;
     return true;
   }
 
@@ -1511,7 +1517,7 @@ class Boss6Shot implements GameObject, WordOwner {
             if (this.pathT <= pe.i32(0x00598a90 + (this.path - 0x1b4) * 4)) {
               if (this.flags & 8) {
                 w.sound?.(0x3425a9);
-                b.hp -= pe.i16(0x004de15e + 2) * 2;
+                b.hp -= pe.i16(0x004de15e + playerCount(w) * 2) * 2;
                 b.rankAdd(1);
                 this.sub = 3;
               }

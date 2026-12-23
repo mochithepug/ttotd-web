@@ -203,7 +203,7 @@ export class Stage5Boss implements GameObject, WordOwner {
     this.place.angles[1] = lookAngles(p[0]! - pl[0], p[1]! - pl[1], p[2]! - pl[2])[1];
     this.rig.pose(this.place);
     if (!(this.flags & 0x4000)) this.rig.counter++;
-    this.items = this.lit(boss5Overlays(this.rig.draw(), w.frame), w);
+    this.items = this.hidden ? [] : this.lit(boss5Overlays(this.rig.draw(), w.frame), w);
     const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
     this.worldAnchor = a;
     this.anchor = transformPoint(w.view, a) as Vec3;
@@ -649,6 +649,9 @@ export class Stage5Boss implements GameObject, WordOwner {
     }
   }
 
+  /** Gone in its last burst (FUN_004370d0(rig, 0)). */
+  hidden = false;
+
   /** State 4 (FUN_004718a0). */
   private leave(w: World) {
     const rig = this.rig;
@@ -665,6 +668,7 @@ export class Stage5Boss implements GameObject, WordOwner {
       const s = w.path(0x1a3, w.camTime);
       if (s) this.place.pos = [...s.pos];
       if (w.camTime !== 0xaa) return;
+      w.addObject?.(new Boss5End(this)); // FUN_00471bf0
       this.sub = 3;
       this.t = 0x78;
       return;
@@ -975,6 +979,50 @@ class Boss5Burst implements GameObject {
   }
   draw(): DrawItem[] {
     return this.dead ? [] : [{ model: this.model, world: this.m }];
+  }
+}
+
+/**
+ * FUN_00471bf0 / FUN_00471c50: its end — a ball (0x825) at its middle shrinking 0.03 a frame to nothing; 15 frames later
+ * the great burst (0x820 → 0x846, three frames each; sound 0xe23a9), in which the boss is gone.
+ */
+export class Boss5End implements GameObject {
+  dead?: boolean;
+  private model = 0x825;
+  private scale = 1;
+  private sub = 0;
+  private t = 0;
+  private readonly pos: Vec3;
+  private readonly boss: Stage5Boss;
+  constructor(boss: Stage5Boss) {
+    this.boss = boss;
+    this.pos = [...(boss.worldAnchor ?? (boss.place.pos as Vec3))];
+  }
+  update(w: World) {
+    if (this.sub === 0) {
+      this.scale = f32(this.scale - f32(0.03));
+      if (this.scale > 0) return;
+      this.scale = 0;
+      this.t = 0xf;
+      this.sub = 1;
+    }
+    if (this.sub === 1) {
+      if (--this.t > 0) return;
+      this.model = 0x820;
+      this.scale = 1;
+      this.boss.hidden = true;
+      w.sound?.(0xe23a9);
+      this.sub = 2;
+      this.t = 0;
+    }
+    if (++this.t > 2) {
+      this.t = 0;
+      if (++this.model > 0x846) this.dead = true;
+    }
+  }
+  draw(): DrawItem[] {
+    const s = this.scale;
+    return this.dead || s <= 0 ? [] : [{ model: this.model, world: scaleLocal(translateLocal(identity(), ...this.pos), s, s, s) }];
   }
 }
 

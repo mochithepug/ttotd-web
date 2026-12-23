@@ -390,6 +390,7 @@ export class Owl implements GameObject, WordOwner {
   }
 
   private splash(w: World, y: number, pitch: number, yaw: number) {
+    w.sound?.(w.stage === 1 ? 0x118a9 : 0x119a9); // FUN_004364d0
     w.addObject?.(new WaterSplash([this.pos[0], f32(y), this.pos[2]], yaw, 0.75, pitch, 0x27));
     this.sunk = true;
   }

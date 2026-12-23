@@ -268,7 +268,7 @@ export class PlacedModel implements GameObject {
         if (v1 && this.bt === 0x55a) this.flags = (this.flags | 0x400000) >>> 0; // the burst: riders die with it
         if (this.bt === burstAt) {
           const m = translateLocal(R(), 0, 0, burstZ);
-          w.addObject?.(new GroundEffect(w, { pos: [m[12]!, m[13]!, m[14]!], kind: 0x45, facing: 0, angles: [0, w.camYaw], scale: [1, 1, 1] }));
+          w.addObject?.(new GroundEffect(w, { pos: [m[12]!, m[13]!, m[14]!], kind: 0x45, facing: 0, angles: [0, w.camYaw], scale: [1, 1, 1], silent: true }));
           w.sound?.(0xb16a9);
         }
       } else {

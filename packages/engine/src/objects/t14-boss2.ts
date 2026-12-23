@@ -554,6 +554,7 @@ export class Stage2Boss implements GameObject, WordOwner {
         this.introEnd(w);
         break;
     }
+    if (this.eye.cur === this.eye.min && this.eye.wait === 0) w.sound?.(0x3516a9);
   }
 
   /** State 1 / 4 (FUN_004695d0): G's file @005b8690; it waits for flag 0x5f, then rises. */
@@ -608,6 +609,12 @@ export class Stage2Boss implements GameObject, WordOwner {
         this.introEnd(w);
         break;
     }
+    this.headCry(w);
+  }
+
+  /** The heads' cry in the later intros: each time their cycle starts again. */
+  private headCry(w: World) {
+    if (this.sub > 2 && this.eye.cur === this.eye.min && this.eye.wait === 1) w.sound?.(0x3516a9);
   }
 
   /** State 2 (FUN_00469860): waits for flag 0xb, then rises (phase 8). */
@@ -651,6 +658,7 @@ export class Stage2Boss implements GameObject, WordOwner {
         this.introEnd(w, false);
         break;
     }
+    this.headCry(w);
   }
 
   /** The attack choice by phase and distance (states 5 sub 2 / 4). */

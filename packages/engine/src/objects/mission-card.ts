@@ -4,7 +4,7 @@
  * @0058cdcc: 0xDB9 0xDB8 0xDBC 0xDBC 0xDB8 0xDBB 0xDBA, x @0058cddc, y 120 — scr_tod_time.bin), then the instruction
  * image (sprites @0058cdec[kind] and + 1, the left and right halves at (192, 250) / (448, 250) — kind 0:
  * scr_tod_sirei01.bin) fades in 0.1 a frame and holds for the op's frames; then both fade out 0.1 a frame and the task
- * ends. Sounds (the letters, the last one) not played. DAT_00839128 = @0058cdfc[kind] (the count the HUD starts at).
+ * ends. Each letter types (0x836a9), then the voice 0x20000146. DAT_00839128 = @0058cdfc[kind] (the count the HUD starts at).
  */
 import type { PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -50,11 +50,13 @@ export class MissionCard implements GameObject {
         }
         break;
       case 1:
+        if (this.t === 1) w.sound?.(0x836a9);
         if (++this.t > 9) {
           this.t = 0;
           this.shown++;
         }
         if (this.shown === 7) {
+          w.sound?.(0x20000146);
           this.shown--;
           this.state = 2;
         }

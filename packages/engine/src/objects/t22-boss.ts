@@ -170,8 +170,10 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.flags = (this.flags & ~0xe) >>> 0;
     return true;
   }
-  /** FUN_004b6870 / FUN_004b6ae0: the flinch and its cry (0x2a18a9; the killing word 0x2818a9 instead). */
-  private flinch(w: World, cry = 0x2a18a9) {
+  /** FUN_004b6870 / FUN_004b6ae0: the flinch and its cry (0x2a18a9; the killing word 0x2818a9 instead; kind 2, Stage
+   * 5's: 0x2f23a9 / 0x2d23a9). */
+  private flinch(w: World, dying = false) {
+    const cry = this.rec.kind === 2 ? (dying ? 0x2d23a9 : 0x2f23a9) : dying ? 0x2818a9 : 0x2a18a9;
     this.flags = (this.flags | 0x40000100) >>> 0;
     this.body.blendTo(FLINCH[w.rand() & 1]!, 0, 3);
     w.sound?.(cry);
@@ -701,7 +703,7 @@ export class BossDaemon extends Daemon implements WordOwner {
   private damageTwo(w: World): boolean {
     if (!(this.flags & 8) || this.flinching) return false;
     this.takeWords();
-    this.flinch(w, this.hp < 1 ? 0x2818a9 : 0x2a18a9); // the killing word: 0x2818a9
+    this.flinch(w, this.hp < 1);
     if (this.hp < 1) {
       for (const q of [0, 1]) if (w.players?.[q] || q === 0) addPoints(statsOf(w, q), 500); // both players' blocks // FUN_004b6ae0: +500 (both players' blocks)
       if (w.bossMode && w.gameMode === 4) w.bossMode.clockOn = false; // DAT_00a3e7aa = 0: Boss mode's clock stops

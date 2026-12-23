@@ -9,13 +9,13 @@
  * (`FUN_0040f8c0`: view position +0x70 with z ≤ 0, radius +0x124 — characters per body part instead: each joint
  * model's bounding sphere, `FUN_0040ef00`) within its radius of the ray (`FUN_004109b0`), and the walls along the ray
  * (`FUN_0040f380`: the area collision meshes over 1000 units, `FUN_0040f4b0`); key trunc(−z·10) as unsigned, radix
- * sorted (stable): the nearest entry takes the shot (`FUN_0040f5b0`): a wall — an impact effect (not ported); an
+ * sorted (stable): the nearest entry takes the shot (`FUN_0040f5b0`): a wall — an impact effect of its material (`FUN_0040f980`); an
  * object that owns a word box (+0x33 = 0xdc, `FUN_004ae920`) and is not already hit (flag 8) — nothing; anything else
  * — +0x34 |= the player's hit bit | 8. So typing at a zombie behind a prop knocks the prop.
- * Not ported: the second player, the impact effects (`FUN_0040f980`), props with collision meshes (flag 0x10,
- * `FUN_0040f200`), which body part a character takes (`+0x190`, only for owners without word flag 1).
+ * Not ported: which body part a character takes (`+0x190`, only for owners without word flag 1).
  */
-import { invert, mul, transformPoint } from '@ttotd/formats';
+import { invert, lookAngles, mul, transformPoint } from '@ttotd/formats';
+import { GroundEffect } from '../objects/effects.ts';
 import type { World } from './object.ts';
 import { CharacterRig } from './rig.ts';
 
@@ -98,7 +98,8 @@ const depthKey = (z: number) => Math.trunc(f32(-f32(z * 10))) >>> 0;
 export function resolveShot(shot: Shot, targets: readonly ShotTarget[], w: World, hasWordBox: (o: unknown) => boolean): unknown {
   const len = Math.hypot(shot.x, shot.y, w.projScale);
   const d: Vec3 = [shot.x / len, shot.y / len, -w.projScale / len];
-  const hits: { key: number; obj?: { flags: number } }[] = [];
+  type Wall = NonNullable<ReturnType<NonNullable<World['segment']>>>;
+  const hits: { key: number; obj?: { flags: number }; wall?: Wall }[] = [];
   for (const t of targets) if (rayDistance(t.view, d) <= t.radius) hits.push({ key: depthKey(t.view[2]), obj: t.obj });
   // walls: the collision meshes from the eye along the ray, 1000 units (the hit nearest the eye)
   if (w.segment) {
@@ -108,14 +109,25 @@ export function resolveShot(shot: Shot, targets: readonly ShotTarget[], w: World
     const far: Vec3 = [w.eye[0] + dirW[0]! * 1000, w.eye[1] + dirW[1]! * 1000, w.eye[2] + dirW[2]! * 1000];
     const hit = w.segment(far, [...w.eye]);
     // a door's / gate's own mesh (FUN_0040f200, flags 0x51) takes the shot like an object: hit bits | 8
-    if (hit) hits.push({ key: depthKey(transformPoint(w.view, hit.point)[2]), obj: hit.owner });
+    if (hit) hits.push({ key: depthKey(transformPoint(w.view, hit.point)[2]), obj: hit.owner, wall: hit });
   }
   if (!hits.length) return undefined;
   hits.sort((a, b) => a.key - b.key);
   const first = hits[0]!;
-  if (!first.obj) return 'wall';
+  const impact = () => {
+    // FUN_0040f980: water (5 / 0x37) splashes towards the eye, the rest pitched as the face's normal, yaw 0
+    const h = first.wall;
+    if (!h) return;
+    const n = h.normal ?? [0, 0, 1], wet = h.material === 5 || h.material === 0x37;
+    w.addObject?.(new GroundEffect(w, { pos: [...h.point], kind: h.material, facing: wet ? 1 : 0, angles: [lookAngles(n[0], n[1], n[2])[0], 0] }));
+  };
+  if (!first.obj) {
+    impact();
+    return 'wall';
+  }
   const o = first.obj;
   if (hasWordBox(o) && !(o.flags & 8)) return undefined;
   o.flags = (o.flags | (1 << (shot.player + 1)) | 8) >>> 0;
+  impact();
   return o;
 }
