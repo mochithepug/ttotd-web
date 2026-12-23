@@ -17,7 +17,7 @@
  *     enemies −1, the task ends.
  * The timer and the "remaining" count (FUN_00496a80) are shown in typing modes — here through `w.challengeHud`.
  * The clear (3) gives a bonus item at its frame 0x3c (objects/items.ts challengeBonus: FUN_00467570 / FUN_00454a90).
- * Not ported: sounds, the bonus's HUD message, the other stages' special picks.
+ * Not ported: the other stages' special picks (Stage 2's with its sound 0x2116a9, FUN_00496d60).
  */
 import { playerCount, playersIn, setTypingFlags, typingFlagsOf } from '../core/two-players.ts';
 import type { SpawnRecord } from '@ttotd/formats';
@@ -101,7 +101,10 @@ export class Challenge implements GameObject {
         if (one === -1 || one === i) p.grace = Math.max(p.grace, 10);
       });
       ++this.t;
-      if (this.state === 3 && this.t === 0x3c && w.pe) challengeBonus(w, w.pe); // stages before 7
+      // frame 0x3c: the voice — time over 0x20000137 (FUN_00497210), clear 0x20000147 (FUN_004973a0) — not in stage
+      // index 6 (DAT_00a10c08, w.stage 7); the clear's bonus item only below it
+      if (this.t === 0x3c && w.stage !== 7) w.sound?.(this.state === 2 ? 0x20000137 : 0x20000147);
+      if (this.state === 3 && this.t === 0x3c && w.pe && (w.stage ?? 1) < 7) challengeBonus(w, w.pe);
       if (this.t === 0xb4) {
         this.state = 6;
         this.wait = 0;

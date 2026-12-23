@@ -28,7 +28,7 @@
  *   rotX · rotY · rotZ, sized by depth like a box, alpha 1 − (t / 60)².
  * All drawn in FUN_004aeae0 while the letterbox is in play (mode 2) for a player in play or at the continue (states
  * 5 / 4), with FUN_004ad410: translate(p · 0.2), scale(sx · s · 0.08, sy · s · 0.08, s · 0.08), the box light
- * (rotY 0x2000 · rotX 0x2000). Not ported: the sounds, player 2, modes 3 / 5, score.
+ * (rotY 0x2000 · rotX 0x2000). Not ported: player 2, modes 3 / 5, score.
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
@@ -244,6 +244,8 @@ export class TypingHud {
     for (const p of this.popups) p.t++;
     this.popups = this.popups.filter((p) => p.t <= 0x5a);
     for (const h of this.ps) h.oneUps = h.oneUps.map((f) => f + 1).filter((f) => f < 0x33);
+    // FUN_004ad9d0: 0x3b17a9 as a "1UP" shows its frame 0xf
+    for (const h of this.ps) for (const f of h.oneUps) if (f === 0xf) w.sound?.(0x3b17a9);
     // (not during Arcade's chapter select: the exe's player is not in play there — its player states not ported)
     // FUN_004aeae0: only with the letterbox gone (mode 2) and DAT_00a14048 & 0x18 clear (barsHidden: a drill's briefing,
     // its end); in Drill mode PERFECT only in blocks 0xf / 0xd, the gauge only in 0xf; each player in state 5 / 4
@@ -268,7 +270,8 @@ export class TypingHud {
           h.broken = true;
           h.timer = 0x50;
         } else {
-          h.timer = 0x10; // sound 0x3616a9
+          w.sound?.(0x3616a9); // the PERFECT count went up
+          h.timer = 0x10;
           h.broken = false;
         }
         h.seen = n;
