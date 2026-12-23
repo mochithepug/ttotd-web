@@ -3,7 +3,8 @@
  * the record's start motion; wings = a sub-object (obj +0x13b4), skeleton 0x46, carried by the body's
  * joint 1. Behaviours @005eb3b4: 0 `FUN_004b4510` (rooftop, fly-over), 1 `FUN_004b4680` (car scene).
  * Drawn by `FUN_004b6d70` with the per-node hook `FUN_004b6f80` (talking mouth, eyes).
- * Not ported: voices (FUN_00495660), kinds 1–3.
+ * Sounds: 0x4317a9 at camera time 70 and 0x4517a9 at 170 on the rooftop, 0x4317a9 on path 0x32 at 180.
+ * Not ported: kinds 1–3.
  */
 import { translateLocal, rotateXLocal, rotateZLocal, type SpawnRecord } from '@ttotd/formats';
 import { anglesFromMatrix } from '../core/angles.ts';
@@ -81,6 +82,7 @@ export class Daemon implements GameObject {
         if (t === 70) {
           this.body.blendTo(0x448, 0, 5);
           this.awake = true;
+          w.sound?.(0x4317a9);
           advance = true;
         }
         break;
@@ -94,6 +96,7 @@ export class Daemon implements GameObject {
         break;
       case 3:
         if (t !== 170) return; // not drawn while waiting
+        w.sound?.(0x4517a9);
         advance = true;
         break;
       case 4:
@@ -130,7 +133,10 @@ export class Daemon implements GameObject {
       }
     } else if (w.camPath === 0x32) {
       this.follow(w, 0x124);
-      if (t === 180) this.talking = 0;
+      if (t === 180) {
+        this.talking = 0;
+        w.sound?.(0x4317a9);
+      }
       if (t === 240) b.blendTo(1099, 0, 3);
     } else return;
     if (b.motion === 1103 && b.frame === w.motions.frames(1103) - 1) b.blendTo(1098, 0, 3);
