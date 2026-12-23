@@ -3,7 +3,7 @@
  * - The daemon: type 0x22 kind 1 (`FUN_004b4330` → behaviours @005eb3bc): 0 intro `FUN_004b48d0`, 1 phase one
  *   `FUN_004b4b90`, 2 phase two `FUN_004b54f0`, 3 death `FUN_004b5f60`. Record: +2 motion, +6 / +8 the exit cue (camera
  *   path / time), +0xA hp (300), +0xC hp at which it speeds up (210), +0xE hp of phase two (90), +0x10 its body's
- *   record. Word flags 0x4000804: a completed word is a hit (35 hp, `FUN_004b6c90`); the box's danger is set by the
+ *   record. Word flags 0x4000804: a completed word is a hit (40 hp, 35 with two players, `FUN_004b6c90`); the box's danger is set by the
  *   body (`FUN_004b3d90`: its distance, 70 → 0, 44 → 1).
  * - Its body: type 0x23 kind 0 (`FUN_00489e30` → @005b9dec): 0 intro `FUN_00489f50`, 1 fight `FUN_0048a200` (walk
  *   at the player — the walk motion's root motion, held back by (5 − rank)·0.005 + 0.1 a frame — swing within 50:
@@ -16,7 +16,7 @@
  * path's time @00598a90; a "3, 2, 1" before each run. Death: it falls (motion 1091), the camera circles it, and after
  * 300 frames flag byte 3 is set (the event script's `wait_flag 3`).
  */
-import { hitPlayersIn } from '../core/two-players.ts';
+import { hitPlayersIn, playersIn } from '../core/two-players.ts';
 import { identity, rotateYLocal, transformDir, transformPoint, translateLocal, type Mat4, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -158,12 +158,12 @@ export class BossDaemon extends Daemon implements WordOwner {
     }
     this.aggr = Math.max(0, Math.min(15, this.aggr));
   }
-  /** FUN_004b6c90: each typed word's hit — 35 hp (40 with two players). */
-  private takeWords(): boolean {
+  /** FUN_004b6c90: each typed word's hit — 40 hp, 35 with two players (DAT_00a39540 = 2). */
+  private takeWords(w: World): boolean {
     if (!(this.flags & 8)) return false;
     for (const bit of [2, 4]) {
       if (!(this.flags & bit)) continue;
-      this.hp -= 0x23;
+      this.hp -= playersIn(w) === 2 ? 0x23 : 0x28;
       this.hits++;
     }
     this.flags = (this.flags & ~0xe) >>> 0;
@@ -515,7 +515,7 @@ export class BossDaemon extends Daemon implements WordOwner {
 
   /** FUN_004b6870: typed words in phase one; at the phase-two hp → behaviour 2. Returns whether it switched. */
   private damageOne(w: World): boolean {
-    if (this.takeWords()) {
+    if (this.takeWords(w)) {
       if (this.phase2Hp < this.hp) {
         if (this.speedSet === 0 && this.hp <= this.speedUpHp) this.speedSet = 1;
         this.flinch(w);
@@ -701,7 +701,7 @@ export class BossDaemon extends Daemon implements WordOwner {
   /** FUN_004b6ae0: typed words in phase two; hp gone → behaviour 3. Returns whether it switched. */
   private damageTwo(w: World): boolean {
     if (!(this.flags & 8) || this.flinching) return false;
-    this.takeWords();
+    this.takeWords(w);
     this.flinch(w, this.hp < 1);
     if (this.hp < 1) {
       for (const q of [0, 1]) if (w.players?.[q] || q === 0) addPoints(statsOf(w, q), 500); // both players' blocks // FUN_004b6ae0: +500 (both players' blocks)

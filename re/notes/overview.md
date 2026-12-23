@@ -1240,7 +1240,7 @@ its distance)`; 0x400 toggled to hide the box).
   yaw + 0x8000), n by `FUN_004b72b0` (the body's distance ≤ 60, the aggression +0x1358 against @0058fad4), at 0.3 a
   frame; while the body swings (its state 2) it swoops (paths 0x141–0x143, motion 1100 / 1101 at 15 / 1 frames);
   after a body hit it taunts (1095, paths 0x144–0x146). The box shows only in states 1 / 5 / 7 while the body walks
-  or swings. A word: 35 hp, flinch (1089 / 1090), the body flinches with it (947 / 948 then 950 / 951); at hp ≤ 210 the
+  or swings. A word: 40 hp (35 with two players), flinch (1089 / 1090), the body flinches with it (947 / 948 then 950 / 951); at hp ≤ 210 the
   speed set 1, at ≤ 90 phase two. The body walks at the player (its walk's root motion, held back by
   (5 − rank)·0.005 + 0.1 a frame), swings within 50 (@00518ac0 rows {motion, hit frame, range, voice frame,
   damage}: 942 / 943 / 944, hit 164 / 132 / 150, 4 damage) and backs off to 70 (955 / 956, then 953 / 954).
@@ -1248,7 +1248,7 @@ its distance)`; 0x400 toggled to hide the box).
   eases (60 frames) to the start of a run; the first time a 180-frame banner; then "3, 2, 1" (180 frames, sprites
   0xb90 − n), a run along path 0x162 / 0x163 (n from @0058fb94 by @0058fb74[aggression]) 10 ahead of the camera at
   @005eb3dc[rank] (0.33–0.77) frames a frame, typeable only then; at @00598a90[n] (130 / 120) it strikes (7).
-  A word: 35 hp, flinch, back to path 0x166 and around again; hp < 1 → death.
+  A word: 40 hp (35 with two), flinch, back to path 0x166 and around again; hp < 1 → death.
 - Death: once the fight camera is back (DAT_00a3946d), motion 1091 at (−1066.2, 40, −490.2); after 0x1b frames its
   line 0x1d; it falls to the floor; the camera circles it (eye = pos + Ry(yaw + 8·i)·(10, 0, −20), y 30); after 300
   frames the camera returns and DAT_00a396c3 = 1 (flag 3 — the script's wait_flag 3). Event op 0x32 (`FUN_0044f420`)

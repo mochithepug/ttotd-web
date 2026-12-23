@@ -656,7 +656,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       if (d && hp.at(-1) !== d.hp) hp.push(d.hp);
       if (body && body.behaviour >= 2) collapsed = true;
     }
-    expect(hp).toEqual([300, 265, 230, 195, 160, 125, 90, 55, 20, -15]);
+    expect(hp).toEqual([300, 260, 220, 180, 140, 100, 90, 50, 10, -30]); // FUN_004b6c90: 40 a word with one player
     expect(collapsed).toBe(true);
     expect(s.world.flags[3]).toBe(1);
   });
