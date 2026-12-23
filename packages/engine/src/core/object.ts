@@ -4,6 +4,7 @@
  * `draw` hands back what to render (global model id + world matrix).
  */
 import type { AimEntry } from './fightcam.ts';
+import type { StaffRollState } from '../objects/staff-roll.ts';
 import type { PlayerStatus } from './player.ts';
 import type { WordDeck } from './words.ts';
 import type { LifeBarView } from '../objects/life-bar.ts';
@@ -369,6 +370,8 @@ export interface World {
   bossQuestion?: { text: string; slide: number };
   /** The Stage 3 boss's last form shows its scroll (four sprites from this base at ((i + 1) · 128, 334), FUN_00493d60). */
   bossScroll?: number;
+  /** The staff roll after Stage 6 (objects/staff-roll.ts), while it runs. */
+  staffRoll?: StaffRollState;
   /** A camera an object sets for itself (the boss's death: FUN_004b5f60 writes the eye / target directly). */
   cameraOverride?: { eye: [number, number, number]; target: [number, number, number]; player?: [number, number, number] };
   /** The default floor (event op 0x1A, DAT_00a3b80c). */

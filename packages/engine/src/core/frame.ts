@@ -23,6 +23,7 @@ import { collectTargets, resolveShot } from './shot.ts';
 import { collectPushList } from './push.ts';
 import { createObject } from '../registry.ts';
 import { TrainingTask } from '../objects/training.ts';
+import { staffRollCamera } from '../objects/staff-roll.ts';
 import { HingedPanel, Panel } from '../objects/lesson.ts';
 import type { WordBoxes } from '../objects/wordbox.ts';
 
@@ -455,7 +456,8 @@ export class FrameStepper {
       w.lightFadeTo = undefined;
     }
     // FUN_0040ed70: last frame's shots against what registered this frame
-    const shots = w.shots ?? [];
+    // (none in the staff roll: a player in state 7 has no gun — its task FUN_00483c90 is empty)
+    const shots = w.staffRoll ? [] : (w.shots ?? []);
     w.shots = [];
     if (shots.length) {
       // FUN_004840a0: a player who fired this frame — the gunshot @005181dc[p] (GUN5 for player 1, GUN4 for 2)
@@ -496,6 +498,14 @@ export class FrameStepper {
       w.eye = c.eye;
       w.view = cameraView(c);
       w.player = [...lc.eye];
+      return;
+    }
+    // the staff roll's camera (FUN_0041ec60; no script, so no camera commands)
+    if (w.staffRoll) {
+      const c = (this.camera = staffRollCamera(w.staffRoll));
+      w.eye = c.eye;
+      w.view = cameraView(c);
+      w.player = [...c.eye];
       return;
     }
     // FUN_0040cb40 (ops 0x31 / 0x32 with 3): the camera shows its current eye / target (DAT_00a149e0 …) until the next

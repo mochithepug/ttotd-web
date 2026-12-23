@@ -55,6 +55,7 @@ export * from './objects/tutorial.ts';
 export * from './objects/training.ts';
 export * from './objects/lesson.ts';
 export * from './objects/drill.ts';
+export * from './objects/staff-roll.ts';
 export * from './objects/final-evaluation.ts';
 export * from './objects/rankings.ts';
 export * from './objects/score-entry.ts';

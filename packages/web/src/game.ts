@@ -63,7 +63,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox } from '@ttotd/engine';
+import { CANCEL_KEY, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { patchedModel } from './gl/patch';
@@ -95,6 +95,8 @@ export interface SceneSpec {
    * capture of the original has HOD1_ADV through it, not the ADV_AR its script asks for).
    */
   keepMusic?: boolean;
+  /** The staff roll (mode 7, objects/staff-roll.ts) instead of the event script: 0 Arcade's, 1 Original's. */
+  roll?: 0 | 1;
 }
 
 interface Game {
@@ -367,7 +369,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   gameSound?.stopAll(scene?.keepMusic);
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
   const sound = gameSound;
-  sound.arcadeMusic = !!scene; // FUN_00495660: the typing table only on screen 6
+  sound.arcadeMusic = !!scene && scene.screen !== 6; // FUN_00495660: the typing table only on screen 6
   sound.holdMusic = !!scene?.keepMusic;
   // the volume button: 100 → 66 → 33 → off → 100 % (kept in local storage)
   const vol = $<HTMLButtonElement>('game-volume');
@@ -415,6 +417,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     if (id > 0) await loadSprite(a, id);
   }
   await loadSprite(a, 0x69f);
+  if (scene?.roll !== undefined) {
+    await Promise.all(staffRollModels().map((id) => loadModel(a, id)));
+    await Promise.all(staffRollSprites(a.pe, scene.roll).map((id) => loadSpriteQuad(a, id)));
+  }
   // the boss cards' scrolls (FUN_004251d0): scr_tod_boss1 0xb85…0xb8c; phase two's run sprite 0xb8d and "3, 2, 1"
   // 0xb8e…0xb90 (FUN_004b54f0); 0xb84 the Stage 5 boss's warning (FUN_004b3e70)
   for (let id = 0xb84; id <= 0xb90; id++) await loadSprite(a, id);
@@ -613,6 +619,13 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     const f = objectPath(id);
     return f ? f.op.file.sample(f.k, t) : undefined;
   }, a.pe, coli);
+  // FUN_0041ea20: no event script (the table is loaded, FUN_0044e780 never called) — the staff roll's tasks and music
+  if (scene?.roll !== undefined) {
+    player.halted = true;
+    const roll = new StaffRoll(world, scene.roll, !!bossRun);
+    for (const obj of [roll, ...roll.figures(world)]) stepper.objects.push({ obj, type: -1 });
+    sound.play(0x10000000);
+  }
   game = {
     stage, scene, areas, sky: new Sky(readSkyTable(a.pe)), camFile, camIds: slot.ids, player, world, stepper, boxes,
     get objects() {
@@ -771,12 +784,20 @@ export async function startOpening(fs: GameFS) {
 }
 
 /**
- * The ending (mode 7, FUN_0041ea20): DAT_00a10c08 = 0xb — endevtbl.bin (load_stage_evtbl's index @005b9130[11] = 3),
- * cameras cp_end.bin, stage areas @00597668[11] (Stage 6's model list) — from block DAT_00a11874: 0 one player (player
- * 1's side), 1 player 2's side, 2 two players. Its script picks the epilogue by the route (type 0x65 in block 3 → blocks
- * 4–6) and ends in block 7; then the final evaluation (mode 0xb, startEvaluation) with its name entry, then the title.
+ * The ending (mode 7, FUN_0041ea20): the staff roll (objects/staff-roll.ts) — cameras cp_end.bin, no event script; then
+ * the final evaluation (mode 0xb, startEvaluation) with its name entry and the title, or Boss mode's select. The roll is
+ * Arcade's (0) or Original's (1); in Boss mode card 10's or 11's (FUN_0041ed00).
  */
-export function startEnding(fs: GameFS, side = 0) {
+export function startEnding(fs: GameFS, roll: 0 | 1) {
+  playMode = true;
+  return startGame(fs, 12, 0, 0, { fs, screen: 6, evt: 'endevtbl.bin', cam: 'cp_end.bin', roll, next: () => void startTitle(fs) });
+}
+
+/**
+ * The epilogue in endevtbl.bin, which the exe loads but never starts (dev only): from block 0 one player (player 1's
+ * side), 1 player 2's side, 2 two players; by the route (type 0x65 in block 3) blocks 4–6, then block 7.
+ */
+export function startEpilogue(fs: GameFS, side = 0) {
   playMode = true;
   return startGame(fs, 12, 0, side, { fs, screen: 6, evt: 'endevtbl.bin', cam: 'cp_end.bin', next: () => void startTitle(fs) });
 }
@@ -2055,7 +2076,8 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
   const p = g.player;
   // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
   // (Tutorial mode has none: its screens never spawn FUN_0047f470)
-  g.bars = g.world.lesson ? 0 : (g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE)));
+  // (none in the tutorial, the staff roll or the final evaluation: they start no letterbox task — FUN_0041ebe0)
+  g.bars = g.world.lesson || g.scene?.roll !== undefined || g.evaluation ? 0 : (g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE)));
   // mode 4's bars are not drawn while DAT_00a14048 & 0x30 (Drill mode's screens)
   if (g.world.barsHidden && g.world.hud?.mode === 4) g.bars = 0;
   if (twoPlayers?.p2 === 'bot') enter2 = playerTwoBot(g.world) || enter2;
@@ -2122,7 +2144,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
       const r = bm.result;
       bm.result = undefined;
       if (r.kind === 'menu') void startModeSelect(assets!.fs);
-      else if (r.kind === 'ending') void startEnding(assets!.fs, 0);
+      else if (r.kind === 'ending') void startEnding(assets!.fs, bm.boss === 10 ? 0 : 1);
       // (boss 0 is block 0x10 itself: its script goes on from the select's wait)
       else if (r.stage !== 1 || r.block !== 16) void startGame(assets!.fs, r.stage, 0, r.block);
       return;
@@ -2211,7 +2233,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
       // FUN_00451ac0 after chapter 6: the ending (mode 7) — Stage 6's points carry into it (FUN_00484ed0 there)
       arcade = undefined;
       if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0, gameSettings(assets!.assets.pe).difficulty);
-      void startEnding(assets!.fs, 0);
+      void startEnding(assets!.fs, currentRun?.mode === 1 ? 1 : 0);
     } else if (arcade.cleared.every((c) => c !== 0)) endGame();
     else {
       arcadeSelect = true;
@@ -2249,15 +2271,21 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
   }
   // the stage's last block has run (after the results): the original goes on to the next stage — not ported, so play
   // mode goes back to the title
-  if (g.scene && p.done) {
+  const rollOver = !!g.world.staffRoll?.over;
+  if (g.scene && (p.done || rollOver)) {
     // Boss mode's ending (cards 10 / 11): FUN_0041ea20 goes back to the select (Stage 1 block 0x10)
     if (g.scene.evt === 'endevtbl.bin' && bossRun) {
       void startGame(assets!.fs, 1, 0, 16);
       return;
     }
-    // the ending's script has run out (FUN_0041ea20 → mode 0xb): the final evaluation, then the next screen
+    // the ending is over (FUN_0041ea20 → mode 0xb): the final evaluation, then the next screen
     if (g.scene.evt === 'endevtbl.bin' && currentRun) {
-      startEvaluation(g, currentRun, 0); // (its end → endGame: the title, as the ending's next)
+      const bonus = !!g.world.staffRoll?.bonus; // DAT_00839ca4: every word of the roll typed
+      if (rollOver) {
+        g.stepper.objects = [];
+        g.world.staffRoll = undefined;
+      }
+      startEvaluation(g, currentRun, 0, bonus); // (its end → endGame: the title, as the ending's next)
       return;
     }
     g.scene.next();
@@ -2267,7 +2295,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     // Stage 6's last block: the ending (mode 7)
     if (g.stage === 6) {
       if (currentRun) currentRun.endScore = liveScore(statsOf(g.world, 0), 0, gameSettings(assets!.assets.pe).difficulty);
-      void startEnding(assets!.fs, 0);
+      void startEnding(assets!.fs, currentRun?.mode === 1 ? 1 : 0);
     } else endGame();
     return;
   }
@@ -2296,7 +2324,10 @@ function draw(g: Game) {
   // up for t > 150 (29 steps each way)
   const card = g.world.bossCard;
   const dim = card === undefined ? 0 : card < 0x1e ? card : card > 0x96 ? Math.max(0, 29 - (card - 0x96)) : 29;
-  const sl = dim ? { ...p.light, color: p.light.color.map((c) => c - (dim * (c - 0.4)) / 30) as [number, number, number] } : p.light;
+  // the staff roll: its last picture's end takes both light sets down, and the picture's centre moves (FUN_00489310)
+  const roll = g.world.staffRoll;
+  const darker = (l: SceneLight): SceneLight => (roll?.dark ? { ...l, color: l.color.map((c) => Math.max(0, c - roll.dark)) as [number, number, number] } : l);
+  const sl = darker(dim ? { ...p.light, color: p.light.color.map((c) => c - (dim * (c - 0.4)) / 30) as [number, number, number] } : p.light);
   const fog = sl.fog ? { color: sl.fogColor } : (false as const);
   // The exe clears every frame to black (ID3DXContext SetClearColor(0, 0, 0, 1) once at start-up, Clear(3)
   // after BeginScene, FUN_004bf3c0) — not the fog colour: the title card shows on black.
@@ -2313,16 +2344,17 @@ function draw(g: Game) {
     drawCover(r, g, w, h);
     drawSprites3D(r, { ...base, lighting }, g, identity());
   } else if (g.view && !g.world.resultsUp) {
-    const opts = { world: identity(), view: g.view.view, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog };
+    const proj = cameraProjection(0x1d3b, w / h);
+    const opts = { world: identity(), view: g.view.view, proj: roll && roll.centreY !== 240 ? mul(proj, translateLocal(identity(), 0, 1 - roll.centreY / 240, 0)) : proj, lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog };
     // light set 1 (the characters', FUN_004af880): its own colour / intensity / direction; fog stays set 0's. The boss
     // card's dimming (FUN_004251d0) touches set 0 only.
-    const charLighting = d3dLighting({ ...p.light1, fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
+    const charLighting = d3dLighting({ ...darker(p.light1), fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
     // the second light set (event ops 0x14–0x16, light_setup_multi): its ambient and lights, no directional light
     const light2 = g.world.light2On ? secondLighting(g, sl) : undefined;
     // Stage scenery for the current area — nothing while the title card is up (FUN_004031b0); type-1 models under the
     // second light set while it is on (FUN_004883c0)
     // (FUN_004031b0: the area's list with its special cases — formats/stagedraw.ts areaModels)
-    const scenery = g.world.titleUp ? [] : areaModels(g.areas, p.area, g.scene?.evt === 'endevtbl.bin').map((m) => ({ model: m.model, world: m.y ? translateLocal(identity(), 0, m.y, 0) : identity(), lightSet: light2 && m.flags === 1 ? (2 as const) : undefined }));
+    const scenery = g.world.titleUp || roll ? [] : areaModels(g.areas, p.area, g.scene?.evt === 'endevtbl.bin').map((m) => ({ model: m.model, world: m.y ? translateLocal(identity(), 0, m.y, 0) : identity(), lightSet: light2 && m.flags === 1 ? (2 as const) : undefined }));
     const objectItems = g.objects.map((o) => {
       const items = o.draw(g.world);
       return light2 && o.secondLight ? items.map((d) => ({ ...d, lightSet: 2 as const })) : items;
@@ -2331,7 +2363,7 @@ function draw(g: Game) {
     const tinted = (t: NonNullable<DrawItem['lightTint']>) => d3dLighting({ ...sl, ...(t.set === 1 ? { pitch: p.light1.pitch, yaw: p.light1.yaw, intensity: p.light1.intensity, color: p.light1.color } : {}), ...(t.color ? { color: t.color } : {}), ...(t.intensity !== undefined ? { intensity: t.intensity } : {}), ...(t.dir ? { pitch: t.dir[0], yaw: t.dir[1] } : {}) });
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...objectItems], light2, tinted);
     drawCover(r, g, w, h);
-    drawSprites3D(r, opts, g, g.view.game);
+    drawSprites3D(r, { ...opts, proj }, g, g.view.game);
     // Word boxes (FUN_004aec20), in front of the scene: game view space at one tenth, tinted, lit by their own
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const sel = g.world.arcade?.live;
@@ -2603,8 +2635,8 @@ const evaluationRanking = {
 };
 
 /** FUN_0047e450: the run's record (one player) and its screen. */
-function startEvaluation(g: Game, run: RunStats, liveValue: number) {
-  const rec = evaluate(run, 0, liveValue, run.mode ?? 0);
+function startEvaluation(g: Game, run: RunStats, liveValue: number, bonus = false) {
+  const rec = evaluate(run, 0, liveValue, run.mode ?? 0, bonus);
   g.evaluation = new FinalEvaluation(assets!.assets.pe, rec, evaluationRanking);
   g.stepper.objects.push({ obj: g.evaluation, type: -1 });
 }

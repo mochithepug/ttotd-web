@@ -201,7 +201,7 @@ export class WordBox {
     if (!this.entry && w.screen === undefined) return;
     // FUN_004b2a30 in mode 6 (DAT_00a3baa8 = 0 in play): only while words are allowed (DAT_00a3b7c0 — the letterbox
     // task sets it as the bars slide away and clears it once they are back in, core/frame.ts stepHud); on the other
-    // screens (the demo, 5) always
+    // screens (the demo, 5) and in the staff roll (mode 8, screen 6) always
     if (w.hud && !w.hud.wordsOn && w.screen === undefined) return;
     const f = o.wordFlags;
     // FUN_004b2a30: the usual conditions, or word flag 0x200 (always — thrown items)

@@ -1,6 +1,8 @@
 # The final evaluation (after the ending) — decoding in progress
 
-Flow: the ending (mode 7, `FUN_0041ea20`) runs endevtbl.bin; when its script ends (DAT_00a39678) on screen 6 with
+Flow: the ending (mode 7, `FUN_0041ea20`) loads endevtbl.bin but starts no event script — `FUN_0044e780` is called only by
+the normal stages (`FUN_00451f60`) and the attract demo (`FUN_00401110`) — and runs the staff roll instead (`FUN_0041ed00`,
+packages/engine/src/objects/staff-roll.ts); when that ends (DAT_00a39678) on screen 6 with
 DAT_00a3e760 < 2 (Arcade / Original) → mode 0xb `FUN_0047e450` (set-up) → mode 0xc `FUN_0047ea30` (each frame) → at its
 end mode 0xd (the ranking name entry, when FUN_00484b80(p) ≠ −1, DAT_00a10c08 = 0xb, no pause menu DAT_009e63a0 and
 not DAT_00a3c1e4) else FUN_00472240(7).

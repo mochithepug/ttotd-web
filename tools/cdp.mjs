@@ -3,15 +3,16 @@
 //   steps: wait:<ms> | key:<Key> | shot:<file.png> | eval:<js>
 // e.g. node tools/cdp.mjs "http://localhost:5173/?dev&play=game&block=1&at=200" wait:15000 shot:/tmp/x.png
 import { spawn } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [url, ...steps] = process.argv.slice(2);
 const port = Number(process.env.CDP_PORT ?? 9333);
+const profile = mkdtempSync(join(tmpdir(), 'cdp-'));
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', `--remote-debugging-port=${port}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-  '--window-size=1280,960', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'cdp-'))}`, 'about:blank',
+  '--window-size=1280,960', `--user-data-dir=${profile}`, 'about:blank',
 ], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let targets;
@@ -63,5 +64,9 @@ for (const s of steps) {
   }
 }
 ws.close();
+const gone = new Promise((r) => chrome.once('exit', r));
 chrome.kill();
+await Promise.race([gone, sleep(3000)]);
+// the throwaway profile (~90 MB each)
+rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 process.exit(0);

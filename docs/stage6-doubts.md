@@ -20,9 +20,12 @@
     with three answers (entries 1, 2, 3 in order — the exe's sequential pick, DAT_00a3bac0 | 0x104); each answer −46
     hp in all; not enough answers by the run's decision point → it hits;
   - the death on object path 0x1a8 by camera path 0xf5, +1500 points; its draw hook's overlay models and orb.
-- **The ending** (mode 7, `FUN_0041ea20`): after Stage 6 (Story and Arcade) the game plays endevtbl.bin on cp_end.bin
-  from block 0 (one player), its epilogue by the route (blocks 4–6), block 7, then the title. Players are in state 7
-  ("ending"): no HUD, no hits. Dev URL: `?dev&play=ending[&block=B]`.
+- **The ending** (mode 7, `FUN_0041ea20`): the staff roll (objects/staff-roll.ts) after Stage 6, and after Boss mode's
+  cards 10 / 11: eight zombies in cells, the credits with a word each; typing them lets the zombies out to dance; every
+  word typed (not in Boss mode) shows the password page and adds to the reward. Then the final evaluation. Players are
+  in state 7 ("ending"): no HUD, no hits. Dev URL: `?dev&play=ending[&roll=1]` (1: Original's).
+  The epilogue in endevtbl.bin, which the port played here before, is never started by the exe: dev URL
+  `?dev&play=epilogue[&block=B]`.
 
 ## Not ported yet
 
