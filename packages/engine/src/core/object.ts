@@ -8,6 +8,7 @@ import type { StaffRollState } from '../objects/staff-roll.ts';
 import type { PlayerStatus } from './player.ts';
 import type { WordDeck } from './words.ts';
 import type { LifeBarView } from '../objects/life-bar.ts';
+import type { Ripple } from '../objects/eel-rug.ts';
 import type { GiftCaptionView } from '../objects/civilian-gift.ts';
 import type { PeImage, AttackTable, CharacterType, Mat4, Motion, ObjectPathSample, PropMotion, SkinPiece, SpawnRecord } from '@ttotd/formats';
 
@@ -25,6 +26,8 @@ export interface DrawItem {
   world: Mat4;
   /** Skin models: vertices moved this frame. */
   patch?: VertexPatch[];
+  /** The rug over the crawling creatures: its vertices this frame come from ripplePatch (objects/eel-rug.ts). */
+  ripple?: Ripple;
   /** Material colour for every mesh (FUN_00489140). */
   color?: [number, number, number];
   /** 2D-like overlay (word boxes): drawn after the scene. */

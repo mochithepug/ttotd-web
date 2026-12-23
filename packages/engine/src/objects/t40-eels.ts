@@ -7,6 +7,10 @@
  * (game modes 5 / 6 / 9: word flags 0x30000018, hp 1). Shared (exe globals): the count DAT_005fa5e8, whose turn it is
  * to attack DAT_005fa5ec, when the last attack began DAT_005fa634, the members DAT_005fa638[10], and DAT_005fa660
  * (set when the first one surfaces — the panel tips).
+ *   Stages: Stage 1 block 3 → path variant 0, 8 → 1; Stage 2, training (7) and the drills (8): blocks 1 / 3 / 0xe → 3,
+ *   0x12 → 4, 0x19 → 2 (scale 0.55, the rug of objects/eel-rug.ts). Variant 2 is a scene: the creatures come out on
+ *   flag 0x5e and count from then; the first three crawl along under the rug unseen (drawn once they have leapt or are 8 past the
+ *   record's x) and attack at its end; the fourth starts up at y 41.4 and drops off the edge at x −504.
  *   Set-up `FUN_00429940`: variant (+0x1a of the state) by block — 3 → 0, 8 → 1 (kind +0x1354 the same); placed on
  *   its path (@004dee98 + (n + variant·10)·16: 8 (x, z) byte points from the record position) at segment 0, facing
  *   along it; hidden (flag 0x8000) for n·20 frames; wander cell and target (`wander`); motion 0x241 at a random
@@ -41,15 +45,16 @@
  *   −0.02722 a frame) tumbling (±0x200, slowing by 1/32) until a corner (@005a1cc0: ±5.62, ±3.77) is below the
  *   floor + 0.2, then it rolls about that corner until flat. Removed after 2 script changes (block 3) or 4.
  * Not ported: voices, the score, the panel's hit
- * marker (`FUN_0042bea0`), lighting (vertex colours by depth); variant 2 and stage-specific cases (other stages).
+ * marker (`FUN_0042bea0`), lighting (vertex colours by depth).
  */
-import { pickVictim } from '../core/two-players.ts';
+import { pickVictim, playerCount } from '../core/two-players.ts';
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import { ChainRig } from '../core/chain-rig.ts';
 import type { DrawItem, GameObject, VertexPatch, World } from '../core/object.ts';
 import type { ShotTarget } from '../core/shot.ts';
 import type { WordOwner } from './wordbox.ts';
 import { ViewFlash, WaterSplash } from './effects.ts';
+import { EelRug } from './eel-rug.ts';
 
 type Vec3 = [number, number, number];
 const f32 = Math.fround;
@@ -88,8 +93,11 @@ export function createType40(rec: SpawnRecord, w: World): GameObject | undefined
   if (!rec.pos || !w.pe) return undefined;
   if (rec.kind === 2) return new Panel(rec.pos[0], w);
   if (rec.kind !== 1 || !w.skeletons[0x1d]) return undefined;
-  let n = 4; // Stage 1 (DAT_00a10c08 = 0); other stages 5
+  let n = (w.stage ?? 1) === 1 ? 4 : 5;
   if (w.block === 0xe || w.block === 0x12 || w.block === 1) n = 5;
+  if (playerCount(w) === 2) n += 2;
+  if (w.block === 0x19) n = 4;
+  if (w.stage === 8 && w.block === 3) n = 8;
   n = Math.min(n, w.freeBoxSlots?.() ?? 14);
   const s = pack(w);
   s.members = [];
@@ -103,8 +111,21 @@ export function createType40(rec: SpawnRecord, w: World): GameObject | undefined
   }
   s.turn = 0;
   s.last = w.frame;
+  // FUN_00429940, variant 2's first: the rug over them (made at the record's place)
+  if (variantOf(w) === 2) w.addObject?.(new EelRug(w, rec.pos, () => s.members));
   return undefined;
 }
+
+/** FUN_00429940's path variant (state +0x68) by stage and block. */
+function variantOf(w: World): number {
+  const stage = w.stage ?? 1, b = w.block;
+  if (stage === 1) return b === 8 ? 1 : 0;
+  if (stage !== 2 && stage !== 7 && stage !== 8) return 0;
+  return b === 1 || b === 3 || b === 0xe ? 3 : b === 0x12 ? 4 : b === 0x19 ? 2 : 0;
+}
+
+/** Variant 2: the edge its fourth creature falls off (@004e5090). */
+const EDGE_X = -504;
 
 export class Eel implements GameObject, WordOwner {
   dead?: boolean;
@@ -139,6 +160,8 @@ export class Eel implements GameObject, WordOwner {
   private seg = 0;
   private pathT = 0;
   private readonly pathSpeed: number;
+  /** +0x1350. */
+  private readonly scale: number;
   private timer = 0;
   private wait = 0;
   private leapT = 0;
@@ -163,10 +186,12 @@ export class Eel implements GameObject, WordOwner {
     this.pos = [...rec.pos!] as Vec3;
     this.angles = [...(rec.angles ?? [0, 0, 0])] as Vec3;
     this.base = [this.pos[0], this.pos[2]];
-    // FUN_00429940: Stage 1's variants by block (DAT_00a10c08 = 0)
-    this.variant = w.block === 8 ? 1 : 0;
-    this.kind = this.variant;
-    this.pathSpeed = this.pe.f32(0x004df1b8 + this.variant * 4);
+    const v = (this.variant = variantOf(w));
+    this.kind = v === 1 || v === 2 ? 1 : 0;
+    this.scale = f32(v === 2 ? 0.55 : 0.75);
+    this.pathSpeed = this.pe.f32(0x004df1b8 + v * 4);
+    if (v === 2 && idx >= 1) this.pathSpeed = f32(idx === 1 ? 0.05 : 0.025);
+    if (v === 3 && idx & 1) this.pathSpeed = f32(0.06);
     this.rig = new ChainRig(w.skeletons[0x1d]!, 0x1d, 0x241, w.motions, this.pe, this.kind);
   }
 
@@ -208,14 +233,21 @@ export class Eel implements GameObject, WordOwner {
     this.flags |= 0x8000;
     this.angles[0] = 0;
     this.angles[2] = 0;
-    this.cell = this.variant === 0 ? [4, this.idx % 8] : [(this.idx & 3) * 2, 4];
+    const v = this.variant;
+    if (v === 2 && this.idx > 2) {
+      this.pos[1] = f32(41.4);
+      this.flags |= 0x8000000;
+    }
+    this.cell = v === 0 ? [4, this.idx % 8] : v === 3 ? [6, this.idx % 8] : v === 4 ? [0, this.idx % 8] : [(this.idx & 3) * 2, 4];
     this.wander(w);
     this.speed = 1;
     this.startY = this.pos[1];
     this.rig.counter = w.rand() % 0x33;
-    this.radius = f32(f32(0.75) * 4);
-    w.enemies++;
-    w.attackers++;
+    this.radius = f32(this.scale * 4);
+    if (v !== 2) {
+      w.enemies++;
+      w.attackers++;
+    }
     this.last = [this.pos[0], 0, this.pos[2]];
     this.tail(w);
   }
@@ -258,15 +290,34 @@ export class Eel implements GameObject, WordOwner {
     return true;
   }
 
+  /** Variant 2's fourth, still on the ledge. */
+  private upThere(): boolean {
+    return this.variant === 2 && this.idx > 2 && this.pos[0] >= EDGE_X;
+  }
+
+  /** Variant 2's first three stay unseen under the rug until they leap or are past it. */
+  private unseen(): boolean {
+    return this.variant === 2 && this.pos[0] > f32(this.base[0] - 8) && !(this.flags & 0x8000000);
+  }
+
+  /** +0x1334, for the rug. */
+  get deadFrames(): number {
+    return this.timer;
+  }
+
   private die(w: World) {
     const s = this.s;
     // FUN_00429ef0's shot path: the flash at its view position (FUN_0041e0a0), then (kind 1) the splash at its x / z,
     // the default floor + index · 0.01, scale 1 (FUN_0042bf90) — objects/effects.ts
     w.addObject?.(new ViewFlash(this.view));
-    // FUN_00429ef0, Stage 1: the death cry 0x1e18a9 / 0x1d18a9 by rand & 1; the splash FUN_0042bf90 plays 0x118a9
-    w.sound?.(w.rand() & 1 ? 0x1d18a9 : 0x1e18a9);
-    w.sound?.(0x118a9);
-    w.addObject?.(new WaterSplash([this.pos[0], f32((w.defaultFloor ?? 0) + this.idx * f32(0.01)), this.pos[2]], this.angles[1], 1));
+    // the death cry 0x1e18a9 / 0x1d18a9 by rand & 1 (other stages 0x2119a9 / 0x2019a9); the splash's sound (FUN_0042bf90)
+    const first = (w.stage ?? 1) === 1;
+    if (w.rand() & 1) w.sound?.(first ? 0x1d18a9 : 0x2019a9);
+    else w.sound?.(first ? 0x1e18a9 : 0x2119a9);
+    w.sound?.(first ? 0x118a9 : 0x119a9);
+    const rise = f32(this.idx * f32(0.01)), up = this.upThere();
+    const y = up ? f32(rise + f32(40.4)) : f32(rise + (w.defaultFloor ?? 0) + (this.variant === 2 ? f32(0.51) : 0));
+    w.addObject?.(new WaterSplash([this.pos[0], y, this.pos[2]], this.angles[1], up ? 0.75 : 1));
     this.rig.blendTo(0x242, 0, 4);
     w.attackers--;
     w.enemies--;
@@ -300,11 +351,15 @@ export class Eel implements GameObject, WordOwner {
     if (this.flags & 8 && this.state !== 0 && (this.state !== 1 || i8(this.pe, 0x004df1cc + this.variant * 10 + this.idx) <= this.timer)) this.die(w);
     switch (this.state) {
       case 0:
-        if (--this.wait < 0) {
+        if (--this.wait < 0 && (this.variant !== 2 || w.flags[0x5e])) {
           this.state = 1;
           s.out = true;
           this.timer = 0;
           this.flags &= ~0x8000;
+        }
+        if (this.variant === 2 && w.flags[0x5e] === 1) {
+          w.enemies++;
+          w.attackers++;
         }
         break;
       case 1: {
@@ -314,15 +369,29 @@ export class Eel implements GameObject, WordOwner {
         p[2] = z;
         this.heading = (angle(x - this.last[0], z - this.last[2]) << 16) >> 16;
         if (this.pathSpeed !== 0 || this.pathT !== 0) this.angles[1] += Math.trunc((this.heading - this.angles[1]) / 4);
+        if (this.variant === 2 && this.idx > 2) {
+          // the fourth: over the edge, down to the floor
+          if (p[1] >= f32(41.4) && p[0] < EDGE_X) this.vy = f32(-0.02722);
+          if (this.vy < 0) {
+            const low = f32((w.defaultFloor ?? 0) + 1);
+            this.angles[0] -= 0x180;
+            this.vy = f32(this.vy - f32(0.02722));
+            p[1] = f32(this.vy + p[1]);
+            if (p[1] < low) [p[1], this.vy, this.angles[0]] = [low, 0, 0];
+          }
+        }
         this.pathT = f32(this.pathSpeed + this.pathT);
         if (this.pathT >= f32(0.99)) {
           this.pathT = 0;
           if (++this.seg > 5) {
-            this.state = 5;
-            this.timer = 0;
+            if (this.variant === 2 && this.idx < 3) this.tryAttack(w);
+            else {
+              this.state = 5;
+              this.timer = 0;
+            }
           }
         }
-        if (this.idx === s.turn && this.seg > 3) this.tryAttack(w);
+        if (this.variant !== 2 && this.idx === s.turn && this.seg > 3) this.tryAttack(w);
         break;
       }
       case 2:
@@ -332,13 +401,14 @@ export class Eel implements GameObject, WordOwner {
         p[2] = f32(Math.cos(this.angles[1] * K) * 0.1 + p[2]);
         if (this.turnLimit < this.turnCount) {
           this.startPos = [...p];
+          this.startY = p[1];
           this.speed = 1;
           this.flags |= 0x10000000;
           this.state = 3;
           this.leapT = 0;
           this.leapDt = f32(0.027);
           this.rig.blendTo(0x240, 0, 4);
-          this.radius = f32(f32(0.75) * f32(2.4));
+          this.radius = f32(this.scale * f32(2.4));
         }
         break;
       case 3: {
@@ -372,7 +442,8 @@ export class Eel implements GameObject, WordOwner {
         if (this.startY < p[1]) break;
         this.leapT = 0;
         this.flags &= ~0x10000000;
-        this.cell = this.variant === 0 ? [6, (this.idx % 8) + 1] : [((this.idx & 3) * 2) % 8 + 1, 6];
+        const v = this.variant, n = this.idx;
+        this.cell = v === 0 ? [6, (n % 8) + 1] : v === 3 || v === 4 ? [1, (n % 8) + 1] : v === 2 ? [5, ((n * 2 + 1) % 8) + 1] : [(n & 3) * 2 + 1, 6];
         this.wander(w);
         this.state = 5;
         this.angles[1] += 0x8000;
@@ -381,7 +452,7 @@ export class Eel implements GameObject, WordOwner {
         this.avoid = 0;
         this.rig.play(0x241);
         this.speed = 2;
-        this.radius = f32(f32(0.75) * 4);
+        this.radius = f32(this.scale * 4);
         break;
       }
       case 5:
@@ -390,10 +461,11 @@ export class Eel implements GameObject, WordOwner {
     }
     // the drawing and the rest (FUN_00429ef0's tail)
     this.items = [];
-    if (this.state !== 0 && this.state !== 6) {
+    const fourth = this.variant === 2 && this.idx > 2;
+    if ((!this.unseen() && this.state !== 0 && this.state !== 6) || (fourth && w.flags[2] === 1)) {
       this.angles[1] += 0x8000;
       this.drawRig(w, true);
-      if (w.block === 3) {
+      if ((w.stage ?? 1) === 1 && w.block === 3) {
         // the second copy below the surface (flag 0x1000000: no seam update)
         const y0 = p[1];
         this.flags |= 0x1000000;
@@ -408,9 +480,11 @@ export class Eel implements GameObject, WordOwner {
       this.angles[1] -= 0x8000;
       this.rig.counter++;
       // the shadow
-      let m = translateLocal(identity(), p[0], f32((w.defaultFloor ?? 0) + f32(0.1)), p[2]);
-      m = scaleLocal(translateLocal(rotateYLocal(m, this.angles[1]), 0, 0, -1), 4, 1, 8);
-      this.items.push({ model: 0x110d, world: m });
+      if (!fourth || p[0] <= EDGE_X) {
+        let m = translateLocal(identity(), p[0], f32((w.defaultFloor ?? 0) + f32(this.variant === 2 ? 0.51 : 0.1)), p[2]);
+        m = scaleLocal(translateLocal(rotateYLocal(m, this.angles[1]), 0, 0, -1), 4, 1, 8);
+        this.items.push({ model: 0x110d, world: m });
+      }
     }
     this.tail(w);
   }
@@ -477,7 +551,7 @@ export class Eel implements GameObject, WordOwner {
 
   /** FUN_00473350: pose the chain and add its models. */
   private drawRig(w: World, seams: boolean) {
-    this.rig.pose({ pos: this.pos, angles: this.angles, scale: f32(0.75), flags: this.flags, leap: this.leapT, squash: this.dying ? this.timer : undefined });
+    this.rig.pose({ pos: this.pos, angles: this.angles, scale: this.scale, flags: this.flags, leap: this.leapT, squash: this.dying ? this.timer : undefined });
     const dead = this.state === 6;
     this.items.push(...this.rig.draw(w, { stopAt7: dead, head7: dead ? (this.kind === 0 ? 0x13bf : 0x13be) : undefined, seams }, this.seams));
   }
@@ -489,7 +563,7 @@ export class Eel implements GameObject, WordOwner {
     this.view = [v[0], v[1], v[2]];
     this.shotReg = this.flags & 0x8000 ? undefined : { view: [...this.view], radius: this.radius, obj: this };
     this.worldAnchor = [...p];
-    if (!(this.flags & 0x10000)) {
+    if (!(this.flags & 0x10000) && (this.variant !== 2 || w.flags[0x5e])) {
       w.active++;
       w.aims?.push({ pos: [...p], aim: [...p], slot: -1 });
     }
@@ -509,14 +583,16 @@ export class Eel implements GameObject, WordOwner {
       this.dead = true;
     }
     const floor = w.defaultFloor ?? 0;
-    if (p[1] <= f32(floor + 1)) p[1] = f32(floor + 1);
+    if (this.upThere()) {
+      // it dies where it lies
+    } else if (p[1] <= f32(floor + 1)) p[1] = f32(floor + 1);
     else {
       this.vy = f32(this.vy - f32(0.01633));
       p[1] = f32(this.vy + p[1]);
       if (p[1] < floor) p[1] = floor;
     }
     this.items = [];
-    if (!this.dead) {
+    if (!this.dead && !this.unseen()) {
       this.angles[1] += 0x8000;
       this.drawRig(w, true);
       this.angles[1] -= 0x8000;

@@ -56,6 +56,7 @@ export * from './objects/training.ts';
 export * from './objects/lesson.ts';
 export * from './objects/drill.ts';
 export * from './objects/staff-roll.ts';
+export { EelRug, ripplePatch, readMeshTable, type Ripple, type MeshTable } from './objects/eel-rug.ts';
 export { NameCard, NAME_CARD_SPRITES } from './objects/opening-effects.ts';
 export * from './objects/final-evaluation.ts';
 export * from './objects/rankings.ts';

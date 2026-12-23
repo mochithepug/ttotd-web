@@ -1,5 +1,5 @@
 import type { PolModel } from '@ttotd/formats';
-import type { VertexPatch } from '@ttotd/engine';
+import { ripplePatch, type Ripple, type VertexPatch } from '@ttotd/engine';
 
 /** A copy of a skin model with this frame's vertex positions/normals written into its records. */
 export function patchedModel(m: PolModel, patch: VertexPatch[]): PolModel {
@@ -21,4 +21,17 @@ export function patchedModel(m: PolModel, patch: VertexPatch[]): PolModel {
       }),
     })),
   };
+}
+
+/** The rug over the creatures under it (DrawItem.ripple): the model's own vertices moved by ripplePatch. */
+export function rippledModel(m: PolModel, r: Ripple): PolModel {
+  const rest = (offset: number): [number, number, number] | undefined => {
+    for (const me of m.meshes)
+      for (const pr of me.prims) {
+        const k = pr.sources.indexOf(offset);
+        if (k >= 0) return [pr.vertices[k * 8]!, pr.vertices[k * 8 + 1]!, pr.vertices[k * 8 + 2]!];
+      }
+    return undefined;
+  };
+  return patchedModel(m, ripplePatch(r, rest));
 }
