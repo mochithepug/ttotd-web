@@ -8,7 +8,7 @@ import { setUpFullscreen } from './fullscreen.ts';
 import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
 import { markFlesh } from './flesh.ts';
-import { markMetal } from './metal.ts';
+import { markMetal, shadeMetal } from './metal.ts';
 import { boxAround, trianglesOf } from './rays.ts';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
 import {
@@ -62,6 +62,7 @@ import {
   STAGE_EVENT_FILES,
   type Mat4,
   type PolModel,
+  type CharacterType,
   scaleLocal,
   translateLocal,
   Font,
@@ -209,6 +210,23 @@ let gameSound: GameSound | undefined;
 /** Models by global id (null while loading or missing). */
 const modelCache = new Map<number, { gpu: GpuModel; tex?: TextureSource; model: PolModel } | null>();
 
+/** Each stage's bosses: their skeletons (@ the character table), loaded before play so that they are there when they appear. */
+const BOSS_SKELETONS: Readonly<Record<number, readonly number[]>> = {
+  1: [0x44, 0x45, 0x46], 2: [0x47], 3: [0x48, 0x49], 4: [0x4a], 5: [0x44, 0x45, 0x46, 0x4b], 6: [0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0x51],
+};
+function bossModels(a: Assets, stage: number): number[] {
+  const types = readCharacterTypes(a.pe), skins = readSkins(a.pe), ids = new Set<number>();
+  for (const k of BOSS_SKELETONS[stage] ?? []) {
+    const walk = (n: CharacterType['root']) => {
+      if (n.model > 0) ids.add(n.model);
+      n.children.forEach(walk);
+    };
+    if (types[k]) walk(types[k].root);
+    for (const s of skins[k] ?? []) if (s.model > 0) ids.add(s.model);
+  }
+  return [...ids];
+}
+
 /**
  * The models drawn through FUN_00488480 → FUN_004c2e90 (the last boss's forms, 0xce…0x124 and 0x75c…0x817; the see-through
  * zombie's outer figure, 0x1fbe…0x1fcd): the parts so marked in the file get their texture as a reflection.
@@ -223,8 +241,16 @@ async function loadModel(a: Assets, id: number) {
   const m = (await a.models(ref.file))[ref.index];
   if (m) m.envMap = isChrome(id);
   if (m) markFlesh(m, id);
-  if (m) await markMetal(a, m, id);
-  if (m && renderer) modelCache.set(id, { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m });
+  if (m) markMetal(m, id);
+  if (!m || !renderer) return;
+  const loaded = { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m };
+  modelCache.set(id, loaded);
+  // the armour's shade comes later: drawn without it until then
+  if (m.metal) void shadeMetal(a, id)?.then(() => {
+    if (!renderer || modelCache.get(id) !== loaded) return;
+    loaded.gpu.dispose();
+    loaded.gpu = renderer.upload([m]);
+  });
 }
 
 
@@ -351,6 +377,10 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     return undefined;
   };
   await Promise.all(OPENING_CAR_MODELS.map((id) => loadModel(a, id)));
+  if (!scene) {
+    await Promise.all(bossModels(a, stage).map((id) => loadModel(a, id)));
+    if (bossRun && stage === 1) await shadeMetal(a, 0x2c0); // his fight is next: no work left for it
+  }
   // the hit effects' frames, so the first shot shows them (they last only 9 / 25 frames): the shot marker
   // (@005b99e8 / @005b99ec + 0..8, shot-marks.ts) and the impact flash (0x3A + 0..0x18, FUN_00411ae0)
   const effects = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));

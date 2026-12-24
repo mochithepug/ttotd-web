@@ -13,13 +13,17 @@ const SKELETON = 0x44, POSE_MOTION = 942, POSE_FRAME = 200;
 const isArmour = (id: number) => id >= 0x2c0 && id <= 0x2d0;
 const shaded = new WeakMap<Assets, Promise<void>>();
 
-/** Marks model `id`'s metal parts and works out their shade (once for the whole body), before its upload. */
-export async function markMetal(a: Assets, m: PolModel, id: number) {
-  if (!isArmour(id)) return;
-  m.metal = ARMOUR;
+/** Marks model `id`'s metal parts, before its upload. */
+export function markMetal(m: PolModel, id: number) {
+  if (isArmour(id)) m.metal = ARMOUR;
+}
+
+/** Works out the metal parts' shade (once for the whole body; it takes a while): a model uploaded before is to be uploaded again. */
+export function shadeMetal(a: Assets, id: number): Promise<void> | undefined {
+  if (!isArmour(id)) return undefined;
   let p = shaded.get(a);
   if (!p) shaded.set(a, (p = shade(a).catch((e) => console.warn('no shade for the armour:', e))));
-  await p;
+  return p;
 }
 
 async function shade(a: Assets) {
@@ -37,12 +41,12 @@ async function shade(a: Assets) {
 /** How far around a corner the body closes it in, in the game's units (the boss is some 40 tall), and how many test lines. */
 const REACH = 9, RAYS = 32;
 
-/** Writes `open` (1 free … 0 closed in by the other parts) to every corner of the meshes with these textures; a pause after each part. */
+/** Writes `open` (1 free … 0 closed in by the other parts) to every corner of the meshes with these textures, in slices of some 4 ms. */
 export async function shadeParts(parts: readonly { model: PolModel; world: Mat4 }[], textures: readonly number[]): Promise<void> {
   const tris = trianglesOf(parts), near = new Float32Array(tris.length);
   const golden = Math.PI * (3 - Math.sqrt(5)), d = new Float64Array(3);
+  let since = performance.now();
   for (const { model, world: w } of parts) {
-    await new Promise((done) => setTimeout(done, 0));
     const known = new Map<string, number>(); // corners shared by triangles
     for (const mesh of model.meshes) if (textures.includes(mesh.texture)) for (const prim of mesh.prims) {
       const v = prim.vertices, open = new Float32Array(v.length / 8);
@@ -50,6 +54,10 @@ export async function shadeParts(parts: readonly { model: PolModel; world: Mat4 
         const key = v.subarray(i * 8, i * 8 + 6).join();
         let o = known.get(key);
         if (o === undefined) {
+          if (performance.now() - since > 4) {
+            await new Promise((done) => setTimeout(done, 0));
+            since = performance.now();
+          }
           const turn = (x: number, y: number, z: number, t: number): V3 => [0, 1, 2].map((k) => w[k]! * x + w[4 + k]! * y + w[8 + k]! * z + w[12 + k]! * t) as V3;
           const p = turn(v[i * 8]!, v[i * 8 + 1]!, v[i * 8 + 2]!, 1), n = turn(v[i * 8 + 3]!, v[i * 8 + 4]!, v[i * 8 + 5]!, 0);
           const l = Math.hypot(...n) || 1;
