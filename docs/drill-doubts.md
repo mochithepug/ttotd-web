@@ -176,6 +176,9 @@ enemies left alone; nobody typing). Found missing and added:
 - The attack timer by the table @005ea67c whatever the difficulty (`FUN_004b1410`).
 - A finished word's sound in blocks 9 (0x3616a9 for A / B, else 0x5417a9) and 0x11 (0x3616a9) (`FUN_0040aa90`).
 - No shot marks once the drill is over (`FUN_00483770`).
+- Reflex 2: a zombie typed gives up word flag 0x8000 and takes no more words (`FUN_004b32f0`: & ~0x8000 | 0x400) — it had
+  got a new box as it sank, which also counted as a word. And every run had the same words (all modes): the random
+  numbers are now seeded at the start as the exe does (`seed_rng`; a network game keeps a fixed seed).
 - Props of kind 12 never under the second light set (`FUN_0045a800`); the water's drift only from GO to the end
   (`FUN_00460950`); window set 1 always whole at its start (`FUN_00456a70` / `FUN_0045f100`); a citizen still before GO
   (`FUN_0047ffc0`).

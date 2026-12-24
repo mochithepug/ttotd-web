@@ -503,7 +503,12 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   }
   if (my !== token) return;
   player.bands = readApproachBands(a.pe);
-  const rng = new CrtRand();
+  // seed_rng (FUN_00451740): srand(the frames counted since the program's start) — 0 on the demo's screens (FUN_0047ed90:
+  // 5, 9, 10, 11). A network game keeps one fixed seed: the two PCs exchange only their keys and must draw the same.
+  // (?dev&seed=N: a run that repeats.)
+  const query = new URLSearchParams(location.search);
+  const devSeed = query.has('dev') && query.has('seed') ? Number(query.get('seed')) : undefined;
+  const rng = new CrtRand(devSeed ?? (net ? 1 : scene && [5, 9, 10, 11].includes(scene.screen ?? 6) ? 0 : Math.trunc(Date.now() * 0.06) & 0x7fffffff));
   const world: World = {
     arcade: scene ? undefined : arcade,
     lesson: stage === LESSON_STAGE ? lessonState(a.pe) : undefined,

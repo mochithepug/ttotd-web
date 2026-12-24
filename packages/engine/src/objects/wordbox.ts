@@ -411,6 +411,9 @@ export class WordBox {
     if (this.typedBy[p] >= t.length) {
       // FUN_004b32f0: both players lose the box as a target
       for (const q of [0, 1]) if (w.targets[q] === this.slot) w.targets[q] = -1;
+      // FUN_004b32f0: an owner shown by word flag 0x8000 loses it and takes no more words (Reflex 2's zombies — a dead one
+      // would get a new box as it sinks)
+      if (this.owner.wordFlags & 0x8000) this.owner.wordFlags = ((this.owner.wordFlags & ~0x8000) | 0x400) >>> 0;
       this.owner.wordDone?.(w, p);
       restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
       this.deck.release(this.slot); // FUN_004b23e0

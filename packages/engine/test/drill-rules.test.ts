@@ -9,6 +9,7 @@ import { ShotMarks } from '../src/objects/shot-marks.ts';
 import { Zombie } from '../src/objects/t30-zombie.ts';
 import { AgileZombie } from '../src/objects/t31-agile.ts';
 import { TypingHud } from '../src/objects/typing-hud.ts';
+import { WordBox, type WordDeck, type WordOwner } from '../src/index.ts';
 import { loadScene } from './scene.ts';
 
 const DIR = process.env.TTOTD_DIR ?? '';
@@ -41,6 +42,27 @@ run("Drill mode's branches on the user's data", () => {
     };
     expect([0, 2, 4].map((d) => timer(d, true))).toEqual([390, 390, 390]);
     expect([0, 2, 4].map((d) => timer(d, false))).toEqual([570, 390, 330]);
+  });
+
+  it('FUN_004b32f0: an owner shown by word flag 0x8000 gets no other word once its word is typed', () => {
+    const { world } = loadScene(DIR, 1, 1, Infinity, true);
+    const picks: number[] = [];
+    const deck = { release: () => {}, pick: () => (picks.push(1), { entry: { text: 'AB', value: 12, codes: new Uint8Array() }, category: 1 }) } as unknown as WordDeck;
+    const owner = { flags: 1, wordFlags: 0x30008801, hp: 5, anchor: [0, 0, -40], wordDone() { owner.flags = 0; owner.hp = -35; } } as unknown as WordOwner;
+    const box = new WordBox(owner, 0, world.pe!, deck);
+    const w = Object.assign(world, { sceneryWords: 1, inFight: true, hud: undefined, targets: [-1, -1], projScale: 640 });
+    const step = (key?: string) => {
+      w.frame++;
+      w.key = key;
+      box.update(w);
+    };
+    for (let k = 0; k < 4; k++) step();
+    expect(box.word).toBe('AB');
+    step('A');
+    step('B');
+    expect(box.finish).toBeGreaterThan(0);
+    for (let k = 0; k < 200; k++) step();
+    expect([picks.length, box.word, box.shown]).toEqual([1, undefined, false]);
   });
 
   it('FUN_00483770: no shot marks once a drill is over (flag 0xf2)', () => {
