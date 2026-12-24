@@ -22,11 +22,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** Runs in the page: pink for the clear colour, and a call back right after a drawn frame (the canvas is still readable). */
 function patch() {
-  const P = WebGL2RenderingContext.prototype, clearColor = P.clearColor;
+  const P = WebGL2RenderingContext.prototype, clearColor = P.clearColor, clear = P.clear;
+  let drawn = false;
   P.clearColor = function () { clearColor.call(this, 1, 0, 1, 1); };
+  P.clear = function (bits) {
+    drawn = true;
+    clear.call(this, bits);
+  };
   const raf = requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => raf((t) => {
+    drawn = false;
     f(t);
+    if (!drawn) return; // not the game's: the canvas holds a picture only in the callback that drew it
     const cb = window.__afterFrame;
     window.__afterFrame = undefined;
     cb?.();
