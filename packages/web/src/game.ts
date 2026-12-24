@@ -115,6 +115,8 @@ interface Game {
   scoreEntry?: ScoreEntry;
   scoreShow?: ScoreTableShow;
   scene?: SceneSpec;
+  /** Where the shiny metal's picture of the scenery was taken (mirrorScenery). */
+  mirrorAt?: { area: number; pos: [number, number, number] };
   /** Stage scenery by area (FUN_004031b0's tables); the event script picks the area (op 0x29). */
   areas: StageAreas;
   sky: Sky;
@@ -2400,6 +2402,7 @@ function draw(g: Game) {
     });
     // FUN_004af820: an object's own light — set 0's direction, its colour and intensity
     const tinted = (t: NonNullable<DrawItem['lightTint']>) => d3dLighting({ ...sl, ...(t.set === 1 ? { pitch: p.light1.pitch, yaw: p.light1.yaw, intensity: p.light1.intensity, color: p.light1.color } : {}), ...(t.color ? { color: t.color } : {}), ...(t.intensity !== undefined ? { intensity: t.intensity } : {}), ...(t.dir ? { pitch: t.dir[0], yaw: t.dir[1] } : {}) });
+    mirrorScenery(r, g, p.area, opts, charLighting, scenery, objectItems, light2);
     drawScene3D(r, opts, charLighting, [g.sky.draw(), scenery, ...objectItems], light2, tinted);
     drawCover(r, g, w, h);
     drawSprites3D(r, { ...opts, proj }, g, g.view.game);
@@ -2703,6 +2706,17 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
   }
   for (const l of w.pointLights ?? []) if (l) points.push(l);
   return { ...base, ambient: [q(amb[0]), q(amb[1]), q(amb[2])], lightDiffuse: [0, 0, 0], lightSpecular: [0, 0, 0], lightAmbient: [0, 0, 0], points };
+}
+
+/** The shiny metal (metal.ts) mirrors the scenery: pictured when it is first drawn, in a new area, or 300 away. */
+function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
+  let at: DrawItem | undefined;
+  for (const items of objects) if ((at = items.find((d) => modelCache.get(d.model)?.model.metal))) break;
+  if (!at || !scenery.length) return;
+  const pos: [number, number, number] = [at.world[12]!, at.world[13]!, at.world[14]!], m = g.mirrorAt;
+  if (m && m.area === area && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1], pos[2] - m.pos[2]) < 300) return;
+  g.mirrorAt = { area, pos };
+  r.captureScenery(pos, opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery], light2));
 }
 
 /**

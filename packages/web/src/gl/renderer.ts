@@ -133,33 +133,50 @@ const FS_SOLID = FS.replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '
 
 /**
  * Shiny metal (PolModel.metal: the armour of the Stage 1 boss) — not in the original, which lights the corners only.
- * On top of the game's own colour, for every pixel: a made-up scene (dark ground, bright horizon, blue sky, two lamps)
- * and the light's glint mirrored, tinted by the texture and stronger where it is bright (its dark, rusty places stay
+ * On top of the game's own colour, for every pixel: the scenery around it (captureScenery; without one, a made-up scene:
+ * dark ground, bright horizon, blue sky), two lamps and the light's glint mirrored, tinted by the texture and stronger where it is bright (its dark, rusty places stay
  * dull) and at the outline. Its own program, so nothing else pays for it.
  */
 const METAL_VS = VS.replace('#version 300 es\n', '#version 300 es\n#define METAL\n');
 const METAL_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
 in vec3 vNormal, vPos;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
-vec3 mirrored(vec3 r) {
+uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
+uniform bool uHasCube;
+vec3 mirrored(vec3 r, vec3 light) {
+  vec3 lamps = vec3(1.0, 0.95, 0.85) * smoothstep(0.86, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
+    + vec3(0.6, 0.75, 1.0) * smoothstep(0.88, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)));
+  if (uHasCube) {
+    vec3 s = textureLod(uCube, r, 1.0).rgb;
+    float b = dot(s, vec3(0.3, 0.59, 0.11));
+    s = mix(s, vec3(0.94, 1.0, 1.08) * b, 0.55); // (steel: half of the scenery's colour, and more contrast than it has)
+    return s * (0.2 + 1.7 * b) + lamps * light;
+  }
   vec3 e = mix(vec3(0.03, 0.025, 0.02), vec3(0.95, 0.9, 0.8), smoothstep(-0.3, 0.05, r.y));
   e = mix(e, vec3(0.16, 0.22, 0.34), smoothstep(0.05, 0.45, r.y));
-  e += vec3(1.0, 0.95, 0.85) * smoothstep(0.86, 0.97, dot(r, vec3(0.64, 0.42, 0.64)));
-  e += vec3(0.6, 0.75, 1.0) * smoothstep(0.88, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)));
-  return e;
+  return (e + lamps) * light;
 }
 vec3 metal(vec3 c, vec3 t) {
   vec3 n = normalize(vNormal), v = normalize(uEye - vPos), r = reflect(-v, n);
   float lum = dot(t, vec3(0.3, 0.59, 0.11));
   float mask = 0.3 + 0.7 * smoothstep(0.03, 0.45, lum);
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
-  vec3 tint = mix(vec3(1.0), t / max(lum, 0.05), 0.5);
+  vec3 tint = mix(vec3(1.0), t / max(lum, 0.2), 0.5);
   vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
   float glint = pow(max(dot(r, normalize(uToLight)), 0.0), 40.0);
   float k = mask * (0.55 + 0.35 * edge);
-  return c * (1.0 - 0.95 * k) + (mirrored(r) * tint * k + glint * mask * 0.8) * light;
+  return c * (1.0 - 0.95 * k) + mirrored(r, light) * tint * k + glint * mask * 0.8 * light;
 }
 `).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
+
+const CUBE_SIZE = 128;
+type V3 = readonly [number, number, number];
+/** A cube map's faces (+x, −x, +y, −y, +z, −z): where its picture's right, up (the texture's t) and forward point. */
+const CUBE_FACES: readonly (readonly [V3, V3, V3])[] = [
+  [[0, 0, -1], [0, -1, 0], [1, 0, 0]], [[0, 0, 1], [0, -1, 0], [-1, 0, 0]],
+  [[1, 0, 0], [0, 0, 1], [0, 1, 0]], [[1, 0, 0], [0, 0, -1], [0, -1, 0]],
+  [[1, 0, 0], [0, -1, 0], [0, 0, 1]], [[-1, 0, 0], [0, -1, 0], [0, 0, -1]],
+];
 
 const DEFAULT_LIGHTING = d3dLighting(DEFAULT_SCENE_LIGHT);
 
@@ -227,6 +244,8 @@ export interface DrawOptions {
    * without this their normals grow ×10 and the danger colour saturates to yellow.
    */
   normalizeNormals?: boolean;
+  /** Seen the other way round (captureScenery's faces): the winding of what is culled turns over. */
+  mirrored?: boolean;
   /** The opaque meshes' depths are in the depth buffer already (drawOpaque). */
   depthDone?: boolean;
 }
@@ -289,10 +308,12 @@ export class Renderer {
     this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uCube', 'uHasCube']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
+      // the cube map's unit, before any draw: two kinds of texture on one unit are an error
+      if (u.uCube) gl.useProgram(prog), gl.uniform1i(u.uCube, 1);
       return { prog, u };
     });
   }
@@ -473,6 +494,57 @@ export class Renderer {
     if (this.st.depthMask !== on) this.gl.depthMask((this.st.depthMask = on));
   }
 
+  /** The scenery as the shiny metal mirrors it: a cube map on texture unit 1. */
+  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer };
+
+  /**
+   * Takes the six pictures of the scenery around `eye` for the shiny metal: `draw` draws it with each face's view and
+   * projection. `like`: a view and projection of the game, for the winding. The canvas is the target again after.
+   */
+  captureScenery(eye: readonly [number, number, number], like: { view: Mat4; proj: Mat4 }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }) => void) {
+    const gl = this.gl, S = CUBE_SIZE;
+    let c = this.cube;
+    gl.activeTexture(gl.TEXTURE1);
+    if (!c) {
+      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()! };
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(S) + 1, gl.RGBA8, S, S);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, c.depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, S, S);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, c.depth);
+    }
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); // (not read while it is drawn to)
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
+    gl.viewport(0, 0, S, S);
+    const near = 2, far = 8000, q = far / (far - near);
+    const proj: Mat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, q, 1, 0, 0, -q * near, 0]);
+    const v = like.view, P = like.proj;
+    const det = v[0]! * (v[5]! * v[10]! - v[6]! * v[9]!) - v[4]! * (v[1]! * v[10]! - v[2]! * v[9]!) + v[8]! * (v[1]! * v[6]! - v[2]! * v[5]!);
+    const mirrored = det * P[0]! * P[5]! * P[11]! > 0; // the faces' own is −1
+    CUBE_FACES.forEach(([R, U, F], i) => {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, c.tex, 0);
+      this.depthMask(true);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const m = new Float32Array(16);
+      [R, U, F].forEach((a, r) => {
+        for (let k = 0; k < 3; k++) m[r + k * 4] = a[k]!;
+        m[r + 12] = -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+      });
+      m[15] = 1;
+      draw({ view: m, proj, mirrored });
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
+    gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   private layer?: GlLayer2D;
   /** Flat pictures over what has been drawn (layer2d.ts); `draw` is to use it at once. */
   layer2D(draw: (layer: GlLayer2D) => void) {
@@ -501,7 +573,7 @@ export class Renderer {
     this.u = this.progs[i]!.u;
   }
 
-  private cullState(p: GpuPrim, culling: boolean) {
+  private cullState(p: GpuPrim, culling: boolean, mirrored = false) {
     const gl = this.gl, st = this.st;
     const cull = culling && p.cull !== Cull.NONE;
     if (st.cull !== cull) {
@@ -513,7 +585,7 @@ export class Renderer {
       // D3DCULL_CCW keeps triangles that are clockwise in D3D screen space. Verified against the
       // exact game pipeline (game view + fixed z-flip view matrix, M7b): that corresponds to GL
       // front = CW, cull BACK (and D3DCULL_CW to front = CCW).
-      const front = p.cull === Cull.CCW ? gl.CW : gl.CCW;
+      const front = (p.cull === Cull.CCW) !== mirrored ? gl.CW : gl.CCW;
       if (st.front !== front) gl.frontFace((st.front = front));
     }
   }
@@ -545,7 +617,7 @@ export class Renderer {
           this.setM('uProj', o.proj);
         }
         for (const p of m.prims) {
-          this.cullState(p, o.culling);
+          this.cullState(p, o.culling, o.mirrored);
           if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
           gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
         }
@@ -600,6 +672,7 @@ export class Renderer {
     this.setV('uFogRange', this.fogRange, 'uniform2fv');
     this.setV('uFogColor', o.fog ? o.fog.color : [0, 0, 0], 'uniform3fv');
     this.setI('uTex', 0);
+    this.setI('uHasCube', this.cube ? 1 : 0);
     this.setI('uNormalize', o.normalizeNormals ? 1 : 0);
   }
 
@@ -636,7 +709,7 @@ export class Renderer {
       this.setF('uPower', m.power);
       this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
       for (const p of m.prims) {
-        this.cullState(p, o.culling);
+        this.cullState(p, o.culling, o.mirrored);
         this.setI('uFlat', p.smooth ? 0 : 1);
         this.setI('uEnv', p.env ? 1 : 0);
         if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
