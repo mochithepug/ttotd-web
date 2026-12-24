@@ -178,6 +178,8 @@ export class WordBox {
     const o = this.owner;
     this.shown = false;
     if (o.dead) {
+      // FUN_00437090 → FUN_00437050 → FUN_004b3cb0: whoever was typing it is free for another
+      if (this.word !== undefined && this.finish === 0) for (const p of [0, 1]) if (w.targets[p] === this.slot) w.targets[p] = -1;
       this.deck.release(this.slot);
       this.dead = true;
       return;

@@ -136,6 +136,11 @@ export class Rider implements GameObject, WordOwner {
     return pe ? pe.i16(0x004f1104 + this.pathIndex * 2) : 0x16a;
   }
 
+  /** The death gives up its box slot (+0x3c = −1): though always shown (word flag 0x200), its box takes no new word. */
+  private noMoreWords() {
+    this.wordFlags = ((this.wordFlags & ~0x200) | 0x400) >>> 0;
+  }
+
   /** FUN_00440f30 / FUN_00440f90: on the path at the camera time (keeping the movement). */
   private follow(w: World, keepVel: boolean) {
     const s = w.path(this.pathId(w.pe), w.camTime);
@@ -238,6 +243,7 @@ export class Rider implements GameObject, WordOwner {
       this.fall = 0;
       this.rig.blendTo(0x405, 0xf, 5);
       this.leave(w);
+      this.noMoreWords();
       this.flags = (this.flags | 0x8000) >>> 0;
       this.falling(w);
       this.pose(w);
@@ -328,6 +334,7 @@ export class Rider implements GameObject, WordOwner {
     this.fall = 0;
     this.rig.blendTo(0x405, 0xf, 5);
     this.leave(w);
+    this.noMoreWords();
     this.flags = (this.flags | 0x8000) >>> 0;
     this.falling(w);
     this.pose(w);
