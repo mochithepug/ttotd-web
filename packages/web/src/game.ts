@@ -2802,7 +2802,8 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
 
 /**
  * Being played — words can be typed: a stage, a boss, a drill or a lesson's part, the ending's staff roll; not a menu, a
- * briefing, a name entry or the demo. There Esc only cancels the word begun, and Tab, pressed twice, leaves.
+ * briefing, a name entry or the demo. There Esc only cancels the word begun, and no key leaves
+ * (the phone's Quit button does).
  */
 function inPlay(g: Game): boolean {
   const w = g.world;
@@ -2814,18 +2815,18 @@ function inPlay(g: Game): boolean {
 
 function updateHelp(g: Game) {
   if (g.scene && g.scene.screen !== 6) return;
-  const el = $('game-help'), text = inPlay(g) ? 'Enter: skip scene · Esc: cancel word · Tab twice: quit' : 'Enter: next · Esc: back';
+  const el = $('game-help'), text = inPlay(g) ? 'Enter: skip scene · Esc: cancel word' : 'Enter: next · Esc: back';
   if (el.textContent !== text) el.textContent = text;
 }
 
-/** The first Tab asks, a second one soon after leaves: Tab is next to Q and A, so one stray press must not end the game. */
+/** The phone's Quit button: the first tap asks, a second one soon after leaves. */
 const QUIT_MS = 2500;
 let quitTimer: ReturnType<typeof setTimeout> | undefined;
 function quitAsked(on: boolean) {
   clearTimeout(quitTimer);
   quitTimer = on ? setTimeout(() => quitAsked(false), QUIT_MS) : undefined;
   const el = $('game-quit');
-  el.textContent = document.body.classList.contains('mobile-kbd') ? 'Tap Quit again to quit' : 'Press Tab again to quit';
+  el.textContent = 'Tap Quit again to quit';
   el.hidden = !on;
 }
 function quitKey(g: Game) {
@@ -3350,7 +3351,7 @@ function buildMobileInput() {
 
   const nav = document.createElement('div');
   nav.id = 'vk-nav';
-  for (const [label, key] of [['Esc', 'Escape'], ['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight'], ['⏎', 'Enter'], ['Quit', 'Tab']] as const) {
+  for (const [label, key] of [['Esc', 'Escape'], ['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight'], ['⏎', 'Enter'], ['Quit', 'Quit']] as const) {
     const b = document.createElement('button');
     b.textContent = label;
     b.tabIndex = -1;
@@ -3416,6 +3417,8 @@ window.addEventListener('keydown', (e) => {
   unlockAudio();
   holdKey(e, true);
   if ($('game').hidden) return;
+  // Tab must not move the focus out of the game (to Chrome's address bar: the keys typed next would go there)
+  if (e.key === 'Tab' && !(e.target as Partial<Element>).closest?.('input, select, textarea')) e.preventDefault();
   // Network play: once the other side has stopped responding, Esc leaves the session — the lockstep would otherwise
   // wait for inputs that never arrive and the game would sit frozen (a silent drop sends no 'bye').
   if (net && e.key === 'Escape' && !e.repeat && net.lock.stalled() > NET_LOST) {
@@ -3525,11 +3528,11 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
-  // In play Esc only cancels the word begun (the exe's key ')'); Tab, twice, leaves (inPlay)
-  if (game && inPlay(game) && (e.key === 'Tab' || e.key === 'Escape')) {
+  // In play Esc only cancels the word begun (the exe's key ')'); 'Quit' is the phone's button (inPlay)
+  if (game && inPlay(game) && (e.key === 'Quit' || e.key === 'Escape')) {
     e.preventDefault();
     if (e.repeat) return;
-    if (e.key === 'Tab') quitKey(game);
+    if (e.key === 'Quit') quitKey(game);
     // (keys still waiting — always so with the network's delay — may be about to begin a word)
     else if (net || game.stepper.keys.length || game.world.targets[localPlayer()] !== -1) game.stepper.keys.push(CANCEL_KEY);
     return;
