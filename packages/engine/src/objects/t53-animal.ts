@@ -3,14 +3,12 @@
  * i16 mode. Its motions come from the list's row of @00598ee4 (five i16, −1 ends it), each played
  * @00598f20[row][i] times (−2: for ever), then the next (wrapping) — `FUN_0041e7a0`; it goes after 1000 frames.
  * Root motion moves it (FUN_00474ff0); the counter +1 a frame.
- * Mode 2 (`FUN_0041e890`, block 8): motion 0x32e (radius 4, registered for the shot — FUN_0041e9a0); after 200
- * frames 0x323; shot in block 8 → route 2 and 0x326; once x < −478, 0x32e again. Gone with flag 0x83. Its set-up
- * starts with FUN_00437090 (flag 0x8000: no shots), so the shot branch may never run.
+ * Mode 2 (block 8) never appears: its set-up starts with FUN_00437090, which ends the task (FUN_004bec90 jumps out), so
+ * `FUN_0041e890` — an arcade target that chose route 2 when shot — never runs.
  */
-import { transformPoint, type SpawnRecord } from '@ttotd/formats';
+import { type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
-import type { ShotTarget } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 const SKELETON = 0x1a;
@@ -21,12 +19,9 @@ export class Animal implements GameObject {
   private readonly rig: CharacterRig;
   private readonly place: Placement;
   private readonly row: number;
-  private readonly mode: number;
   private idx = 0;
   private reps = 0;
   private t = 0;
-  private sub = 0;
-  private view?: Vec3;
   private items: DrawItem[] = [];
   private readonly pe: NonNullable<World['pe']>;
 
@@ -34,11 +29,8 @@ export class Animal implements GameObject {
     const d = new DataView(rec.tail!.buffer, rec.tail!.byteOffset, rec.tail!.byteLength);
     this.pe = w.pe!;
     this.row = d.getInt16(0, true);
-    this.mode = d.getInt16(2, true);
     this.place = { pos: [...rec.pos!] as Vec3, angles: [...(rec.angles ?? [0, 0, 0])] as Vec3 };
-    // mode 2: the set-up starts with FUN_00437090 (flags & ~1 | 0x80008000 — no shots) before setting the task
-    if (this.mode > 1) this.flags = ((this.flags & ~1) | 0x80008000) >>> 0;
-    const motion = this.mode > 1 ? 0x32e : this.motionAt(0);
+    const motion = this.motionAt(0);
     this.rig = new CharacterRig(w.skeletons[SKELETON]!, SKELETON, motion, w.motions, w.skins[SKELETON]);
     this.rig.rootMotion = true;
   }
@@ -49,31 +41,6 @@ export class Animal implements GameObject {
 
   update(w: World) {
     const r = this.rig;
-    if (this.mode > 1) {
-      // FUN_0041e890
-      if (w.flags[0x83] === 1) {
-        this.dead = true;
-        return;
-      }
-      if (this.sub === 0) {
-        this.t++;
-        if (r.motion === 0x32e && this.t > 199) r.blendTo(0x323, 0, 10);
-        if (this.flags & 8 && w.block === 8) {
-          w.route?.(2);
-          r.blendTo(0x326, 0, 10);
-          this.sub = 1;
-        }
-        this.flags &= ~8;
-      }
-      if (this.sub < 2 && this.place.pos[0] < -478) {
-        this.sub = 2;
-        r.blendTo(0x32e, 0, 10);
-      }
-      this.pose(w);
-      r.counter++;
-      this.view = transformPoint(w.view, this.place.pos) as Vec3;
-      return;
-    }
     // FUN_0041e7a0
     this.pose(w);
     r.counter++;
@@ -98,15 +65,12 @@ export class Animal implements GameObject {
     this.items = [...this.rig.draw(), ...this.rig.shadow(this.place.pos, this.flags)];
   }
 
-  shotTargets(): ShotTarget[] {
-    return this.mode > 1 && this.view && !this.dead ? [{ view: this.view, radius: 4, obj: this }] : [];
-  }
-
   draw(): DrawItem[] {
     return this.dead ? [] : this.items;
   }
 }
 
 export function createType53(rec: SpawnRecord, w: World): GameObject | undefined {
+  if (rec.tail && rec.tail.byteLength >= 4 && new DataView(rec.tail.buffer, rec.tail.byteOffset).getInt16(2, true) > 1) return undefined; // mode 2: gone in its set-up
   return rec.pos && rec.tail && rec.tail.byteLength >= 4 && w.skeletons[SKELETON] && w.pe ? new Animal(rec, w) : undefined;
 }

@@ -72,9 +72,8 @@ found / not ported. Each line: what, where to look in the game, what the port do
     y −28, water −24.9). They rise above it as they bob, and when typed under it they splash straight into the water.
     They may be leaping fish rather than bats. *Check:* what they are, and whether they bite you (a hit within 8 of
     the player, the code's FUN_004846d0(p, 1, 9)). Their splashes and reflection light are not ported.
-13. **Type 0x53, the animals (skeleton 0x1a, blocks 3, 5, 8, 11)** loop their motion lists. Block 8's one (mode 2)
-    would set route 2 when shot. Its set-up starts with FUN_00437090, which marks it unshootable (flag 0x8000), so the
-    port can't shoot it either. *Check:* whether shooting the animal in block 8 changes the route in the original.
+13. ~~**Type 0x53, the animals: block 8's one (mode 2)**~~ — settled: FUN_00437090 at the start of its set-up ends the
+    task (FUN_004bec90 jumps out), so it never appears and its route 2 is never taken. The port no longer draws it.
 14. **Door variants (type 0x44).**
     - hp 6 (block 23's gate): (read from the disassembly 2026-12-17) the swing is trunc(u16 @(*0x005b7ecc)[t] · 1.0)
       with the sign of tail +0xc; the spin starts at tail +0xc (0 → 0x100) and slows ×0.85 (@004e51cc) a frame.
@@ -103,3 +102,12 @@ found / not ported. Each line: what, where to look in the game, what the port do
 
 - Type 0x2b (block 11): a flickering point light. The port has no point lights yet, so it is not drawn.
 - Some details listed under each item above (splashes, lights, ripples, the hopper's halves, the fly's real flight).
+
+## Found by the bot (tools/play-bot.ts, 2026-12-24)
+- **The rider (block 0)**: typed, it sets route 1 — the stage goes on by block 1, not 11 — and counts as one saved of one
+  more to save (FUN_004407a0, FUN_00440aa0). The port left all three out, so block 1's road was never seen.
+- **The chest (block 7)** left shut counts as one more to save (FUN_0045b860).
+- **The lever, the bottle and the chest** take no second word once typed. The exe leaves their word flag 0x200 on, so there
+  a new word may flash up for a few frames: left out on purpose.
+- **Roads never taken**: each rule's third target. Their setters (FUN_00459f80, FUN_00462b60, FUN_00463640, FUN_0041e890)
+  end at their first frame.

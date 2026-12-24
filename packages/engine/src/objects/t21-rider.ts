@@ -120,6 +120,7 @@ export class Rider implements GameObject, WordOwner {
     this.flags = (rec.param | 1) >>> 0;
     w.enemies++;
     w.attackers++;
+    if (!w.drill) w.civiliansSeen = (w.civiliansSeen ?? 0) + 1; // FUN_004407a0: DAT_00a110b8 + 1 — it counts as one to save
     if (this.budget !== undefined) w.words?.setup(0, this.budget, true);
   }
 
@@ -327,7 +328,10 @@ export class Rider implements GameObject, WordOwner {
       this.stage = 2;
       return;
     }
-    // the death
+    // the death: the other road (block 0's route 1: block 1, not 11), and one saved (FUN_00440aa0)
+    w.route?.(1);
+    w.civiliansSaved = (w.civiliansSaved ?? 0) + 1;
+    w.rescues = (w.rescues ?? 0) + 1;
     zombieVoice(w, this.skeleton, 1); // FUN_00437ab0(obj, 1)
     this.place.angles = toOrder2(this.place.angles as Vec3);
     this.rig.order = 2;

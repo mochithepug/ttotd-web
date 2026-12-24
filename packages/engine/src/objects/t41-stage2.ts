@@ -111,9 +111,13 @@ class WordProp extends Scenery implements WordOwner {
     }
   }
 
-  /** FUN_004b32f0: the hit flags (8 and the player's) — the task reacts to flag 8. */
+  /**
+   * FUN_004b32f0: the hit flags (8 and the player's) — the task reacts to flag 8. No more words for it: the exe leaves
+   * flag 0x200 on, and the bottle / lever get a second word for a few frames once the popup is over.
+   */
   wordDone(_w: World, player: number) {
     this.flags = (((this.flags | (1 << (player + 1)) | 8) & ~0x1001) | 0x4000000) >>> 0;
+    this.wordFlags = ((this.wordFlags & ~0x200) | 0x400) >>> 0;
   }
 }
 
@@ -621,7 +625,7 @@ function bottle(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): 
   let t = 0, st = 0, vy = 0, g = 0, sx = 0;
   w.attackers = (w.attackers ?? 0) + 1;
   s.react = (w2) => {
-    if (t === 0x81) s.wordFlags |= 0x200;
+    if (t === 0x81 && !(s.flags & 8)) s.wordFlags |= 0x200;
     if (++t === 0xe5 && st === 0) {
       w2.attackers--;
       s.flags |= 0x40000000;
@@ -776,7 +780,7 @@ function chest(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): W
         w2.sound?.(0x1c16a9);
       }
     } else if (st === 1) {
-      if (opens > 0) s.wordFlags |= 0x200;
+      if (opens > 0 && !(s.flags & 8)) s.wordFlags |= 0x200;
       ph += ph < 0x4000 ? 0x1000 : 0x800;
       yaw = Math.trunc(sin(ph) * 1536);
       lid = Math.trunc(sin(ph - 0x2000) * -4096);
@@ -786,6 +790,7 @@ function chest(rec: SpawnRecord, w: World, pe: PeImage, pos: Vec3, ang: Vec3): W
           if (w2.enemies > 0) w2.enemies--;
           st = 2;
           w2.sound?.(0x20000015);
+          w2.civiliansSeen = (w2.civiliansSeen ?? 0) + 1; // FUN_0045b860: left shut, it counts as one not saved
         }
       }
     } else if (st === 3 && shakeN < 0x3c) {
