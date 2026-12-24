@@ -53,6 +53,8 @@ export interface DrawItem {
    * z ≤ `maxZ`. `banner` (FUN_004600b0): z = −0.1 · y · sin((row − trunc(y)) · 0x200 + phase) — [row, phase].
    */
   sheet?: { heights?: number; drift?: { sin: number; cos: number; k: number; maxZ?: number }; banner?: [number, number] };
+  /** The port's own: how worn the Stage 1 boss's armour is (0 new … 1 wrecked). */
+  wear?: number;
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }

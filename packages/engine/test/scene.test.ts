@@ -642,7 +642,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
 
   it('the boss (block 14): six words end phase one (the body collapses), three more kill the daemon; then flag 3', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
-    const hp: number[] = [];
+    const hp: number[] = [], wear: number[] = [];
     let collapsed = false;
     for (let f = 0; f < 60 * 120 && s.world.flags[3] !== 1; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
@@ -655,9 +655,12 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       const body = os.find((o): o is BossBody => o instanceof BossBody);
       if (d && hp.at(-1) !== d.hp) hp.push(d.hp);
       if (body && body.behaviour >= 2) collapsed = true;
+      if (d && body) wear[hp.length - 1] = body.wear; // (as it was at the end of each hp)
     }
     expect(hp).toEqual([300, 260, 220, 180, 140, 100, 90, 50, 10, -30]); // FUN_004b6c90: 40 a word with one player
     expect(collapsed).toBe(true);
+    // the port's own: the armour wears with the hp, new at the start, wrecked as the body falls
+    expect(wear.slice(0, 7).map((x) => x.toFixed(2))).toEqual(['0.00', '0.19', '0.38', '0.57', '0.76', '0.95', '1.00']);
     expect(s.world.flags[3]).toBe(1);
   });
 

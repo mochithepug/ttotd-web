@@ -44,6 +44,29 @@ const BIG_SPARK = [1, 2, 3, 4, 6, 7, 9, 0xb, 0xe];
 /** FUN_00412890's sizes by kind. */
 const SPARK_SIZE: Record<number, number> = { 0x5b: 4, 0x5c: 2, 0x5d: 2 };
 
+/** FUN_00412890: the flipbook facing the eye, its size by the view depth (z > −30: z · −1/30 of it, at least 0.25). */
+function spark(w: World, pos: Vec3, kind: number) {
+  const base = SPARK_SIZE[kind]!, z = transformPoint(w.view, pos)[2]!;
+  let s = base;
+  if (z > -30) {
+    s = f32(f32(z * f32(-0.0333333)) * base);
+    if (s < 0.25) s = 0.25;
+  }
+  w.addObject?.(new GroundEffect(w, { pos, kind, facing: 1, scale: [s, s, s], silent: true }));
+}
+
+/** The sparks of a hit on the armour at joint `j`; whether it is in sight. */
+export function armourSparks(w: World, rig: CharacterRig, j: number): boolean {
+  const v = partView(rig, j, w);
+  if (!v) return false;
+  // the part's view centre, its radius (+0x288: the joint model's bounds) nearer the eye, back to the world
+  const model = rig.joints[j]?.node.model ?? 0;
+  const r = model > 0 ? (w.modelBounds?.(model)?.radius ?? 0) : 0;
+  const pos = transformPoint(invert(w.view), [v[0], v[1], f32(v[2] + r)]) as Vec3;
+  for (const kind of BIG_SPARK.includes(j) ? [0x5b, 0x5c, 0x5d] : [0x5c]) spark(w, pos, kind);
+  return true;
+}
+
 export class DrillBody implements GameObject, WordOwner {
   readonly rig: CharacterRig;
   readonly place: Placement = { pos: [0, 0, 0], angles: [0, 0, 0] };
@@ -202,21 +225,11 @@ export class DrillBody implements GameObject, WordOwner {
   /** FUN_0048b6f0: this frame's letter hits — the effect at each hit part; a finished word → state 6. */
   private takeHits(w: World) {
     if (!(this.flags & 8)) return;
-    const inv = invert(w.view);
     for (let pl = 0; pl < 2; pl++) {
       let j = this.hitPart[pl]!;
       if (j !== 0) {
         if (j === 2) j = 9;
-        const v = partView(this.rig, j, w);
-        if (v) {
-          // the part's view centre, its radius (+0x288: the joint model's bounds) nearer the eye, back to the world
-          const model = this.rig.joints[j]?.node.model ?? 0;
-          const r = model > 0 ? (w.modelBounds?.(model)?.radius ?? 0) : 0;
-          const pos = transformPoint(inv, [v[0], v[1], f32(v[2] + r)]) as Vec3;
-          const big = BIG_SPARK.includes(j);
-          for (const kind of big ? [0x5b, 0x5c, 0x5d] : [0x5c]) this.spark(w, pos, kind);
-          w.sound?.(big ? 0x1216a9 : 0x1316a9);
-        }
+        if (armourSparks(w, this.rig, j)) w.sound?.(BIG_SPARK.includes(j) ? 0x1216a9 : 0x1316a9);
       }
       this.hitPart[pl] = 0;
       this.flags = (this.flags & ~(1 << (pl + 1))) >>> 0;
@@ -226,17 +239,6 @@ export class DrillBody implements GameObject, WordOwner {
       return;
     }
     this.state = 6;
-  }
-
-  /** FUN_00412890: the flipbook facing the eye, its size by the view depth (z > −30: z · −1/30 of it, at least 0.25). */
-  private spark(w: World, pos: Vec3, kind: number) {
-    const base = SPARK_SIZE[kind]!, z = transformPoint(w.view, pos)[2]!;
-    let s = base;
-    if (z > -30) {
-      s = f32(f32(z * f32(-0.0333333)) * base);
-      if (s < 0.25) s = 0.25;
-    }
-    w.addObject?.(new GroundEffect(w, { pos, kind, facing: 1, scale: [s, s, s], silent: true }));
   }
 
   /**

@@ -2850,7 +2850,7 @@ function drawScene3D(
         continue;
       }
       // DrawItem.color: the meshes' material colour (FUN_00489140 — the tutorial keyboard's lit keys)
-      opaque.push({ model: gpu, textures: m.tex, o: { ...opts, lighting, world: d.world, colorOverride: d.color, uvTransform } });
+      opaque.push({ model: gpu, textures: m.tex, o: { ...opts, lighting, world: d.world, colorOverride: d.color, uvTransform, wear: d.wear } });
       if (hasTranslucent(gpu)) deferred.push({ gpu, tex: m.tex, world: d.world, lighting, color: d.color, uvTransform });
     }
   }

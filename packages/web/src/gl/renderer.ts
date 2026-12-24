@@ -6,6 +6,7 @@
 import { CULL_TABLE, Cull, d3dLighting, DEFAULT_SCENE_LIGHT, meshState, type D3DLighting, type MeshState, type PolModel } from '@ttotd/formats';
 import type { Mat4 } from '@ttotd/formats';
 import { GlLayer2D } from './layer2d';
+import { CRACK_RANGE, damage, DAMAGE_PERIOD } from '../damage.ts';
 import { ripples } from '../water.ts';
 
 const VS = `#version 300 es
@@ -39,7 +40,7 @@ out vec2 vUV;
 out float vW;
 #ifdef METAL
 layout(location=3) in float aOpen;
-out vec3 vNormal, vPos;
+out vec3 vNormal, vPos, vAt;
 out float vOpen;
 #endif
 void main() {
@@ -50,6 +51,7 @@ void main() {
 #ifdef METAL
   vNormal = transpose(inverse(mat3(uWorld))) * aNormal;
   vPos = wp.xyz;
+  vAt = aPos;
   vOpen = aOpen;
 #endif
   vUV = aUV * uUVX.xy + uUVX.zw;
@@ -155,12 +157,18 @@ vec3 bumped(vec3 n) {
  * On top of the game's own colour, for every pixel: the scenery around it (captureScenery; without one, a made-up scene:
  * dark ground, bright horizon, blue sky), two lamps and the light's glint mirrored, tinted by the texture and stronger where it is bright (its dark, rusty places stay
  * dull) and at the outline. The texture also serves as heights (bumped). Its own program, so nothing else pays for it.
+ * With the blows it takes (uWear) come scratches, then dents and soot, then dark cracks, each at its place (damage.ts).
  */
 const METAL_VS = VS.replace('#version 300 es\n', '#version 300 es\n#define METAL\n');
 const METAL_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
 const float BUMP = 0.09; // how high white stands over black, in the game's units
+const float PERIOD = ${DAMAGE_PERIOD.toFixed(1)}, CRACK_RANGE = ${CRACK_RANGE.toFixed(1)};
 in vec3 vNormal, vPos;
+in vec3 vAt; // the place on the piece
 in float vOpen; // 1 free … 0 closed in by other parts (metal.ts)
+uniform mat4 uWorld;
+uniform float uWear; // 0 new … 1 wrecked
+uniform mediump sampler3D uShape, uMarks;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
 uniform bool uHasCube;
@@ -187,11 +195,39 @@ vec3 mirrored(vec3 r, vec3 light, float rough) {
   return (e + lamps) * light;
 }
 ${BUMPED}vec3 metal(vec3 c, vec3 t) {
-  vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos), r = reflect(-v, n);
+  vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos);
+  float scratch = 0.0, soot = 0.0, crack = 0.0, lip = 0.0, dull = 0.0;
+  if (uWear > 0.0) {
+    vec3 at = vAt / PERIOD;
+    vec4 shape = texture(uShape, at), marks = texture(uMarks, at);
+    float w = uWear, worn = smoothstep(0.0, 0.45, w * 1.35 + 0.35 - marks.r), late = smoothstep(0.1, 1.0, w);
+    float px = max(length(fwidth(vAt)), 1e-4); // a pixel's width on the piece
+    // scratches: the grain drawn out long and thin, in two directions (from its full size: smaller, it is all grey)
+    float g = max(textureLod(uMarks, vec3(dot(at, vec3(0.1, 0.04, 0.05)), dot(at, vec3(-0.5, 1.3, 0.6)), dot(at, vec3(0.6, -0.4, 1.2))), 0.0).b,
+      textureLod(uMarks, vec3(dot(at, vec3(0.05, 0.1, -0.06)), dot(at, vec3(1.3, 0.7, 0.3)), dot(at, vec3(0.2, 0.5, 1.4))), 0.0).b);
+    scratch = smoothstep(0.0, 0.45, w * 1.35 + 0.6 - marks.r) * smoothstep(0.82, 0.92, g) * (1.0 - smoothstep(0.2, 0.6, px));
+    float from = mix(0.72, 0.38, late);
+    soot = min(1.0, 2.5 * late) * smoothstep(from, from + 0.3, marks.g);
+    // cracks: thin, of uneven width, and with gaps; how far off, along the surface (where one runs under it, the solid
+    // picture's own distance would make a wide stain)
+    float open = smoothstep(0.0, 0.6, w * 1.5 - 0.4 - 0.5 * marks.r), wide = (0.07 + 0.09 * w) * open * smoothstep(0.36, 0.85, marks.g + 0.12 * open);
+    vec2 off = (vec2(shape.a, marks.a) - 0.50196) * CRACK_RANGE * 2.0;
+    vec2 slope = clamp(fwidth(off) / px, 0.25, 1.0);
+    off = abs(off + (marks.b - 0.5) * 0.3) / slope; // (jagged)
+    float d = min(off.x, off.y), there = smoothstep(0.0, 0.04, wide);
+    crack = there * (1.0 - smoothstep(wide, wide + px, d));
+    lip = there * smoothstep(wide, wide + px, d) * (1.0 - smoothstep(wide + px, wide + px + 0.15, d));
+    n = normalize(n + mat3(uWorld) * (shape.rgb * 2.0 - 1.0) * 1.7 * worn);
+    dull = 0.6 * sqrt(w) + 0.2 * worn * late;
+    t *= 1.0 - 0.85 * soot;
+    c *= (1.0 - 0.8 * soot) * (1.0 - 0.25 * w);
+  }
+  vec3 r = reflect(-v, n);
   float lum = dot(t, vec3(0.3, 0.59, 0.11));
   float mask = 0.3 + 0.7 * smoothstep(0.03, 0.45, lum);
   // rust (brown: more red than blue) and dirt (dark) are rough, bare steel is smooth
   float rough = max(smoothstep(0.03, 0.17, t.r - t.b), 0.6 * (1.0 - smoothstep(0.05, 0.3, lum)));
+  rough = max(rough, max(dull, soot));
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
   vec3 tint = mix(vec3(1.0), t / max(lum, 0.2), 0.5);
   vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
@@ -199,7 +235,13 @@ ${BUMPED}vec3 metal(vec3 c, vec3 t) {
   float k = mask * (0.55 + 0.35 * edge) * (1.0 - 0.4 * rough);
   // a gap between the plates sees other plates, not the scenery
   float open = smoothstep(0.15, 0.85, vOpen);
-  return c * (1.0 - 0.95 * k) * mix(0.45, 1.0, open) + (mirrored(r, light, rough) * tint * k + glint * mask * 0.8 * light) * mix(0.15, 1.0, open);
+  k *= 1.0 - 0.8 * dull;
+  vec3 m = c * (1.0 - 0.95 * k) * mix(0.45, 1.0, open) + (mirrored(r, light, rough) * tint * k + glint * mask * 0.8 * light) * mix(0.15, 1.0, open);
+  if (uWear > 0.0) {
+    m += (scratch * (1.0 - 0.6 * soot) * 0.55 + lip * 0.1) * light * mix(0.3, 1.0, open);
+    m *= 1.0 - 0.93 * crack;
+  }
+  return m;
 }
 `).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
 
@@ -425,6 +467,8 @@ export interface DrawOptions {
   normalizeNormals?: boolean;
   /** Seconds the water has moved; without it, it is the original's still picture. */
   waterTime?: number;
+  /** How worn the shiny metal is (DrawItem.wear). */
+  wear?: number;
   /** Seen the other way round (captureScenery's faces): the winding of what is culled turns over. */
   mirrored?: boolean;
 }
@@ -481,13 +525,15 @@ export class Renderer {
     this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uShape', 'uMarks']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
       // the cube map's unit, before any draw: two kinds of texture on one unit are an error
       if (u.uCube) gl.useProgram(prog), gl.uniform1i(u.uCube, 1);
       if (u.uRipples) gl.uniform1i(u.uRipples, 2);
+      if (u.uShape) gl.uniform1i(u.uShape, 3);
+      if (u.uMarks) gl.uniform1i(u.uMarks, 4);
       return { prog, u };
     });
   }
@@ -585,6 +631,7 @@ export class Renderer {
     }
     gl.bindVertexArray(null);
     this.st.vao = null;
+    if (!this.damaged && meshes.some((m) => m.metal)) this.loadDamage();
     return {
       meshes,
       dispose: () => {
@@ -736,6 +783,23 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
   }
 
+  private damaged = false;
+  /** The marks of blows on the shiny metal, on texture units 3 and 4: made as it is uploaded, not in the middle of a fight. */
+  private loadDamage() {
+    const gl = this.gl, S = 48;
+    this.damaged = true;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const { shape, marks } = damage(S);
+    [shape, marks].forEach((texels, i) => {
+      gl.activeTexture(gl.TEXTURE3 + i);
+      gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, S, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, texels);
+      gl.generateMipmap(gl.TEXTURE_3D);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    });
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   /** No scenery any more: the metal mirrors its made-up scene again. */
   dropScenery() {
     if (!this.cube) return;
@@ -861,6 +925,7 @@ export class Renderer {
       const t = o.waterTime ?? 0;
       this.setV('uDrift', [0.021 * t, 0.034 * t, -0.052 * t, 0.037 * t].map((x) => x % 1), 'uniform4fv');
     }
+    if (i === 2) this.setF('uWear', o.wear ?? 0);
     if (i === 4 || i === 5) this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
   }
 

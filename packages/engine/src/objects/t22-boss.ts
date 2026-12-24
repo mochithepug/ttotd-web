@@ -25,6 +25,7 @@ import { BossFile } from './boss-file.ts';
 import { LifeBar } from './life-bar.ts';
 import { BossLandWave } from './effects.ts';
 import { addPoints, statsOf } from '../core/stats.ts';
+import { armourSparks } from './t23-drill-body.ts';
 import { heading } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
 
@@ -813,6 +814,9 @@ export class BossDaemon extends Daemon implements WordOwner {
   }
 }
 
+/** The port's own: the joints of the body that throw sparks, one word after the other (chest, shoulders, head, thighs …). */
+const SPARK_JOINTS = [1, 3, 6, 9, 4, 11];
+
 /** The boss's body: type 0x23 kind 0. */
 export class BossBody implements GameObject {
   readonly rig: CharacterRig;
@@ -829,6 +833,10 @@ export class BossBody implements GameObject {
   private items: DrawItem[] = [];
   private readonly exitPath: number;
   private readonly exitTime: number;
+  /** The port's own: how worn the armour looks, the daemon's hp seen last, the blows so far. */
+  wear = 0;
+  private seenHp = 0;
+  private blows = 0;
 
   /** Record kind: 0 Stage 1's body, 1 Stage 5's (its intro FUN_0048af20). */
   private readonly kind: number;
@@ -874,7 +882,22 @@ export class BossBody implements GameObject {
       return;
     }
     r.pose(this.place);
-    this.items = [...r.draw(), ...r.shadow(this.place.pos, this.flags, w)];
+    this.age(w);
+    this.items = [...r.draw().map((d) => (this.wear > 0 ? { ...d, wear: this.wear } : d)), ...r.shadow(this.place.pos, this.flags, w)];
+  }
+
+  /**
+   * The port's own (the original's armour stays as it is): it wears with the hp the daemon has left until this body
+   * falls, and a word that hits throws the drill body's sparks off it. Only what is seen: nothing of the fight reads it.
+   */
+  private age(w: World) {
+    const dm = this.daemon;
+    if (!dm) return;
+    const left = Math.max(0, dm.hp - this.hp) / Math.max(1, dm.maxHp - this.hp);
+    if (dm.hp < this.seenHp && this.behaviour > 0 && this.behaviour < 3) armourSparks(w, this.rig, SPARK_JOINTS[this.blows++ % SPARK_JOINTS.length]!);
+    this.seenHp = dm.hp;
+    const to = Math.min(1, 1 - left);
+    this.wear = Math.abs(to - this.wear) < 0.002 ? to : this.wear + (to - this.wear) * 0.15;
   }
 
   /**
