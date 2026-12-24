@@ -14,6 +14,7 @@ import {
   type Mat4,
   type PolModel,
 } from '@ttotd/formats';
+import { markFlesh } from './flesh.ts';
 import { markMetal } from './metal.ts';
 import { roomModel } from './room.ts';
 import { skinItems } from '@ttotd/engine';
@@ -133,6 +134,7 @@ async function selectType(t: CharacterType, motionHint?: string) {
     const models: PolModel[] = await ctx.assets.models(n.file);
     const m = models[n.index];
     if (!m || token !== ctx.token) continue;
+    markFlesh(m, n.model);
     await markMetal(ctx.assets, m, n.model);
     if (token !== ctx.token) return;
     ctx.parts.set(n.model, { gpu: ctx.renderer.upload([m]), tex: await ctx.assets.textures(n.file), model: m });

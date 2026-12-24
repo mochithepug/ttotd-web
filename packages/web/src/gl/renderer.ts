@@ -134,6 +134,22 @@ void main() {
  */
 const FS_SOLID = FS.replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '');
 
+/** The texture's light and dark as heights (GLSL; BUMP: how high white stands over black, in the game's units). */
+const BUMPED = `float height(vec2 uv) { return dot(texture(uTex, uv).rgb, vec3(0.3, 0.59, 0.11)); }
+/** The normal bent by the texture's light and dark as heights (rivets, scratches), less where its texels get small. */
+vec3 bumped(vec3 n) {
+  vec2 size = vec2(textureSize(uTex, 0)), e = 1.5 / size; // (1.5 texels: smoother than the texture's own grain)
+  vec3 px = dFdx(vPos), py = dFdy(vPos);
+  vec2 tx = dFdx(vUV) * size, ty = dFdy(vUV) * size;
+  vec2 g = 0.333 * vec2(height(vUV + vec2(e.x, 0.0)) - height(vUV - vec2(e.x, 0.0)), height(vUV + vec2(0.0, e.y)) - height(vUV - vec2(0.0, e.y)));
+  vec3 a = cross(py, n), b = cross(n, px);
+  float det = dot(px, a), texels = max(length(tx), length(ty));
+  vec3 slope = sign(det) * (dot(g, tx) * a + dot(g, ty) * b);
+  vec3 m = abs(det) * n - BUMP / (1.0 + texels * texels) * slope;
+  return dot(m, m) > 0.0 ? normalize(m) : n;
+}
+`;
+
 /**
  * Shiny metal (PolModel.metal: the armour of the Stage 1 boss) — not in the original, which lights the corners only.
  * On top of the game's own colour, for every pixel: the scenery around it (captureScenery; without one, a made-up scene:
@@ -170,20 +186,7 @@ vec3 mirrored(vec3 r, vec3 light, float rough) {
   e = mix(e, vec3(0.16, 0.22, 0.34), smoothstep(0.05, 0.45, r.y));
   return (e + lamps) * light;
 }
-float height(vec2 uv) { return dot(texture(uTex, uv).rgb, vec3(0.3, 0.59, 0.11)); }
-/** The normal bent by the texture's light and dark as heights (rivets, scratches), less where its texels get small. */
-vec3 bumped(vec3 n) {
-  vec2 size = vec2(textureSize(uTex, 0)), e = 1.5 / size; // (1.5 texels: smoother than the texture's own grain)
-  vec3 px = dFdx(vPos), py = dFdy(vPos);
-  vec2 tx = dFdx(vUV) * size, ty = dFdy(vUV) * size;
-  vec2 g = 0.333 * vec2(height(vUV + vec2(e.x, 0.0)) - height(vUV - vec2(e.x, 0.0)), height(vUV + vec2(0.0, e.y)) - height(vUV - vec2(0.0, e.y)));
-  vec3 a = cross(py, n), b = cross(n, px);
-  float det = dot(px, a), texels = max(length(tx), length(ty));
-  vec3 slope = sign(det) * (dot(g, tx) * a + dot(g, ty) * b);
-  vec3 m = abs(det) * n - BUMP / (1.0 + texels * texels) * slope;
-  return dot(m, m) > 0.0 ? normalize(m) : n;
-}
-vec3 metal(vec3 c, vec3 t) {
+${BUMPED}vec3 metal(vec3 c, vec3 t) {
   vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos), r = reflect(-v, n);
   float lum = dot(t, vec3(0.3, 0.59, 0.11));
   float mask = 0.3 + 0.7 * smoothstep(0.03, 0.45, lum);
@@ -199,6 +202,48 @@ vec3 metal(vec3 c, vec3 t) {
   return c * (1.0 - 0.95 * k) * mix(0.45, 1.0, open) + (mirrored(r, light, rough) * tint * k + glint * mask * 0.8 * light) * mix(0.15, 1.0, open);
 }
 `).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
+
+/**
+ * The demon's flesh (PolModel.flesh, web flesh.ts) — not in the original either. Skin: bumps, a damp shine and light around
+ * the outline. Wings: the light behind shines through, redder and dimmer at the veins. Face: the skin, and embers in the eye
+ * sockets, which no light or shade changes.
+ */
+const FLESH_FS = FS.replace('out vec4 outColor;\n', `out vec4 outColor;
+const float BUMP = 0.06;
+in vec3 vNormal, vPos;
+uniform vec3 uEye, uToLight, uLd, uAmbientRS;
+uniform int uFlesh; // 1 skin, 2 wing, 3 face
+${BUMPED}
+float ember(vec2 at) {
+  vec2 d = (fract(vUV) - at) / vec2(0.06, 0.045);
+  return exp(-dot(d, d));
+}
+vec3 flesh(vec3 c, vec3 t) {
+  vec3 n = normalize(vNormal), v = normalize(uEye - vPos), l = normalize(uToLight);
+  vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
+  float lum = dot(t, vec3(0.3, 0.59, 0.11));
+  if (uFlesh == 2) {
+    if (dot(n, v) < 0.0) n = -n;
+    // the light from behind, most when looking towards it; and the sky's, seen from below
+    float through = 0.7 * max(-dot(n, l), 0.0) + 0.8 * pow(max(-dot(v, l), 0.0), 3.0) + 0.3 * smoothstep(0.0, 0.6, -v.y);
+    float skin = 1.0 - 0.75 * smoothstep(0.3, 0.6, lum); // the veins are thick
+    return c + light * vec3(1.0, 0.27, 0.12) * through * skin * (0.15 + 1.6 * lum);
+  }
+  vec3 b = bumped(n), h = normalize(l + v);
+  float wet = 0.25 + 0.75 * smoothstep(0.04, 0.4, lum), up = 0.5 + 0.5 * n.y;
+  float shine = pow(max(dot(b, h), 0.0), 45.0) * step(0.0, dot(n, l));
+  float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+  c += light * (shine * wet * 0.5 * vec3(1.0, 0.92, 0.9) + edge * (0.12 + 0.3 * up) * vec3(0.85, 0.6, 0.65));
+  if (uFlesh == 3) {
+    float e = ember(vec2(0.33, 0.49)) + ember(vec2(0.67, 0.49));
+    c += vec3(1.3, 0.25, 0.04) * e + vec3(0.4, 0.6, 0.25) * e * e * e;
+  }
+  return c;
+}
+`).replace('t.rgb * d.rgb + sp;', 'flesh(t.rgb * d.rgb + sp, t.rgb);');
+
+/** Which of Renderer.progs draws a mesh; `solid`: in the opaque pass. */
+const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : solid ? 1 : 0);
 
 const CUBE_SIZE = 128;
 type V3 = readonly [number, number, number];
@@ -238,6 +283,8 @@ interface GpuMesh {
   power: number;
   /** Mesh centre from the file (model space): the exe means to sort translucent draws by its view depth, see hasTranslucent. */
   center: [number, number, number];
+  /** Drawn as the demon's flesh (FLESH_FS): its kind, else 0. */
+  flesh: number;
   /** Drawn with the metal program (METAL_FS). */
   metal: boolean;
   prims: GpuPrim[];
@@ -293,7 +340,7 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), each with its uniforms. */
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), each with its uniforms. */
   private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
   /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -337,10 +384,10 @@ export class Renderer {
       const ext = gl.getExtension('EXT_texture_filter_anisotropic');
       if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
     }
-    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS]].map(([vs, fs]) => {
+    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
@@ -434,6 +481,7 @@ export class Renderer {
           power: mesh.specularPower > 0 ? 1 << mesh.specularPower : 0,
           center: mesh.center,
           metal: !!m.metal?.includes(mesh.texture),
+          flesh: m.flesh?.[mesh.texture] ?? 0,
           prims,
         });
       }
@@ -659,9 +707,10 @@ export class Renderer {
       let prog = -1;
       for (const m of model.meshes) {
         if (!m.state.opaque) continue;
-        const i = m.metal && o.lit ? 2 : 1; // drawPass's
+        const i = programOf(m, o, true);
         if (prog !== i) {
           this.use((prog = i));
+          if (i === 3) this.setI('uAlphaTest', 0); // (left on by its see-through meshes)
           this.setI('uLit', 0); // (the position does not depend on it)
           this.setM('uWorld', o.world);
           this.setM('uView', o.view);
@@ -739,7 +788,7 @@ export class Renderer {
     for (const m of model.meshes) {
       const faded = o.alphaScale !== undefined;
       if (m.state.opaque !== pass && !(faded && !pass)) continue;
-      const i = m.metal && o.lit ? 2 : pass ? 1 : 0;
+      const i = programOf(m, o, pass);
       if (prog !== i) this.useFor((prog = i), o);
       const s = m.state;
       if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
@@ -763,6 +812,7 @@ export class Renderer {
       this.setF('uAmbientScale', m.ambientScale);
       this.setV('uSpecular', m.specular, 'uniform3fv');
       this.setF('uPower', m.power);
+      if (i === 3) this.setI('uFlesh', m.flesh);
       this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
       for (const p of m.prims) {
         this.cullState(p, o.culling, o.mirrored);

@@ -7,6 +7,7 @@
 import { setUpFullscreen } from './fullscreen.ts';
 import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
+import { markFlesh } from './flesh.ts';
 import { markMetal } from './metal.ts';
 import { boxAround, trianglesOf } from './rays.ts';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
@@ -221,6 +222,7 @@ async function loadModel(a: Assets, id: number) {
   if (!ref) return;
   const m = (await a.models(ref.file))[ref.index];
   if (m) m.envMap = isChrome(id);
+  if (m) markFlesh(m, id);
   if (m) await markMetal(a, m, id);
   if (m && renderer) modelCache.set(id, { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m });
 }

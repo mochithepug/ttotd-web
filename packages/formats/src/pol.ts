@@ -59,6 +59,8 @@ export interface PolModel {
   envMap?: boolean;
   /** The port's own: textures (mesh.texture) drawn as shiny metal. */
   metal?: readonly number[];
+  /** The port's own: textures drawn as the demon's flesh, and which kind (web flesh.ts). */
+  flesh?: Readonly<Record<number, number>>;
   index: number;
   offset: number;
   flags: number;
