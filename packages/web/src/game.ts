@@ -209,6 +209,13 @@ const modelCache = new Map<number, { gpu: GpuModel; tex?: TextureSource; model: 
  */
 const isChrome = (id: number) => (id >= 0xce && id <= 0x124) || (id >= 0x75c && id <= 0x817) || (id >= 0x1fbe && id <= 0x1fcd && id !== 0x1fc9);
 
+/**
+ * The Stage 1 boss's body (Stage 5's too), 0x2c0…0x2d0: its armour, rivets and axe are drawn as shiny metal (the port's
+ * own, renderer METAL_FS), by their textures in char_adv04 — not its skin (6, 7) and clothes (11, 75 … 77).
+ */
+const ARMOUR = [3, 4, 5, 8, 9, 10, 12, 80];
+const isArmour = (id: number) => id >= 0x2c0 && id <= 0x2d0;
+
 async function loadModel(a: Assets, id: number) {
   if (modelCache.has(id)) return;
   modelCache.set(id, null);
@@ -216,6 +223,7 @@ async function loadModel(a: Assets, id: number) {
   if (!ref) return;
   const m = (await a.models(ref.file))[ref.index];
   if (m) m.envMap = isChrome(id);
+  if (m && isArmour(id)) m.metal = ARMOUR;
   if (m && renderer) modelCache.set(id, { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m });
 }
 

@@ -36,11 +36,18 @@ out vec3 vSpec;
 flat out vec3 vSpecFlat;
 out vec2 vUV;
 out float vW;
+#ifdef METAL
+out vec3 vNormal, vPos;
+#endif
 void main() {
   vec4 wp = uWorld * vec4(aPos, 1.0);
   vec4 clip = uProj * (uView * wp);
   gl_Position = vec4(clip.xy, clip.z * 2.0 - clip.w, clip.w); // D3D depth [0,1] → GL [-1,1]
   vW = clip.w; // eye depth for W-based table fog
+#ifdef METAL
+  vNormal = transpose(inverse(mat3(uWorld))) * aNormal;
+  vPos = wp.xyz;
+#endif
   vUV = aUV * uUVX.xy + uUVX.zw;
   if (uEnv) {
     vec3 en = mat3(uView) * (mat3(uWorld) * aNormal);
@@ -124,6 +131,36 @@ void main() {
  */
 const FS_SOLID = FS.replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '');
 
+/**
+ * Shiny metal (PolModel.metal: the armour of the Stage 1 boss) — not in the original, which lights the corners only.
+ * On top of the game's own colour, for every pixel: a made-up scene (dark ground, bright horizon, blue sky, two lamps)
+ * and the light's glint mirrored, tinted by the texture and stronger where it is bright (its dark, rusty places stay
+ * dull) and at the outline. Its own program, so nothing else pays for it.
+ */
+const METAL_VS = VS.replace('#version 300 es\n', '#version 300 es\n#define METAL\n');
+const METAL_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
+in vec3 vNormal, vPos;
+uniform vec3 uEye, uToLight, uLd, uAmbientRS;
+vec3 mirrored(vec3 r) {
+  vec3 e = mix(vec3(0.03, 0.025, 0.02), vec3(0.95, 0.9, 0.8), smoothstep(-0.3, 0.05, r.y));
+  e = mix(e, vec3(0.16, 0.22, 0.34), smoothstep(0.05, 0.45, r.y));
+  e += vec3(1.0, 0.95, 0.85) * smoothstep(0.86, 0.97, dot(r, vec3(0.64, 0.42, 0.64)));
+  e += vec3(0.6, 0.75, 1.0) * smoothstep(0.88, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)));
+  return e;
+}
+vec3 metal(vec3 c, vec3 t) {
+  vec3 n = normalize(vNormal), v = normalize(uEye - vPos), r = reflect(-v, n);
+  float lum = dot(t, vec3(0.3, 0.59, 0.11));
+  float mask = 0.3 + 0.7 * smoothstep(0.03, 0.45, lum);
+  float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+  vec3 tint = mix(vec3(1.0), t / max(lum, 0.05), 0.5);
+  vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
+  float glint = pow(max(dot(r, normalize(uToLight)), 0.0), 40.0);
+  float k = mask * (0.55 + 0.35 * edge);
+  return c * (1.0 - 0.95 * k) + (mirrored(r) * tint * k + glint * mask * 0.8) * light;
+}
+`).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
+
 const DEFAULT_LIGHTING = d3dLighting(DEFAULT_SCENE_LIGHT);
 
 export interface TextureSource {
@@ -153,6 +190,8 @@ interface GpuMesh {
   power: number;
   /** Mesh centre from the file (model space): the exe means to sort translucent draws by its view depth, see hasTranslucent. */
   center: [number, number, number];
+  /** Drawn with the metal program (METAL_FS). */
+  metal: boolean;
   prims: GpuPrim[];
 }
 export interface GpuModel {
@@ -204,7 +243,7 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), each with its uniforms. */
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), each with its uniforms. */
   private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
   /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -247,8 +286,8 @@ export class Renderer {
       const ext = gl.getExtension('EXT_texture_filter_anisotropic');
       if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
     }
-    this.progs = [FS, FS_SOLID].map((fs) => {
-      const prog = this.link(VS, fs), u: Record<string, WebGLUniformLocation | null> = {};
+    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS]].map(([vs, fs]) => {
+      const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
         'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv']) {
         u[n] = gl.getUniformLocation(prog, n);
@@ -333,6 +372,7 @@ export class Renderer {
           specular: mesh.specular,
           power: mesh.specularPower > 0 ? 1 << mesh.specularPower : 0,
           center: mesh.center,
+          metal: !!m.metal?.includes(mesh.texture),
           prims,
         });
       }
@@ -452,8 +492,8 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
-  private use(solid: boolean) {
-    const i = solid ? 1 : 0;
+  /** Program `i` of progs. */
+  private use(i: number) {
     if (this.st.prog === i) return;
     this.gl.useProgram(this.progs[i]!.prog);
     this.gl.activeTexture(this.gl.TEXTURE0);
@@ -487,19 +527,23 @@ export class Renderer {
    */
   drawOpaque(list: readonly { model: GpuModel; textures: TextureSource | undefined; o: DrawOptions }[]) {
     const gl = this.gl, st = this.st;
-    this.use(true);
-    this.setI('uLit', 0); // (the position does not depend on it)
     gl.colorMask(false, false, false, false);
     if (!st.depthTest) gl.enable(gl.DEPTH_TEST), (st.depthTest = true);
     if (st.depthFunc !== gl.LEQUAL) gl.depthFunc((st.depthFunc = gl.LEQUAL));
     if (st.blend !== false) gl.disable(gl.BLEND), (st.blend = false);
     this.depthMask(true);
     for (const { model, o } of list) {
-      this.setM('uWorld', o.world);
-      this.setM('uView', o.view);
-      this.setM('uProj', o.proj);
+      let prog = -1;
       for (const m of model.meshes) {
         if (!m.state.opaque) continue;
+        const i = m.metal ? 2 : 1; // drawPass's
+        if (prog !== i) {
+          this.use((prog = i));
+          this.setI('uLit', 0); // (the position does not depend on it)
+          this.setM('uWorld', o.world);
+          this.setM('uView', o.view);
+          this.setM('uProj', o.proj);
+        }
         for (const p of m.prims) {
           this.cullState(p, o.culling);
           if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
@@ -518,9 +562,9 @@ export class Renderer {
     }
   }
 
-  private drawPass(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions, pass: boolean) {
-    const gl = this.gl, st = this.st;
-    this.use(pass);
+  /** Program `i` in use, with the uniforms all of a model's meshes share. */
+  private useFor(i: number, o: DrawOptions) {
+    this.use(i);
     this.setM('uWorld', o.world);
     this.setM('uView', o.view);
     this.setM('uProj', o.proj);
@@ -557,10 +601,17 @@ export class Renderer {
     this.setV('uFogColor', o.fog ? o.fog.color : [0, 0, 0], 'uniform3fv');
     this.setI('uTex', 0);
     this.setI('uNormalize', o.normalizeNormals ? 1 : 0);
+  }
+
+  private drawPass(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions, pass: boolean) {
+    const gl = this.gl, st = this.st;
+    let prog = -1;
     if (!st.depthTest) gl.enable(gl.DEPTH_TEST), (st.depthTest = true);
     for (const m of model.meshes) {
       const faded = o.alphaScale !== undefined;
       if (m.state.opaque !== pass && !(faded && !pass)) continue;
+      const i = m.metal ? 2 : pass ? 1 : 0;
+      if (prog !== i) this.useFor((prog = i), o);
       const s = m.state;
       if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
       const zf = 0x200 + s.zFunc - 1; // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
