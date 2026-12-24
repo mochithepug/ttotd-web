@@ -135,10 +135,11 @@ const FS_SOLID = FS.replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '
  * Shiny metal (PolModel.metal: the armour of the Stage 1 boss) — not in the original, which lights the corners only.
  * On top of the game's own colour, for every pixel: the scenery around it (captureScenery; without one, a made-up scene:
  * dark ground, bright horizon, blue sky), two lamps and the light's glint mirrored, tinted by the texture and stronger where it is bright (its dark, rusty places stay
- * dull) and at the outline. Its own program, so nothing else pays for it.
+ * dull) and at the outline. The texture also serves as heights (bumped). Its own program, so nothing else pays for it.
  */
 const METAL_VS = VS.replace('#version 300 es\n', '#version 300 es\n#define METAL\n');
 const METAL_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
+const float BUMP = 0.09; // how high white stands over black, in the game's units
 in vec3 vNormal, vPos;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
@@ -156,8 +157,21 @@ vec3 mirrored(vec3 r, vec3 light) {
   e = mix(e, vec3(0.16, 0.22, 0.34), smoothstep(0.05, 0.45, r.y));
   return (e + lamps) * light;
 }
+float height(vec2 uv) { return dot(texture(uTex, uv).rgb, vec3(0.3, 0.59, 0.11)); }
+/** The normal bent by the texture's light and dark as heights (rivets, scratches), less where its texels get small. */
+vec3 bumped(vec3 n) {
+  vec2 size = vec2(textureSize(uTex, 0)), e = 1.5 / size; // (1.5 texels: smoother than the texture's own grain)
+  vec3 px = dFdx(vPos), py = dFdy(vPos);
+  vec2 tx = dFdx(vUV) * size, ty = dFdy(vUV) * size;
+  vec2 g = 0.333 * vec2(height(vUV + vec2(e.x, 0.0)) - height(vUV - vec2(e.x, 0.0)), height(vUV + vec2(0.0, e.y)) - height(vUV - vec2(0.0, e.y)));
+  vec3 a = cross(py, n), b = cross(n, px);
+  float det = dot(px, a), texels = max(length(tx), length(ty));
+  vec3 slope = sign(det) * (dot(g, tx) * a + dot(g, ty) * b);
+  vec3 m = abs(det) * n - BUMP / (1.0 + texels * texels) * slope;
+  return dot(m, m) > 0.0 ? normalize(m) : n;
+}
 vec3 metal(vec3 c, vec3 t) {
-  vec3 n = normalize(vNormal), v = normalize(uEye - vPos), r = reflect(-v, n);
+  vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos), r = reflect(-v, n);
   float lum = dot(t, vec3(0.3, 0.59, 0.11));
   float mask = 0.3 + 0.7 * smoothstep(0.03, 0.45, lum);
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
