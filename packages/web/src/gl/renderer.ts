@@ -273,8 +273,44 @@ vec3 water(vec3 c, vec2 s) {
 }
 `).replace('texture(uTex, vUV)', 'texture(uTex, vUV + bend * 0.12)').replace('  vec4 t = ', '  vec2 bend = slopes();\n  vec4 t = ').replace('t.rgb * d.rgb + sp;', 'water(t.rgb * d.rgb + sp, bend);');
 
+/**
+ * Glossy paint and chrome (PolModel.gloss: boats and cars) — not in the original either. The game's own colour stays, and
+ * a clear coat over it mirrors the scenery (captureScenery, taken as endlessly far) and two lamps: a little seen straight
+ * on, much at a slant, with the light's glint. Chrome mirrors more, tinted by its texture, and its dark parts (tyres) stay dull.
+ */
+const GLOSS_FS = FS.replace('out vec4 outColor;\n', `out vec4 outColor;
+in vec3 vNormal, vPos;
+uniform vec3 uEye, uToLight, uLd, uAmbientRS;
+uniform samplerCube uCube;
+uniform bool uHasCube;
+uniform float uCubeLight;
+uniform int uGloss; // 1 paint, 2 chrome
+vec3 gloss(vec3 c, vec3 t) {
+  vec3 n = normalize(vNormal), v = normalize(uEye - vPos);
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 r = reflect(-v, n), light = clamp(uLd + uAmbientRS, 0.0, 1.0);
+  float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0), lum = dot(t, vec3(0.3, 0.59, 0.11));
+  vec3 seen = uHasCube ? textureLod(uCube, r, 1.0).rgb * uCubeLight
+    : mix(vec3(0.05, 0.045, 0.04), vec3(0.3, 0.34, 0.42), smoothstep(-0.15, 0.25, r.y)) * light;
+  seen *= 0.6 + 1.8 * dot(seen, vec3(0.3, 0.59, 0.11)); // (more contrast than the scenery has)
+  // the armour's two lamps, and a soft band of sky along what faces up
+  seen += light * (vec3(1.0, 0.95, 0.85) * smoothstep(0.8, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
+    + vec3(0.6, 0.75, 1.0) * smoothstep(0.82, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)))
+    + vec3(0.45, 0.5, 0.6) * smoothstep(0.1, 0.3, r.y) * smoothstep(0.75, 0.4, r.y));
+  float glint = pow(max(dot(r, normalize(uToLight)), 0.0), 120.0);
+  if (uGloss == 2) {
+    float k = 0.7 * smoothstep(0.05, 0.4, lum);
+    return c * (1.0 - 0.6 * k) + (seen * 1.6 * mix(vec3(1.0), t, 0.4) + glint * light) * k;
+  }
+  float f = 0.2 + 0.6 * edge;
+  // over dark paint in full, over white less: its lines stay readable
+  vec3 coat = min(seen * 1.1 * f + glint * 0.6 * light, 1.0);
+  return c * (1.0 - 0.35 * f) + coat * (1.0 - 0.8 * min(c, 1.0));
+}
+`).replace('t.rgb * d.rgb + sp;', 'gloss(t.rgb * d.rgb + sp, t.rgb);');
+
 /** Which of Renderer.progs draws a mesh; `solid`: in the opaque pass. */
-const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : solid ? 1 : 0);
+const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : solid ? 1 : 0);
 
 /** How bright a lighting is, for the water's mirrored scenery. */
 const brightness = (l: D3DLighting = DEFAULT_LIGHTING) => Math.max(0.05, l.ambient[1]! + l.lightDiffuse[1]!);
@@ -319,6 +355,8 @@ interface GpuMesh {
   center: [number, number, number];
   /** Drawn as the demon's flesh (FLESH_FS): its kind, else 0. */
   flesh: number;
+  /** Drawn as glossy paint or chrome (GLOSS_FS): which, else 0. */
+  gloss: number;
   /** Drawn with the metal program (METAL_FS). */
   metal: boolean;
   /** Drawn with the water program (WATER_FS), given a waterTime. */
@@ -376,7 +414,7 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), each with its uniforms. */
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), [5] glossy paint's (GLOSS_FS), each with its uniforms. */
   private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
   /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -420,10 +458,10 @@ export class Renderer {
       const ext = gl.getExtension('EXT_texture_filter_anisotropic');
       if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
     }
-    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS]].map(([vs, fs]) => {
+    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
@@ -520,6 +558,7 @@ export class Renderer {
           metal: !!m.metal?.includes(mesh.texture),
           water: !!m.water?.includes(mesh.texture),
           flesh: m.flesh?.[mesh.texture] ?? 0,
+          gloss: m.gloss?.[mesh.texture] ?? 0,
           prims,
         });
       }
@@ -811,8 +850,8 @@ export class Renderer {
       if (!this.rippled) this.loadRipples();
       const t = o.waterTime ?? 0;
       this.setV('uDrift', [0.021 * t, 0.034 * t, -0.052 * t, 0.037 * t].map((x) => x % 1), 'uniform4fv');
-      this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
     }
+    if (i === 4 || i === 5) this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
   }
 
   private drawPass(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions, pass: boolean) {
@@ -847,6 +886,7 @@ export class Renderer {
       this.setV('uSpecular', m.specular, 'uniform3fv');
       this.setF('uPower', m.power);
       if (i === 3) this.setI('uFlesh', m.flesh);
+      if (i === 5) this.setI('uGloss', m.gloss);
       this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
       for (const p of m.prims) {
         this.cullState(p, o.culling, o.mirrored);
