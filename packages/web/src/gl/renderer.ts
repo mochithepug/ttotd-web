@@ -228,7 +228,9 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     // No destination alpha, like the game's 16-bit back buffer (DESTALPHA reads as 1).
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, preserveDrawingBuffer: true });
+    // (preserveDrawingBuffer stays off: it costs a copy of every frame. So each frame starts with clear(), and the picture
+    // can only be read back in the animation frame that drew it.)
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true });
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
     if (this.hq) {
