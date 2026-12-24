@@ -221,7 +221,7 @@ async function loadModel(a: Assets, id: number) {
   if (!ref) return;
   const m = (await a.models(ref.file))[ref.index];
   if (m) m.envMap = isChrome(id);
-  if (m) markMetal(m, id);
+  if (m) await markMetal(a, m, id);
   if (m && renderer) modelCache.set(id, { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m });
 }
 

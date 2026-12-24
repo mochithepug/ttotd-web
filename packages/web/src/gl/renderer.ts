@@ -37,7 +37,9 @@ flat out vec3 vSpecFlat;
 out vec2 vUV;
 out float vW;
 #ifdef METAL
+layout(location=3) in float aOpen;
 out vec3 vNormal, vPos;
+out float vOpen;
 #endif
 void main() {
   vec4 wp = uWorld * vec4(aPos, 1.0);
@@ -47,6 +49,7 @@ void main() {
 #ifdef METAL
   vNormal = transpose(inverse(mat3(uWorld))) * aNormal;
   vPos = wp.xyz;
+  vOpen = aOpen;
 #endif
   vUV = aUV * uUVX.xy + uUVX.zw;
   if (uEnv) {
@@ -141,6 +144,7 @@ const METAL_VS = VS.replace('#version 300 es\n', '#version 300 es\n#define METAL
 const METAL_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
 const float BUMP = 0.09; // how high white stands over black, in the game's units
 in vec3 vNormal, vPos;
+in float vOpen; // 1 free … 0 closed in by other parts (metal.ts)
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
 uniform bool uHasCube;
@@ -190,7 +194,9 @@ vec3 metal(vec3 c, vec3 t) {
   vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
   float glint = pow(max(dot(r, normalize(uToLight)), 0.0), mix(60.0, 6.0, rough)) * mix(1.0, 0.2, rough);
   float k = mask * (0.55 + 0.35 * edge) * (1.0 - 0.4 * rough);
-  return c * (1.0 - 0.95 * k) + mirrored(r, light, rough) * tint * k + glint * mask * 0.8 * light;
+  // a gap between the plates sees other plates, not the scenery
+  float open = smoothstep(0.15, 0.85, vOpen);
+  return c * (1.0 - 0.95 * k) * mix(0.45, 1.0, open) + (mirrored(r, light, rough) * tint * k + glint * mask * 0.8 * light) * mix(0.15, 1.0, open);
 }
 `).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
 
@@ -326,6 +332,7 @@ export class Renderer {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true });
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
+    gl.vertexAttrib1f(3, 1); // aOpen where a mesh has none
     if (this.hq) {
       const ext = gl.getExtension('EXT_texture_filter_anisotropic');
       if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
@@ -375,16 +382,16 @@ export class Renderer {
         // Batch per (cull mode, shade mode) into triangle lists. Each triangle keeps D3D's winding and
         // is rotated so D3D's *first* vertex (the flat-shading colour source) is last — GL's provoking
         // vertex. Strip triangle i is (i, i+1, i+2) for even i and (i, i+2, i+1) for odd i.
-        const groups = new Map<string, { cull: number; smooth: boolean; env: boolean; data: number[] }>();
+        const groups = new Map<string, { cull: number; smooth: boolean; env: boolean; data: number[]; open: number[] }>();
         for (const p of mesh.prims) {
           const cull = CULL_TABLE[p.cull]!;
           const env = !!m.envMap && (p.flags & 0x100) !== 0;
           const key = `${cull}|${p.smooth}|${env}`;
           let g = groups.get(key);
-          if (!g) groups.set(key, (g = { cull, smooth: p.smooth, env, data: [] }));
-          const out = g.data;
+          if (!g) groups.set(key, (g = { cull, smooth: p.smooth, env, data: [], open: [] }));
+          const out = g.data, free = g.open;
           const v = p.vertices, n = v.length / 8;
-          const push = (i: number) => { for (let c = 0; c < 8; c++) out.push(v[i * 8 + c]!); };
+          const push = (i: number) => { for (let c = 0; c < 8; c++) out.push(v[i * 8 + c]!); free.push(p.open?.[i] ?? 1); };
           const tri = (a: number, b: number, c: number) => { push(b); push(c); push(a); };
           if (p.list) for (let i = 0; i + 2 < n; i += 3) tri(i, i + 1, i + 2);
           else for (let i = 0; i + 2 < n; i++) {
@@ -392,7 +399,7 @@ export class Renderer {
           }
         }
         const prims: GpuPrim[] = [];
-        for (const { cull, smooth, env, data } of groups.values()) {
+        for (const { cull, smooth, env, data, open } of groups.values()) {
           if (!data.length) continue;
           const vao = gl.createVertexArray()!;
           const buf = gl.createBuffer()!;
@@ -406,6 +413,14 @@ export class Renderer {
           gl.enableVertexAttribArray(2);
           gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
           bufs.push(buf);
+          if (open.some((x) => x < 1)) { // (without: the constant 1 set at the start)
+            const shade = gl.createBuffer()!;
+            gl.bindBuffer(gl.ARRAY_BUFFER, shade);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(open), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(3);
+            gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 4, 0);
+            bufs.push(shade);
+          }
           vaos.push(vao);
           prims.push({ vao, buf, count: data.length / 8, list: true, cull, smooth, env });
         }

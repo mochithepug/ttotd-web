@@ -32,6 +32,8 @@ export interface PolPrim {
   vertices: Float32Array;
   /** Per vertex: byte offset of its 32-byte record from the model start (skins write through these). */
   sources: Int32Array;
+  /** The port's own, for shiny metal: per vertex, 1 free … 0 closed in by other parts. */
+  open?: Float32Array;
 }
 
 export interface PolMesh {
