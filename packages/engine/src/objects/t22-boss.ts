@@ -25,6 +25,7 @@ import { BossFile } from './boss-file.ts';
 import { LifeBar } from './life-bar.ts';
 import { BossLandWave } from './effects.ts';
 import { addPoints, statsOf } from '../core/stats.ts';
+import { ArmourHeat } from './armour-heat.ts';
 import { armourSparks } from './t23-drill-body.ts';
 import { heading } from './t30-zombie.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -816,6 +817,8 @@ export class BossDaemon extends Daemon implements WordOwner {
 
 /** The port's own: the joints of the body that throw sparks, one word after the other (chest, shoulders, head, thighs …). */
 const SPARK_JOINTS = [1, 3, 6, 9, 4, 11];
+/** His axe (joint 5): it wears with the armour, but there is no heat inside it. */
+const AXE = 0x2ce;
 
 /** The boss's body: type 0x23 kind 0. */
 export class BossBody implements GameObject {
@@ -835,6 +838,10 @@ export class BossBody implements GameObject {
   private readonly exitTime: number;
   /** The port's own: how worn the armour looks, the daemon's hp seen last, the blows so far. */
   wear = 0;
+  /** The port's own: how hot it glows in the cracks, and where in its slow beat (0 … 1). */
+  glow = 0;
+  private beat = 0;
+  private readonly heat = new ArmourHeat();
   private seenHp = 0;
   private blows = 0;
 
@@ -883,7 +890,7 @@ export class BossBody implements GameObject {
     }
     r.pose(this.place);
     this.age(w);
-    this.items = [...r.draw().map((d) => (this.wear > 0 ? { ...d, wear: this.wear } : d)), ...r.shadow(this.place.pos, this.flags, w)];
+    this.items = [...r.draw().map((d) => (this.wear > 0 ? { ...d, wear: this.wear, glow: d.model === AXE ? 0 : this.glow } : d)), ...r.shadow(this.place.pos, this.flags, w), ...this.heat.items];
   }
 
   /**
@@ -898,6 +905,17 @@ export class BossBody implements GameObject {
     this.seenHp = dm.hp;
     const to = Math.min(1, 1 - left);
     this.wear = Math.abs(to - this.wear) < 0.002 ? to : this.wear + (to - this.wear) * 0.15;
+    // the heat inside shows as he breaks open, beating faster the weaker he is; it flares up as he falls, and is out by the time he lies
+    this.beat = (this.beat + 0.006 + 0.012 * this.wear) % 1;
+    const k = Math.max(0, Math.min(1, (this.wear - 0.25) / 0.7)), hot = k * k * (3 - 2 * k) * (0.78 + 0.22 * Math.sin(this.beat * 2 * Math.PI));
+    if (this.behaviour < 2) this.glow = hot;
+    else if (this.behaviour === 3) this.glow = 0;
+    else {
+      const f = this.rig.motion === 0x3b5 ? Math.min(1, this.rig.frame / 0x68) : 0; // (0x68: it hits the ground)
+      this.glow += ((f < 0.15 ? 1.6 : 1.6 * (1 - f) ** 2) - this.glow) * 0.25;
+      if (f === 1 && this.glow < 0.01) this.glow = 0;
+    }
+    this.heat.update(w, this.rig, this.wear, this.glow, this.behaviour === 3);
   }
 
   /**

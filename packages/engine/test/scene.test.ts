@@ -1,6 +1,6 @@
 /** Ported objects in Stage 1 against the user's install (skipped unless TTOTD_DIR is set). */
 import { describe, expect, it } from 'vitest';
-import { CANCEL_KEY, AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory, type HighScore } from '../src/index.ts';
+import { SMOKE_PUFF, CANCEL_KEY, AgileZombie, PlayerBody, StackedBarrel, Breakable, cursorAt, resolveShot, OilDrum, Scenery, createScenery, BossBody, BossDaemon, blendAngles, Civilian, Frog, HeldItem, hurtPlayer, ThrownItem, Daemon, heading, OpeningCar, OPENING_CAR_MODELS, TitleCard, turnTowards, Zombie, Eel, Panel, BackgroundZombie, LyingBody, Actor, ModelSet, BurningCar, Flipbook, BloodPool, Door, BossFile, HeldItems, GroundEffect, PropDebris, ViewFlash, WaterSplash, BossLandWave, statsOf, resultValue, Results, type ResultHistory, type HighScore } from '../src/index.ts';
 import { identity, mul, transformPoint } from '@ttotd/formats';
 import { loadScene } from './scene.ts';
 
@@ -642,7 +642,7 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
 
   it('the boss (block 14): six words end phase one (the body collapses), three more kill the daemon; then flag 3', () => {
     const s = loadScene(dir!, 1, 14, Infinity);
-    const hp: number[] = [], wear: number[] = [];
+    const hp: number[] = [], wear: number[] = [], glow: number[] = [], smoke: number[] = [];
     let collapsed = false;
     for (let f = 0; f < 60 * 120 && s.world.flags[3] !== 1; f++) {
       for (const b of s.boxes.boxes) if (b.shown && b.typed === 0 && b.word && f % 30 === 0) {
@@ -656,11 +656,21 @@ describe.skipIf(!dir)('Stage 1 opening with the ported objects (real data)', () 
       if (d && hp.at(-1) !== d.hp) hp.push(d.hp);
       if (body && body.behaviour >= 2) collapsed = true;
       if (d && body) wear[hp.length - 1] = body.wear; // (as it was at the end of each hp)
+      if (body) glow[body.behaviour] = Math.max(glow[body.behaviour] ?? 0, body.glow);
+      if (d && body) smoke[hp.length - 1] = body.draw().filter((i) => i.model === SMOKE_PUFF).length;
     }
     expect(hp).toEqual([300, 260, 220, 180, 140, 100, 90, 50, 10, -30]); // FUN_004b6c90: 40 a word with one player
     expect(collapsed).toBe(true);
     // the port's own: the armour wears with the hp, new at the start, wrecked as the body falls
     expect(wear.slice(0, 7).map((x) => x.toFixed(2))).toEqual(['0.00', '0.19', '0.38', '0.57', '0.76', '0.95', '1.00']);
+    // hot in the cracks as he fights, flaring as he falls, out once he lies
+    expect(glow[1]).toBeGreaterThan(0.9);
+    expect(glow[2]).toBeGreaterThan(1.2);
+    expect(glow[3]).toBe(0);
+    // smoke once the cracks are open, never too much of it
+    expect(smoke.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(smoke[5]).toBeGreaterThan(8);
+    expect(Math.max(...smoke)).toBeLessThan(30);
     expect(s.world.flags[3]).toBe(1);
   });
 

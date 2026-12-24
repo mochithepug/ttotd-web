@@ -55,6 +55,8 @@ export interface DrawItem {
   sheet?: { heights?: number; drift?: { sin: number; cos: number; k: number; maxZ?: number }; banner?: [number, number] };
   /** The port's own: how worn the Stage 1 boss's armour is (0 new … 1 wrecked). */
   wear?: number;
+  /** The port's own: how hot it glows in that armour's cracks (0 out … 1, more in a flare). */
+  glow?: number;
   /** Meshes not drawn (a mesh's alpha set to −1, e.g. the title torso's letters — FUN_00497d80). */
   hiddenMeshes?: number[];
 }

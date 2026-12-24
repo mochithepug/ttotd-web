@@ -168,6 +168,7 @@ in vec3 vAt; // the place on the piece
 in float vOpen; // 1 free … 0 closed in by other parts (metal.ts)
 uniform mat4 uWorld;
 uniform float uWear; // 0 new … 1 wrecked
+uniform float uGlow; // how hot it is in the cracks
 uniform mediump sampler3D uShape, uMarks;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
@@ -196,7 +197,7 @@ vec3 mirrored(vec3 r, vec3 light, float rough) {
 }
 ${BUMPED}vec3 metal(vec3 c, vec3 t) {
   vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos);
-  float scratch = 0.0, soot = 0.0, crack = 0.0, lip = 0.0, dull = 0.0;
+  float scratch = 0.0, soot = 0.0, crack = 0.0, lip = 0.0, dull = 0.0, core = 0.0, halo = 0.0;
   if (uWear > 0.0) {
     vec3 at = vAt / PERIOD;
     vec4 shape = texture(uShape, at), marks = texture(uMarks, at);
@@ -210,12 +211,16 @@ ${BUMPED}vec3 metal(vec3 c, vec3 t) {
     soot = min(1.0, 2.5 * late) * smoothstep(from, from + 0.3, marks.g);
     // cracks: thin, of uneven width, and with gaps; how far off, along the surface (where one runs under it, the solid
     // picture's own distance would make a wide stain)
-    float open = smoothstep(0.0, 0.6, w * 1.5 - 0.4 - 0.5 * marks.r), wide = (0.07 + 0.09 * w) * open * smoothstep(0.36, 0.85, marks.g + 0.12 * open);
+    float open = smoothstep(0.0, 0.6, w * 1.5 - 0.4 - 0.5 * marks.r), wide = (0.07 + 0.09 * w + 0.04 * min(uGlow, 1.0)) * open * smoothstep(0.36, 0.85, marks.g + 0.12 * open);
     vec2 off = (vec2(shape.a, marks.a) - 0.50196) * CRACK_RANGE * 2.0;
     vec2 slope = clamp(fwidth(off) / px, 0.25, 1.0);
     off = abs(off + (marks.b - 0.5) * 0.3) / slope; // (jagged)
     float d = min(off.x, off.y), there = smoothstep(0.0, 0.04, wide);
     crack = there * (1.0 - smoothstep(wide, wide + px, d));
+    // hotter in some places than in others; not where the plate is seen edge-on (its rim would be drawn as a line)
+    float heat = there * mix(0.6, 1.0, smoothstep(0.8, 0.4, marks.r)) * smoothstep(0.05, 0.4, dot(normalize(vNormal), v));
+    core = heat * (1.0 - smoothstep(0.0, wide + px, d));
+    halo = heat * pow(1.0 - min(max(d - wide, 0.0) / 1.2, 1.0), 2.0);
     lip = there * smoothstep(wide, wide + px, d) * (1.0 - smoothstep(wide + px, wide + px + 0.15, d));
     n = normalize(n + mat3(uWorld) * (shape.rgb * 2.0 - 1.0) * 1.7 * worn);
     dull = 0.6 * sqrt(w) + 0.2 * worn * late;
@@ -240,6 +245,10 @@ ${BUMPED}vec3 metal(vec3 c, vec3 t) {
   if (uWear > 0.0) {
     m += (scratch * (1.0 - 0.6 * soot) * 0.55 + lip * 0.1) * light * mix(0.3, 1.0, open);
     m *= 1.0 - 0.93 * crack;
+    // the hot core: dark red at a crack's sides, orange deeper in it, yellow at the deepest; its light on the metal beside
+    // it; and what shines out from inside between the plates
+    vec3 deep = mix(vec3(0.55, 0.04, 0.0), vec3(1.0, 0.45, 0.08), smoothstep(0.1, 0.6, core)) + vec3(0.35, 0.45, 0.25) * smoothstep(0.55, 1.0, core);
+    m += uGlow * (deep * smoothstep(0.0, 0.25, core) + vec3(1.0, 0.3, 0.05) * (halo * (1.0 - crack) * (0.2 + 1.3 * lum) + 0.45 * (1.0 - open) * (0.3 + lum)));
   }
   return m;
 }
@@ -467,8 +476,9 @@ export interface DrawOptions {
   normalizeNormals?: boolean;
   /** Seconds the water has moved; without it, it is the original's still picture. */
   waterTime?: number;
-  /** How worn the shiny metal is (DrawItem.wear). */
+  /** How worn the shiny metal is, and how hot in its cracks (DrawItem.wear, glow). */
   wear?: number;
+  glow?: number;
   /** Seen the other way round (captureScenery's faces): the winding of what is culled turns over. */
   mirrored?: boolean;
 }
@@ -525,7 +535,7 @@ export class Renderer {
     this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uShape', 'uMarks']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
@@ -925,7 +935,7 @@ export class Renderer {
       const t = o.waterTime ?? 0;
       this.setV('uDrift', [0.021 * t, 0.034 * t, -0.052 * t, 0.037 * t].map((x) => x % 1), 'uniform4fv');
     }
-    if (i === 2) this.setF('uWear', o.wear ?? 0);
+    if (i === 2) this.setF('uWear', o.wear ?? 0), this.setF('uGlow', o.glow ?? 0);
     if (i === 4 || i === 5) this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
   }
 

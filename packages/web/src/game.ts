@@ -71,7 +71,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, stageWordGroups, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
+import { HEAT_LIGHT, SMOKE_PUFF, CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, stageWordGroups, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { morphedModel, patchedModel, rippledModel } from './gl/patch';
@@ -238,6 +238,7 @@ const isChrome = (id: number) => (id >= 0xce && id <= 0x124) || (id >= 0x75c && 
 async function loadModel(a: Assets, id: number) {
   if (modelCache.has(id)) return;
   modelCache.set(id, null);
+  if (id === SMOKE_PUFF || id === HEAT_LIGHT) return loadFlat(a, id);
   const ref = modelRef(a.pe, id);
   if (!ref) return;
   const m = (await a.models(ref.file))[ref.index];
@@ -257,6 +258,15 @@ async function loadModel(a: Assets, id: number) {
   });
 }
 
+/** The armour's smoke and light (objects/armour-heat.ts): a square with the picture of the dust 0x94, or of the flare 0x262. */
+async function loadFlat(a: Assets, id: number) {
+  const ref = modelRef(a.pe, id === SMOKE_PUFF ? 0x94 : 0x262)!, m = (await a.models(ref.file))[ref.index], me = m?.meshes[0], p = me?.prims[0];
+  if (!me || !p || !renderer) return;
+  const vertices = new Float32Array([0.5, 0.5, 0, 0, 0, 1, 1, 0, 0.5, -0.5, 0, 0, 0, 1, 1, -1, -0.5, 0.5, 0, 0, 0, 1, 0, 0, -0.5, -0.5, 0, 0, 0, 1, 0, -1]);
+  // (isp bit 26: it hides nothing behind it; tsp bit 23: the light, which is added, without the fog's colour)
+  const flat: PolModel = { ...m, unlit: true, center: [0, 0, 0], radius: 0.71, meshes: [{ ...me, isp: (me.isp | 0x4000000) >>> 0, tsp: (id === HEAT_LIGHT ? me.tsp | 0x800000 : me.tsp) >>> 0, alpha: 1, prims: [{ ...p, list: false, cull: 0, vertices, sources: new Int32Array(4) }] }] };
+  modelCache.set(id, { gpu: renderer.upload([flat]), tex: await a.textures(ref.file), model: flat });
+}
 
 /** Motion loads in flight (the debug fast-forward waits for them). */
 const pendingLoads = new Set<Promise<unknown>>();
@@ -405,7 +415,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   await Promise.all(HeldItems.models(a.pe).map((id) => loadModel(a, id)));
   // ground effects and water rings (objects/effects.ts: FUN_00412080's kinds, model 0xe60)
   // (+ FUN_00412890's 0x5b–0x5d: the drill body's hit sparks, objects/t23-drill-body.ts)
-  await Promise.all(effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).map((id) => loadModel(a, id)));
+  await Promise.all(effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).concat(SMOKE_PUFF, HEAT_LIGHT).map((id) => loadModel(a, id)));
   for (let k = 0; k < 0x21; k++) {
     const id = a.pe.i16(0x00512a36 + k * 4);
     if (id > 0) await loadSprite(a, id);
@@ -2813,7 +2823,7 @@ function drawScene3D(
   const temp: GpuModel[] = [];
   const opaque: Parameters<Renderer['drawOpaque']>[0][number][] = [];
   type Lighting = SceneOpts['lighting'];
-  const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; alpha?: number; lighting: Lighting; color?: [number, number, number]; uvTransform?: [number, number, number, number] }[] = [];
+  const deferred: { unlit?: boolean; gpu: GpuModel; tex?: TextureSource; world: Mat4; alpha?: number; lighting: Lighting; color?: [number, number, number]; uvTransform?: [number, number, number, number] }[] = [];
   const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; alpha?: number; lighting: Lighting; uvTransform?: [number, number, number, number] }[] = [];
   for (const items of lists) {
     for (const d of items) {
@@ -2846,17 +2856,17 @@ function drawScene3D(
       }
       if (d.alpha !== undefined && d.alpha < 1) {
         // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
-        deferred.push({ gpu, tex: m.tex, world: d.world, alpha: Math.max(0, d.alpha), lighting, uvTransform });
+        deferred.push({ gpu, tex: m.tex, world: d.world, alpha: Math.max(0, d.alpha), lighting, color: d.color, uvTransform, unlit: m.model.unlit });
         continue;
       }
       // DrawItem.color: the meshes' material colour (FUN_00489140 — the tutorial keyboard's lit keys)
-      opaque.push({ model: gpu, textures: m.tex, o: { ...opts, lighting, world: d.world, colorOverride: d.color, uvTransform, wear: d.wear } });
-      if (hasTranslucent(gpu)) deferred.push({ gpu, tex: m.tex, world: d.world, lighting, color: d.color, uvTransform });
+      opaque.push({ model: gpu, textures: m.tex, o: { ...opts, lighting, world: d.world, colorOverride: d.color, uvTransform, wear: d.wear, glow: d.glow } });
+      if (hasTranslucent(gpu)) deferred.push({ gpu, tex: m.tex, world: d.world, lighting, color: d.color, uvTransform, unlit: m.model.unlit });
     }
   }
   r.drawOpaque(opaque);
   // (model_draw_deferred: in the order they came — see hasTranslucent)
-  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color, uvTransform: d.uvTransform });
+  for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lit: opts.lit && !d.unlit, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color, uvTransform: d.uvTransform });
   later.sort((a, b) => a.group - b.group);
   for (const d of later) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, alphaScale: d.alpha, uvTransform: d.uvTransform });
   for (const t of temp) t.dispose();
