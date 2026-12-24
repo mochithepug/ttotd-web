@@ -1,8 +1,19 @@
 import type { PolModel } from '@ttotd/formats';
 
-/** How a glossy part is drawn (renderer GLOSS_FS, uGloss): paint under a clear coat, bare chrome, or worn steel. */
-export const Gloss = { PAINT: 1, CHROME: 2, STEEL: 3 } as const;
-const { PAINT, CHROME, STEEL } = Gloss;
+/** How a glossy part is drawn (renderer GLOSS_FS, uGloss): paint under a clear coat, bare chrome, worn steel, or brushed silver. */
+export const Gloss = { PAINT: 1, CHROME: 2, STEEL: 3, SILVER: 4 } as const;
+const { PAINT, CHROME, STEEL, SILVER } = Gloss;
+
+const silver = (first: number, last: number, textures: readonly number[]) =>
+  Array.from({ length: last - first + 1 }, (_, i) => [first + i, Object.fromEntries(textures.map((t) => [t, SILVER]))] as const);
+/**
+ * The silver enemies of Stage 6: skeleton 0x12 (znele.bin) but its brain (8), wires (9), red flesh (11) and glass; skeleton 3
+ * with the electric swords (zndina.bin) but its visor (2), light (8), cables (13) and blades (14).
+ */
+const SILVER_SKIN = [
+  ...silver(0x1fae, 0x1fbd, [0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 13, 14]),
+  ...silver(0x1f2b, 0x1f3e, [0, 1, 3, 4, 5, 6, 7, 9, 10, 11, 12]),
+];
 
 /** The axe zombies' things, in flight and in either hand: axes, toy hammer, ladle, knife, spatula, frying pan. Not the plunger and the leek. */
 const THROWN: readonly (readonly [models: readonly number[], textures: Readonly<Record<number, number>>])[] = [
@@ -36,6 +47,7 @@ const GLOSS: Readonly<Record<number, Readonly<Record<number, number>>>> = {
   0x8f8: { 10: PAINT, 11: PAINT, 14: PAINT },
   0x1e53: { 11: PAINT, 12: PAINT, 13: PAINT },
   ...Object.fromEntries(THROWN.flatMap(([models, textures]) => models.map((id) => [id, textures]))),
+  ...Object.fromEntries(SILVER_SKIN),
   ...Object.fromEntries([0xa81, 0xa82, 0xa83, 0xa84, 0xa85, 0xa86, 0xa87].map((id) => [id, { 0: STEEL }])),
 };
 
