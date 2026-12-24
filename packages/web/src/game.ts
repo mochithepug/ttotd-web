@@ -2097,13 +2097,18 @@ function frame(now: number) {
   draw(g);
 }
 
+/**
+ * No letterbox task runs: the tutorial, the staff roll, the final evaluation (FUN_0041ebe0) and Boss mode's result page
+ * (FUN_004088f0) — what the script left it at (bars, or mode 8's cover at a fight's end) is gone with the game screen.
+ */
+const noLetterbox = (g: Game) => !!(g.world.lesson || g.scene?.roll !== undefined || g.evaluation || g.bossResult);
+
 /** One game frame (FrameStepper.step, shared with the tests), then what only PLAY needs: bars, sky, view. */
 function stepFrame(g: Game, enter: boolean, enter2 = false) {
   const p = g.player;
   // the letterbox task (FUN_0047f4a0, engine core/frame.ts): bars in (1) … gone (0)
   // (Tutorial mode has none: its screens never spawn FUN_0047f470)
-  // (none in the tutorial, the staff roll or the final evaluation: they start no letterbox task — FUN_0041ebe0)
-  g.bars = g.world.lesson || g.scene?.roll !== undefined || g.evaluation ? 0 : (g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE)));
+  g.bars = noLetterbox(g) ? 0 : (g.world.hud?.bars ?? Math.min(1, Math.max(0, g.bars + (p.skippable ? 1 : -1) / CINE_SLIDE)));
   // mode 4's bars are not drawn while DAT_00a14048 & 0x30 (Drill mode's screens)
   if (g.world.barsHidden && g.world.hud?.mode === 4) g.bars = 0;
   if (twoPlayers?.p2 === 'bot') enter2 = playerTwoBot(g.world) || enter2;
@@ -2493,7 +2498,7 @@ function drawSprites3D(r: Renderer, opts: SceneOpts, g: Game | { sprites: Sprite
  * over the whole screen, in the 3D pass, so the depth sprites nearer than it (z 0.1) still show.
  */
 function drawCover(r: Renderer, g: Game, w: number, h: number) {
-  if (g.world.hud?.mode !== 8) return;
+  if (g.world.hud?.mode !== 8 || noLetterbox(g)) return;
   const base = { world: identity(), view: D3D_VIEW_FLIP, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: false, eye: [0, 0, 0] as [number, number, number], fog: false as const };
   const lighting = d3dLighting({ ...DEFAULT_SCENE_LIGHT, fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] });
   drawScene3D(r, { ...base, lighting }, lighting, [[{ model: 0x96f, world: scaleLocal(translateLocal(identity(), 0, 0, -1), 1, 8, 1) }]]);
