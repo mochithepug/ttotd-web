@@ -1672,7 +1672,10 @@ export class Zombie implements GameObject, WordOwner {
         }
         this.place.angles[0] = (this.place.angles[0] << 16 >> 16) >> 1;
         this.place.angles[2] = (this.place.angles[2] << 16 >> 16) >> 1;
-        if (p[1] <= floor) {
+        // Not in the exe, which lands at any speed: on the frame after take-off the boat it left has moved under it, and
+        // Stage 3's jumper, some 0.35 past that boat's side here, came down on its rim at once and stayed beside the
+        // player's boat, out of view. (Why the exe's clears the rim is not known.) So: no landing on the way up.
+        if (p[1] <= floor && this.vel[1]! <= 0) {
           if (hit.material === 0x35) w.sound?.(0x1c16a9);
           this.vel = [0, 0, 0];
           this.acc = [0, 0, 0];
