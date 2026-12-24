@@ -8,8 +8,10 @@ import { setUpFullscreen } from './fullscreen.ts';
 import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
 import { markMetal } from './metal.ts';
+import { boxAround, trianglesOf } from './rays.ts';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
 import {
+  meshState,
   CameraFile,
   DEFAULT_SCENE_LIGHT,
   type SceneLight,
@@ -2716,7 +2718,11 @@ function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, char
   const pos: [number, number, number] = [at.world[12]!, at.world[13]!, at.world[14]!], m = g.mirrorAt;
   if (m && m.area === area && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1], pos[2] - m.pos[2]) < 300) return;
   g.mirrorAt = { area, pos };
-  r.captureScenery(pos, opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery], light2));
+  const around = scenery.flatMap((d) => {
+    const s = modelCache.get(d.model);
+    return s ? [{ model: s.model, world: d.world }] : [];
+  });
+  r.captureScenery(pos, boxAround(trianglesOf(around, (s) => meshState(s).opaque), pos), opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery], light2));
 }
 
 /**

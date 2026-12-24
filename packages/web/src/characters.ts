@@ -260,8 +260,10 @@ function tick(now: number) {
 function drawRoom(c: Ctx, view: Mat4, proj: Mat4, eye: [number, number, number]) {
   const o = { world: identity(), lit: false, culling: true };
   if (!c.room) {
-    c.room = c.renderer.upload([roomModel([c.middle[0], c.floor, c.middle[2]], c.size * 2.4, c.size * 2.6)]);
-    c.renderer.captureScenery(c.middle, { view, proj }, (f) => c.renderer.draw(c.room!, undefined, { ...o, ...f, eye: c.middle }));
+    const [x, , z] = c.middle, half = c.size * 2.4, height = c.size * 2.6;
+    c.room = c.renderer.upload([roomModel([x, c.floor, z], half, height)]);
+    const box = { min: [x - half, c.floor, z - half], max: [x + half, c.floor + height, z + half] } as const;
+    c.renderer.captureScenery(c.middle, box, { view, proj }, (f) => c.renderer.draw(c.room!, undefined, { ...o, ...f, eye: c.middle }));
   }
   c.renderer.draw(c.room, undefined, { ...o, view, proj, eye });
 }

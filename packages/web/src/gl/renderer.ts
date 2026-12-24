@@ -144,13 +144,20 @@ in vec3 vNormal, vPos;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
 uniform bool uHasCube;
+uniform vec3 uCubeAt, uBoxMin, uBoxMax; // where it was taken, and the box that stands for its walls
+/** The cube map's direction to what r meets from here: a wall of the box, not something endlessly far. */
+vec3 toWall(vec3 r) {
+  vec3 p = clamp(vPos, uBoxMin + 1.0, uBoxMax - 1.0), d = mix(r, vec3(1e-5), lessThan(abs(r), vec3(1e-5)));
+  vec3 m = max((uBoxMin - p) / d, (uBoxMax - p) / d);
+  return p + d * min(min(m.x, m.y), m.z) - uCubeAt;
+}
 /** What is seen in direction r; rough: 0 a clear mirror … 1 a wide blur (the cube map's small copies). */
 vec3 mirrored(vec3 r, vec3 light, float rough) {
   vec2 near = mix(vec2(0.86, 0.88), vec2(0.3), rough);
   vec3 lamps = mix(1.0, 0.25, rough) * (vec3(1.0, 0.95, 0.85) * smoothstep(near.x, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
     + vec3(0.6, 0.75, 1.0) * smoothstep(near.y, 0.98, dot(r, vec3(-0.75, 0.3, -0.59))));
   if (uHasCube) {
-    vec3 s = textureLod(uCube, r, mix(0.7, 4.5, rough)).rgb;
+    vec3 s = textureLod(uCube, toWall(r), mix(0.7, 4.5, rough)).rgb;
     float b = dot(s, vec3(0.3, 0.59, 0.11));
     s = mix(s, vec3(0.94, 1.0, 1.08) * b, 0.55); // (steel: half of the scenery's colour, and more contrast than it has)
     return s * (0.2 + 1.7 * b) + lamps * light;
@@ -326,7 +333,7 @@ export class Renderer {
     this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uCube', 'uHasCube']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
@@ -513,18 +520,19 @@ export class Renderer {
   }
 
   /** The scenery as the shiny metal mirrors it: a cube map on texture unit 1. */
-  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer };
+  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer; at: V3; box: { min: V3; max: V3 } };
 
   /**
    * Takes the six pictures of the scenery around `eye` for the shiny metal: `draw` draws it with each face's view and
-   * projection. `like`: a view and projection of the game, for the winding. The canvas is the target again after.
+   * projection. `box`: where its walls about are. `like`: a view and projection of the game, for the winding. The canvas is
+   * the target again after.
    */
-  captureScenery(eye: readonly [number, number, number], like: { view: Mat4; proj: Mat4 }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }) => void) {
+  captureScenery(eye: V3, box: { min: V3; max: V3 }, like: { view: Mat4; proj: Mat4 }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }) => void) {
     const gl = this.gl, S = CUBE_SIZE;
     let c = this.cube;
     gl.activeTexture(gl.TEXTURE1);
     if (!c) {
-      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()! };
+      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()!, at: eye, box };
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
       gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(S) + 1, gl.RGBA8, S, S);
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -533,6 +541,7 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, c.depth);
     }
+    [c.at, c.box] = [eye, box];
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); // (not read while it is drawn to)
     gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
@@ -700,6 +709,11 @@ export class Renderer {
     this.setV('uFogColor', o.fog ? o.fog.color : [0, 0, 0], 'uniform3fv');
     this.setI('uTex', 0);
     this.setI('uHasCube', this.cube ? 1 : 0);
+    if (this.cube) {
+      this.setV('uCubeAt', [...this.cube.at], 'uniform3fv');
+      this.setV('uBoxMin', [...this.cube.box.min], 'uniform3fv');
+      this.setV('uBoxMax', [...this.cube.box.max], 'uniform3fv');
+    }
     this.setI('uNormalize', o.normalizeNormals ? 1 : 0);
   }
 
