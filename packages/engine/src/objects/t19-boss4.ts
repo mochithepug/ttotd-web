@@ -123,7 +123,9 @@ export class Stage4Boss implements GameObject {
 
   /** FUN_0048bc90: words (group 6, budget −2) and four new boxes. */
   private newChain(w: World) {
-    w.words?.setup(6, -2); // FUN_0048c1a0
+    // FUN_0048c1a0: DAT_00a3bac0 | 0x104, DAT_00a3bacc = 0 — a file's four lines belong together, box after box
+    if (w.words) w.words.ordered = 0;
+    w.words?.setup(6, -2);
     for (const s of this.slots) s.dead = true;
     this.slots = [0, 1, 2, 3].map((i) => new ChainSlot(this, i, w));
     for (const s of this.slots) w.addObject?.(s);

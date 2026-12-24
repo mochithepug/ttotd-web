@@ -34,6 +34,18 @@ export interface RankState {
 /** First key of a word (FUN_00402120 for the English charset: the first character, upper-cased). */
 const firstKey = (e: WordEntry) => (e.text[0] ?? '').toUpperCase();
 
+/**
+ * The groups of word files a stage can ask for, to load before it starts: group 0, by its script (event op 0x61: 2 in
+ * Stage 1; 9, 4 and 10 in Drill mode's block 7 — two letters, one key, three letters), by the items 11 / 6 (5 / 7) and by its bosses:
+ * Stage 3's quiz and its rematch in Stage 6 (3, FUN_00405190), Stage 4's chain (6, FUN_0048c1a0), Stage 6's last phase
+ * (8, FUN_00415910).
+ */
+export function stageWordGroups(stage: number): number[] {
+  if (stage === 8) return [0, 4, 9, 10];
+  const items = stage <= 6 ? [5, 7] : [];
+  return [0, 2, ...(stage === 3 || stage === 6 ? [3] : stage === 4 ? [6] : []), ...(stage === 6 ? [8] : []), ...items];
+}
+
 export class WordDeck {
   /** Current default category (DAT_00839cc0) and its list. */
   category = 1;
@@ -48,11 +60,21 @@ export class WordDeck {
     return this.category === 2 ? this.file[i] : undefined;
   }
   /**
-   * DAT_00a3bacc with DAT_00a3bac0 & 0x104 (the Stage 6 boss's answers, FUN_00415910): boxes of category 2 (or word
-   * flag 0x2000000) take the loaded file's entries in order from this index; −1 off (and off once the file runs out).
+   * DAT_00a3bacc with DAT_00a3bac0 & 0x104 (the Stage 6 boss's answers, FUN_00415910; the Stage 4 boss's chain,
+   * FUN_0048c1a0; item 6's bonus list, FUN_004b1510): boxes of category 2 (or word flag 0x2000000) take the loaded
+   * file's entries in order from this index; −1 off (and off once the file runs out). While on, set-ups of group 0 are
+   * passed over.
    * The staff roll's lists (categories 3 / 4, FUN_004b1910) go the same way, from entry 0.
    */
   ordered = -1;
+  /** The released items (DAT_00a3bac0 & 4 / & 8), for `setup` — FUN_004b1510 reads them for every caller. */
+  items?: () => { flags: number } | undefined;
+  /** DAT_00a3bac0 & ~0x104, DAT_00a3bacc = 0 (FUN_004b4330, and FUN_004b1f80 at the list's end). */
+  endOrder() {
+    this.ordered = -1;
+    const s = this.items?.();
+    if (s) s.flags &= ~4;
+  }
   /** DAT_00839c94: boxes keep the default category. */
   private forceDefault = false;
   /** Last 16 picked indexes (DAT_00839cc4) and the write position (DAT_00839d04). */
@@ -186,25 +208,34 @@ export class WordDeck {
    * FUN_004b16b0(budget, 1) takes the level from the budget alone (no rank, no clamp).
    */
   setup(group: number, budget: number, rankFree = false) {
+    if (this.savedRank === -1 && group === 0) {
+      // (DAT_00a143a8 = 0) item 11: the lists of group 5; item 6: a bonus list (group 7) in order, once
+      const f = this.items?.()?.flags ?? 0;
+      if (f & 8) [group, budget] = [5, -2];
+      if (group === 0 && this.ordered >= 0) return;
+      if (group === 0 && f & 4) {
+        this.ordered = 0;
+        [group, budget] = [7, -2];
+      }
+    }
     this.lastSetup = [group, budget]; // DAT_00839cb8 / DAT_00839cbc
     this.onSetup?.(); // FUN_004b3d00: every live box loses its word
-    this.forceDefault = false;
     // FUN_004b1510: budget −1 → 100 by the rank; group −1 (budget ≥ 0) → group 0, the level from the budget alone
     // (FUN_004b16b0(budget, 1)) — the drills' "word_setup −1 n"
     if (budget === -1) budget = 100;
     else if (group === -1 && budget !== -2) [group, rankFree] = [0, true];
     if (budget === -2) {
       const files = this.groupSize(group);
-      // group 7 (the item-6 bonus lists): a level from @0058ed50 (stages 1–3; 40 entries @0058eec4)
-      const level =
-        group === 7 && this.stageIndex < 3
-          ? this.pe.i32(0x0058ed50 + (this.rng.next() % this.pe.i32(0x0058eec4)) * 4)
-          : this.randomIndex(0, files) + 1;
+      // group 7 (the item-6 bonus lists): a level from @0058ed50 (stages 1–3; @0058eec4 entries), else @0058edf0
+      // (@0058eec8 entries)
+      const [levels, count] = this.stageIndex < 3 ? [0x0058ed50, 0x0058eec4] : [0x0058edf0, 0x0058eec8];
+      const level = group === 7 ? this.pe.i32(levels + (this.rng.next() % this.pe.i32(count)) * 4) : group === 9 || group === 10 ? 1 : this.randomIndex(0, files) + 1;
       this.level = level;
-      if (group === 2) this.forceDefault = true;
+      if (group === 2 || group === 9 || group === 10) this.forceDefault = true; // (a later −2 leaves it as it is)
       this.useFile(group, level);
       return;
     }
+    this.forceDefault = false; // DAT_00839c94
     const p = Math.fround(Math.trunc(budget) * Math.fround(0.1));
     const level = rankFree ? (p < 3 ? 0 : Math.min(19, Math.trunc((p + 5) * Math.fround(0.1)))) : wordLevel(this.tables, budget, this.effectiveRank, 0.1, this.clamp);
     this.level = level;
@@ -266,7 +297,7 @@ export class WordDeck {
         this.slots[slot] = firstKey(e);
         return { entry: e, category };
       }
-      this.ordered = -1;
+      this.endOrder();
     }
     // Drill mode's one-key words: rand % 75 — up to 25 a letter as usual; 26–43 a digit 1–9 (@0058eee8), 44–53 one of
     // 0 ( ) * : (@0058ef58), 54–74 one of * : $ ? ! % # (@0058ef7c) — if no other box starts with it

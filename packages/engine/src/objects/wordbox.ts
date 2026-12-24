@@ -21,7 +21,6 @@ import { asciiToSjis, charMetrics, identity, letterModelId, readWordFlags, rotat
 import type { DrawItem, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
 import { restartAttackTimer } from '../core/player.ts';
-import { itemWordSetup } from './items.ts';
 import { cursorAt } from '../core/shot.ts';
 import { TypingHud, type HudItem } from './typing-hud.ts';
 import { anyKeyRight, ItemSlots } from './item-slots.ts';
@@ -699,13 +698,13 @@ export class WordBoxes {
   /** Event op 0x61 since the last frame → FUN_004b1510. */
   applySetup(words: { group: number; budget: number; count: number }, w?: World) {
     for (; this.setups < words.count; this.setups++) {
-      // FUN_004b1510's item branch (objects/items.ts)
-      const gb = w ? itemWordSetup(w, words.group, words.budget) : [words.group, words.budget];
-      if (gb) this.deck.setup(gb[0]!, gb[1]!);
+      if (w) this.deck.items ??= () => w.items;
+      this.deck.setup(words.group, words.budget);
     }
   }
 
   update(w: World) {
+    this.deck.items ??= () => w.items;
     w.boxesShown = 0; // DAT_008395fc: the boxes in this frame's draw list
     this.hud.update(w);
     this.slots.takeKey(w);

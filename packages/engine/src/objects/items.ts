@@ -6,7 +6,7 @@
  * box broken counts it down; at 0 the item comes out (`FUN_00458220`):
  *   - the rank is remembered (DAT_00a3bac8 = DAT_00a3b856) and `FUN_00454b50(item)` applies the item:
  *       5 → flags | 2 (big heads: zombies draw node 2 ×2), 6 → | 4 (the next word set-up of group 0 uses the
- *       bonus lists ZE05, once), 7 / 8 / 9 → rank −2 / −4 / −6, 10 → +2 (each for two fights: timer += 2),
+ *       bonus lists ZE05, once, word after word: `WordDeck.setup`), 7 / 8 / 9 → rank −2 / −4 / −6, 10 → +2 (each for two fights: timer += 2),
  *       11 → | 8 (word set-ups of group 0 use ZE03, for two fights), 12 → | 0x10 (nothing reads it), 13 → | 0x20 (no
  *       gunshots, core/frame.ts), 14 / 15 → | 0x40 / 0x80 (the two heroes as others in the cut scenes, `heroSwap`),
  *       0x11–0x15 → the player's four slots (Original mode: objects/item-slots.ts);
@@ -175,22 +175,7 @@ export function itemTimerTick(w: World) {
   if (s.timer === 0 || --s.timer !== 0) return;
   if (w.words && w.words.rank !== s.savedRank) w.words.rank = s.savedRank;
   s.flags &= 0xe6;
-}
-
-/**
- * FUN_004b1510's item branch for an event word set-up (group, budget): flag 8 → group 5 (−2); flag 4 → group 7
- * (−2) once (flag 0x100; while it is set further group-0 set-ups are skipped). Undefined = skip the set-up.
- */
-export function itemWordSetup(w: World, group: number, budget: number): [number, number] | undefined {
-  const s = w.items;
-  if (!s) return [group, budget];
-  if (s.flags & 8 && group === 0) [group, budget] = [5, -2];
-  if (s.flags & 4 && group === 0) {
-    if (s.flags & 0x100) return undefined;
-    s.flags |= 0x100;
-    [group, budget] = [7, -2];
-  }
-  return [group, budget];
+  if (w.words) w.words.ordered = -1; // (its 0x100)
 }
 
 /** A prop's lifetime in script changes (FUN_00454a20: obj +0x11c, +0x19c, +0x19d). */

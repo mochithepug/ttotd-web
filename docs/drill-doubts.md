@@ -102,6 +102,7 @@ Blocks start at their entry 0. All thirteen drills are ported.
   up with the throws; it registers as the fight camera's aim (camera 0x21 [4] follows it); at the floor the drill fails.
   Its air time is on the clock (`FUN_004a9880`). Grade: the drill's time against 120 / 60 / 45 / 30 s.
 - Drill 10 "Special Key 2" (block 7, `FUN_004a7090` case 7): frogs (type 0x11, one-key words incl. digits and signs)
+  — by its script single keys, then two-letter words (group 9), a list of single keys (4) and three-letter words (10) —
   spawned on a loop, event op 0x6b (`FUN_0044fbc0`: wait until at most n attackers) between them; a typed frog counts a
   hit (`FUN_00427c50`: DAT_00a143e6 + 1); the rank by those (6 … 15; past 80, 15 and no attack wait for 20 of each 30);
   the HUD the frogs (`FUN_004a98a0` 0xb); a hit ends it. Grade: the frogs against 70 / 50 / 30 / 18.
@@ -239,3 +240,17 @@ type 0x0e (`FUN_004aaeb0` / `FUN_004ab070`), type 0x20 in block 0xd, the agile r
     `FUN_0041ff60` sets param | 1 for every spawn — not changed for the stages yet).
 21. Reflex 3's coin spin: a throw on an already spinning coin composes the two turns in the exe (`FUN_0040c3d0` /
     `FUN_004c2150`); here their rates are added as vectors. The look only — the throw itself is as read.
+
+## Found by the bot that plays the modes (`npm run scan:modes`)
+
+Every drill (five styles, with its practice run) and every Boss-mode fight (levels 0–4) plays to its end. Fixed:
+
+- Special Key 2 (block 7) stayed on single keys: the web game never loaded word groups 4, 9 and 10, and FUN_004b1510's
+  own rule for 9 / 10 (the file by the keyboard, the zombies' short-word flags passed over) was missing.
+- Reflex 2 (block 0x11) waited the script's 600 frames in every round; FUN_004ab500 cuts the wait to 240 … 120.
+- The Stage 4 boss's chain: the four lines of a file come in order (FUN_0048c1a0), not at random.
+- Item 6 (all stages): its bonus list comes in order, ends, and the usual lists come back; stages 4–6 have their own
+  table (@0058edf0). Items 6 and 11 had no lists in the web game (groups 5 and 7 were not loaded).
+
+As in the original, though it looks odd: drills 0xf and 0x19 never end for a player who types nothing; Accuracy 3 ends
+with a rush whose zombies have no words.

@@ -1,7 +1,7 @@
 /** Test helper: runs a stage's event script with the ported objects, like the game loop, on the user's data. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
+import { wordFileName,
   classifyBin,
   modelRef,
   parsePolFile,
@@ -37,7 +37,7 @@ import {
   readMotionTable,
   STAGE_EVENT_FILES,
 } from '@ttotd/formats';
-import { CrtRand, FrameStepper, hurtPlayer, startLives, WordBoxes, WordDeck, type MotionLib, type World } from '../src/index.ts';
+import { CrtRand, FrameStepper, hurtPlayer, startLives, stageWordGroups, WordBoxes, WordDeck, type MotionLib, type World } from '../src/index.ts';
 
 const polCache = new Map<string, PolModel[]>();
 
@@ -64,9 +64,15 @@ function polModel(dir: string, pe: PeImage, id: number) {
   return polCache.get(ref.file)?.[ref.index];
 }
 
-export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false, files?: { evt: string; cam: string; op?: string }, entry0 = false) {
+/** Drill mode's files for a block, as the game loads them (web game.ts; its stage is 8). */
+export const drillFiles = (block: number) => ({
+  evt: 'trnevtbl.bin', cam: 'cp_train.bin', op: 'op_train.bin', cams: ['cp_st1.bin', 'cp_st2.bin', 'cp_st6.bin', 'cp_test.bin'], prime: false,
+  coli: block === 0xb || block === 0xd ? 1 : block === 3 || block === 0x17 ? 2 : 8,
+});
+
+export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, followBlocks = false, files?: { evt: string; cam: string; op?: string; cams?: string[]; coli?: number; prime?: boolean }, entry0 = false) {
   const pe = new PeImage(new Uint8Array(readFileSync(join(dir, 'Tod_e.exe'))));
-  // `files`: another table on other cameras (the ending: stage 12, endevtbl.bin, cp_end.bin)
+  // `files`: another table on other cameras (the ending: stage 12, endevtbl.bin, cp_end.bin; a drill: drillFiles)
   const ef = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', files?.evt ?? STAGE_EVENT_FILES[stage - 1]!))));
   const common = new EventFile(new Uint8Array(readFileSync(join(dir, 'evt', 'comevtbl.bin'))), EVT_COM_BASE);
   const slot = readCameraSlots(pe).find((s) => s.file === (files?.op ?? `op_st${stage}.bin`))!;
@@ -86,6 +92,10 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
   };
   const camSlot = readCameraSlots(pe).find((s) => s.file === (files?.cam ?? `cp_st${stage}.bin`))!;
   const cam = new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', camSlot.file))), camSlot.ids.length);
+  const moreCams = (files?.cams ?? []).map((n) => {
+    const sl = readCameraSlots(pe).find((s) => s.file === n)!;
+    return { ids: sl.ids, file: new CameraFile(new Uint8Array(readFileSync(join(dir, 'cam', n))), sl.ids.length) };
+  });
   const infos = readMotionTable(pe);
   const byId = new Map(infos.map((m) => [m.id, m]));
   const cache = new Map<string, Motion | null>();
@@ -166,10 +176,13 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     say: (id) => player.say(id, 'civilian: '),
     route: (n) => player.setRoute(n),
   };
+  // (only what the web game loads for the stage)
+  const loaded = new Set(stageWordGroups(stage).flatMap((g) => Array.from({ length: 200 }, (_, i) => wordFileName(pe, g, i + 1)).filter((n) => n)));
   const deck = new WordDeck(pe, (name) => {
+    if (!loaded.has(name)) throw new Error(`word file ${name}: not among stage ${stage}'s`);
     const f = join(dir, 'word', name);
     return existsSync(f) ? decodeWordList(new Uint8Array(readFileSync(f))) : undefined;
-  }, rng);
+  }, rng, stage - 1);
   world.words = deck;
   const boxes = new WordBoxes(pe, deck);
   // the same frame step as PLAY (core/frame.ts)
@@ -177,14 +190,15 @@ export function loadScene(dir: string, stage = 1, block = 0, holdFrames = 60, fo
     // FUN_0040e8b0 takes any path id: the camera paths (cp_st) or, failing that, the object paths (op_st — e.g. 0x169)
     const k = camSlot.ids.indexOf(id);
     if (k >= 0) return cam.sample(k, t);
+    for (const c of moreCams) if (c.ids.includes(id)) return c.file.sample(c.ids.indexOf(id), t);
     const f = opFind(id);
     return f ? f.file.sample(f.k, t) : undefined;
   }, pe, (() => {
     const read = (n: string) => (existsSync(join(dir, 'coli', n)) ? new Uint8Array(readFileSync(join(dir, 'coli', n))) : undefined);
-    return new CollisionFiles(read(coliFileName(pe, 0)), read(coliFileName(pe, stage)));
+    return new CollisionFiles(read(coliFileName(pe, 0)), read(coliFileName(pe, files?.coli ?? stage)));
   })());
   // as PLAY does when starting part-way: the lasting state of the blocks on the way (EventPlayer.prime)
-  if (block > 0) player.prime(block);
+  if (block > 0 && files?.prime !== false) player.prime(block);
   player.start(block, entry0);
   return {
     pe,

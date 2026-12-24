@@ -10,6 +10,7 @@
     "build": "npm run typecheck && vite build packages/web",
     "test": "vitest run",
     "scan": "sh tools/scan.sh",
+    "scan:modes": "tools/scan-modes.sh",
     "typecheck": "tsc -p packages/formats && tsc -p packages/engine && tsc -p packages/web --noEmit"
   },
   "devDependencies": {

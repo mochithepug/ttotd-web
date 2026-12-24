@@ -8,8 +8,9 @@
  * shuffled: each swaps its position with a random one of them. By the round (DAT_00839558, the rounds done) a pause
  * (DAT_0087b884: 240 / 200 / 180 / 160 / 140 / 140 / 120 by 4 / 8 / 16 / 24 / 36 / 48; a few rounds of each eight +60
  * … +10) and a word budget (50 / 100 / 100 / 100 / 200 / 200 / 300, FUN_004b1510(−1, …)).
- * Each frame: until the camera's time reaches the record's hp nothing more (the pause only feeds FUN_0040b380, an empty
- * function, and the boxes' danger, which they work out themselves); then the round is counted (DAT_00839558 + 1) and,
+ * Each frame, until the camera's time reaches the record's hp: the script's wait (DAT_00a3b2c4 — 600 frames in every
+ * round) is cut to the pause, so a round lasts 4 seconds at first and 2 in the end (the boxes' danger it also sets is
+ * worked out again by the boxes themselves); then the round is counted (DAT_00839558 + 1) and,
  * with an attacker left (DAT_00a3ba4a), the drill fails (DAT_00a11130 = 1). Gone then, or once the drill has failed.
  */
 import type { SpawnRecord } from '@ttotd/formats';
@@ -21,6 +22,8 @@ export class PeekSpawner implements GameObject {
   /** The record's extra data (+0x24): {n, list pointers…}. */
   private readonly table: DataView;
   private started = false;
+  /** DAT_0087b884: the longest the script may wait in this round. */
+  private pause = 0xf0;
 
   constructor(rec: SpawnRecord) {
     this.limit = rec.hp;
@@ -41,7 +44,11 @@ export class PeekSpawner implements GameObject {
       this.dead = true;
       return;
     }
-    if (w.camTime < this.limit) return;
+    if (w.camTime < this.limit) {
+      const left = w.script?.waitLeft();
+      if (left !== undefined && this.pause < left) w.script!.setWaitLeft(this.pause);
+      return;
+    }
     w.drillKills = (w.drillKills ?? 0) + 1;
     if (w.attackers > 0) w.drillFail = 1;
     this.dead = true;
@@ -75,6 +82,9 @@ export class PeekSpawner implements GameObject {
     }
     const r = w.drillKills ?? 0;
     const budget = r < 4 ? 0x32 : r < 0x18 ? 100 : r < 0x30 ? 200 : 300;
+    this.pause = r < 4 ? 0xf0 : r < 8 ? 200 : r < 0x10 ? 0xb4 : r < 0x18 ? 0xa0 : r < 0x30 ? 0x8c : 0x78;
+    const k8 = r & 7;
+    if (k8 === 2 || (k8 === 4 && pick === 0) || (k8 === 6 && pick === 1) || (k8 === 7 && pick === 1)) this.pause += r < 0x18 ? 0x3c : r < 0x24 ? 0x28 : r < 0x30 ? 0x14 : 10;
     w.words?.setup(0, budget, true);
   }
 

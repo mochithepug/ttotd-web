@@ -89,6 +89,7 @@ export class BossDaemon extends Daemon implements WordOwner {
     this.phase2Hp = i16(rec.tail, 14);
     this.awake = true;
     this.wingState = 0;
+    w.words?.endOrder(); // FUN_004b4330: DAT_00a3bac0 & ~0x104
     // FUN_004b4330 (kind 1): FUN_004253d0(@0058fc38) — G's file, waiting for flag 2 (objects/boss-file.ts); kind 2
     // (Stage 5's rematch) has none
     if (w.pe && rec.kind === 1) w.addObject?.(new BossFile(w.pe));
