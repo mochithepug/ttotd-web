@@ -66,7 +66,8 @@ Blocks start at their entry 0. All thirteen drills are ported.
   @005e9e48)`, not in a practice run). The briefing's kind 6 shows the frames · 1.6667 (@0058e384) — 0.2 … 0.5 s.
 - Drill 3 "Accuracy 1" (block 0xb, `FUN_004a7090` case 0xb): zombies and agile zombies across the hall (coli 1,
   `FUN_004a6d20`); the HUD: the words done (+0x136, `FUN_004a98a0` 7) and the seconds left of 120 (0x12: the last
-  three yellow / orange / red, a tick each); a wrong key on the target (DAT_00a1450e, `FUN_004aaab0`) takes that
+  three yellow / orange / red, a tick each); an enemy missed walks its 75 units and is gone on the right (its record's
+  next behaviour: zombies 10, agile ones 6 — `FUN_00446350` / `FUN_0043d0a0`), it never attacks; a wrong key on the target (DAT_00a1450e, `FUN_004aaab0`) takes that
   zombie's word for good (word flag 0x400, `FUN_004b3cb0`), makes it run (+0x34 | 0x8000000) with 0x5417a9, and
   "MISS" 0xbd1 blinks over it for 16 frames (`FUN_004aab10`); the time's end ends it (a hit doesn't). Grade: the
   words done against 40 / 25 / 15 / 10.

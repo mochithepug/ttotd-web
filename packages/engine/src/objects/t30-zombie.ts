@@ -3220,7 +3220,10 @@ export class Zombie implements GameObject, WordOwner {
     }
   }
 
-  /** Behaviour 15 (FUN_00446350): walk until `walkDistance` from where it started, then approach (1). */
+  /**
+   * Behaviour 15 (FUN_00446350): walk until `walkDistance` from where it started, then approach (1) — in Accuracy 1
+   * (Drill block 0xb) the record's next behaviour instead: 10, across the hall and gone.
+   */
   private walkDistanceThenApproach(w: World) {
     if (this.state === 0) {
       this.walkDistance = this.f(4); // record +4 copied raw into the float +0x1374 (Stage 1: 16.0)
@@ -3238,7 +3241,7 @@ export class Zombie implements GameObject, WordOwner {
     if (this.walkDistance <= d) {
       this.spot = [...this.place.pos];
       if (this.flags & 0x20000000) return this.removeSelf(w); // backed off: leaves the fight (FUN_004444e0)
-      this.behaviour = 1;
+      this.behaviour = w.drill && w.block === 0xb ? this.recordNext : 1;
       this.state = 0;
     }
   }

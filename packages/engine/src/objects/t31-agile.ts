@@ -636,6 +636,7 @@ export class AgileZombie implements GameObject, WordOwner {
       case 17: return this.recover(w);
       case 3: return this.die(w);
       case 5: return this.blinkAway(w);
+      case 6: return this.vanish(w);
       case 18: return this.runIn(w);
       case 20: return this.jumpIn20(w);
       case 23: return this.leapPast(w);
@@ -1061,7 +1062,10 @@ export class AgileZombie implements GameObject, WordOwner {
   }
 
   // --- the entrances ----------------------------------------------------------------------------------------------
-  /** Behaviour 18 (FUN_0043d0a0): along its motion until it has gone f32(+4). */
+  /**
+   * Behaviour 18 (FUN_0043d0a0): along its motion until it has gone f32(+4), then 7 — in Accuracy 1 (Drill block 0xb)
+   * the record's next behaviour (+3) instead: 6, across the hall and gone.
+   */
   private runIn(w: World) {
     const p = this.place.pos;
     if (this.state === 0) {
@@ -1076,7 +1080,7 @@ export class AgileZombie implements GameObject, WordOwner {
     this.jumpTarget = [...p];
     this.flags2 &= ~0x1000;
     this.flags = (this.flags & 0xffffdeff) >>> 0;
-    this.set(7);
+    this.set(w.drill && w.block === 0xb ? this.tail.getInt8(3) : 7);
   }
 
   private at(off: number): Vec3 {
