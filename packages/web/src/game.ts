@@ -1639,6 +1639,15 @@ function endGame() {
   if (playMode && fs) void startTitle(fs);
 }
 
+/** Esc on Arcade's or Original's select: back to the mode select (a network session is over: the title). */
+function backToModes() {
+  const fs = assets?.fs;
+  if (net || !fs) return endGame();
+  arcade = undefined;
+  bossRun = undefined;
+  void startModeSelect(fs);
+}
+
 // --- the mode select (engine objects/mode-select.ts) -------------------------------------------------------------
 
 interface MenuRun {
@@ -2270,7 +2279,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     return;
   }
   // Arcade: the select's choice — another chapter starts at its block 0 (Stage 1 goes on in the script); Training
-  // starts its stage (TRAINING_STAGE); Esc goes back
+  // starts its stage (TRAINING_STAGE); Esc goes back to the mode select
   const ar = g.world.arcade;
   if (ar?.result) {
     const r = ar.result;
@@ -2278,7 +2287,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     ar.rank = g.world.words?.keepRank();
     if (r.kind === 'story') void startGame(assets!.fs, r.stage + 1);
     else if (r.kind === 'training') void startGame(assets!.fs, TRAINING_STAGE);
-    else endGame();
+    else backToModes();
     return;
   }
   // Arcade's stage cleared (FUN_00451a30): the chapters before it not cleared count as cleared before (2), this one
@@ -3651,7 +3660,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // not in play (the demo, a finished stage, still loading): Esc leaves
-  if (e.key === 'Escape') endGame();
+  if (e.key === 'Escape') {
+    // (a mode chosen on the menu and still loading: back to the menu)
+    if (!game && playMode && (bossRun || (arcade && !arcade.cleared.includes(1)))) backToModes();
+    else endGame();
+  }
   // Original mode's item slots (objects/item-slots.ts)
   else if (game?.world.gameMode === 1 && ITEM_KEYS.includes(e.key)) {
     if (!e.repeat) game.stepper.keys.push(e.key);

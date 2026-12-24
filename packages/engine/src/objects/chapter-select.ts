@@ -26,6 +26,9 @@ import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { hudModel } from './typing-hud.ts';
 import { PuzzleScreen, type PieceStore } from './puzzle-pieces.ts';
 
+/** The time left (of 0x2d0) from which Enter counts: a quarter of a second in — the exe waits a second (< 0x294). */
+const ENTER_FROM = 0x2d0 - 15;
+
 const f32 = Math.fround;
 
 /** Every sprite the select shows. */
@@ -88,9 +91,9 @@ export class ChapterSelect {
   constructor(cleared: number[], original = false) {
     this.cleared = [...cleared];
     this.original = original;
-    if (original) this.timer = -1;
-    // 0x68's set-up: skipped after a clear
+    // 0x68's set-up: the prompt is skipped after a clear (the whole time is left), and in Original mode always
     if (this.cleared.includes(1)) this.promptDone = true;
+    else if (original) this.timer = -1;
     // 0x69's set-up: the first chapter not cleared in front
     this.stage = Math.max(0, this.cleared.findIndex((c) => c === 0));
     this.named = this.stage;
@@ -121,7 +124,7 @@ export class ChapterSelect {
     if (!this.promptDone) {
       const was = this.story;
       this.timer--;
-      if (this.timer < 0x294 && input.enter) this.timer = -1;
+      if (this.timer <= ENTER_FROM && input.enter) this.timer = -1;
       if (this.timer >= 0) {
         if (input.left) this.story = 0;
         if (input.right) this.story = 1;
@@ -148,10 +151,20 @@ export class ChapterSelect {
         this.latch = 0;
       } else this.timer = 0x2d0;
     }
+    // Port only (the exe's ring reads no Esc): before a run's first clear, back to the prompt — Original mode has none:
+    // to the menu
+    if (input.esc && this.latch < 0 && this.phase === 0 && this.choosing && !this.timedOut && !this.cleared.includes(1)) {
+      sound(0x100a0);
+      sound(0x500a9);
+      if (this.original) return { kind: 'menu' };
+      this.promptDone = false;
+      this.timer = 0x2d0;
+      return undefined;
+    }
     // FUN_00494890: the ring
     if (this.ringAlive && this.latch < 0 && this.phase !== 1) {
       if (this.original) {
-        const ready = this.timer < 0x294 && this.turn === 0 && !!input.up;
+        const ready = this.timer <= ENTER_FROM && this.turn === 0 && !!input.up;
         this.put(ready ? 0xe1f : 0xe1e, 252, 118, 0.1);
         if (ready && input.enter) {
           sound(0x3016a9);
@@ -201,7 +214,7 @@ export class ChapterSelect {
       this.stage = (this.stage + 5) % 6;
       sound(0x3e16a9);
     }
-    if (this.timer < 0x294 && this.choosing && !this.timedOut && input.enter) {
+    if (this.timer <= ENTER_FROM && this.choosing && !this.timedOut && input.enter) {
       if (this.cleared[this.stage] === 0) this.choosing = false;
       else sound(0x1316a9);
     }

@@ -32,4 +32,50 @@ describe("Original mode's select", () => {
     for (let n = 0; n < 10; n++) r ??= step({});
     expect(r).toEqual({ kind: 'story', stage: 0 });
   });
+
+  it('Esc goes back one level: ring → prompt → menu in Arcade, ring → menu in Original', () => {
+    const quiet = () => {};
+    const arcade = new ChapterSelect([0, 0, 0, 0, 0, 2]);
+    for (let n = 0; n < 80; n++) arcade.step({}, quiet);
+    arcade.step({ enter: true }, quiet);
+    expect(ids(arcade)).toContain(0xe42);
+    expect(arcade.step({ esc: true }, quiet)).toBeUndefined();
+    arcade.step({}, quiet);
+    expect(ids(arcade)).toContain(0xdbd);
+    expect(arcade.step({ esc: true }, quiet)).toEqual({ kind: 'menu' });
+    const original = new ChapterSelect([0, 0, 0, 0, 0, 2], true);
+    original.step({}, quiet);
+    expect(original.step({ esc: true }, quiet)).toEqual({ kind: 'menu' });
+  });
+
+  it('between chapters: time to choose, and Esc does not leave the run', () => {
+    const s = new ChapterSelect([1, 0, 0, 0, 0, 2], true);
+    for (let n = 0; n < 40; n++) expect(s.step({ esc: true }, () => {})).toBeUndefined();
+    expect(ids(s)).toContain(0xe42);
+  });
+
+  it('Enter counts from a quarter of a second in, on the prompt and on the ring of both modes', () => {
+    const quiet = () => {};
+    // frames until an Enter pressed on every one is taken
+    const wait = (s: ChapterSelect, taken: () => boolean) => {
+      for (let n = 1; n < 200; n++) {
+        s.step({ enter: true }, quiet);
+        if (taken()) return n;
+      }
+      return -1;
+    };
+    const arcade = new ChapterSelect([0, 0, 0, 0, 0, 2]);
+    expect(wait(arcade, () => ids(arcade).includes(0xe42))).toBe(15);
+    for (const original of [false, true]) {
+      const s = new ChapterSelect([1, 0, 0, 0, 0, 2], original); // (after a clear: the ring at once, 15 frames of fade)
+      let chosen = false;
+      for (let n = 1; n <= 29; n++) s.step({ enter: true }, quiet);
+      s.step({}, quiet);
+      s.step({}, quiet);
+      expect(ids(s)).toContain(0xb9a); // not chosen yet
+      s.step({ enter: true }, quiet);
+      for (let n = 0; n < 5 && !chosen; n++) chosen = s.step({}, quiet)?.kind === 'story';
+      expect(chosen).toBe(true);
+    }
+  });
 });
