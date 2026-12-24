@@ -144,16 +144,18 @@ in vec3 vNormal, vPos;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;  // the scenery around the metal (captureScenery)
 uniform bool uHasCube;
-vec3 mirrored(vec3 r, vec3 light) {
-  vec3 lamps = vec3(1.0, 0.95, 0.85) * smoothstep(0.86, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
-    + vec3(0.6, 0.75, 1.0) * smoothstep(0.88, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)));
+/** What is seen in direction r; rough: 0 a clear mirror … 1 a wide blur (the cube map's small copies). */
+vec3 mirrored(vec3 r, vec3 light, float rough) {
+  vec2 near = mix(vec2(0.86, 0.88), vec2(0.3), rough);
+  vec3 lamps = mix(1.0, 0.25, rough) * (vec3(1.0, 0.95, 0.85) * smoothstep(near.x, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
+    + vec3(0.6, 0.75, 1.0) * smoothstep(near.y, 0.98, dot(r, vec3(-0.75, 0.3, -0.59))));
   if (uHasCube) {
-    vec3 s = textureLod(uCube, r, 1.0).rgb;
+    vec3 s = textureLod(uCube, r, mix(0.7, 4.5, rough)).rgb;
     float b = dot(s, vec3(0.3, 0.59, 0.11));
     s = mix(s, vec3(0.94, 1.0, 1.08) * b, 0.55); // (steel: half of the scenery's colour, and more contrast than it has)
     return s * (0.2 + 1.7 * b) + lamps * light;
   }
-  vec3 e = mix(vec3(0.03, 0.025, 0.02), vec3(0.95, 0.9, 0.8), smoothstep(-0.3, 0.05, r.y));
+  vec3 e = mix(vec3(0.03, 0.025, 0.02), vec3(0.95, 0.9, 0.8), smoothstep(-0.3 - 0.4 * rough, 0.05 + 0.4 * rough, r.y));
   e = mix(e, vec3(0.16, 0.22, 0.34), smoothstep(0.05, 0.45, r.y));
   return (e + lamps) * light;
 }
@@ -174,12 +176,14 @@ vec3 metal(vec3 c, vec3 t) {
   vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos), r = reflect(-v, n);
   float lum = dot(t, vec3(0.3, 0.59, 0.11));
   float mask = 0.3 + 0.7 * smoothstep(0.03, 0.45, lum);
+  // rust (brown: more red than blue) and dirt (dark) are rough, bare steel is smooth
+  float rough = max(smoothstep(0.03, 0.17, t.r - t.b), 0.6 * (1.0 - smoothstep(0.05, 0.3, lum)));
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
   vec3 tint = mix(vec3(1.0), t / max(lum, 0.2), 0.5);
   vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
-  float glint = pow(max(dot(r, normalize(uToLight)), 0.0), 40.0);
-  float k = mask * (0.55 + 0.35 * edge);
-  return c * (1.0 - 0.95 * k) + mirrored(r, light) * tint * k + glint * mask * 0.8 * light;
+  float glint = pow(max(dot(r, normalize(uToLight)), 0.0), mix(60.0, 6.0, rough)) * mix(1.0, 0.2, rough);
+  float k = mask * (0.55 + 0.35 * edge) * (1.0 - 0.4 * rough);
+  return c * (1.0 - 0.95 * k) + mirrored(r, light, rough) * tint * k + glint * mask * 0.8 * light;
 }
 `).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
 
