@@ -129,8 +129,7 @@ void main() {
 }`;
 
 /**
- * The opaque meshes' shader: they have no alpha test. A shader that can discard has to run even where only depth is
- * written, so without it drawOpaque's depth pass costs no shading.
+ * The opaque meshes' shader: they have no alpha test, and without a discard the GPU can test depth before shading.
  */
 const FS_SOLID = FS.replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '');
 
@@ -324,8 +323,6 @@ export interface DrawOptions {
   normalizeNormals?: boolean;
   /** Seen the other way round (captureScenery's faces): the winding of what is culled turns over. */
   mirrored?: boolean;
-  /** The opaque meshes' depths are in the depth buffer already (drawOpaque). */
-  depthDone?: boolean;
 }
 
 /**
@@ -696,41 +693,11 @@ export class Renderer {
   }
 
   /**
-   * The opaque meshes of a scene's models, in order, hidden surfaces not shaded: first every mesh's depth alone, then the
-   * colours, where only what is nearest passes the depth test. Both with the same program: with one of its own for the
-   * depths, `invariant` or not, a real GPU (Metal) came to other depths in the last bit, and left holes. The same picture as drawing them one by one: every opaque
-   * mesh in the game's files has the depth test LESSEQUAL, writes depth and has no alpha test (so no holes), and of two
-   * at the same depth the later one still wins.
+   * The opaque meshes of a scene's models, one by one in order. (A pass for their depths alone before the colours, 7a30989,
+   * was meant for slow graphics chips; it draws every mesh twice, and in play the frame rate was lower with it.)
    */
   drawOpaque(list: readonly { model: GpuModel; textures: TextureSource | undefined; o: DrawOptions }[]) {
-    const gl = this.gl, st = this.st;
-    gl.colorMask(false, false, false, false);
-    if (!st.depthTest) gl.enable(gl.DEPTH_TEST), (st.depthTest = true);
-    if (st.depthFunc !== gl.LEQUAL) gl.depthFunc((st.depthFunc = gl.LEQUAL));
-    if (st.blend !== false) gl.disable(gl.BLEND), (st.blend = false);
-    this.depthMask(true);
-    for (const { model, o } of list) {
-      let prog = -1;
-      for (const m of model.meshes) {
-        if (!m.state.opaque) continue;
-        const i = programOf(m, o, true);
-        if (prog !== i) {
-          this.use((prog = i));
-          if (i === 3) this.setI('uAlphaTest', 0); // (left on by its see-through meshes)
-          this.setI('uLit', 0); // (the position does not depend on it)
-          this.setM('uWorld', o.world);
-          this.setM('uView', o.view);
-          this.setM('uProj', o.proj);
-        }
-        for (const p of m.prims) {
-          this.cullState(p, o.culling, o.mirrored);
-          if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
-          gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
-        }
-      }
-    }
-    gl.colorMask(true, true, true, true);
-    for (const { model, textures, o } of list) this.draw(model, textures, { ...o, pass: 'opaque', depthDone: true });
+    for (const { model, textures, o } of list) this.draw(model, textures, { ...o, pass: 'opaque' });
   }
 
   /** Draw like the game: opaque meshes first with blending off, then translucent ones blended. */
@@ -800,7 +767,7 @@ export class Renderer {
       if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
       const zf = 0x200 + s.zFunc - 1; // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
       if (st.depthFunc !== zf) gl.depthFunc((st.depthFunc = zf));
-      this.depthMask(s.zWrite && !faded && !(pass && o.depthDone));
+      this.depthMask(s.zWrite && !faded);
       if (!pass) {
         // faded (model_draw_fade: TSP & 0x3ffff7f | 0x94000080): always alpha blended, the texture's alpha modulated
         const [src, dst] = faded ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
