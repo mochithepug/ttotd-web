@@ -35,10 +35,15 @@ describe.skipIf(!dir)('the title screen (objects/title.ts, FUN_00497680)', () =>
   });
 
   it('Enter before 800 jumps to the logo; after it → the mode select; 1380 → the demo', () => {
-    const t = make([]);
+    const sounds: number[] = [];
+    const t = make(sounds);
     t.step(false);
+    t.step(true); // not before frame 3 (FUN_0040eae0)
+    expect(t.frame).toBe(2);
+    expect(sounds).toEqual([]);
     t.step(true);
     expect(t.frame).toBe(800);
+    expect(sounds[0]).toBe(0x121a9); // the shot
     for (let f = 0; f < 70; f++) t.step(false);
     expect(t.overlay()).toMatchObject({ logo: 1, credits: true });
     expect(t.step(true)).toBe('menu');
@@ -58,6 +63,7 @@ describe.skipIf(!dir)('the title screen (objects/title.ts, FUN_00497680)', () =>
     expect(t.draw().some((d) => d.model === TITLE_TORSO)).toBe(false);
     expect(t.lightColor).toEqual([1, 1, 1]);
     expect(t.step(true)).toBe('menu');
+    expect(sounds).toEqual([0x20000131, 0x121a9]);
   });
 
   it('"PRESS ENTER KEY" blinks 32 on / 32 off from frame 4', () => {

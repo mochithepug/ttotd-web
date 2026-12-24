@@ -19,7 +19,7 @@
  *     0xb65 at x = 36 + 128 · i, y 28, top-left) at alpha (frame − 800) / 60. Frame 800: the voice 0x20000131.
  *     After 860 the logo, "PRESENTED BY" 0x970 centred at (372, 379), SEGA 0xb15 at (320, 454) (flags 0xe: centred,
  *     bottom) and the copyright 0x247 top-left at (183, 426). "PRESS ENTER KEY": see TitleOverlay.prompt.
- *   Enter (DAT_005f2c88): before frame 800 → frame 800 (the logo's fade starts); after → the mode select (screen 4,
+ *   Enter (after frame 2, FUN_0040eae0: the shot 0x121a9, DAT_005f2c88 = 1): before frame 800 → frame 800 (the logo's fade starts); after → the mode select (screen 4,
  *     FUN_00472240(4)). At frame 1380 (@00598550) → the attract loop (FUN_00472210: screen 9, the how-to-play scene — web game.ts titleFrame).
  */
 import type { CameraSample, CharacterType, PeImage, SceneLight, SkinPiece } from '@ttotd/formats';
@@ -117,7 +117,8 @@ export class TitleScene {
     // FUN_00497680, state 1: the frame, then Enter
     this.frame++;
     this.ticks++;
-    if (enter) {
+    if (enter && this.frame > 2) {
+      d.sound?.(0x121a9); // FUN_0040eae0, screen 3: the shot
       if (this.frame < LOGO_FRAME) this.frame = LOGO_FRAME;
       else return 'menu';
     }
