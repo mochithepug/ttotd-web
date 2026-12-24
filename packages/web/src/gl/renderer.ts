@@ -536,7 +536,7 @@ export class Renderer {
       let prog = -1;
       for (const m of model.meshes) {
         if (!m.state.opaque) continue;
-        const i = m.metal ? 2 : 1; // drawPass's
+        const i = m.metal && o.lit ? 2 : 1; // drawPass's
         if (prog !== i) {
           this.use((prog = i));
           this.setI('uLit', 0); // (the position does not depend on it)
@@ -610,7 +610,7 @@ export class Renderer {
     for (const m of model.meshes) {
       const faded = o.alphaScale !== undefined;
       if (m.state.opaque !== pass && !(faded && !pass)) continue;
-      const i = m.metal ? 2 : pass ? 1 : 0;
+      const i = m.metal && o.lit ? 2 : pass ? 1 : 0;
       if (prog !== i) this.useFor((prog = i), o);
       const s = m.state;
       if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
