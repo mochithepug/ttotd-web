@@ -118,6 +118,12 @@ void main() {
   outColor = vec4(c, a);
 }`;
 
+/**
+ * The opaque meshes' shader: they have no alpha test. A shader that can discard has to run even where only depth is
+ * written, so without it drawOpaque's depth pass costs no shading.
+ */
+const FS_SOLID = FS.replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '');
+
 const DEFAULT_LIGHTING = d3dLighting(DEFAULT_SCENE_LIGHT);
 
 export interface TextureSource {
@@ -182,6 +188,8 @@ export interface DrawOptions {
    * without this their normals grow ×10 and the danger colour saturates to yellow.
    */
   normalizeNormals?: boolean;
+  /** The opaque meshes' depths are in the depth buffer already (drawOpaque). */
+  depthDone?: boolean;
 }
 
 /**
@@ -196,7 +204,9 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  private prog: WebGLProgram;
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), each with its uniforms. */
+  private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
+  /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
   private textures = new Map<string, WebGLTexture | null>();
   private samplers = new Map<string, WebGLSampler>();
@@ -216,7 +226,7 @@ export class Renderer {
    */
   private readonly uVec = new Map<WebGLUniformLocation, Float64Array>();
   private readonly uNum = new Map<WebGLUniformLocation, number>();
-  private st: { prog?: boolean; depthTest?: boolean; depthFunc?: number; depthMask?: boolean; blend?: boolean; src?: number; dst?: number; cull?: boolean; front?: number; tex?: WebGLTexture | null; sampler?: WebGLSampler; vao?: WebGLVertexArrayObject | null } = {};
+  private st: { prog?: number; depthTest?: boolean; depthFunc?: number; depthMask?: boolean; blend?: boolean; src?: number; dst?: number; cull?: boolean; front?: number; tex?: WebGLTexture | null; sampler?: WebGLSampler; vao?: WebGLVertexArrayObject | null } = {};
   private readonly pTypes = new Int32Array(8);
   private readonly pPos = new Float32Array(24);
   private readonly pDir = new Float32Array(24);
@@ -237,12 +247,15 @@ export class Renderer {
       const ext = gl.getExtension('EXT_texture_filter_anisotropic');
       if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
     }
-    this.prog = this.link(VS, FS);
-    for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-      'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX']) {
-      this.u[n] = gl.getUniformLocation(this.prog, n);
-    }
-    for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) this.u[n] = gl.getUniformLocation(this.prog, n + '[0]');
+    this.progs = [FS, FS_SOLID].map((fs) => {
+      const prog = this.link(VS, fs), u: Record<string, WebGLUniformLocation | null> = {};
+      for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX']) {
+        u[n] = gl.getUniformLocation(prog, n);
+      }
+      for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
+      return { prog, u };
+    });
   }
 
   private link(vs: string, fs: string) {
@@ -439,10 +452,75 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
+  private use(solid: boolean) {
+    const i = solid ? 1 : 0;
+    if (this.st.prog === i) return;
+    this.gl.useProgram(this.progs[i]!.prog);
+    this.gl.activeTexture(this.gl.TEXTURE0);
+    this.st.prog = i;
+    this.u = this.progs[i]!.u;
+  }
+
+  private cullState(p: GpuPrim, culling: boolean) {
+    const gl = this.gl, st = this.st;
+    const cull = culling && p.cull !== Cull.NONE;
+    if (st.cull !== cull) {
+      st.cull = cull;
+      if (cull) gl.enable(gl.CULL_FACE), gl.cullFace(gl.BACK);
+      else gl.disable(gl.CULL_FACE);
+    }
+    if (cull) {
+      // D3DCULL_CCW keeps triangles that are clockwise in D3D screen space. Verified against the
+      // exact game pipeline (game view + fixed z-flip view matrix, M7b): that corresponds to GL
+      // front = CW, cull BACK (and D3DCULL_CW to front = CCW).
+      const front = p.cull === Cull.CCW ? gl.CW : gl.CCW;
+      if (st.front !== front) gl.frontFace((st.front = front));
+    }
+  }
+
+  /**
+   * The opaque meshes of a scene's models, in order, hidden surfaces not shaded: first every mesh's depth alone, then the
+   * colours, where only what is nearest passes the depth test. Both with the same program: with one of its own for the
+   * depths, `invariant` or not, a real GPU (Metal) came to other depths in the last bit, and left holes. The same picture as drawing them one by one: every opaque
+   * mesh in the game's files has the depth test LESSEQUAL, writes depth and has no alpha test (so no holes), and of two
+   * at the same depth the later one still wins.
+   */
+  drawOpaque(list: readonly { model: GpuModel; textures: TextureSource | undefined; o: DrawOptions }[]) {
+    const gl = this.gl, st = this.st;
+    this.use(true);
+    this.setI('uLit', 0); // (the position does not depend on it)
+    gl.colorMask(false, false, false, false);
+    if (!st.depthTest) gl.enable(gl.DEPTH_TEST), (st.depthTest = true);
+    if (st.depthFunc !== gl.LEQUAL) gl.depthFunc((st.depthFunc = gl.LEQUAL));
+    if (st.blend !== false) gl.disable(gl.BLEND), (st.blend = false);
+    this.depthMask(true);
+    for (const { model, o } of list) {
+      this.setM('uWorld', o.world);
+      this.setM('uView', o.view);
+      this.setM('uProj', o.proj);
+      for (const m of model.meshes) {
+        if (!m.state.opaque) continue;
+        for (const p of m.prims) {
+          this.cullState(p, o.culling);
+          if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
+          gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
+        }
+      }
+    }
+    gl.colorMask(true, true, true, true);
+    for (const { model, textures, o } of list) this.draw(model, textures, { ...o, pass: 'opaque', depthDone: true });
+  }
+
   /** Draw like the game: opaque meshes first with blending off, then translucent ones blended. */
   draw(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions) {
+    for (const pass of o.pass === 'opaque' ? [true] : o.pass === 'translucent' ? [false] : [true, false]) {
+      if (model.meshes.some((m) => m.state.opaque === pass || (!pass && o.alphaScale !== undefined))) this.drawPass(model, textures, o, pass);
+    }
+  }
+
+  private drawPass(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions, pass: boolean) {
     const gl = this.gl, st = this.st;
-    if (!st.prog) gl.useProgram(this.prog), gl.activeTexture(gl.TEXTURE0), (st.prog = true);
+    this.use(pass);
     this.setM('uWorld', o.world);
     this.setM('uView', o.view);
     this.setM('uProj', o.proj);
@@ -480,53 +558,38 @@ export class Renderer {
     this.setI('uTex', 0);
     this.setI('uNormalize', o.normalizeNormals ? 1 : 0);
     if (!st.depthTest) gl.enable(gl.DEPTH_TEST), (st.depthTest = true);
-    const passes = o.pass === 'opaque' ? [true] : o.pass === 'translucent' ? [false] : [true, false];
-    for (const pass of passes) {
-      for (const m of model.meshes) {
-        const faded = o.alphaScale !== undefined;
-        if (m.state.opaque !== pass && !(faded && !pass)) continue;
-        const s = m.state;
-        if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
-        const zf = 0x200 + s.zFunc - 1; // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
-        if (st.depthFunc !== zf) gl.depthFunc((st.depthFunc = zf));
-        this.depthMask(s.zWrite && !faded);
-        if (!pass) {
-          // faded (model_draw_fade: TSP & 0x3ffff7f | 0x94000080): always alpha blended, the texture's alpha modulated
-          const [src, dst] = faded ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
-          if (st.src !== src || st.dst !== dst) gl.blendFunc((st.src = src), (st.dst = dst));
-        }
-        const tex = textures && m.texture >= 0 ? this.texture(textures, m.texture) : null;
-        if (st.tex !== tex) gl.bindTexture(gl.TEXTURE_2D, (st.tex = tex));
-        const sm = this.sampler(s);
-        if (st.sampler !== sm) gl.bindSampler(0, (st.sampler = sm));
-        this.setI('uHasTex', tex ? 1 : 0);
-        this.setI('uAlphaSelect', s.alphaOp === 2 && !faded ? 1 : 0);
-        this.setI('uAlphaTest', s.alphaTest ? 1 : 0);
-        this.setV('uColor', o.colorOverride ?? m.color, 'uniform3fv');
-        this.setF('uAlpha', m.alpha * (o.alphaScale ?? 1));
-        this.setF('uAmbientScale', m.ambientScale);
-        this.setV('uSpecular', m.specular, 'uniform3fv');
-        this.setF('uPower', m.power);
-        this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
-        for (const p of m.prims) {
-          const cull = !!o.culling && p.cull !== Cull.NONE;
-          if (st.cull !== cull) {
-            st.cull = cull;
-            if (cull) gl.enable(gl.CULL_FACE), gl.cullFace(gl.BACK);
-            else gl.disable(gl.CULL_FACE);
-          }
-          if (cull) {
-            // D3DCULL_CCW keeps triangles that are clockwise in D3D screen space. Verified against the
-            // exact game pipeline (game view + fixed z-flip view matrix, M7b): that corresponds to GL
-            // front = CW, cull BACK (and D3DCULL_CW to front = CCW).
-            const front = p.cull === Cull.CCW ? gl.CW : gl.CCW;
-            if (st.front !== front) gl.frontFace((st.front = front));
-          }
-          this.setI('uFlat', p.smooth ? 0 : 1);
-          this.setI('uEnv', p.env ? 1 : 0);
-          if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
-          gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
-        }
+    for (const m of model.meshes) {
+      const faded = o.alphaScale !== undefined;
+      if (m.state.opaque !== pass && !(faded && !pass)) continue;
+      const s = m.state;
+      if (st.blend !== !pass) (st.blend = !pass) ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
+      const zf = 0x200 + s.zFunc - 1; // D3DCMP_* 1..8 → gl.NEVER..gl.ALWAYS
+      if (st.depthFunc !== zf) gl.depthFunc((st.depthFunc = zf));
+      this.depthMask(s.zWrite && !faded && !(pass && o.depthDone));
+      if (!pass) {
+        // faded (model_draw_fade: TSP & 0x3ffff7f | 0x94000080): always alpha blended, the texture's alpha modulated
+        const [src, dst] = faded ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
+        if (st.src !== src || st.dst !== dst) gl.blendFunc((st.src = src), (st.dst = dst));
+      }
+      const tex = textures && m.texture >= 0 ? this.texture(textures, m.texture) : null;
+      if (st.tex !== tex) gl.bindTexture(gl.TEXTURE_2D, (st.tex = tex));
+      const sm = this.sampler(s);
+      if (st.sampler !== sm) gl.bindSampler(0, (st.sampler = sm));
+      this.setI('uHasTex', tex ? 1 : 0);
+      this.setI('uAlphaSelect', s.alphaOp === 2 && !faded ? 1 : 0);
+      this.setI('uAlphaTest', s.alphaTest ? 1 : 0);
+      this.setV('uColor', o.colorOverride ?? m.color, 'uniform3fv');
+      this.setF('uAlpha', m.alpha * (o.alphaScale ?? 1));
+      this.setF('uAmbientScale', m.ambientScale);
+      this.setV('uSpecular', m.specular, 'uniform3fv');
+      this.setF('uPower', m.power);
+      this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
+      for (const p of m.prims) {
+        this.cullState(p, o.culling);
+        this.setI('uFlat', p.smooth ? 0 : 1);
+        this.setI('uEnv', p.env ? 1 : 0);
+        if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
+        gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
       }
     }
     this.depthMask(true);

@@ -2699,7 +2699,7 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
 }
 
 /**
- * The 3D scene's items (sky, scenery, objects): each opaque mesh at once, the translucent ones after all of them far to
+ * The 3D scene's items (sky, scenery, objects): the opaque meshes first, the translucent ones after all of them far to
  * near (the exe's deferred pass — what lets the mirrored street under the wet road show through the puddles), then the
  * render groups after the default 8 (FUN_004c0260: 0xd shadows, 0xe rain).
  */
@@ -2712,6 +2712,7 @@ function drawScene3D(
   tinted?: (t: NonNullable<DrawItem['lightTint']>) => SceneOpts['lighting'],
 ) {
   const temp: GpuModel[] = [];
+  const opaque: Parameters<Renderer['drawOpaque']>[0][number][] = [];
   type Lighting = SceneOpts['lighting'];
   const deferred: { gpu: GpuModel; tex?: TextureSource; world: Mat4; alpha?: number; lighting: Lighting; color?: [number, number, number]; uvTransform?: [number, number, number, number] }[] = [];
   const later: { group: number; gpu: GpuModel; tex?: TextureSource; world: Mat4; alpha?: number; lighting: Lighting; uvTransform?: [number, number, number, number] }[] = [];
@@ -2750,10 +2751,11 @@ function drawScene3D(
         continue;
       }
       // DrawItem.color: the meshes' material colour (FUN_00489140 — the tutorial keyboard's lit keys)
-      r.draw(gpu, m.tex, { ...opts, lighting, world: d.world, pass: 'opaque', colorOverride: d.color, uvTransform });
+      opaque.push({ model: gpu, textures: m.tex, o: { ...opts, lighting, world: d.world, colorOverride: d.color, uvTransform } });
       if (hasTranslucent(gpu)) deferred.push({ gpu, tex: m.tex, world: d.world, lighting, color: d.color, uvTransform });
     }
   }
+  r.drawOpaque(opaque);
   // (model_draw_deferred: in the order they came — see hasTranslucent)
   for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color, uvTransform: d.uvTransform });
   later.sort((a, b) => a.group - b.group);
