@@ -122,6 +122,8 @@ const DEFAULT_LIGHTING = d3dLighting(DEFAULT_SCENE_LIGHT);
 export interface TextureSource {
   /** RGBA8 texels in the exe's memory order (row 0 first), or undefined if unavailable. */
   get(index: number): { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> } | undefined;
+  /** The same as the game stores it, 16 bits a texel in OpenGL's bit order: used for the GPU when there is one (half the memory). */
+  get16?(index: number): { width: number; height: number; texels: Uint16Array<ArrayBuffer>; layout: '565' | '5551' | '4444' } | undefined;
   key: string;
 }
 
@@ -335,14 +337,19 @@ export class Renderer {
     const key = `${src.key}#${index}`;
     if (this.textures.has(key)) return this.textures.get(key)!;
     const gl = this.gl;
-    const t = src.get(index);
+    const t16 = src.get16?.(index), t = t16 ?? src.get(index);
     let tex: WebGLTexture | null = null;
     if (t) {
       tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, (this.st.tex = tex));
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       // Rows uploaded unchanged: v = 0 is the first row, exactly as in the D3D surface.
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.width, t.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, t.rgba);
+      if ('rgba' in t) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.width, t.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, t.rgba);
+      else {
+        const [internal, format, type] = t.layout === '565' ? [gl.RGB565, gl.RGB, gl.UNSIGNED_SHORT_5_6_5]
+          : t.layout === '5551' ? [gl.RGB5_A1, gl.RGBA, gl.UNSIGNED_SHORT_5_5_5_1] : [gl.RGBA4, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4];
+        gl.texImage2D(gl.TEXTURE_2D, 0, internal, t.width, t.height, 0, format, type, t.texels);
+      }
       // ?hq: the pre-shrunk copies the trilinear min-filter reads from (WebGL2 allows them on any size, any wrap)
       if (this.hq) gl.generateMipmap(gl.TEXTURE_2D);
     }

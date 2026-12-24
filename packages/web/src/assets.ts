@@ -7,6 +7,7 @@ import {
   PeImage,
   readPalettes,
   readTextureSets,
+  texelsToGl,
   texelsToRgba,
   type PolModel,
   type TextureSet,
@@ -80,22 +81,26 @@ export class Assets {
     const { data } = classifyBin(path.toLowerCase(), await this.file(path));
     this.files.delete(path.toLowerCase()); // unpacked: the raw bytes needn't stay cached
     const { pe, palettes } = this;
+    const decode = (i: number) => {
+      const t = set.textures[i];
+      if (!t) return undefined;
+      try {
+        return { width: t.width, height: t.height, ...decodeTexels(t, data, palettes[paletteBankFor(pe, set, i, forModels)]) };
+      } catch {
+        return undefined;
+      }
+    };
     return {
       key: `${set.name}|${forModels}`,
       // decoded on each call, not kept: the renderer keeps the GPU texture and sprites keep a canvas, so a cached RGBA
       // copy here only doubled what every texture costs (too much for a phone)
       get(i) {
-        const t = set.textures[i];
-        let out: ReturnType<TextureSource['get']>;
-        if (t) {
-          try {
-            const d = decodeTexels(t, data, palettes[paletteBankFor(pe, set, i, forModels)]);
-            out = { width: t.width, height: t.height, rgba: texelsToRgba(d.texels, d.format) };
-          } catch {
-            out = undefined;
-          }
-        }
-        return out;
+        const d = decode(i);
+        return d && { width: d.width, height: d.height, rgba: texelsToRgba(d.texels, d.format) };
+      },
+      get16(i) {
+        const d = decode(i);
+        return d && { width: d.width, height: d.height, ...texelsToGl(d.texels, d.format) };
       },
     };
   }

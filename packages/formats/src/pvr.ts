@@ -97,7 +97,7 @@ export class TextureError extends Error {}
  * @param palette the 16 ARGB1555 entries of the selected bank (only for 4-bit palette textures)
  */
 export interface Decoded {
-  texels: Uint16Array;
+  texels: Uint16Array<ArrayBuffer>;
   format: D3DFmt;
   /**
    * True if decoding read beyond this texture's own data. The exe's 4-bit path twiddles tall
@@ -188,6 +188,14 @@ export function decodeTexels(d: TexDesc, file: Uint8Array, palette?: ArrayLike<n
 const x5 = (v: number) => (v << 3) | (v >> 2);
 const x6 = (v: number) => (v << 2) | (v >> 4);
 const x4 = (v: number) => (v << 4) | v;
+
+/** D3D 16-bit texels in OpenGL's bit order: alpha moves from the top bits to the bottom ones. Changes `texels` in place. */
+export function texelsToGl(texels: Uint16Array<ArrayBuffer>, format: D3DFmt): { texels: Uint16Array<ArrayBuffer>; layout: '565' | '5551' | '4444' } {
+  if (format === 2) return { texels, layout: '565' };
+  const n = format === 5 ? 1 : 4;
+  for (let i = 0; i < texels.length; i++) texels[i] = (texels[i]! << n) | (texels[i]! >> (16 - n));
+  return { texels, layout: format === 5 ? '5551' : '4444' };
+}
 
 /** Expand D3D 16-bit texels to RGBA8 (bit replication). */
 export function texelsToRgba(texels: Uint16Array, format: D3DFmt): Uint8ClampedArray<ArrayBuffer> {
