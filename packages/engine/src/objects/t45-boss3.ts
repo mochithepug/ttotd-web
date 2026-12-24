@@ -269,6 +269,8 @@ export class Boss3Head implements GameObject, WordOwner {
     this.flags = ((rec.param | 1) | 0x8000) >>> 0;
     this.wordFlags = 0x4080004; // @005a2848[0x45]
     if (this.big) {
+      // DAT_005f1af0 …: the point the camera follows starts at the big head (else the first attack turns it to the world's origin)
+      s.aim = [this.place.pos[0], f32(this.place.pos[1] + pe.f32(0x004dd4a0)), this.place.pos[2]];
       w.enemies++; // DAT_00a39546 / DAT_00a3ba4a
       w.attackers++;
     }
