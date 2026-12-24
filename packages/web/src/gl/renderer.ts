@@ -420,9 +420,6 @@ export class Renderer {
   private u: Record<string, WebGLUniformLocation | null> = {};
   private textures = new Map<string, WebGLTexture | null>();
   private samplers = new Map<string, WebGLSampler>();
-  /** ?hq=on: mipmaps + anisotropic filtering on smoothly-sampled textures (off = the game's own point/bilinear look). */
-  private readonly hq = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hq') === 'on';
-  private aniso?: { ext: EXT_texture_filter_anisotropic; max: number };
   readonly canvas: HTMLCanvasElement;
   private markerProg?: WebGLProgram;
   private markerVao?: WebGLVertexArrayObject;
@@ -454,10 +451,6 @@ export class Renderer {
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
     gl.vertexAttrib1f(3, 1); // aOpen where a mesh has none
-    if (this.hq) {
-      const ext = gl.getExtension('EXT_texture_filter_anisotropic');
-      if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
-    }
     this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
@@ -592,8 +585,6 @@ export class Renderer {
           : t.layout === '5551' ? [gl.RGB5_A1, gl.RGBA, gl.UNSIGNED_SHORT_5_5_5_1] : [gl.RGBA4, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4];
         gl.texImage2D(gl.TEXTURE_2D, 0, internal, t.width, t.height, 0, format, type, t.texels);
       }
-      // ?hq: the pre-shrunk copies the trilinear min-filter reads from (WebGL2 allows them on any size, any wrap)
-      if (this.hq) gl.generateMipmap(gl.TEXTURE_2D);
     }
     this.textures.set(key, tex);
     return tex;
@@ -608,17 +599,9 @@ export class Renderer {
       sm = gl.createSampler()!;
       gl.samplerParameteri(sm, gl.TEXTURE_WRAP_S, wrap(s.addressU));
       gl.samplerParameteri(sm, gl.TEXTURE_WRAP_T, wrap(s.addressV));
-      if (s.linear && this.hq) {
-        // ?hq: trilinear across mip levels + anisotropy for angled surfaces; the up-close look (mag) stays bilinear.
-        // Point-sampled textures (the word boxes, UI) keep NEAREST, so they stay crisp.
-        gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        if (this.aniso) gl.samplerParameterf(sm, this.aniso.ext.TEXTURE_MAX_ANISOTROPY_EXT, this.aniso.max);
-      } else {
-        const f = s.linear ? gl.LINEAR : gl.NEAREST;
-        gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, f);
-        gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, f);
-      }
+      const f = s.linear ? gl.LINEAR : gl.NEAREST;
+      gl.samplerParameteri(sm, gl.TEXTURE_MIN_FILTER, f);
+      gl.samplerParameteri(sm, gl.TEXTURE_MAG_FILTER, f);
       this.samplers.set(key, sm);
     }
     return sm;

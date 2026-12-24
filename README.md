@@ -153,7 +153,6 @@ drives a headless Chrome for screenshots and probes (`node tools/cdp.mjs "<url>"
 | `?kbd=on` | force the mobile keyboard mode (automatic on a touch device in portrait, e.g. iPhone): the device's own keyboard for typing, plus a nav strip for arrows / Esc / Enter |
 | `?p2=bot` | player 2 typed by a bot (two-player play on one machine) |
 | `?fps=on` | pictures and game steps a second; in network play the delay and round trip |
-| `?hq=on` | smoother textures: mipmaps + anisotropic filtering (off by default keeps the exact original look) |
 | `?netdelay=N` | (host) a fixed network input delay of N frames |
 
 ---
