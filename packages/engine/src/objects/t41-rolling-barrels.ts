@@ -149,18 +149,19 @@ export class RollingBarrel implements GameObject, WordOwner {
     }
     const v = this.set.variant;
     const [lo, hi, edge] = v === 0 ? [-40, 30, 40] : [-40, 45, -55];
-    const x = this.anchor?.[0];
-    if (x !== undefined && (x <= lo || hi <= x)) {
+    // (+0x70 is 0 before the first draw: inside, so the next frame, outside, hides the word until the barrel comes in)
+    const x = this.anchor?.[0] ?? 0;
+    if (x <= lo || hi <= x) {
       if (this.wordFlags & 0x8000) {
         this.wordFlags = ((this.wordFlags & ~0x8000) | 0x400) >>> 0;
         this.dropWord = true;
         this.boxStays = false; // box +0x4c & ~0x400
       }
-    } else if (x !== undefined) {
+    } else {
       this.wordFlags = ((this.wordFlags & ~0x400) | 0x8000) >>> 0;
       this.boxStays = true; // box +0x4c | 0x400
     }
-    if (x !== undefined && Math.abs(x - edge) < 1) {
+    if (Math.abs(x - edge) < 1) {
       // passed: DAT_00a1441c + 1
       w.drillCount = (w.drillCount ?? 0) + 1;
       this.dead = true;
