@@ -250,7 +250,7 @@ export class Renderer {
     this.progs = [FS, FS_SOLID].map((fs) => {
       const prog = this.link(VS, fs), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
