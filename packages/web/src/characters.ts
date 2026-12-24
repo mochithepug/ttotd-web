@@ -15,10 +15,11 @@ import {
   type PolModel,
 } from '@ttotd/formats';
 import { markMetal } from './metal.ts';
+import { roomModel } from './room.ts';
 import { skinItems } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
-import { OrbitCamera } from './gl/orbit';
+import { fixedLighting, OrbitCamera } from './gl/orbit';
 import { patchedModel } from './gl/patch';
 import { Renderer, type GpuModel, type TextureSource } from './gl/renderer';
 
@@ -41,6 +42,11 @@ interface Ctx {
   acc: number;
   last: number;
   token: number;
+  /** The motion's middle, its lowest joint and size (fitView), and the simple stage made for them. */
+  middle: [number, number, number];
+  floor: number;
+  size: number;
+  room?: GpuModel;
 }
 let ctx: Ctx | undefined;
 
@@ -60,6 +66,9 @@ export async function initCharacters(fs: GameFS, params = new URLSearchParams())
     acc: 0,
     last: performance.now(),
     token: 0,
+    middle: [0, 0, 0],
+    floor: 0,
+    size: 1,
   };
   cam.attach($<HTMLCanvasElement>('chr-canvas'));
   cam.onChange = () => redraw();
@@ -69,6 +78,7 @@ export async function initCharacters(fs: GameFS, params = new URLSearchParams())
   const type = (want && ctx.types.find((t) => t.name === want || String(t.index) === want)) || ctx.types.find((t) => t.name === 'player1')!;
   await selectType(type, params.get('motion') ?? undefined);
   if (params.has('frame')) setFrame(Number(params.get('frame')));
+  if (params.get('room') === '1') $<HTMLInputElement>('chr-room').checked = true;
   if (params.has('yaw')) cam.yaw = Number(params.get('yaw'));
   updatePlayButton();
   requestAnimationFrame(tick);
@@ -213,6 +223,8 @@ function fitView() {
   }
   const c = lo.map((v, k) => (v + hi[k]!) / 2) as [number, number, number];
   ctx.cam.fit(c, Math.max(Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2 + 2, 3));
+  [ctx.middle, ctx.floor, ctx.size] = [c, lo[1]!, ctx.cam.radius];
+  dropRoom(ctx);
 }
 
 function setFrame(f: number) {
@@ -244,6 +256,22 @@ function tick(now: number) {
   }
 }
 
+/** The simple stage around the character (room.ts), and its picture for the shiny metal: made anew when the view is fitted to another motion. */
+function drawRoom(c: Ctx, view: Mat4, proj: Mat4, eye: [number, number, number]) {
+  const o = { world: identity(), lit: false, culling: true };
+  if (!c.room) {
+    c.room = c.renderer.upload([roomModel([c.middle[0], c.floor, c.middle[2]], c.size * 2.4, c.size * 2.6)]);
+    c.renderer.captureScenery(c.middle, { view, proj }, (f) => c.renderer.draw(c.room!, undefined, { ...o, ...f, eye: c.middle }));
+  }
+  c.renderer.draw(c.room, undefined, { ...o, view, proj, eye });
+}
+
+function dropRoom(c: Ctx) {
+  c.room?.dispose();
+  c.room = undefined;
+  c.renderer.dropScenery();
+}
+
 let pending = false;
 export function redraw() {
   if (!ctx || pending) return;
@@ -256,7 +284,12 @@ export function redraw() {
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     r.clear();
-    const { view, proj, lighting, eye } = ctx.cam.matrices(w / h);
+    const room = $<HTMLInputElement>('chr-room').checked, own = $<HTMLSelectElement>('chr-light').value === 'own';
+    const { view, proj, lighting: camLight, eye } = ctx.cam.matrices(w / h, room ? ctx.cam.dist + ctx.size * 8 : undefined);
+    const light = (id: string) => Number($<HTMLInputElement>(`chr-light-${id}`).value);
+    const lighting = own ? fixedLighting(light('around'), light('up'), light('bright') / 100) : camLight;
+    if (room) drawRoom(ctx, view, proj, eye);
+    else dropRoom(ctx);
     const lit = $<HTMLInputElement>('chr-lit').checked, culling = $<HTMLInputElement>('chr-cull').checked;
     const posed = currentPose();
     const byJoint: Mat4[] = [];
@@ -272,6 +305,8 @@ export function redraw() {
       r.draw(gpu, part.tex, { world: d.world, view, proj, lit, culling, lighting, eye });
       if (gpu !== part.gpu) gpu.dispose();
     }
+    // the light's place
+    if (own) r.drawMarkers([{ pos: [0, 1, 2].map((k) => ctx!.middle[k]! + lighting.toLight[k]! * ctx!.size * 0.9) as [number, number, number], color: [1, 0.9, 0.3], size: ctx.size * 0.04 }], view, proj);
   });
 }
 
@@ -286,7 +321,12 @@ $<HTMLInputElement>('chr-frame').addEventListener('input', (e) => {
   updatePlayButton();
   setFrame(Number((e.target as HTMLInputElement).value));
 });
-for (const id of ['chr-lit', 'chr-cull']) $(id).addEventListener('change', () => redraw());
+for (const id of ['chr-lit', 'chr-cull', 'chr-room', 'chr-light']) $(id).addEventListener('change', () => redraw());
+// a light slider moved: the light has its own place from now on
+for (const el of document.querySelectorAll('input.chr-light')) el.addEventListener('input', () => {
+  $<HTMLSelectElement>('chr-light').value = 'own';
+  redraw();
+});
 $('chr-inplace').addEventListener('change', () => {
   fitView();
   redraw();

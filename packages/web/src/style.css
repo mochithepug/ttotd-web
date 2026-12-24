@@ -85,6 +85,7 @@ main.wide { max-width: none; padding: 0 20px 20px; }
 #chr-toolbar .spacer { flex: 1; }
 #chr-toolbar select { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; }
 #chr-frame { width: 180px; }
+input.chr-light { width: 90px; vertical-align: middle; }
 .mono { font-variant-numeric: tabular-nums; min-width: 70px; }
 .group-head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 8px 4px 2px; }
 .canvas-wrap { position: relative; flex: 1; min-height: 0; }

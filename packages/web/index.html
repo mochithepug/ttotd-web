@@ -124,6 +124,11 @@
             <label><input id="chr-lit" type="checkbox" checked /> lighting</label>
             <label><input id="chr-cull" type="checkbox" checked /> culling</label>
             <label title="Keep the character in place (ignore root movement)"><input id="chr-inplace" type="checkbox" /> in place</label>
+            <label title="A simple room around the character, mirrored by shiny metal (char_adv04, #68)"><input id="chr-room" type="checkbox" /> room</label>
+            <label title="Where the light comes from">light <select id="chr-light"><option value="camera" selected>from the camera</option><option value="own">own place</option></select></label>
+            <label title="The light's direction, around the character">around <input id="chr-light-around" class="chr-light" type="range" min="-180" max="180" value="40" /></label>
+            <label title="The light's height">height <input id="chr-light-up" class="chr-light" type="range" min="-20" max="89" value="35" /></label>
+            <label title="The light's brightness">brightness <input id="chr-light-bright" class="chr-light" type="range" min="0" max="180" value="100" /></label>
             <button id="chr-reset" class="small secondary">reset view</button>
           </div>
           <div class="canvas-wrap"><canvas id="chr-canvas"></canvas>

@@ -7,6 +7,14 @@ export function viewerLighting(eye: number[], target: number[]): D3DLighting {
   return d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [0.55, 0.55, 0.55], pitch, yaw });
 }
 
+/** A light of its own, not the camera's: from `around` / `up` (degrees; 0, 0 the side the viewer first looks from), `bright` 1 as the camera's. */
+export function fixedLighting(around: number, up: number, bright: number): D3DLighting & { toLight: [number, number, number] } {
+  const a = (around * Math.PI) / 180, u = (up * Math.PI) / 180;
+  const [pitch, yaw] = lookAngles(Math.sin(a) * Math.cos(u), Math.sin(u), -Math.cos(a) * Math.cos(u));
+  const c = Math.min(1, 0.55 * bright);
+  return d3dLighting({ ...DEFAULT_SCENE_LIGHT, color: [c, c, c], pitch, yaw });
+}
+
 export const FOV = (45 * Math.PI) / 180;
 
 export class OrbitCamera {
@@ -32,11 +40,12 @@ export class OrbitCamera {
     ];
   }
 
-  matrices(aspect: number): { view: Mat4; proj: Mat4; lighting: D3DLighting; eye: [number, number, number] } {
+  /** `reach`: how far beyond the target things are to be seen (the character's own size without). */
+  matrices(aspect: number, reach = this.radius * 4): { view: Mat4; proj: Mat4; lighting: D3DLighting; eye: [number, number, number] } {
     const eye = this.eye();
     return {
       view: gameLookAt(eye, this.target), // the game's own view convention (incl. its z-flip)
-      proj: perspectiveFovLH(FOV, aspect, Math.max(this.dist - this.radius * 4, this.dist / 1000), this.dist + this.radius * 4),
+      proj: perspectiveFovLH(FOV, aspect, Math.max(this.dist - this.radius * 4, this.dist / 1000), this.dist + reach),
       lighting: viewerLighting(eye, this.target),
       eye,
     };

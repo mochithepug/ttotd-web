@@ -559,6 +559,15 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
   }
 
+  /** No scenery any more: the metal mirrors its made-up scene again. */
+  dropScenery() {
+    if (!this.cube) return;
+    this.gl.deleteTexture(this.cube.tex);
+    this.gl.deleteFramebuffer(this.cube.fbo);
+    this.gl.deleteRenderbuffer(this.cube.depth);
+    this.cube = undefined;
+  }
+
   private layer?: GlLayer2D;
   /** Flat pictures over what has been drawn (layer2d.ts); `draw` is to use it at once. */
   layer2D(draw: (layer: GlLayer2D) => void) {
