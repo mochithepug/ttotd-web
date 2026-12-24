@@ -15,7 +15,7 @@
  *
  * A child (`FUN_00462830`): its view x (of its position + 5 up, also its box's anchor) inside the variant's window
  * (v 0: −40…30, else −40…45) shows its word (word flag 0x8000: shown while on screen); outside it the word is taken
- * (0x400, `FUN_004b3cb0`). Within 1 of the edge (v 0: 40, else −55) it has passed: DAT_00a1441c + 1, gone. Typed
+ * (0x400, `FUN_004b3cb0`). Inside, the box stays on its barrel (box +0x4c | 0x400: not spread apart). Within 1 of the edge (v 0: 40, else −55) it has passed: DAT_00a1441c + 1, gone. Typed
  * (+0x34 & 8): the puff at the cursor (`FUN_00458980`), 0x1a16a9, the burst (`FUN_00458290`), a hit counted
  * (`FUN_004581a0`: DAT_00a143e6 + 1 in Drill mode), gone.
  */
@@ -127,6 +127,7 @@ export class RollingBarrel implements GameObject, WordOwner {
   anchor?: Vec3;
   worldAnchor?: Vec3;
   dropWord?: boolean;
+  boxStays?: boolean;
   private readonly set: RollingBarrels;
   private readonly offset: Vec3;
   private items: DrawItem[] = [];
@@ -153,8 +154,12 @@ export class RollingBarrel implements GameObject, WordOwner {
       if (this.wordFlags & 0x8000) {
         this.wordFlags = ((this.wordFlags & ~0x8000) | 0x400) >>> 0;
         this.dropWord = true;
+        this.boxStays = false; // box +0x4c & ~0x400
       }
-    } else if (x !== undefined) this.wordFlags = ((this.wordFlags & ~0x400) | 0x8000) >>> 0;
+    } else if (x !== undefined) {
+      this.wordFlags = ((this.wordFlags & ~0x400) | 0x8000) >>> 0;
+      this.boxStays = true; // box +0x4c | 0x400
+    }
     if (x !== undefined && Math.abs(x - edge) < 1) {
       // passed: DAT_00a1441c + 1
       w.drillCount = (w.drillCount ?? 0) + 1;

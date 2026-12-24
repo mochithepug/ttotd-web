@@ -580,8 +580,8 @@ export class DrillTask implements GameObject {
       // citizen typed (DAT_00a11130 = 2) takes her word off the count and ends it, a zombie left at a round's end or a
       // hit (1) ends it. The HUD: the words done (FUN_004a98a0 7)
       for (const o of w.boxOwners?.() ?? []) {
-        const x = o as { wordFlags?: number; flags?: number };
-        if (x.wordFlags !== undefined && (x.flags ?? 0) & 1) x.wordFlags = (x.wordFlags | 0x8800) >>> 0;
+        const x = o as { wordFlags?: number; flags?: number; boxStays?: boolean };
+        if (x.wordFlags !== undefined && (x.flags ?? 0) & 1) [x.wordFlags, x.boxStays] = [(x.wordFlags | 0x8800) >>> 0, true];
       }
       if ((me?.hits ?? 0) > this.hits0 && w.drillFail !== 2) w.drillFail = 1; // FUN_00483770
       const st = statsOf(w);

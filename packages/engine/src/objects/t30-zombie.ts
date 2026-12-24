@@ -135,6 +135,7 @@ export class Zombie implements GameObject, WordOwner {
   wordFlags = 0x30000001;
   /** FUN_004b1cd0: a word set by its creator (Tutorial mode). */
   fixedWord?: string;
+  boxStays?: boolean;
   dead?: boolean;
   /** Player being attacked (+0x121), −1 none. */
   victim = -1;

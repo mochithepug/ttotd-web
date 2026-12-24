@@ -60,6 +60,8 @@ export interface WordOwner {
   wordValue?: number;
   /** FUN_004b1cd0: a word given by the owner (Tutorial mode's one-key zombies) instead of one from the deck. */
   fixedWord?: string;
+  /** Box +0x4c & 0x400: the box stays on its owner, not pushed off the others (separateBoxes). */
+  boxStays?: boolean;
 }
 
 /** Frame models @005ea738: corners / edges / centre, top to bottom. */
@@ -543,10 +545,15 @@ export function fitToScreen(p: { x: number; y: number; z: number; s: number }, w
   else if (p.y < r * 150) p.y = f32(r * 150);
 }
 
-/** FUN_004aec20's first pass: push overlapping boxes apart vertically (screen space, 96 px). */
+/**
+ * FUN_004aec20's first pass: push overlapping boxes apart vertically (screen space, 96 px). Not a box with +0x4c & 0x600:
+ * 0x400 set by its owner (Reflex 1's barrels, Reflex 2, the lessons' one-key zombies), 0x200 the staff roll's words —
+ * the others still move off it.
+ */
 export function separateBoxes(boxes: WordBox[], projScale: number, side = 0) {
   const s = projScale, wide = 270 + side;
   boxes.forEach((a, i) => {
+    if (a.owner.boxStays || a.owner.wordFlags & 0x2000000) return;
     boxes.forEach((b, j) => {
       if (i === j || a.pos[2] === 0 || b.pos[2] === 0) return;
       const ra = f32(a.pos[2] / s), rb = f32(b.pos[2] / s);

@@ -1300,6 +1300,7 @@ export class Lesson implements GameObject {
       if (z) {
         z.wordFlags = (z.wordFlags | pe.u32(0x0058d33c + row * 4) | 0x200) >>> 0;
         z.fixedWord = c;
+        z.boxStays = true;
         this.zombies.push({ z, c, t: 0, done: false });
       }
     }
