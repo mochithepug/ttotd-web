@@ -1273,7 +1273,7 @@ function playerTwoBot(w: World): boolean {
 export function startArcade(fs: GameFS, cleared: number[] = [], stage?: number, block?: number, mode = 0) {
   // FUN_00411690(FUN_00498500): the run's continues from the Options (Free Play: no limit)
   const c = assets ? gameSettings(assets.assets.pe).continues : 5;
-  arcade = { cleared: newChapters(mode, mode === 1 ? pieceStore().unlocks : 0).map((v, i) => cleared[i] ?? v), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c }, pieces: mode === 1 ? pieceStore() : undefined };
+  arcade = { cleared: newChapters().map((v, i) => cleared[i] ?? v), run: { ...newRun(), mode }, credits: { left: c === 0 ? Infinity : c }, pieces: mode === 1 ? pieceStore() : undefined };
   // dev: straight into a stage / block of the run (no select)
   if (stage !== undefined) return startGame(fs, stage, Number(new URLSearchParams(location.search).get('at') ?? 0) || 0, block ?? 0);
   arcadeSelect = true;
@@ -2319,7 +2319,7 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     if (p2) arcade.player2 = { lives: p2.lives, state: p2.state === 'continue' || p2.state === 'over' ? 'waiting' : p2.state };
     for (let k = 0; k < i; k++) if (arcade.cleared[k] === 0) arcade.cleared[k] = 2;
     arcade.cleared[i] = 1;
-    if (i === 4) arcade.cleared[5] = 0; // FUN_00451a30: Chapter 6 opens
+    if (i === 4) arcade.cleared[5] = 0; // FUN_00451a30: Chapter 6 opens (ours is open from the start)
     arcade.slots = g.world.items?.collected;
     if (g.stage >= 6) {
       // FUN_00451ac0 after chapter 6: the ending (mode 7) — Stage 6's points carry into it (FUN_00484ed0 there)

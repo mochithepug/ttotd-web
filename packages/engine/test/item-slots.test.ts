@@ -91,7 +91,7 @@ describe.skipIf(!dir)('items', () => {
     startItemSlots(w, 0x18, [0, 0, 0x15, 0]);
     s.step();
     expect(itemState(w).collected).toEqual([0x12, 0, 0x15, 0]);
-    expect([newChapters(), newChapters(1, 0x20), newChapters(0, 0x20)].map((c) => c[5])).toEqual([2, 0, 2]);
+    expect(newChapters()).toEqual([0, 0, 0, 0, 0, 0]); // (Chapter 6 is open from the start)
   });
 
   it('items 14 / 15 change the heroes of the cut scenes', () => {

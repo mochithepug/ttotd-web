@@ -290,11 +290,11 @@ export class ChapterSelect {
 }
 
 /**
- * FUN_004955b0: a new run's chapters (@005c8e0c) — the sixth counts as cleared (2) until the fifth is (FUN_00451a30),
- * except in Original mode with the coin's unlock 0x20.
+ * FUN_004955b0: a new run's chapters (@005c8e0c), all open. (Ours: in the exe the sixth counts as cleared (2) until the
+ * fifth is (FUN_00451a30), except in Original mode with the coin's unlock 0x20.)
  */
-export function newChapters(mode = 0, unlocks = 0): number[] {
-  return [0, 0, 0, 0, 0, mode === 1 && unlocks & 0x20 ? 0 : 2];
+export function newChapters(): number[] {
+  return [0, 0, 0, 0, 0, 0];
 }
 
 /** Arcade's chapter state, kept across stages (DAT_00a11a20) and the choice once made. */
