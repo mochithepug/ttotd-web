@@ -567,7 +567,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
       const v = [0, 4, 8, 12, 16, 20].map((k) => pe.f32(0x005b5d98 + i * 24 + k));
       pos = [v[0]!, v[1]!, v[2]!];
       an = v.slice(3).map((d) => Math.trunc(f32(d * DEG))) as Vec3;
-      model = flags[i] === 1 ? 0x187a : 0x187b;
+      model = flags[i] === 1 || w.drill ? 0x187a : 0x187b;
     } else {
       const t = pe.u32(0x005b634c + set * 4);
       pos = [pe.f32(t + i * 12), pe.f32(t + i * 12 + 4), pe.f32(t + i * 12 + 8)];
@@ -610,7 +610,7 @@ function glassPanes(rec: SpawnRecord, w: World, pe: PeImage): Scenery {
         if (set === 0) model = 0x1288;
         else {
           model++;
-          if (set === 1) flags[i] = 0;
+          if (set === 1 && !w2.drill) flags[i] = 0;
         }
       }
       c.parts = pane();

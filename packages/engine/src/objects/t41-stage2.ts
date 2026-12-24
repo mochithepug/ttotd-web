@@ -140,7 +140,8 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
       s.react = (w2) => {
         if (w2.flags[0x77] || (w2.block === 0x23 && w2.scene === 2)) s.dead = true;
         // FUN_00460950: the texture of its vertices drifts, but for a few moments
-        if ((model !== 0x13f6 || w2.flags[8]) && (model !== 0x13ef || w2.camPath === 0x7e) && !w2.flags[0x6a] && !(w2.camPath === 0x8e && w2.camTime === 0x163)) drift(flow, w2.frame);
+        // (in Drill mode only from GO to the end: flags 0xf1 / 0xf2)
+        if ((!w2.drill || (w2.flags[0xf1] && !w2.flags[0xf2])) && (model !== 0x13f6 || w2.flags[8]) && (model !== 0x13ef || w2.camPath === 0x7e) && !w2.flags[0x6a] && !(w2.camPath === 0x8e && w2.camTime === 0x163)) drift(flow, w2.frame);
         const out: Scenery['parts'] = [{ model, m: identity(), sheet: { drift: { ...flow } } }];
         if (model === 0x13f6) out.push({ model: 0x13f4, m: identity() });
         if (model === 0x13f8) out.push({ model: 0x13fb, m: identity() });
@@ -194,7 +195,7 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
     }
     case 12: {
       const s = new Scenery();
-      s.secondLight = true;
+      s.secondLight = !w.drill; // FUN_0045a800: never in Drill mode
       s.life = life(w, sk);
       s.removeAt.push([0x3f, 0x96]);
       s.parts.push({ model: rec.hp & 0xffff, m: place(pos, ang, 1) });

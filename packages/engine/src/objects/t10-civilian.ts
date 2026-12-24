@@ -782,7 +782,9 @@ export class Civilian implements GameObject {
     }
     // motion counter by the loop rules (FUN_0047ffc0)
     const r = this.rig, len = w.motions.frames(r.motion);
-    if (this.loops < 0) r.counter++;
+    if (w.drill && !w.flags[0xf1]) {
+      // a drill before its GO: the pose held
+    } else if (this.loops < 0) r.counter++;
     else if (this.loops > 0) {
       if (this.frameLimit === 0) {
         if (r.frame < len) r.counter++;

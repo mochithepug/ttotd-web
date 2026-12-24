@@ -62,6 +62,8 @@ import { NameEntry } from './name-entry.ts';
 import type { Sprite2D } from './training.ts';
 import { ThrownItem } from './thrown-item.ts';
 import { Zombie } from './t30-zombie.ts';
+import { AgileZombie } from './t31-agile.ts';
+import { Eel } from './t40-eels.ts';
 import { Frog } from './t11-frog.ts';
 import { ChestCreature } from './chest-creature.ts';
 
@@ -987,8 +989,8 @@ export class DrillTask implements GameObject {
   /**
    * FUN_004a83c0: "FINISH" 0xbd2; the enemies lose their words and no attack starts (the attack timer, 300 frames of
    * grace); after the script's flag 0xf5 and 180 frames on — a retry back to the select, else the results.
-   * From frame 30 the enemies go: zombies behaviour 10 (removed at once, +0x1370 | 0x80000000; skeleton 0x19 / 0x1d
-   * behaviour 6, the dying), the thrown axes their fly-off (state 3), chest creatures
+   * From frame 30 the enemies go: zombies behaviour 10 (removed at once, +0x1370 | 0x80000000), the agile
+   * skeleton 0x19 behaviour 6 (gone at once), the water creatures 0x1d state 6, the thrown axes their fly-off (state 3), chest creatures
    * fall (6), frogs are knocked away (8).
    */
   private finish(w: World) {
@@ -1029,15 +1031,19 @@ export class DrillTask implements GameObject {
           o.drop(); // model 0x207e: +0x1314 = 6
         } else if (o instanceof Zombie) {
           o.stopHum(w); // FUN_00445700
-          if (o.skeleton === 0x19 && o.behaviour !== 6) {
-            [o.behaviour, o.state] = [6, 0];
-            o.flags2 = (o.flags2 | 0x200000) >>> 0;
-          } else if (o.skeleton === 0x1d) {
-            if (o.behaviour !== 6) o.behaviour = 6;
-          } else if (o.skeleton !== 0x1b && o.behaviour !== 6) {
+          if (o.behaviour !== 6) {
             [o.behaviour, o.state] = [10, 0];
             o.flags2 = (o.flags2 | 0x80000000) >>> 0;
           }
+        } else if (o instanceof AgileZombie) {
+          // skeleton 0x19: 6, gone at once
+          if (o.behaviour !== 6) {
+            const lean = o.skeleton === 0x19;
+            [o.behaviour, o.state] = [lean ? 6 : 10, 0];
+            o.flags2 = (o.flags2 | (lean ? 0x200000 : 0x80000000)) >>> 0;
+          }
+        } else if (o instanceof Eel) {
+          o.state = 6; // skeleton 0x1d: no more attacks
         }
       });
     }

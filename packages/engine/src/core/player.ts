@@ -64,8 +64,8 @@ export function startLives(pe?: PeImage, setting = 2): number {
 export function restartAttackTimer(w: World) {
   const pe = w.pe;
   const rank = w.words?.effectiveRank ?? 0;
-  // @005ea674[the difficulty, DAT_00a3c1e0]; Boss mode (and Drill mode, 3) one table @005ea67c
-  const table = w.gameMode === 4 ? 0x005ea67c : 0x005ea674 + (w.settings?.difficulty ?? 2) * 4;
+  // @005ea674[the difficulty, DAT_00a3c1e0]; Boss mode (4) and Drill mode (3) one table @005ea67c
+  const table = w.gameMode === 4 || w.drill ? 0x005ea67c : 0x005ea674 + (w.settings?.difficulty ?? 2) * 4;
   w.attackTimer = pe ? pe.i32(pe.u32(table) + rank * 4) : 390;
 }
 

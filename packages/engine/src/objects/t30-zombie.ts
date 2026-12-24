@@ -97,8 +97,11 @@ const FOOTSTEPS: Record<number, [number, number[]]> = {
 };
 
 /** Drill mode's block (DAT_00a3e760 = 3 / DAT_00a10c08 = 7: DAT_00a11874), else 0. */
-/** DAT_00a397b1: a drill or a lesson before its GO — its zombies stand still. */
-const beforeGo = (w: World) => !!w.drill && w.flags[0xf1] !== 1;
+/**
+ * FUN_004438b0: a drill before its GO (flag 0xf1, DAT_00a397b1) and once its ending script runs (0xf3, DAT_00a397b3) —
+ * its zombies hold their pose.
+ */
+const poseHeld = (w: World) => !!w.drill && (w.flags[0xf1] !== 1 || !!w.flags[0xf3]);
 const drillBlock = (w: World) => (w.drill ? (w.block ?? 0) : 0);
 
 /** FUN_004ab7e0: Drill block 1's throw rhythm by player 1's hits landed (DAT_00a143e6). */
@@ -1254,13 +1257,13 @@ export class Zombie implements GameObject, WordOwner {
     const out: DrawItem[] = [];
     const joints = this.rig.joints;
     const phase = (w.animFrame ?? 0) + (this.boxSlot ?? 0) * 10;
-    const waiting = beforeGo(w);
+    const waiting = poseHeld(w);
     for (let j = 1; j < joints.length; j++) {
       const pj = joints[j];
       let base = this.rig.model(j);
       if (!pj || base <= 0) continue;
       if (base === 0x1fb9 && !waiting) this.showItself(w);
-      // Drill mode (DAT_00a3e760 = 3) before GO: the hook is FUN_00442ba0 — the joint's model only (FUN_00442b50): no
+      // Drill mode (DAT_00a3e760 = 3) before GO and in the ending: the hook is FUN_00442ba0 — the joint's model only (FUN_00442b50): no
       // head turn, no animated or added models
       if (waiting) {
         out.push({ model: base, world: pj.matrix });
@@ -2077,7 +2080,7 @@ export class Zombie implements GameObject, WordOwner {
       w.active++;
       w.aims?.push({ pos: [...this.place.pos], aim: [...(this.worldAnchor ?? this.place.pos)] as Vec3, slot: this.victim });
     }
-    if (!(this.flags & 0x4000) && !beforeGo(w)) {
+    if (!(this.flags & 0x4000) && !poseHeld(w)) {
       this.rig.counter++;
       this.rig.counter1++; // FUN_004438b0: both channels
     }

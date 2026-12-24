@@ -602,11 +602,11 @@ export class AgileZombie implements GameObject, WordOwner {
     this.pushing(w);
     this.pushOutOfWalls(w);
     this.rig.pose(this.place);
-    this.items = this.drawNodes(w, w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
+    this.items = this.drawNodes(w, !w.drill && w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
     this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
     // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface
     if (this.behaviour === 7 || this.behaviour === 8) this.followSurface(w);
-    if (!(this.flags & 0x4000) && !this.waiting(w)) {
+    if ((!(this.flags & 0x4000) && !this.waiting(w)) || (w.drill && w.block === 0xd)) {
       this.rig.counter++;
       this.rig.counter1++; // FUN_00438ca0: both channels
     }
@@ -758,7 +758,7 @@ export class AgileZombie implements GameObject, WordOwner {
     }
     if (this.state === 2) {
       if (!(this.flags2 & 0x800)) this.hitCheck(w);
-      this.place.pos = this.frontOfCamera(w);
+      if (!w.drill || !w.flags[0xf2]) this.place.pos = this.frontOfCamera(w); // a drill that is over: it stays where it is
       if (r.frame < this.frames(r.motion) - 2) return;
       this.state = 3;
     }

@@ -35,10 +35,10 @@ export class ShotMarks implements GameObject {
     this.next[player] = (this.next[player]! + 1) % 6;
   }
 
-  update(w: Pick<World, 'pe' | 'view'>) {
+  update(w: Pick<World, 'pe' | 'view'> & Partial<Pick<World, 'drill' | 'flags'>>) {
     this.items = [];
     const pe = w.pe;
-    if (!pe) return;
+    if (!pe || (w.drill && w.flags?.[0xf2])) return; // FUN_00483770: none once a drill is over
     const inv = invert(w.view);
     for (const [player, marks] of this.marks.entries()) for (const m of marks) {
       if (!m || m.frame > 8) continue;

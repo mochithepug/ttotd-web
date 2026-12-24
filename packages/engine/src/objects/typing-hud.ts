@@ -198,6 +198,8 @@ export class TypingHud {
     const popup = new RankPopup([x, pos[1], pos[2]], rank);
     // Drill mode's Typing Speed 1 (block 0x19): the popup starts at frame 0x46 — only its last 20 frames show
     if (w.drill && w.block === 0x19) popup.t = 0x46;
+    // … and Typing Speed 2 (block 9) and Reflex 2 (0x11) sound a word: 0x3616a9, below rank B in block 9 0x5417a9
+    if (w.drill && (w.block === 9 || w.block === 0x11)) w.sound?.(w.block === 9 && rank > 1 ? 0x5417a9 : 0x3616a9);
     this.popups.push(popup);
     return rank;
   }

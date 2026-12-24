@@ -162,6 +162,29 @@ Blocks start at their entry 0. All thirteen drills are ported.
 Nothing known is left. Checked 2026-12-24: all thirteen drills run in the browser with an automatic typist, no errors, every
 spawn record of the parts reached has its object.
 
+## The drill checks in the shared code (2026-12-24)
+
+Every branch of the exe on the mode (DAT_00a3e760 = 3), the stage index 7, flags 0xf1 … 0xf6, the drill's index / level
+and DAT_00a11130 was compared with the port, and each of the thirteen drills run three ways (typing well; wrong keys and
+enemies left alone; nobody typing). Found missing and added:
+
+- Zombies hold their pose from the ending script's flag 0xf3 on (`FUN_004438b0`), as before GO.
+- The end's clearing (`FUN_004a83c0`, blocks 1 / 3 / 7 / 0x15 / 0x17) also takes the agile zombies (skeleton 0x19: 6,
+  gone) and stops the water creatures (0x1d: state 6) — only the Final Exam has them.
+- An agile zombie's leap no longer follows the camera once the drill is over (`FUN_0043a4a0`); in block 0xd its motion
+  runs whatever its flag 0x4000 (`FUN_00438ca0`); no big heads.
+- The attack timer by the table @005ea67c whatever the difficulty (`FUN_004b1410`).
+- A finished word's sound in blocks 9 (0x3616a9 for A / B, else 0x5417a9) and 0x11 (0x3616a9) (`FUN_0040aa90`).
+- No shot marks once the drill is over (`FUN_00483770`).
+- Props of kind 12 never under the second light set (`FUN_0045a800`); the water's drift only from GO to the end
+  (`FUN_00460950`); window set 1 always whole at its start (`FUN_00456a70` / `FUN_0045f100`); a citizen still before GO
+  (`FUN_0047ffc0`).
+
+Read, but reached by no record or op of trnevtbl.bin (not ported): the level's own script lists (event ops 0x49–0x4b),
+type 0x0e (`FUN_004aaeb0` / `FUN_004ab070`), type 0x20 in block 0xd, the agile run motions of drill index 5 in behaviour
+18 (block 0xd's use 19), a civilian's attackers' hp by level, behaviour 37's held motion, the barrel stacks. Block 27
+(place 13) is the exit card: never started as a drill.
+
 ## Doubts (check in a playtest)
 
 
