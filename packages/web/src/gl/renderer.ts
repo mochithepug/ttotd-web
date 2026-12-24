@@ -654,6 +654,12 @@ export class Renderer {
     this.st = {}; // its program and state: draw() sets everything again
   }
 
+  /** What is drawn from here on lies in front of everything drawn before. */
+  clearDepth() {
+    this.depthMask(true);
+    this.gl.clear(this.gl.DEPTH_BUFFER_BIT);
+  }
+
   clear(r = 0.15, g = 0.15, b = 0.18) {
     const gl = this.gl;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);

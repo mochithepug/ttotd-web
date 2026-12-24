@@ -419,7 +419,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   gameSound?.stopAll(scene?.keepMusic);
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
   const sound = gameSound;
-  sound.arcadeMusic = !!scene && scene.screen !== 6; // FUN_00495660: the typing table only on screen 6
+  // FUN_00495660: the typing table only on screen 6 in Arcade (DAT_00a3e760 = 0); Original, the Tutorial, Drill and Boss
+  // mode take the "_AR" table (it alone has the select's, the Tutorial's and the rankings' tracks, 0x24 … 0x27)
+  sound.arcadeMusic = (!!scene && scene.screen !== 6) || !!bossRun || (arcade?.run?.mode ?? 0) !== 0 || stage === LESSON_STAGE || stage === DRILL_STAGE;
   sound.holdMusic = !!scene?.keepMusic;
   // the volume button: 100 → 66 → 33 → off → 100 % (kept in local storage)
   const vol = $<HTMLButtonElement>('game-volume');
@@ -2445,6 +2447,9 @@ function draw(g: Game) {
     // white light (FUN_004c2b30) along rotY(0x2000)·rotX(0x2000)·(0, 0, 1) in view space (FUN_0046d780 → FUN_004c2b70).
     const sel = g.world.arcade?.live;
     applyPreview(g);
+    // The exe draws them at a tenth of their distance; a big thing right at the eye (the Stage 5 boss's balls) would still
+    // cut into them: nothing of the scene does here. (Not over depth sprites or the cover, which may lie in front.)
+    if (g.world.hud?.mode !== 8 && !g.world.sprites2d?.some((o) => o.z !== undefined)) r.clearDepth();
     const { toWorld, boxLight } = drawTypingLayer(r, opts, g.view.game, (tw) => [...g.boxes.draw(g.world, tw), ...(sel?.digitItems(g.world.projScale, tw) ?? [])]);
     // FUN_0040af60: the item message — its window, then the item's model over it (objects/items.ts ItemMessages)
     const msg = g.world.itemMessage, pe = assets!.assets.pe;
