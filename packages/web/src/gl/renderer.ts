@@ -277,30 +277,43 @@ vec3 water(vec3 c, vec2 s) {
  * Glossy paint and chrome (PolModel.gloss: boats and cars) — not in the original either. The game's own colour stays, and
  * a clear coat over it mirrors the scenery (captureScenery, taken as endlessly far) and two lamps: a little seen straight
  * on, much at a slant, with the light's glint. Chrome mirrors more, tinted by its texture, and its dark parts (tyres) stay dull.
+ * Worn steel is dented (bumped), blurs what it mirrors, and its rust and dirt stay dull.
  */
 const GLOSS_FS = FS.replace('out vec4 outColor;\n', `out vec4 outColor;
+const float BUMP = 0.07;
 in vec3 vNormal, vPos;
 uniform vec3 uEye, uToLight, uLd, uAmbientRS;
 uniform samplerCube uCube;
 uniform bool uHasCube;
 uniform float uCubeLight;
-uniform int uGloss; // 1 paint, 2 chrome
-vec3 gloss(vec3 c, vec3 t) {
+uniform int uGloss; // 1 paint, 2 chrome, 3 worn steel
+${BUMPED}vec3 gloss(vec3 c, vec3 t) {
   vec3 n = normalize(vNormal), v = normalize(uEye - vPos);
   if (dot(n, v) < 0.0) n = -n;
+  float rough = 0.0;
+  if (uGloss == 3) {
+    n = bumped(n);
+    rough = max(smoothstep(0.04, 0.2, t.r - t.b), 0.5 * (1.0 - smoothstep(0.05, 0.3, dot(t, vec3(0.3, 0.59, 0.11)))));
+  }
   vec3 r = reflect(-v, n), light = clamp(uLd + uAmbientRS, 0.0, 1.0);
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0), lum = dot(t, vec3(0.3, 0.59, 0.11));
-  vec3 seen = uHasCube ? textureLod(uCube, r, 1.0).rgb * uCubeLight
+  vec3 seen = uHasCube ? textureLod(uCube, r, 1.0 + 3.0 * rough).rgb * uCubeLight
     : mix(vec3(0.05, 0.045, 0.04), vec3(0.3, 0.34, 0.42), smoothstep(-0.15, 0.25, r.y)) * light;
   seen *= 0.6 + 1.8 * dot(seen, vec3(0.3, 0.59, 0.11)); // (more contrast than the scenery has)
   // the armour's two lamps, and a soft band of sky along what faces up
-  seen += light * (vec3(1.0, 0.95, 0.85) * smoothstep(0.8, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
-    + vec3(0.6, 0.75, 1.0) * smoothstep(0.82, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)))
+  seen += light * (vec3(1.0, 0.95, 0.85) * smoothstep(0.8 - 0.5 * rough, 0.97, dot(r, vec3(0.64, 0.42, 0.64)))
+    + vec3(0.6, 0.75, 1.0) * smoothstep(0.82 - 0.5 * rough, 0.98, dot(r, vec3(-0.75, 0.3, -0.59)))
     + vec3(0.45, 0.5, 0.6) * smoothstep(0.1, 0.3, r.y) * smoothstep(0.75, 0.4, r.y));
   float glint = pow(max(dot(r, normalize(uToLight)), 0.0), 120.0);
+  if (uGloss == 3) {
+    float k = (0.25 + 0.75 * smoothstep(0.03, 0.35, lum)) * (0.5 + 0.4 * edge) * (1.0 - 0.55 * rough);
+    vec3 tint = mix(vec3(1.0), t / max(lum, 0.2), 0.6);
+    vec3 shine = min((seen * 1.3 * tint + pow(max(dot(r, normalize(uToLight)), 0.0), 40.0) * light) * k, 1.0);
+    return c * (1.0 - 0.3 * k) + shine * (1.0 - 0.85 * min(c, 1.0)); // (pale rust does not burn out)
+  }
   if (uGloss == 2) {
     float k = 0.7 * smoothstep(0.05, 0.4, lum);
-    return c * (1.0 - 0.6 * k) + (seen * 1.6 * mix(vec3(1.0), t, 0.4) + glint * light) * k;
+    return c * (1.0 - 0.3 * k) + (seen * 1.4 * mix(vec3(1.0), t, 0.4) + glint * light) * k;
   }
   float f = 0.2 + 0.6 * edge;
   // over dark paint in full, over white less: its lines stay readable
@@ -355,7 +368,7 @@ interface GpuMesh {
   center: [number, number, number];
   /** Drawn as the demon's flesh (FLESH_FS): its kind, else 0. */
   flesh: number;
-  /** Drawn as glossy paint or chrome (GLOSS_FS): which, else 0. */
+  /** Drawn as glossy paint, chrome or worn steel (GLOSS_FS): which, else 0. */
   gloss: number;
   /** Drawn with the metal program (METAL_FS). */
   metal: boolean;

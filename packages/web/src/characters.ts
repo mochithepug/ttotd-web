@@ -15,6 +15,7 @@ import {
   type PolModel,
 } from '@ttotd/formats';
 import { markFlesh } from './flesh.ts';
+import { markGloss } from './gloss.ts';
 import { markMetal, shadeMetal } from './metal.ts';
 import { roomModel } from './room.ts';
 import { skinItems } from '@ttotd/engine';
@@ -135,6 +136,7 @@ async function selectType(t: CharacterType, motionHint?: string) {
     const m = models[n.index];
     if (!m || token !== ctx.token) continue;
     markFlesh(m, n.model);
+    markGloss(m, n.model);
     markMetal(m, n.model);
     await shadeMetal(ctx.assets, n.model);
     if (token !== ctx.token) return;
