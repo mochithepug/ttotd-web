@@ -6,6 +6,7 @@
 import { CULL_TABLE, Cull, d3dLighting, DEFAULT_SCENE_LIGHT, meshState, type D3DLighting, type MeshState, type PolModel } from '@ttotd/formats';
 import type { Mat4 } from '@ttotd/formats';
 import { GlLayer2D } from './layer2d';
+import { SCALE_COLUMNS, scales } from '../scales.ts';
 import { CRACK_RANGE, damage, DAMAGE_PERIOD } from '../damage.ts';
 import { ripples } from '../water.ts';
 
@@ -387,8 +388,67 @@ ${BUMPED}vec3 gloss(vec3 c, vec3 t) {
 }
 `).replace('t.rgb * d.rgb + sp;', 'gloss(t.rgb * d.rgb + sp, t.rgb);');
 
+/**
+ * The Stage 3 boss's scales (PolModel.scales, web scales.ts) — not in the original either. The game's own colours and
+ * stripes stay; over them lie rows of overlapping scales, wound around a neck and laid on a head from its three sides
+ * (by the place on the piece: they do not slide). Each takes the light by its own slope, is dark under its neighbour's end
+ * and wet; so are the gums and the tongue (the purple parts of the heads' pictures), and the teeth are glossy.
+ */
+const SCALES_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
+in vec3 vNormal, vPos, vAt;
+uniform mat4 uWorld;
+uniform vec3 uEye, uToLight, uLd, uAmbientRS;
+uniform int uScales; // 1 blue neck, 2 blue head, 3 red neck, 4 red head, 5 teeth
+uniform sampler2D uScaleMap;
+vec3 scaly(vec3 c, vec3 t) {
+  vec3 n = normalize(vNormal), v = normalize(uEye - vPos), l = normalize(uToLight), b = n;
+  vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
+  float lum = dot(t, vec3(0.3, 0.59, 0.11)), wet = 0.0, gum = 0.0, open = 1.0;
+  if (uScales == 5) wet = 0.5 + 0.5 * smoothstep(0.2, 0.7, lum);
+  else {
+    bool blue = uScales < 3;
+    vec3 o = normalize(n * mat3(uWorld)), slope; // (the piece's own directions; x runs along the neck, to the head)
+    float wide = uScales == 1 ? 1.57 : uScales == 2 ? 1.3 : uScales == 3 ? 0.98 : 0.8; // a scale's width, in the game's units
+    vec4 s;
+    if (uScales == 1 || uScales == 3) {
+      float r = max(length(vAt.yz), 0.05), turns = (blue ? 12.0 : 16.0) / ${SCALE_COLUMNS.toFixed(1)}, k = 1.0 / (wide * ${SCALE_COLUMNS.toFixed(1)});
+      vec3 round = vec3(0.0, -vAt.z, vAt.y) / r, dx = dFdx(vAt), dy = dFdy(vAt);
+      float a = turns / (6.2831853 * r);
+      s = textureGrad(uScaleMap, vec2(atan(vAt.z, vAt.y) / 6.2831853 * turns, vAt.x * k), vec2(dot(dx, round) * a, dx.x * k), vec2(dot(dy, round) * a, dy.x * k));
+      slope = (s.r * 2.0 - 1.0039) * round + vec3(s.g * 2.0 - 1.0039, 0.0, 0.0);
+    } else {
+      vec3 w = o * o, at = vAt / (wide * ${SCALE_COLUMNS.toFixed(1)});
+      w *= w * w;
+      w *= w;
+      w /= w.x + w.y + w.z;
+      vec4 X = texture(uScaleMap, at.zy), Y = texture(uScaleMap, at.zx), Z = texture(uScaleMap, at.yx);
+      s = X * w.x + Y * w.y + Z * w.z;
+      X = X * 2.0 - 1.0039, Y = Y * 2.0 - 1.0039, Z = Z * 2.0 - 1.0039;
+      slope = vec3(0.0, X.g, X.r) * w.x + vec3(Y.g, 0.0, Y.r) * w.y + vec3(Z.g, Z.r, 0.0) * w.z;
+      gum = smoothstep(0.12, 0.3, (min(t.r, t.b) - t.g) / (max(t.r, t.b) + 0.03));
+    }
+    slope *= 1.0 - gum;
+    b = normalize(mat3(uWorld) * normalize(o - 1.2 * (slope - o * dot(slope, o))));
+    // the blue one's painted pattern is as strong as the scales: half of it
+    if (blue) c *= mix(1.0, clamp(0.27 / (lum + 0.02), 0.5, 2.5), 0.5 * (1.0 - gum));
+    // the light on the corners, moved to the scale's own slope; and from above and the front, where the lamp does not reach
+    float was = 0.35 + max(dot(n, l), 0.0), now = 0.35 + max(dot(b, l), 0.0);
+    c *= clamp(now / was, 0.4, 1.6) * clamp(1.0 + 0.9 * (b.y - n.y) + 0.9 * (dot(b, v) - dot(n, v)), 0.35, 1.6);
+    open = mix(s.b, 1.0, 0.8 * gum);
+    c *= mix(0.1, 1.0, open) * mix((blue ? 0.95 : 0.85) + 0.4 * s.a, 1.0, gum);
+    wet = mix(0.3 + 0.25 * smoothstep(0.05, 0.4, lum), 0.4 + 1.2 * smoothstep(0.03, 0.3, lum), gum);
+  }
+  // wet: the lamp's glint, and a cold light from above behind the player on every slope that faces it
+  float shine = pow(max(dot(b, normalize(l + v)), 0.0), 60.0) * step(0.0, dot(n, l));
+  float sky = pow(max(dot(b, normalize(v + vec3(0.0, 0.9, 0.0))), 0.0), 22.0);
+  float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+  c += light * open * (wet * (0.8 * shine * vec3(1.0, 0.97, 0.9) + 0.35 * sky * vec3(0.75, 0.88, 1.0)) + edge * (0.1 + 0.2 * (0.5 + 0.5 * b.y)) * vec3(0.55, 0.75, 1.0));
+  return c;
+}
+`).replace('t.rgb * d.rgb + sp;', 'scaly(t.rgb * (d.rgb + sp * 0.2), t.rgb);');
+
 /** Which of Renderer.progs draws a mesh; `solid`: in the opaque pass. */
-const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : solid ? 1 : 0);
+const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : o.lit && m.scales && solid ? 6 : solid ? 1 : 0);
 
 /** How bright a lighting is, for the water's mirrored scenery. */
 const brightness = (l: D3DLighting = DEFAULT_LIGHTING) => Math.max(0.05, l.ambient[1]! + l.lightDiffuse[1]!);
@@ -435,6 +495,8 @@ interface GpuMesh {
   flesh: number;
   /** Drawn as glossy paint, chrome, worn steel or silver (GLOSS_FS): which, else 0. */
   gloss: number;
+  /** Drawn as the Stage 3 boss's scales or teeth (SCALES_FS): which, else 0. */
+  scales: number;
   /** Drawn with the metal program (METAL_FS). */
   metal: boolean;
   /** Drawn with the water program (WATER_FS), given a waterTime. */
@@ -495,7 +557,7 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), [5] glossy paint's (GLOSS_FS), each with its uniforms. */
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), [5] glossy paint's (GLOSS_FS), [6] the Stage 3 boss's scales' (SCALES_FS), each with its uniforms. */
   private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
   /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -532,10 +594,10 @@ export class Renderer {
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
     gl.vertexAttrib1f(3, 1); // aOpen where a mesh has none
-    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS]].map(([vs, fs]) => {
+    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS], [METAL_VS, SCALES_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks', 'uScales', 'uScaleMap']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
@@ -544,6 +606,7 @@ export class Renderer {
       if (u.uRipples) gl.uniform1i(u.uRipples, 2);
       if (u.uShape) gl.uniform1i(u.uShape, 3);
       if (u.uMarks) gl.uniform1i(u.uMarks, 4);
+      if (u.uScaleMap) gl.useProgram(prog), gl.uniform1i(u.uScaleMap, 5);
       return { prog, u };
     });
   }
@@ -635,6 +698,7 @@ export class Renderer {
           water: !!m.water?.includes(mesh.texture),
           flesh: m.flesh?.[mesh.texture] ?? 0,
           gloss: m.gloss?.[mesh.texture] ?? 0,
+          scales: m.scales?.[mesh.texture] ?? 0,
           prims,
         });
       }
@@ -642,6 +706,7 @@ export class Renderer {
     gl.bindVertexArray(null);
     this.st.vao = null;
     if (!this.damaged && meshes.some((m) => m.metal)) this.loadDamage();
+    if (!this.scaled && meshes.some((m) => m.scales)) this.loadScales();
     return {
       meshes,
       dispose: () => {
@@ -810,6 +875,20 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
   }
 
+  private scaled = false;
+  /** The picture of scales on texture unit 5. */
+  private loadScales() {
+    const gl = this.gl, S = 256;
+    this.scaled = true;
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, scales(S));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   /** No scenery any more: the metal mirrors its made-up scene again. */
   dropScenery() {
     if (!this.cube) return;
@@ -972,6 +1051,7 @@ export class Renderer {
       this.setF('uPower', m.power);
       if (i === 3) this.setI('uFlesh', m.flesh);
       if (i === 5) this.setI('uGloss', m.gloss);
+      if (i === 6) this.setI('uScales', m.scales);
       this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
       for (const p of m.prims) {
         this.cullState(p, o.culling, o.mirrored);

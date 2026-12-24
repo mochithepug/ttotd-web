@@ -9,6 +9,7 @@ import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
 import { markFlesh } from './flesh.ts';
 import { markGloss } from './gloss.ts';
+import { markScales } from './scales.ts';
 import { markMetal, shadeMetal } from './metal.ts';
 import { markWater } from './water.ts';
 import { boxAround, trianglesOf } from './rays.ts';
@@ -246,6 +247,7 @@ async function loadModel(a: Assets, id: number) {
   if (m) markFlesh(m, id);
   if (m) markMetal(m, id);
   if (m) markGloss(m, id);
+  if (m) markScales(m, id);
   if (m) markWater(m, id);
   if (!m || !renderer) return;
   const loaded = { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m };

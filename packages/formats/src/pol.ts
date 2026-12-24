@@ -63,6 +63,8 @@ export interface PolModel {
   flesh?: Readonly<Record<number, number>>;
   /** The port's own: textures drawn as glossy paint, chrome or worn steel, and which (web gloss.ts). */
   gloss?: Readonly<Record<number, number>>;
+  /** The port's own: textures drawn as the Stage 3 boss's scales or teeth, and which (web scales.ts). */
+  scales?: Readonly<Record<number, number>>;
   /** The port's own: textures drawn as moving water (web water.ts). */
   water?: readonly number[];
   /** The port's own: drawn in its colour as it is, no light or shade on it. */
