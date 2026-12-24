@@ -1193,6 +1193,7 @@ function drillState(): DrillState {
       if (Array.isArray(v?.records)) records = v.records;
     } catch { /* none */ }
     drills = newDrillState(grades, place, records);
+    drills.allOpen = true; // (the original opens them by grades)
     drills.save = () => localStorage.setItem('ttotd.drill', JSON.stringify({ grades: drills!.grades, place: drills!.place, records: drills!.records }));
   }
   return drills;

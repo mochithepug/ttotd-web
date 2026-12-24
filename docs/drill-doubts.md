@@ -7,7 +7,7 @@ Blocks start at their entry 0. All thirteen drills are ported.
 
 ## Ported
 
-- The select (`FUN_004a64c0` hp 0 → `FUN_004a6830`): the open drills (`FUN_004a67d0`) on the film strip, Left / Right
+- The select (`FUN_004a64c0` hp 0 → `FUN_004a6830`): the open drills (`FUN_004a67d0`; the web game opens them all, `DrillState.allOpen`) on the film strip, Left / Right
   sliding it (`FUN_004a8fb0`), the lights, "DRILL MODE", the drill's name, the pulse, the arrows, the text box
   (`FUN_004a9430`), the instructor (motion 0x343 → 0x345, 0x343 again on a move); Enter chooses, Esc → the mode select;
   the exit card (index 13) → the mode select. The stored grades and the place (local storage `ttotd.drill`).

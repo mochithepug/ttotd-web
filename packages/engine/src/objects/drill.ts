@@ -87,6 +87,8 @@ export interface DrillState {
   grades: number[];
   /** The drills' records; saved. */
   records: DrillRecord[];
+  /** The port's own: every drill is on the select, whatever the grades. */
+  allOpen?: boolean;
   /** DAT_00839544: the worst keys a practice run's words are picked for (FUN_004a8d90). */
   keys: string;
   /** DAT_00a3b99d: the place on the select's strip. */
@@ -111,9 +113,10 @@ export function newDrillState(grades?: number[], place = 0, records?: DrillRecor
   };
 }
 
-/** FUN_004a67d0. */
+/** FUN_004a67d0 (allOpen: not the original's). */
 export function drillOpen(st: DrillState, i: number): boolean {
   const g = (k: number) => st.grades[k] ?? 0;
+  if (st.allOpen) return true;
   if (i < 12) return i % 3 === 0 || g(i - 1) > 1;
   if (i !== 12) return true;
   return g(2) > 1 && g(5) > 1 && g(8) > 1 && g(11) > 1;

@@ -25,6 +25,9 @@ describe('Drill mode (objects/drill.ts)', () => {
     expect(drillOpen(st, 12)).toBe(false);
     st.grades[11] = 2;
     expect(drillOpen(st, 12)).toBe(true);
+    // the port's own: all of them
+    const all = { ...newDrillState(), allOpen: true };
+    expect(Array.from({ length: 14 }, (_, i) => drillOpen(all, i))).toEqual(Array(14).fill(true));
   });
 
   it('FUN_004a7090 case 1: the rank by the hits landed', () => {
