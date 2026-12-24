@@ -11,7 +11,7 @@ describe.skipIf(!dir)('Stage 5 boss: lights', () => {
     sc.world.stage = 5;
     const seen = { red: 0, black: 0, warm: 0, aura: 0, sparks: 0, trails: 0, dimMinion: 0 };
     const pitches = new Set<number>();
-    let most = 0;
+    let most = 0, words = 0, balls = 0;
     for (let f = 0; f < 14000 && !sc.player.done; f++) {
       for (const p of sc.world.players!) p.lives = 5;
       if (f % 60 === 0 && !sc.stepper.keys.length) {
@@ -33,6 +33,11 @@ describe.skipIf(!dir)('Stage 5 boss: lights', () => {
         for (const d of obj.draw?.(sc.world) ?? []) for (const v of d.world) if (!Number.isFinite(v)) throw new Error(`${n}: not a number`);
       }
       most = Math.max(most, live);
+      const thrown = sc.objects.filter(({ obj }) => obj.constructor.name === 'Boss5Minion').length;
+      if (boss && thrown > 1) {
+        balls = Math.max(balls, thrown);
+        words = Math.max(words, sc.boxes.boxes.filter((q) => q.shown && q.word).length);
+      }
     }
     expect(sc.player.done).toBe(true);
     expect(seen.red).toBeGreaterThan(20);
@@ -43,6 +48,8 @@ describe.skipIf(!dir)('Stage 5 boss: lights', () => {
     expect(seen.sparks).toBeGreaterThan(500);
     expect(seen.trails).toBeGreaterThan(200);
     expect(most).toBeLessThan(400);
+    expect(balls).toBeGreaterThan(8); // a throw: ten balls, only the first three with a word
+    expect(words).toBe(3);
     expect(sc.objects.some(({ obj }) => /^(Boss5(Aura|Spark|Minion)|MinionTrail)$/.test(obj.constructor.name))).toBe(false);
   }, 60000);
 });

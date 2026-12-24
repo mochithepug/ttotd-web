@@ -11,7 +11,7 @@
  *   5  the flinch (0x8a / 0x8b, then 0x8f); below the phase's threshold (max / 10 · @005b875c: 8.5, 7.5, 6, 4.5, 0) the
  *      next phase — phase 4 is 10
  *   10 the last phase: the card 0xdb1, to (580, −3, −8677), then it rises (vy 0.2, motion 0x96) and from frame 0xa5
- *      throws minions (kind 4 with a word each, every third kind 5 without; at most @005b8990[rank]); three
+ *      throws minions (kind 4 with a word each, the first three; then kind 5 without; at most @005b8990[rank] = 10); three
  *      minions typed → words (0, 700), it rises again and at 0xa5 is hit (−20 hp); back in 40 frames, rank + 1, again
  *   2 / 3 / 4  the death: bursts, then away along object path 0x1a3, flag 0x1e, gone (+1300 points)
  * Minions (FUN_004701b0 → FUN_00470390): model 0xb39 → 0xb6a, growing to 1.6; kind 4 / 5 appear between its hands
@@ -64,7 +64,7 @@ export class Stage5Boss implements GameObject, WordOwner {
   private legs = 0;
   private dir = 1;
   private firstCircle = true;
-  /** +0x1354 minions alive, DAT_0081827c minions typed, +0x132c thrown since the last kind 5. */
+  /** +0x1354 minions alive, DAT_0081827c minions typed, +0x132c thrown in this throw. */
   minions = 0;
   typed = 0;
   private thrown = 0;
@@ -581,14 +581,11 @@ export class Stage5Boss implements GameObject, WordOwner {
     return this.mode;
   }
 
-  /** Every 15 frames below the cap (@005b8990[rank]): kind 4, every third (past [1]) a kind 5. */
+  /** Every 15 frames below the cap (@005b8990[rank]): the first [1] of a throw kind 4, all the others kind 5 (+0x132c starts again only with the next throw). */
   private throwMinions(w: World) {
     if (w.frame % 0xf !== 1) return;
     if (this.minions >= this.tab(0x005b8990, 0)) return;
-    if (++this.thrown > this.tab(0x005b8990, 1)) {
-      this.thrown = 0;
-      w.addObject?.(new Boss5Minion(this, 5, w));
-    } else w.addObject?.(new Boss5Minion(this, 4, w));
+    w.addObject?.(new Boss5Minion(this, ++this.thrown > this.tab(0x005b8990, 1) ? 5 : 4, w));
   }
 
   /** State 2 (FUN_00471570): the death bursts. */
@@ -857,7 +854,10 @@ export class Boss5Minion implements GameObject, WordOwner {
       const tw = transformPoint(invert(w.view), v);
       this.target = [tw[0]!, tw[1]!, tw[2]!];
       let n = this.boss.pe.i32(0x005b8940 + boss.rank * 4);
-      if (!this.bright) n = (n >> 2) + n;
+      if (!this.bright) {
+        n = (n >> 2) + n;
+        this.fade = this.fade >> 1; // half bright
+      }
       this.t = n;
       this.quiet = Math.trunc(n / 6);
       this.vel = [f32((this.target[0] - this.pos[0]) / n), f32((this.target[1] - this.pos[1]) / n), f32((this.target[2] - this.pos[2]) / n)];

@@ -48,7 +48,7 @@ States:
 - 10 / 11 `FUN_0046ee90` (the last phase, mode 3): hidden word (0x400), the card 0xdb1 (FUN_00425150 /
   FUN_00425330), to (580, −3, −8677) in 30 frames, the trail; 150 frames; then rising (vy 0.2, motion 0x96, sound
   0xb23a9) and at frame 0xa5 words (0, 200 / 300); throws kind-4 / 5 minions every 15 frames (@005b8990[rank]:
-  max alive 10, every 3rd a kind 5); three typed (DAT_0081827c == 3) → sub 8: words (0, 700), rising again; sub 10:
+  max alive 10; the first 3 of a throw kind 4, all the others kind 5: +0x132c is reset only at the start of a throw); three typed (DAT_0081827c == 3) → sub 8: words (0, 700), rising again; sub 10:
   the boss open to hits (+0x34 & ~0x100 | 0xe once DAT_0081827c), back in 40 frames, rank + 1, again.
 
 Minions (FUN_004701b0(boss, kind) → task FUN_00470390, states @005b8a98: 0 FUN_0046f7d0 appear at a joint (5 / 8)
