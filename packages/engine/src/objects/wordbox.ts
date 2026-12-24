@@ -107,6 +107,11 @@ export class WordBox {
   targeted = false;
   /** Player 2 targets this box (+0x4c & 0x40). */
   targeted2 = false;
+  /**
+   * FUN_0040a760 (FUN_0040aef0(box, 0)): its frame since a player took the box as the target — for 15 frames the
+   * brackets close in on the corners (zoomBrackets) instead of standing there (+0x4c & 0x80); 15: over.
+   */
+  zoom = 15;
   /** Wrong keys while targeted. */
   misses = 0;
   /** +0x4c & 2 / 4: a wrong key since player 1 / 2 took it as the target (FUN_004b32f0; cleared by FUN_004b3080). */
@@ -184,6 +189,7 @@ export class WordBox {
       this.dead = true;
       return;
     }
+    if (this.zoom < 15) this.zoom++;
     if (this.finish > 0) {
       // FUN_0040aa90: 0x5a frames, then +0x4c & ~0x10 and the word cleared (FUN_00401260) — an owner that lives on
       // (word flag 4: the agile zombie) gets a new word
@@ -305,6 +311,7 @@ export class WordBox {
       if (w.targets[p] === -1 && f & 4 && free) {
         w.targets[p] = this.slot;
         this.typedBy[p] = 0;
+        this.zoom = 0; // FUN_0040aef0(box, 0)
         setTypingFlags(w, p, (f & ~4) | 8);
       }
       if (w.targets[p] === this.slot && this.timers[p] < 0x708) this.timers[p]++;
@@ -329,6 +336,7 @@ export class WordBox {
         // start again
         w.targets[p] = this.slot;
         this.typedBy[p] = 0;
+        this.zoom = 0; // FUN_0040aef0(box, 0)
         this.timers[p] = 0;
         this.missedBy[p] = false;
         // FUN_00484fe0: the frames from the word's appearance to this first key
@@ -432,10 +440,11 @@ export class WordBox {
     if (!this.shown || this.word === undefined) return [];
     const items: DrawItem[] = [];
     const p = { x: this.pos[0], y: this.pos[1], z: this.pos[2], s: this.size };
+    const at = { ...p };
     const bare = (this.owner.wordFlags & 0x2000000) !== 0; // FUN_004b1100: no frame, no brackets
     if (!bare) this.frame(p, items, toWorld);
     p.z = f32(p.z + 0.01);
-    if (!bare && (this.shownTarget(0) || this.shownTarget(1))) this.brackets(p, items, toWorld);
+    if (!bare && (this.shownTarget(0) || this.shownTarget(1))) this.zoom < 15 ? this.zoomBrackets(at, items, toWorld) : this.brackets(p, items, toWorld);
     const { centre } = lineMetrics(this.pe, this.word);
     const n = [...this.word].length;
     const x0 = p.x, y0 = p.y, s = p.s;
@@ -491,6 +500,15 @@ export class WordBox {
     piece(FRAME.bl, left, y, 0.25, 0.25);
     piece(FRAME.b, mid, y, f32((w - 1) * 0.5 - 0.03), 0.25);
     piece(FRAME.br, right, y, 0.25, 0.25);
+  }
+
+  /** FUN_0040a760 → FUN_004b0830: up to five sets of brackets, 3 frames apart, shrinking from twice the size onto the box. */
+  private zoomBrackets(at: { x: number; y: number; z: number }, items: DrawItem[], toWorld: (m: Mat4) => Mat4) {
+    for (let i = this.zoom; i < 15; i += 3) {
+      const p = { x: at.x, y: at.y, z: f32(at.z - f32(0.01)), s: f32(2 - i * f32(1 / 15)) };
+      fitToScreen(p, this.width, this.projScale, this.sideRoom);
+      this.brackets(p, items, toWorld);
+    }
   }
 
   /** FUN_004b07f0 → FUN_004b0530: four bracket models 0x1ccb at the corners, spinning (frame × 1092), red. */
