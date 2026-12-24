@@ -5,6 +5,7 @@
  */
 import { CULL_TABLE, Cull, d3dLighting, DEFAULT_SCENE_LIGHT, meshState, type D3DLighting, type MeshState, type PolModel } from '@ttotd/formats';
 import type { Mat4 } from '@ttotd/formats';
+import { GlLayer2D } from './layer2d';
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
@@ -415,6 +416,16 @@ export class Renderer {
   }
   private depthMask(on: boolean) {
     if (this.st.depthMask !== on) this.gl.depthMask((this.st.depthMask = on));
+  }
+
+  private layer?: GlLayer2D;
+  /** Flat pictures over what has been drawn (layer2d.ts); `draw` is to use it at once. */
+  layer2D(draw: (layer: GlLayer2D) => void) {
+    this.layer ??= new GlLayer2D(this.gl, (vs, fs) => this.link(vs, fs));
+    this.layer.begin();
+    draw(this.layer);
+    this.gl.bindVertexArray(null);
+    this.st = {}; // its program and state: draw() sets everything again
   }
 
   clear(r = 0.15, g = 0.15, b = 0.18) {

@@ -68,6 +68,7 @@ import { CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, q
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { morphedModel, patchedModel, rippledModel } from './gl/patch';
+import type { Layer2D } from './gl/layer2d';
 import { Renderer, hasTranslucent, type DrawOptions, type GpuModel, type TextureSource } from './gl/renderer';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -743,7 +744,7 @@ function bootFrame(now: number) {
   const rect = canvas.getBoundingClientRect();
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
   const dpr = renderDpr(rect.height);
-  const cv = $<HTMLCanvasElement>('game-title');
+  const cv = titleCanvas();
   const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d')!;
@@ -821,7 +822,7 @@ export function quitBoot() {
   if (!boot) return;
   boot = undefined;
   cancelAnimationFrame(raf);
-  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+  titleCanvas().getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
 // --- the title screen (engine objects/title.ts) -------------------------------------------------------------------
@@ -939,7 +940,7 @@ function drawTitleScreen(t: TitleRun) {
   const ov = $('game-overlay');
   const rect = canvas.getBoundingClientRect();
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-  const cv = $<HTMLCanvasElement>('game-title');
+  const cv = titleCanvas();
   const cw2 = Math.round(rect.width * dpr), ch2 = Math.round(rect.height * dpr);
   if (cv.width !== cw2 || cv.height !== ch2) { cv.width = cw2; cv.height = ch2; }
   const ctx = cv.getContext('2d')!;
@@ -1079,7 +1080,7 @@ function tutorialFrame(now: number) {
   const ov = $('game-overlay');
   const rect = canvas.getBoundingClientRect();
   Object.assign(ov.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-  const cv = $<HTMLCanvasElement>('game-title');
+  const cv = titleCanvas();
   const cw2 = Math.round(rect.width * dpr), ch2 = Math.round(rect.height * dpr);
   if (cv.width !== cw2 || cv.height !== ch2) { cv.width = cw2; cv.height = ch2; }
   const ctx = cv.getContext('2d')!;
@@ -1128,7 +1129,7 @@ export function quitTutorial() {
   if (!tutorial) return;
   tutorial = undefined;
   cancelAnimationFrame(raf);
-  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+  titleCanvas().getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
 /** Arcade's Training mode: stage index 6 (DAT_00a10c08 = 6). */
@@ -1959,8 +1960,8 @@ function startGameOver(next: () => void) {
   quitGame();
   $('game').hidden = false;
   // the game's layers off: the letterbox bars, the skip sign, its 2D layer
-  for (const id of ['game-bar-top', 'game-bar-bottom', 'game-skip']) $(id).style.visibility = 'hidden';
-  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+  $('game-skip').style.visibility = 'hidden';
+  titleCanvas().getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
   gameSound = new GameSound(a.pe, async (path) => (fs.has(path) ? new Uint8Array(await fs.read(path)) : undefined));
   gameSound.arcadeMusic = true; // FUN_00495660 off screen 6: the "_AR" music table
   const world = { frame: 0, sound: (id: number) => gameSound?.play(id) } as unknown as World;
@@ -2013,7 +2014,7 @@ export function quitTitle() {
   if (!title) return;
   title = undefined;
   cancelAnimationFrame(raf);
-  $<HTMLCanvasElement>('game-title').getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
+  titleCanvas().getContext('2d')?.clearRect(0, 0, 1e5, 1e5);
 }
 
 /** `keepMusic`: the track plays on into the next screen (the opening → the title → the menu). */
@@ -2774,9 +2775,8 @@ function placeOverlay(g: Game, canvas: HTMLCanvasElement) {
   // centre (48 of 480 rows); sliding 0.0025 a frame over 0x28 frames (0.1·P in all)
   const P = g.world.projScale; // 240 · cot(fov / 2): view units at depth 1 → 640×480 rows
   const barH = 240 - 0.3 * P, off = (1 - g.bars) * 0.1 * P * sy;
-  for (const [id, dir] of [['game-bar-top', -1], ['game-bar-bottom', 1]] as const)
-    Object.assign($(id).style, { height: `${barH * sy}px`, transform: `translateY(${dir * off}px)`, visibility: g.bars > 0 && g.world.hud?.mode !== 8 ? 'visible' : 'hidden' }); // (mode 8: the cover, drawCover)
-  drawTitle(g, rect);
+  const barsOn = g.bars > 0 && g.world.hud?.mode !== 8;
+  drawTitle(g, rect, barsOn ? { height: barH * sy, out: off } : undefined);
   $('game-subtitle').textContent = ''; // the subtitle is drawn with the game's font (drawTitle)
   // debug line until the real HUD (lives display, score) is ported
   const me = g.world.players?.[0], deck = g.world.words;
@@ -2847,12 +2847,12 @@ function quitKey(g: Game) {
  * side by side (the boss card's scroll, four 128-wide sprites) would each half-cover their shared pixel and leave a
  * see-through seam.
  */
-function blit(ctx: CanvasRenderingContext2D, img: CanvasImageSource, x: number, y: number, w: number, h: number) {
+function blit(ctx: Layer2D, img: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
   const x0 = Math.round(x), y0 = Math.round(y), x1 = Math.round(x + w), y1 = Math.round(y + h);
   if (x1 > x0 && y1 > y0) ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
 }
 
-function drawResults(ctx: CanvasRenderingContext2D, r: ResultsView, s: number) {
+function drawResults(ctx: Layer2D, r: ResultsView, s: number) {
   const atlas = spriteImages.get(0x240);
   if (atlas) {
     const W = atlas.width, H = atlas.height;
@@ -2934,7 +2934,7 @@ function glyphCanvas(sjis: number, rgb: readonly [number, number, number]): HTML
  * in (0.392, 0.471, 0.627) at alpha 0.99; the cursor "＿" (0x8151) at its column below 5, in (0.204, 0.196, 0.353),
  * blinking.
  */
-function drawNameEntry(ctx: CanvasRenderingContext2D, e: NameEntryView, s: number) {
+function drawNameEntry(ctx: Layer2D, e: NameEntryView, s: number) {
   const at = (id: number, x: number, y: number, centred = false, alpha = 1, sx = 1, sy = 1) => {
     const img = spriteImages.get(id);
     if (!img) return;
@@ -2971,20 +2971,30 @@ function drawNameEntry(ctx: CanvasRenderingContext2D, e: NameEntryView, s: numbe
   if (e.mode === 0 && e.cursor < 5) cell(e.cursor, glyphCanvas(0x8151, [0.204, 0.196, 0.353]), e.cursorAlpha); // "＿" (@005b9de8)
 }
 
-/** The chapter title card's sprites, centred on their 640×480 points (FUN_004ac0e0 with anchor flags 10). */
-function drawTitle(g: Game, rect: DOMRect) {
-  const ctx = $<HTMLCanvasElement>('game-title').getContext('2d')!;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawTitleLayer(g, rect);
-  ctx.setTransform(1, 0, 0, 1, 0, 0); // (the other screens draw on it too)
-}
-function drawTitleLayer(g: Game, rect: DOMRect) {
+/** The 2D canvas over the 3D one, shown: the other screens (title, menus' start, how to play) draw their pictures on it. */
+function titleCanvas(): HTMLCanvasElement {
   const cv = $<HTMLCanvasElement>('game-title');
-  const dpr = renderDpr(rect.height);
-  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const ctx = cv.getContext('2d')!;
-  ctx.clearRect(0, 0, w, h);
+  if (cv.style.display) cv.style.display = '';
+  return cv;
+}
+/**
+ * The game's 2D layer, on 640×480 points: the letterbox bars (`bars`: their height, and how far they are out), then the
+ * pictures — into the WebGL canvas (gl/layer2d.ts), with the 2D canvas hidden: nothing for the browser to blend.
+ */
+function drawTitle(g: Game, rect: DOMRect, bars: { height: number; out: number } | undefined) {
+  const cv = $('game-title');
+  if (!cv.style.display) cv.style.display = 'none';
+  const { width: w, height: h } = renderer!.canvas;
+  renderer!.layer2D((layer) => {
+    if (bars) {
+      const bh = Math.round(((bars.height - bars.out) * h) / rect.height);
+      layer.fillBlack(0, 0, w, bh);
+      layer.fillBlack(0, h - bh, w, bh);
+    }
+    drawTitleLayer(g, layer, w, h);
+  });
+}
+function drawTitleLayer(g: Game, ctx: Layer2D, w: number, h: number) {
   const s = centre2D(ctx, w, h), side = g.world.sideRoom ?? 0;
   if (g.world.results) drawResults(ctx, g.world.results, s);
   if (g.world.nameEntry) drawNameEntry(ctx, g.world.nameEntry, s); // Drill mode's records: "Is this name OK?"
@@ -3285,7 +3295,7 @@ function wideFrame(g: Game): boolean {
 /** What shows beyond each side of the 4:3 picture, in its 640ths. */
 const sideRoomOf = (w: number, h: number) => Math.max(0, ((w / h) * 480 - 640) / 2);
 /** The 2D layer drawn on 640×480 points in the middle of a `w` × `h` canvas: the scale. */
-function centre2D(ctx: CanvasRenderingContext2D, w: number, h: number): number {
+function centre2D(ctx: Layer2D, w: number, h: number): number {
   const side = sideRoomOf(w, h), s = side > 0.5 ? h / 480 : w / 640;
   ctx.setTransform(1, 0, 0, 1, side > 0.5 ? Math.round((w - 640 * s) / 2) : 0, 0);
   return s;
@@ -3562,7 +3572,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 /** Arcade's chapter select (objects/chapter-select.ts): its sprites, back to front (FUN_00493cb0 / FUN_00493d60). */
-function drawSelect(ctx: CanvasRenderingContext2D, sel: ChapterSelect, s: number) {
+function drawSelect(ctx: Layer2D, sel: ChapterSelect, s: number) {
   for (const o of sel.sprites()) {
     const img = spriteImages.get(o.id);
     if (!img || o.alpha <= 0) continue;

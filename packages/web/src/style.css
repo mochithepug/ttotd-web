@@ -193,7 +193,6 @@ main.wide { max-width: none; padding: 0 20px 20px; }
 #game[hidden] { display: none; }
 #game-canvas { display: block; }
 #game-overlay { position: absolute; pointer-events: none; overflow: hidden; container-type: size; }
-#game-overlay .cine-bar { position: absolute; left: 0; right: 0; background: #000; }
 #game-bar-top { top: 0; }
 #game-bar-bottom { bottom: 0; }
 #game-skip { position: absolute; }
