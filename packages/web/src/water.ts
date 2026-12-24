@@ -1,10 +1,17 @@
 import type { PolModel } from '@ttotd/formats';
 
 /**
- * Stage 3's water, drawn with the port's own shader (renderer WATER_FS), by model and texture: the river and canals
- * around the boat (0x1401, 0x13ff, 0x18eb) and the first boss's flooded hall (0x18f0). (The second boss's 0x1904 is sand.)
+ * The water drawn with the port's own shader (renderer WATER_FS), by model and texture.
+ * Stage 2: the canal, in the scenery and as the sheets that drift (type 0x41 kind 1); not the flooded warehouse's
+ * (0x1a33), which ripples by itself and whose stretched picture the bending smears.
+ * Stage 3: the river and canals around the boat, and the first boss's flooded hall (0x18f0). (The second boss's 0x1904
+ * is sand.)
  */
-const WATER: Readonly<Record<number, readonly number[]>> = { 0x1401: [47], 0x13ff: [47], 0x18eb: [7], 0x18f0: [26] };
+const WATER: Readonly<Record<number, readonly number[]>> = {
+  0x13f4: [89], 0x13f5: [89], 0x18a5: [20], 0x18a7: [20], 0x18aa: [2], 0x18be: [20], 0x18d0: [20], 0x18d8: [3],
+  0x13ef: [89], 0x13f1: [47], 0x13f3: [2], 0x13f6: [3], 0x13f8: [3], 0x13fb: [3], 0x1404: [89], 0x1406: [2],
+  0x1401: [47], 0x13fc: [47], 0x13fd: [47], 0x13ff: [47], 0x18eb: [7], 0x18f0: [26],
+};
 
 /** Marks model `id`'s water, before its upload. */
 export function markWater(m: PolModel, id: number) {

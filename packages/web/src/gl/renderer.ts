@@ -243,10 +243,10 @@ vec3 flesh(vec3 c, vec3 t) {
 `).replace('t.rgb * d.rgb + sp;', 'flesh(t.rgb * d.rgb + sp, t.rgb);');
 
 /**
- * Moving water (PolModel.water) — not in the original either, where it is a still picture. The level surface gets ripples:
- * two layers of one picture of slopes (water.ts ripples) sliding across each other. They bend the game's own texture a
- * little, the scenery mirrored (captureScenery, taken as endlessly far) and the light's glint; water mirrors little seen from
- * above and much along the surface.
+ * Moving water (PolModel.water) — not in the original either, where the picture at most drifts. The surface is taken as
+ * level (some of Stage 2's has normals lying down) and gets ripples: two layers of one picture of slopes (water.ts
+ * ripples) sliding across each other. They bend the game's own texture a little, the scenery mirrored (captureScenery,
+ * taken as endlessly far) and the light's glint; water mirrors little seen from above and much along the surface.
  */
 const WATER_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
 in vec3 vNormal, vPos;
@@ -261,7 +261,7 @@ vec2 slopes() {
   return (a - 0.502) * 0.62 + (b - 0.502) * 0.45;
 }
 vec3 water(vec3 c, vec2 s) {
-  vec3 n = normalize(normalize(vNormal) - vec3(s.x, 0.0, s.y)), v = normalize(uEye - vPos), r = reflect(-v, n);
+  vec3 n = normalize(vec3(-s.x, 1.0, -s.y)), v = normalize(uEye - vPos), r = reflect(-v, n);
   r.y = abs(r.y); // (what would meet the water again)
   vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
   float f = 0.03 + 0.72 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
