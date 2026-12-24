@@ -9,6 +9,7 @@ import { Lockstep, fixedDelay, type NetSession, type NetSettings } from './net';
 import { openLobby, showNetMessage } from './net-lobby';
 import { markFlesh } from './flesh.ts';
 import { markMetal, shadeMetal } from './metal.ts';
+import { markWater } from './water.ts';
 import { boxAround, trianglesOf } from './rays.ts';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
 import {
@@ -242,6 +243,7 @@ async function loadModel(a: Assets, id: number) {
   if (m) m.envMap = isChrome(id);
   if (m) markFlesh(m, id);
   if (m) markMetal(m, id);
+  if (m) markWater(m, id);
   if (!m || !renderer) return;
   const loaded = { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m };
   modelCache.set(id, loaded);
@@ -2428,7 +2430,7 @@ function draw(g: Game) {
     drawSprites3D(r, { ...base, lighting }, g, identity());
   } else if (g.view && !g.world.resultsUp) {
     const proj = cameraProjection(0x1d3b, w / h);
-    const opts = { world: identity(), view: g.view.view, proj: roll && roll.centreY !== 240 ? mul(proj, translateLocal(identity(), 0, 1 - roll.centreY / 240, 0)) : proj, lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog };
+    const opts = { world: identity(), view: g.view.view, proj: roll && roll.centreY !== 240 ? mul(proj, translateLocal(identity(), 0, 1 - roll.centreY / 240, 0)) : proj, lit: true, culling: true, lighting: d3dLighting(sl), eye: g.view.eye, fog, waterTime: g.world.frame / 60 };
     // light set 1 (the characters', FUN_004af880): its own colour / intensity / direction; fog stays set 0's. The boss
     // card's dimming (FUN_004251d0) touches set 0 only.
     const charLighting = d3dLighting({ ...darker(itemLit(p.light1)), fog: sl.fog, fogStart: sl.fogStart, fogEnd: sl.fogEnd, fogColor: sl.fogColor });
@@ -2753,11 +2755,12 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
   return { ...base, ambient: [q(amb[0]), q(amb[1]), q(amb[2])], lightDiffuse: [0, 0, 0], lightSpecular: [0, 0, 0], lightAmbient: [0, 0, 0], points };
 }
 
-/** The shiny metal (metal.ts) mirrors the scenery: pictured when it is first drawn, in a new area, or 300 away. */
+/** The shiny metal (metal.ts) and the water (water.ts) mirror the scenery: pictured when they are first drawn, in a new area, or 300 away. */
 function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
   let at: DrawItem | undefined;
   for (const items of objects) if ((at = items.find((d) => modelCache.get(d.model)?.model.metal))) break;
-  if (!at || !scenery.length) return;
+  if (!scenery.length) return;
+  if (!at) return mirrorAbove(r, g, area, opts, charLighting, scenery, objects, light2);
   const pos: [number, number, number] = [at.world[12]!, at.world[13]!, at.world[14]!], m = g.mirrorAt;
   if (m && m.area === area && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1], pos[2] - m.pos[2]) < 300) return;
   g.mirrorAt = { area, pos };
@@ -2766,6 +2769,20 @@ function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, char
     return s ? [{ model: s.model, world: d.world }] : [];
   });
   r.captureScenery(pos, boxAround(trianglesOf(around, (s) => meshState(s).opaque), pos), opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery], light2));
+}
+
+/** The scenery for the water, from a little above it at the eye. */
+function mirrorAbove(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
+  let level: number | undefined;
+  for (const items of [scenery, ...objects]) for (const d of items) {
+    const m = modelCache.get(d.model)?.model;
+    if (m?.water) level = m.meshes.find((me) => m.water!.includes(me.texture))?.prims[0]?.vertices[1];
+  }
+  if (level === undefined || !opts.eye) return;
+  const pos: [number, number, number] = [opts.eye[0], level + 12, opts.eye[2]], m = g.mirrorAt;
+  if (m && m.area === area && Math.hypot(pos[0] - m.pos[0], pos[2] - m.pos[2]) < 300) return;
+  g.mirrorAt = { area, pos };
+  r.captureScenery(pos, { min: pos, max: pos }, opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos, waterTime: undefined }, charLighting, [g.sky.draw(), scenery], light2));
 }
 
 /**

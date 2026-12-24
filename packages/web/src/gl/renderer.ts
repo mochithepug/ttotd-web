@@ -6,6 +6,7 @@
 import { CULL_TABLE, Cull, d3dLighting, DEFAULT_SCENE_LIGHT, meshState, type D3DLighting, type MeshState, type PolModel } from '@ttotd/formats';
 import type { Mat4 } from '@ttotd/formats';
 import { GlLayer2D } from './layer2d';
+import { ripples } from '../water.ts';
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
@@ -241,8 +242,42 @@ vec3 flesh(vec3 c, vec3 t) {
 }
 `).replace('t.rgb * d.rgb + sp;', 'flesh(t.rgb * d.rgb + sp, t.rgb);');
 
+/**
+ * Moving water (PolModel.water) — not in the original either, where it is a still picture. The level surface gets ripples:
+ * two layers of one picture of slopes (water.ts ripples) sliding across each other. They bend the game's own texture a
+ * little, the scenery mirrored (captureScenery, taken as endlessly far) and the light's glint; water mirrors little seen from
+ * above and much along the surface.
+ */
+const WATER_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
+in vec3 vNormal, vPos;
+uniform vec3 uEye, uToLight, uLd, uAmbientRS;
+uniform samplerCube uCube;
+uniform bool uHasCube;
+uniform float uCubeLight; // the light now against that in the cube map
+uniform sampler2D uRipples;
+uniform vec4 uDrift;      // how far the two layers have slid
+vec2 slopes() {
+  vec2 a = texture(uRipples, vPos.xz / 75.0 + uDrift.xy).xy, b = texture(uRipples, vPos.zx / 31.0 + uDrift.zw).yx;
+  return (a - 0.502) * 0.62 + (b - 0.502) * 0.45;
+}
+vec3 water(vec3 c, vec2 s) {
+  vec3 n = normalize(normalize(vNormal) - vec3(s.x, 0.0, s.y)), v = normalize(uEye - vPos), r = reflect(-v, n);
+  r.y = abs(r.y); // (what would meet the water again)
+  vec3 light = clamp(uLd + uAmbientRS, 0.0, 1.0);
+  float f = 0.03 + 0.72 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+  vec3 seen = uHasCube ? textureLod(uCube, r, 1.5).rgb * uCubeLight : vec3(0.05, 0.07, 0.11) * light;
+  // the scene's light is often level with the water: its glint as from a lamp a little above it
+  vec3 l = normalize(uToLight + vec3(0.0, 0.35, 0.0));
+  float glint = pow(max(dot(r, l), 0.0), 90.0);
+  return c * (1.0 - f) + seen * f + glint * 0.8 * light * vec3(0.8, 0.9, 1.0);
+}
+`).replace('texture(uTex, vUV)', 'texture(uTex, vUV + bend * 0.12)').replace('  vec4 t = ', '  vec2 bend = slopes();\n  vec4 t = ').replace('t.rgb * d.rgb + sp;', 'water(t.rgb * d.rgb + sp, bend);');
+
 /** Which of Renderer.progs draws a mesh; `solid`: in the opaque pass. */
-const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : solid ? 1 : 0);
+const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : solid ? 1 : 0);
+
+/** How bright a lighting is, for the water's mirrored scenery. */
+const brightness = (l: D3DLighting = DEFAULT_LIGHTING) => Math.max(0.05, l.ambient[1]! + l.lightDiffuse[1]!);
 
 const CUBE_SIZE = 128;
 type V3 = readonly [number, number, number];
@@ -286,6 +321,8 @@ interface GpuMesh {
   flesh: number;
   /** Drawn with the metal program (METAL_FS). */
   metal: boolean;
+  /** Drawn with the water program (WATER_FS), given a waterTime. */
+  water: boolean;
   prims: GpuPrim[];
 }
 export interface GpuModel {
@@ -321,6 +358,8 @@ export interface DrawOptions {
    * without this their normals grow ×10 and the danger colour saturates to yellow.
    */
   normalizeNormals?: boolean;
+  /** Seconds the water has moved; without it, it is the original's still picture. */
+  waterTime?: number;
   /** Seen the other way round (captureScenery's faces): the winding of what is culled turns over. */
   mirrored?: boolean;
 }
@@ -337,7 +376,7 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), each with its uniforms. */
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), each with its uniforms. */
   private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
   /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -381,15 +420,16 @@ export class Renderer {
       const ext = gl.getExtension('EXT_texture_filter_anisotropic');
       if (ext) this.aniso = { ext, max: gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number };
     }
-    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS]].map(([vs, fs]) => {
+    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
       // the cube map's unit, before any draw: two kinds of texture on one unit are an error
       if (u.uCube) gl.useProgram(prog), gl.uniform1i(u.uCube, 1);
+      if (u.uRipples) gl.uniform1i(u.uRipples, 2);
       return { prog, u };
     });
   }
@@ -478,6 +518,7 @@ export class Renderer {
           power: mesh.specularPower > 0 ? 1 << mesh.specularPower : 0,
           center: mesh.center,
           metal: !!m.metal?.includes(mesh.texture),
+          water: !!m.water?.includes(mesh.texture),
           flesh: m.flesh?.[mesh.texture] ?? 0,
           prims,
         });
@@ -580,19 +621,19 @@ export class Renderer {
   }
 
   /** The scenery as the shiny metal mirrors it: a cube map on texture unit 1. */
-  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer; at: V3; box: { min: V3; max: V3 } };
+  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer; at: V3; box: { min: V3; max: V3 }; light: number };
 
   /**
    * Takes the six pictures of the scenery around `eye` for the shiny metal: `draw` draws it with each face's view and
    * projection. `box`: where its walls about are. `like`: a view and projection of the game, for the winding. The canvas is
    * the target again after.
    */
-  captureScenery(eye: V3, box: { min: V3; max: V3 }, like: { view: Mat4; proj: Mat4 }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }) => void) {
+  captureScenery(eye: V3, box: { min: V3; max: V3 }, like: { view: Mat4; proj: Mat4; lighting?: D3DLighting }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }) => void) {
     const gl = this.gl, S = CUBE_SIZE;
     let c = this.cube;
     gl.activeTexture(gl.TEXTURE1);
     if (!c) {
-      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()!, at: eye, box };
+      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()!, at: eye, box, light: 1 };
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
       gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(S) + 1, gl.RGBA8, S, S);
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -601,7 +642,7 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, c.depth);
     }
-    [c.at, c.box] = [eye, box];
+    [c.at, c.box, c.light] = [eye, box, brightness(like.lighting)];
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); // (not read while it is drawn to)
     gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
@@ -629,6 +670,20 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  private rippled = false;
+  /** The ripples' picture on texture unit 2, where nothing else goes. */
+  private loadRipples() {
+    const gl = this.gl, S = 256;
+    this.rippled = true;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, ripples(S));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -752,6 +807,12 @@ export class Renderer {
       this.setV('uBoxMax', [...this.cube.box.max], 'uniform3fv');
     }
     this.setI('uNormalize', o.normalizeNormals ? 1 : 0);
+    if (i === 4) {
+      if (!this.rippled) this.loadRipples();
+      const t = o.waterTime ?? 0;
+      this.setV('uDrift', [0.021 * t, 0.034 * t, -0.052 * t, 0.037 * t].map((x) => x % 1), 'uniform4fv');
+      this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
+    }
   }
 
   private drawPass(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions, pass: boolean) {
