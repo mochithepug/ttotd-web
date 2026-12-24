@@ -63,6 +63,7 @@ import type { Sprite2D } from './training.ts';
 import { ThrownItem } from './thrown-item.ts';
 import { Zombie } from './t30-zombie.ts';
 import { Frog } from './t11-frog.ts';
+import { ChestCreature } from './chest-creature.ts';
 
 const f32 = Math.fround;
 const i8 = (pe: PeImage, va: number) => (pe.u8(va) << 24) >> 24;
@@ -984,7 +985,8 @@ export class DrillTask implements GameObject {
    * FUN_004a83c0: "FINISH" 0xbd2; the enemies lose their words and no attack starts (the attack timer, 300 frames of
    * grace); after the script's flag 0xf5 and 180 frames on — a retry back to the select, else the results.
    * From frame 30 the enemies go: zombies behaviour 10 (removed at once, +0x1370 | 0x80000000; skeleton 0x19 / 0x1d
-   * behaviour 6, the dying), the thrown axes their fly-off (state 3). Not ported: FUN_00445700's voice, skeleton 0x1b.
+   * behaviour 6, the dying), the thrown axes their fly-off (state 3), chest creatures
+   * fall (6), frogs are knocked away (8).
    */
   private finish(w: World) {
     this.t++;
@@ -1020,6 +1022,8 @@ export class DrillTask implements GameObject {
           if (o.model >= 0x271 && o.model <= 0x278 && o.behaviour !== 3) [o.behaviour, o.state] = [3, 0];
         } else if (o instanceof Frog) {
           o.knockAway(); // skeleton 0x1b: state data +4 = 8
+        } else if (o instanceof ChestCreature) {
+          o.drop(); // model 0x207e: +0x1314 = 6
         } else if (o instanceof Zombie) {
           o.stopHum(w); // FUN_00445700
           if (o.skeleton === 0x19 && o.behaviour !== 6) {

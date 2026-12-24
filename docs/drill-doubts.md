@@ -1,4 +1,4 @@
-# Drill mode — doubts and what is not ported yet
+# Drill mode — what is ported, and doubts
 
 Mode Select → Drill (DAT_00a3e760 = 3): stage index 7, `evt/trnevtbl.bin`, cameras `cp_train` (+ `cp_st1` / `cp_st2` /
 `cp_st6` / `cp_test` for the other drills' paths), the drill task type 0x6d (`packages/engine/src/objects/drill.ts`).
@@ -148,14 +148,18 @@ Blocks start at their entry 0. All thirteen drills are ported.
 
 - ~~Type 0x2b (a flickering light, `FUN_004259f0` → `FUN_00425a40`, the Final Exam's block 3)~~ — ported since
   (objects/t2b-light.ts, hp 0: the second light set's flickering point light).
-- "DRILL IS OVER!"'s thrown item 0x207e (behaviour 6) — no such item met in the drills yet.
-- Holding Left / Right on the select (`FUN_004a6830`: a move every 60 frames held) — the browser's key repeat moves
-  instead.
+- ~~"DRILL IS OVER!"'s item 0x207e (behaviour 6)~~ — ported 2026-12-24: the chest creatures (objects/chest-creature.ts) —
+  the Final Exam has them; they fall when the drill ends.
+- ~~Holding Left / Right on the select~~ — ported (a407250: a move every 60 frames held).
 - ~~The exit card's fade~~ — ported 2026-12-17: the exit card (`FUN_004a6c80`) opens the drills' ranking book
   (`FUN_004a22b0(7, 1)` / `FUN_004a2320(7)`, objects/rankings.ts — Left / Right turn it, Esc closes it), then the mode
   is left. (The stage behind it is not drawn while the book is up — the port draws books with the scene off.)
-- Zombies' hit callback in Drill mode (`FUN_00441d80`: +0x4bc = `FUN_00442ba0` instead of `FUN_00442bc0`) — not read.
-- `FUN_00445700` (a voice counter) in the ending.
+- ~~Zombies' callback in Drill mode (`FUN_00441d80`: +0x4bc = `FUN_00442ba0` instead of `FUN_00442bc0`)~~ — ported: it is the
+  joint drawing hook (the joint's model only until GO, t30-zombie.ts).
+- ~~`FUN_00445700` in the ending~~ — ported: the humming weapons' count (`Zombie.stopHum`).
+
+Nothing known is left. Checked 2026-12-24: all thirteen drills run in the browser with an automatic typist, no errors, every
+spawn record of the parts reached has its object.
 
 ## Doubts (check in a playtest)
 

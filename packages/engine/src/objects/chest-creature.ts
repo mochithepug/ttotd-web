@@ -113,6 +113,11 @@ export class ChestCreature implements GameObject, WordOwner {
     this.pose(w);
   }
 
+  /** FUN_004a83c0 ("DRILL IS OVER!", Drill mode's Final Exam): state 6 as it is — it falls, without the typed one's sound, flash and turn. */
+  drop() {
+    this.state = 6;
+  }
+
   private pose(w: World) {
     const inv = invert(w.view), p = this.pos;
     this.items = [{ model: MODEL + (this.frame % MODELS), world: mul(rotateXLocal(translateLocal(identity(), ...p), this.pitch), inv), lightSet: 1 }];

@@ -45,4 +45,18 @@ describe.skipIf(!DIR)('zombies in two parts', () => {
       expect([w.enemies, w.attackers]).toEqual([enemies, attackers]);
     }
   }, 60000);
+
+  it('FUN_004a83c0: at a drill\'s end the creature falls in mid-leap and does not bite', () => {
+    const sc = loadScene(DIR!, 5, 0, Infinity, true);
+    for (let f = 0; f < 60; f++) sc.step(false);
+    const w = sc.world, lives = w.players![0]!.lives, enemies = w.enemies;
+    const c = new ChestCreature(w, [w.eye[0], w.eye[1], w.eye[2] - 30]);
+    for (let k = 0; k < 5; k++) c.update(w);
+    for (let k = 0; k < 600 && !c.dead; k++) {
+      c.drop(); // (every frame, as the drill does)
+      c.update(w);
+    }
+    expect(c.dead).toBe(true);
+    expect([w.players![0]!.lives, w.enemies]).toEqual([lives, enemies]);
+  }, 60000);
 });
