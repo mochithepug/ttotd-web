@@ -9,7 +9,7 @@ found / not ported. Each line: what, where to look in the game, what the port do
    - The player's shot (ported): every correct letter fires at the target's screen point and the nearest prop on
      that ray is hit — books fall, stacks slide, shutters open, empty urns break. Characters are tested by joint
      model spheres (the exe's per-node radius +0x288 is assumed to be the model's bounding radius). *Check:* do props in front of a zombie react like this in the original?
-   - Block 6's barrel: in the exe it breaks only when shot after it is let go (flag 8, `FUN_0042f970`); the port
+   - Block 6's barrel: in the exe it breaks when shot, held or let go (flag 8, `FUN_0042f970`; corrected 2026-12-24); the port
      also breaks it when it reaches the floor (an earlier guess, kept so the ledge zombie never waits forever).
      (2026-12-17: confirmed — the flight `FUN_004308d0` has no floor test; the exe's box falls through until it is
      off the screen and gone. The port's floor break stays as a deliberate difference.)

@@ -1140,7 +1140,7 @@ the holder's angles (rotX·rotZ·rotY), 4: at the player (12.5 in front of the c
 `FUN_004308d0`: pos += vel, vel.y −0.0272, angles += spin; `FUN_00430b40`: within the civilian's node-2 sphere (object
 +0x330: +0x68 view centre, +0x78 radius) + the hit radius → her dead flag; the velocity ×0.8 along her surface, ×0.7
 along the normal, a tumble about the contact. Off the screen (`FUN_00433140`) → gone. The collision pass's flag 8
-(`FUN_0040f8c0` queues it) → `FUN_0042f970`: hp 0 (the first hit after letting go) → break (`FUN_004324f0`: the prop at
+(`FUN_0040f8c0` queues it) → `FUN_0042f970`: hp 0 (the first hit, held or let go: flag 0x100 would keep it whole, but nothing sets it) → break (`FUN_004324f0`: the prop at
 its position, facing like the camera's x axis, until the prop motion ends).
 
 Behaviour 38 `FUN_0044af70`: flag 0x10000; list: f32 point, then steps {motion, start, repeats, mode}; modes: 0 leave

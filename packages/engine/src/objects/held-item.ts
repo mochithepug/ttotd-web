@@ -17,9 +17,9 @@
  *     4 / 5: 15 in front of the camera it hits for 7 and sticks to the view (`FUN_00431760`: 90 frames, the last 60
  *     blinking).
  *   6 `FUN_00432390` dropped: bounces and rolls until off the screen.
- *   Flag 8 (its word, or the player's shot — core/shot.ts) `FUN_0042f970`: once let go, or with no word left, it breaks
+ *   Flag 8 (its word, or the player's shot — core/shot.ts) `FUN_0042f970`: it breaks at once, held or let go,
  *     into its prop (`FUN_004324f0`: prop type / motion from the kind, until the motion ends); the zombie sees hp < 1.
- * Past Stage 1 the item has a word box (0x8000014, hp = the kind's models), shown while it is on the screen.
+ * Past Stage 1 the item has a word box (0x8000014; one word breaks it), shown while it is on the screen.
  * Left out: kind 2's own way of breaking (`FUN_00432580`; no record has one), the civilian's state +0x4c cleared.
  */
 import { identity, invert, mul, rotateAxisLocal, rotateXLocal, rotateYLocal, rotateZLocal, transformDir, transformPoint, translateLocal, type Mat4, type PeImage, poseProp } from '@ttotd/formats';
@@ -96,7 +96,7 @@ const aboutAxis = (m: Mat4, axis: Vec3, a: number): Mat4 => (axis[0] || axis[1] 
 export class HeldItem implements GameObject, WordOwner {
   /** 1 held, 3 / 4 / 5 thrown, 6 dropped, 7 breaking (the exe's task functions), 8 stuck to the view. */
   state: number;
-  /** +0x11c: words left, 0 once broken (the holder's behaviour 37 watches it). */
+  /** +0x11c: 0 once broken (the holder's behaviour 37 watches it), until then the kind's model count. */
   hp: number;
   /** +0x194; 0 in Stage 1 (no word box). */
   wordFlags: number;
@@ -106,7 +106,7 @@ export class HeldItem implements GameObject, WordOwner {
   player = -1;
   /** State +0x10: 10 while held; the holder sets the throw mode. */
   mode = 10;
-  flags = 0x100;
+  flags = 0;
   pos: Vec3;
   angles: Vec3 = [0, 0, 0];
   vel: Vec3;
@@ -182,9 +182,8 @@ export class HeldItem implements GameObject, WordOwner {
     return rotateXLocal(rotateYLocal(rotateZLocal(translateLocal(identity(), p[0], p[1], p[2]), r[2]), r[1]), r[0]);
   }
 
-  /** The word typed (FUN_004b32f0): a hit by `player`. */
+  /** The word typed (FUN_004b32f0, word flag 4): a hit by `player`; no word is counted off (+0x11c stays). */
   wordDone(_w: World, player: number) {
-    if (this.hp > 0) this.hp--;
     this.flags = ((this.flags & ~6) | 8 | (player === 0 ? 2 : 4)) >>> 0;
   }
 
@@ -194,13 +193,13 @@ export class HeldItem implements GameObject, WordOwner {
   }
 
   update(w: World) {
-    // FUN_0042f970: a word typed or the player's shot (core/shot.ts) — once let go (no flag 0x100) one breaks it
+    // FUN_0042f970: a word typed or the player's shot (core/shot.ts): one breaks it, in the hands or let
+    // go. (Flag 0x100 would keep it whole, but the exe never sets it: FUN_004bf0e0 clears +0x34 as the item is made.)
     if (this.flags & 8 && this.state !== 7 && this.state !== 8) {
       const by = this.flags & 6;
       statsOf(w, by === 2 ? 0 : by === 4 ? 1 : w.rand() & 1).shots++;
       this.flags = (this.flags & 0xfffffff1) >>> 0;
-      if (!(this.flags & 0x100)) this.hp = 0;
-      if (this.hp <= 0) return this.shatter(w);
+      return this.shatter(w);
     }
     if (this.state === 1) return this.held(w);
     if (this.state === 7) return this.breaking(w);
@@ -406,7 +405,6 @@ export class HeldItem implements GameObject, WordOwner {
    * to 15 in front of the camera (3 to the player's side with two in the game) in vel[0] frames, falling vel[1] a frame.
    */
   private letGo(w: World, world: Mat4) {
-    this.flags &= ~0x100;
     this.pos = transformPoint(world, [0, 0, 0]);
     this.angles = anglesFromMatrix(world);
     this.state = this.mode;
@@ -426,7 +424,6 @@ export class HeldItem implements GameObject, WordOwner {
   /** FUN_0042ff30: the holder died — drop it, falling 0.15 a frame ahead (or back), spinning slowly. */
   private drop(w: World, world: Mat4) {
     this.freeSlot(w);
-    this.flags &= ~0x100;
     this.pos = transformPoint(world, [0, 0, 0]);
     this.angles = anglesFromMatrix(world);
     const h = this.holder.place.angles;
@@ -444,7 +441,6 @@ export class HeldItem implements GameObject, WordOwner {
     w.sound?.(this.breakSound);
     this.wordFlags &= ~0x200;
     if (this.state === 1) this.pos = [...(this.worldAnchor ?? this.pos)];
-    this.flags &= ~0x100;
     const cam = invert(w.view);
     const x = transformDir(cam, [1, 0, 0]);
     const [a, b] = xAxisAngles(x[0], x[1], x[2]);

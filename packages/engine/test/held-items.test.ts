@@ -40,7 +40,7 @@ run('held items', () => {
     expect(freed - hits[0]!.f).toBe(91);
   });
 
-  it('Stage 2 block 28: the crates bounce off the floor to the player; typed they break', () => {
+  it('Stage 2 block 28: the crates bounce off the floor to the player; typed they break in the hands', () => {
     for (const typed of [false, true]) {
       const s = loadScene(DIR, 2, 28, Infinity, true);
       let hits = 0, bounced = 0;
@@ -61,9 +61,48 @@ run('held items', () => {
         }
       }
       expect(seen.size).toBe(2);
-      expect(bounced).toBeGreaterThanOrEqual(2);
+      if (typed) expect(bounced).toBe(0);
+      else expect(bounced).toBeGreaterThanOrEqual(2);
       expect(hits).toBe(typed ? 0 : 2);
       expect([...seen.values()].every((e) => e.broke === typed)).toBe(true);
+    }
+  });
+
+  it('Stage 3 blocks 3 and 9: two barrel throwers — one word breaks a barrel in the hands: no throw, no hit, no second word', () => {
+    for (const block of [3, 9]) {
+      const s = loadScene(DIR, 3, block, Infinity, true);
+      let hits = 0, first = 0;
+      const hit = s.world.hitPlayer.bind(s.world);
+      s.world.hitPlayer = (p, h, d) => {
+        if (d === 7) hits++;
+        hit(p, h, d);
+      };
+      const seen = new Map<HeldItem, { words: number; states: Set<number> }>();
+      for (let f = 0; f < 6000 && (!first || f < first + 900); f++) {
+        for (const p of s.world.players ?? []) p.lives = 5;
+        const its = items(s);
+        if (its.length) first ||= f;
+        if (f % 5 === 0) {
+          // the barrels only, once they are there
+          const b = s.boxes.boxes.find((x) => x.shown && x.typed === 0 && x.word && !x.finish && (x.owner instanceof HeldItem || !first));
+          if (b) {
+            if (b.owner instanceof HeldItem) seen.get(b.owner)!.words++;
+            s.type(b.word!);
+          }
+        }
+        s.step(false);
+        for (const it of items(s)) {
+          const e = seen.get(it) ?? { words: 0, states: new Set<number>() };
+          e.states.add(it.state);
+          seen.set(it, e);
+        }
+      }
+      expect(seen.size).toBe(2);
+      for (const e of seen.values()) {
+        expect(e.words).toBe(1);
+        expect([...e.states]).toEqual([1, 7]);
+      }
+      expect(hits).toBe(0);
     }
   });
 
