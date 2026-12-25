@@ -283,16 +283,20 @@ const pendingLoads = new Set<Promise<unknown>>();
  * motion is there on the frame it is first asked for — a late one would start its blend from stale root data and
  * snap the character back (the first civilian's fall). Files not preloaded still load on first use.
  */
-function motionLibrary(a: Assets): MotionLib & { preload(): Promise<void> } {
+function motionLibrary(a: Assets): MotionLib & { preload(told?: (done: number, of: number) => void): Promise<void> } {
   const infos = new Map(readMotionTable(a.pe).map((m) => [m.id, m]));
   const cache = new Map<string, Motion | null>();
   const files = new Map<string, Uint8Array>();
   const props = new Map<string, PropMotion | null>();
   const propTypes = readPropTypes(a.pe);
   return {
-    async preload() {
+    async preload(told) {
       const names = [...new Set([...infos.values()].map((m) => m.file))].filter((f) => !files.has(f) && a.fs.has(`mot/${f}`));
-      await Promise.all(names.map(async (f) => files.set(f, await a.file(`mot/${f}`))));
+      let done = 0;
+      await Promise.all(names.map(async (f) => {
+        files.set(f, await a.file(`mot/${f}`));
+        told?.(++done, names.length);
+      }));
     },
     frames: (id) => infos.get(id)?.frames ?? 1,
     get(id, joints) {
@@ -331,6 +335,58 @@ function motionLibrary(a: Assets): MotionLib & { preload(): Promise<void> } {
   };
 }
 
+/** What is being loaded, on the screen, as long as `my` is what the player waits for. */
+class LoadingText {
+  private readonly my: number;
+  constructor(my: number) {
+    this.my = my;
+  }
+
+  say(text: string) {
+    if (this.my === token) setStatus(text, true);
+  }
+
+  /** Says it and lets the browser show it, before work that holds the page. */
+  async show(text: string) {
+    if (this.my !== token) return;
+    setStatus(text, true);
+    await new Promise<void>((done) => {
+      setTimeout(done, 50); // (no animation frames in a hidden tab)
+      requestAnimationFrame(() => setTimeout(done));
+    });
+  }
+
+  /** Loads the models that are not there yet, counting them. */
+  async models(a: Assets, text: string, ids: readonly number[]) {
+    const left = [...new Set(ids)].filter((id) => !modelCache.has(id));
+    let done = 0;
+    if (left.length) this.say(`${text}… 0 / ${left.length}`);
+    await Promise.all(left.map((id) => loadModel(a, id).then(() => this.say(`${text}… ${++done} / ${left.length}`))));
+  }
+
+  /** The game's program and tables, the characters' movements and the shaders: once, before the first screen that needs them. */
+  async basics(fs: GameFS, movements = true) {
+    if (assets?.fs !== fs) {
+      this.say('Reading the game program…');
+      const a = await Assets.open(fs);
+      assets = { fs, assets: a, motions: motionLibrary(a) };
+    }
+    if (movements) await assets.motions.preload((done, of) => this.say(`Reading the characters' movements… ${done} / ${of}`));
+    if (!renderer && this.my === token) {
+      await this.show('Compiling the shaders…');
+      renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+    }
+    return assets;
+  }
+}
+
+/** What startGame loads, by name. */
+function placeName(stage: number, scene?: SceneSpec): string {
+  if (scene && scene.screen === 6) return 'the ending';
+  if (scene) return scene.demo ? 'the demo' : 'the opening';
+  return stage === TRAINING_STAGE ? 'Training' : stage === DRILL_STAGE ? 'the drill' : stage === LESSON_STAGE ? 'the lesson' : `Stage ${stage}`;
+}
+
 /**
  * `at`: fast-forward this many 60 Hz frames before showing (for exact screenshots). `block`: start at this event
  * block (debug) — the blocks on the way are not played, only their lasting state is set (EventPlayer.prime).
@@ -349,19 +405,15 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   $('game').hidden = false;
   $('game-help').textContent = scene && scene.screen !== 6 ? 'Enter: to the title' : ''; // (in play: updateHelp)
   (document.activeElement as HTMLElement | null)?.blur();
-  setStatus('Loading…');
-  if (assets?.fs !== fs) {
-    const a = await Assets.open(fs);
-    assets = { fs, assets: a, motions: motionLibrary(a) };
-  }
-  const a = assets.assets;
-  await assets.motions.preload();
-  if (my !== token) return;
-  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  const loading = new LoadingText(my), place = placeName(stage, scene);
+  loading.say(`Loading ${place}…`);
+  const a = (await loading.basics(fs)).assets;
+  if (my !== token || !assets) return;
 
   const areas = readStageAreas(a.pe, stage);
-  await Promise.all(allAreaModels(areas).map((id) => loadModel(a, id)));
+  await loading.models(a, `Loading ${place}: buildings and textures`, allAreaModels(areas));
   if (my !== token) return;
+  loading.say(`Loading ${place}: camera paths…`);
 
   // stage 7 = stage index 6, Arcade's Training mode (the select's left card): traevtbl.bin, cp_train / op_train;
   // stage 8 = index 7, Drill mode: trnevtbl.bin on the same cameras
@@ -397,21 +449,29 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     }
     return undefined;
   };
-  await Promise.all(OPENING_CAR_MODELS.map((id) => loadModel(a, id)));
+  await loading.models(a, `Loading ${place}: the car`, OPENING_CAR_MODELS);
   if (!scene) {
-    await Promise.all(bossModels(a, stage).map((id) => loadModel(a, id)));
-    if (bossRun && stage === 1) await shadeMetal(a, 0x2c0); // his fight is next: no work left for it
+    const boss = bossModels(a, stage);
+    // (the first metal works out its cracks as it is uploaded: that holds the page)
+    const armour = boss.some((id) => id >= 0x2c0 && id <= 0x2d0 && !modelCache.has(id)), text = armour ? "Loading the boss: working out the cracks in the armour" : `Loading ${place}: the boss`;
+    if (armour) await loading.show(`${text}…`);
+    await loading.models(a, text, boss);
+    if (bossRun && stage === 1) {
+      loading.say("Working out the shade on the boss's armour…");
+      await shadeMetal(a, 0x2c0); // his fight is next: no work left for it
+    }
   }
   // the hit effects' frames, so the first shot shows them (they last only 9 / 25 frames): the shot marker
   // (@005b99e8 / @005b99ec + 0..8, shot-marks.ts) and the impact flash (0x3A + 0..0x18, FUN_00411ae0)
   const effects = [a.pe.i16(0x005b99e8), a.pe.i16(0x005b99ec)].flatMap((m) => Array.from({ length: 9 }, (_, i) => m + i));
-  await Promise.all([...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)].map((id) => loadModel(a, id)));
+  await loading.models(a, 'Loading the shots and hits', [...effects, ...Array.from({ length: 0x19 }, (_, i) => 0x3a + i)]);
   // the word boxes' frame and brackets; the typing HUD's models (objects/typing-hud.ts): the glass, RANK, its letters, PERFECT, the digits, the gauge, 1UP
   const hud = [0x129e, 0x1373, 0x170c, 0x12a3, 0x19d, 0x1738, 0x12c5, 0x13dd, 0x1769, 0x1ccb, 0xd56, 0xd57, 0xd58, 0xd59, 0xd5a, 0x1b80, 0x1cc3, 0x1cab, 0x1ca5, 0x1c26, 0x1c27, 0x1c28].concat(Array.from({ length: 5 }, (_, i) => 0x1cc4 + i), Array.from({ length: 20 }, (_, i) => 0x1cac + i), Array.from({ length: 0x66 }, (_, i) => 0x11b3 + i));
   if (arcade?.run?.mode === 1) hud.push(...ITEM_SLOT_MODELS);
-  await Promise.all(hud.map((id) => loadModel(a, id)));
+  await loading.models(a, 'Loading the word boxes and the score display', hud);
   // the item messages (FUN_0040af60): each item's window sprite and model
   for (let i = 1; i < 22; i++) {
+    loading.say(`Loading the items… ${i} / 21`);
     const sp = a.pe.i32(0x00597a7c + i * 4), md = a.pe.i32(0x00597ad4 + i * 4);
     if (sp) await loadSpriteQuad(a, sp);
     if (md) await loadModel(a, md);
@@ -419,10 +479,11 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   await loadSpriteQuad(a, 0xbe9);
   // civilians' held items (objects/civilian-gift.ts): every record's model, and the gift captions
   // (@00512a36[kind] + 0x652 under it)
-  await Promise.all(HeldItems.models(a.pe).map((id) => loadModel(a, id)));
+  await loading.models(a, 'Loading the gifts of the civilians', HeldItems.models(a.pe));
   // ground effects and water rings (objects/effects.ts: FUN_00412080's kinds, model 0xe60)
   // (+ FUN_00412890's 0x5b–0x5d: the drill body's hit sparks, objects/t23-drill-body.ts)
-  await Promise.all(effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).concat(SMOKE_PUFF).map((id) => loadModel(a, id)));
+  await loading.models(a, 'Loading the smoke, water and sparks', effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).concat(SMOKE_PUFF));
+  loading.say('Loading the captions…');
   for (let k = 0; k < 0x21; k++) {
     const id = a.pe.i16(0x00512a36 + k * 4);
     if (id > 0) await loadSprite(a, id);
@@ -434,6 +495,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   if (scene?.screen === 0xa) await Promise.all(NAME_CARD_SPRITES.map((id) => loadSpriteQuad(a, id)));
   // "PRESS ENTER KEY" (FUN_00410ee0 on the screens flagged @004de038: 0xa, 0xb among them)
   if (scene) await loadSprite(a, 0x974);
+  loading.say(`Reading ${place}'s script…`);
   const ef = new EventFile(await a.file(`evt/${evtName}`));
   const common = fs.has('evt/comevtbl.bin') ? new EventFile(await a.file('evt/comevtbl.bin'), EVT_COM_BASE) : undefined;
   // the game's sounds (FUN_00495660 → web sound.ts): the WAVs of the player's own game folder
@@ -475,6 +537,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     // or the two games part: the line's subtitle time, from the data, stands in for it)
     channelBusy: (n) => n === 1 && (net ? player.subtitle !== undefined : (gameSound?.voiceBusy() ?? false)),
   });
+  loading.say('Loading the chapter title, the messages and the menus…');
   await loadSkipSign(a);
   await loadTitle(a, stage);
   // the mission card (op 0x62): "MISSION" letters and the instruction images (objects/mission-card.ts)
@@ -655,6 +718,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
       if (!name) break;
       if (fs.has(`word/${name}`)) wordNames.push(name);
     }
+  loading.say(`Reading the word lists… (${wordNames.length} files)`);
   await Promise.all(wordNames.map(async (name) => void wordFiles.set(name, decodeWordList(await a.file(`word/${name}`)))));
   if (my !== token) return;
   const deck = new WordDeck(a.pe, (name) => wordFiles.get(name), rng, stage - 1);
@@ -667,6 +731,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     note = `Stage ${stage} has no block ${block} reachable from the start — playing from the beginning.`;
     block = 0;
   }
+  if (withSelect) loading.say('Loading the chapter select…');
   if (withSelect) await Promise.all(SELECT_SPRITES.map((id) => loadSprite(a, id)));
   // Boss mode (FUN_00423250): the stage's picture @004dece4[stage] … (20 tiles), the clock's digits and marks
   if (bossRun && !scene && stage >= 1 && stage <= 6) {
@@ -681,6 +746,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // (Boss mode: the select and the bosses' blocks from entry 0 too — FUN_0044e780 with mode 4)
   player.start(block, !!scene?.demo || withSelect || stage === LESSON_STAGE || stage === DRILL_STAGE || (!!bossRun && !scene));
   const boxes = new WordBoxes(a.pe, deck);
+  loading.say(`Loading ${place}: the ground…`);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into (the drill's coliT). Drill mode's
   // set-up (FUN_004a6d20) loads coli 1 over it for blocks 0xb / 0xd and coli 2 for 3 / 0x17
   const coliFile = async (n: string) => (fs.has(`coli/${n}`) ? await a.file(`coli/${n}`) : undefined);
@@ -773,15 +839,9 @@ export async function startBoot(fs: GameFS) {
   quitGame();
   const my = ++token;
   $('game').hidden = false;
-  setStatus('Loading…');
-  if (assets?.fs !== fs) {
-    const a = await Assets.open(fs);
-    assets = { fs, assets: a, motions: motionLibrary(a) };
-  }
-  const a = assets.assets;
+  const a = (await new LoadingText(my).basics(fs, false)).assets;
   for (const id of BOOT_LOGOS) await loadSprite(a, id);
   if (my !== token) return;
-  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
   boot = { fs, logos: new BootLogos(), acc: 0, last: performance.now() };
   setStatus('');
   $('game-help').textContent = document.body.classList.contains('play') ? '' : 'Esc: back to the tools';
@@ -920,22 +980,18 @@ export async function startTitle(fs: GameFS) {
   quitGame();
   const my = ++token;
   $('game').hidden = false;
-  setStatus('Loading…');
-  if (assets?.fs !== fs) {
-    const a = await Assets.open(fs);
-    assets = { fs, assets: a, motions: motionLibrary(a) };
-  }
-  const a = assets.assets;
-  await assets.motions.preload();
-  if (my !== token) return;
-  renderer ??= new Renderer($<HTMLCanvasElement>('game-canvas'));
+  const loading = new LoadingText(my);
+  loading.say('Loading the title…');
+  const a = (await loading.basics(fs)).assets;
+  if (my !== token || !assets) return;
   const slot = readCameraSlots(a.pe).find((x) => x.file === 'cp_demo.bin');
   if (!slot || !fs.has('cam/cp_demo.bin')) {
     setStatus('cam/cp_demo.bin missing');
     return;
   }
   const cam = new CameraFile(await a.file('cam/cp_demo.bin'), slot.ids.length);
-  await Promise.all([...TITLE_SCENERY, TITLE_TORSO, 0x110d].map((id) => loadModel(a, id)));
+  await loading.models(a, 'Loading the title: buildings and textures', [...TITLE_SCENERY, TITLE_TORSO, 0x110d]);
+  loading.say('Loading the title: pictures…');
   for (const id of [...TITLE_LOGO, 0x970, 0xb15, 0x247, 0x974]) await loadSprite(a, id);
   if (my !== token) return;
   gameSound?.stopAll();
@@ -3388,8 +3444,10 @@ function drawTitleLayer(g: Game, ctx: Layer2D, w: number, h: number) {
   ctx.globalAlpha = 1;
 }
 
-function setStatus(text: string) {
+/** `loading`: at the bottom on a dark strip, clear of the menu's logo. */
+function setStatus(text: string, loading = false) {
   const el = $('game-status');
+  if (el.classList.contains('loading') !== loading) el.classList.toggle('loading', loading);
   if (el.textContent !== text) el.textContent = text;
 }
 
