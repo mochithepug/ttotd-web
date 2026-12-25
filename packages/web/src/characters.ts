@@ -1,6 +1,8 @@
 /** Character viewer (M5): skeletons from the exe + motions from mot/, played at the game's 60 Hz. */
 import {
   identity,
+  mul,
+  rotateYLocal,
   modelRef,
   Motion,
   motionFits,
@@ -8,6 +10,8 @@ import {
   readCharacterTypes,
   readMotionTable,
   readSkins,
+  readSkyTable,
+  translateLocal,
   type CharacterType,
   type SkinPiece,
   type MotionInfo,
@@ -18,8 +22,9 @@ import { markFlesh } from './flesh.ts';
 import { markGloss } from './gloss.ts';
 import { markScales } from './scales.ts';
 import { markMetal, shadeMetal } from './metal.ts';
+import { Glass, HEART, markGlass, underLayer } from './glass.ts';
 import { roomModel } from './room.ts';
-import { skinItems } from '@ttotd/engine';
+import { boss6Overlays, skinItems, Sky, type DrawItem } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { fixedLighting, OrbitCamera } from './gl/orbit';
@@ -50,6 +55,10 @@ interface Ctx {
   floor: number;
   size: number;
   room?: GpuModel;
+  /** Frames played in all, for the glass boss's heart; the sky over his last fight, mirrored without the room. */
+  clock: number;
+  night?: Map<number, { gpu: GpuModel; tex?: TextureSource; model: PolModel }>;
+  nightTaken?: boolean;
 }
 let ctx: Ctx | undefined;
 
@@ -72,6 +81,7 @@ export async function initCharacters(fs: GameFS, params = new URLSearchParams())
     middle: [0, 0, 0],
     floor: 0,
     size: 1,
+    clock: 0,
   };
   cam.attach($<HTMLCanvasElement>('chr-canvas'));
   cam.onChange = () => redraw();
@@ -132,6 +142,14 @@ async function selectType(t: CharacterType, motionHint?: string) {
     const ref = modelRef(ctx.assets.pe, piece.model);
     if (ref) nodes.push({ model: piece.model, file: ref.file, index: ref.index });
   }
+  // the Stage 6 boss: what the game lays over his parts, and his heart
+  if (nodes.some((n) => n.model === CHEST)) {
+    const there = new Set(nodes.map((n) => n.model));
+    for (const d of boss6Overlays(nodes.map((n) => ({ model: n.model, world: identity() })), 0)) {
+      const ref = there.has(d.model) ? undefined : modelRef(ctx.assets.pe, d.model);
+      if (ref) nodes.push({ model: d.model, file: ref.file, index: ref.index });
+    }
+  }
   for (const n of nodes) {
     const models: PolModel[] = await ctx.assets.models(n.file);
     const m = models[n.index];
@@ -140,10 +158,15 @@ async function selectType(t: CharacterType, motionHint?: string) {
     markGloss(m, n.model);
     markScales(m, n.model);
     markMetal(m, n.model);
+    const under = underLayer(n.model), part = under && modelRef(ctx.assets.pe, under);
+    markGlass(m, n.model, part && part.file === n.file ? models[part.index] : undefined);
+    if (m.glass) m.envMap = true; // (as the original draws it, with the light off)
     await shadeMetal(ctx.assets, n.model);
     if (token !== ctx.token) return;
     ctx.parts.set(n.model, { gpu: ctx.renderer.upload([m]), tex: await ctx.assets.textures(n.file), model: m });
   }
+  if (token !== ctx.token) return;
+  if (hasGlass(ctx)) await loadNight(ctx);
   if (token !== ctx.token) return;
 
   // Motions with exactly this joint count; same-named mot file first.
@@ -260,6 +283,7 @@ function tick(now: number) {
   if (ctx.acc >= step) {
     const n = Math.floor(ctx.acc / step);
     ctx.acc -= n * step;
+    ctx.clock += n;
     setFrame(ctx.frame + n);
   }
 }
@@ -279,7 +303,43 @@ function drawRoom(c: Ctx, view: Mat4, proj: Mat4, eye: [number, number, number])
 function dropRoom(c: Ctx) {
   c.room?.dispose();
   c.room = undefined;
+  c.nightTaken = false;
   c.renderer.dropScenery();
+}
+
+/** The Stage 6 boss's chest, and the platform he fights on with the sky over it (a row of the game's table). */
+const CHEST = 0x7f4, PLATFORM = 0x19c0, NIGHT_SKY = 11;
+const hasGlass = (c: Ctx) => [...c.parts.values()].some((p) => p.model.glass);
+
+async function loadNight(c: Ctx) {
+  if (c.night) return;
+  const row = readSkyTable(c.assets.pe)[NIGHT_SKY]!, night: NonNullable<Ctx['night']> = new Map();
+  for (const id of [row.model, row.layer, PLATFORM]) {
+    const ref = modelRef(c.assets.pe, id), m = ref && (await c.assets.models(ref.file))[ref.index];
+    if (m) night.set(id, { gpu: c.renderer.upload([m]), tex: await c.assets.textures(ref.file), model: m });
+  }
+  c.night = night;
+}
+
+/** What the glass mirrors without the room: the platform of his fight under it, and the night sky before him and, turned round, behind him. */
+function mirrorNight(c: Ctx, view: Mat4, proj: Mat4) {
+  if (c.nightTaken || !c.night) return;
+  const at = c.middle, sky = new Sky(readSkyTable(c.assets.pe)), items: DrawItem[] = [];
+  const from = translateLocal(identity(), -at[0], -at[1], -at[2]);
+  for (const yaw of [0x8000, 0]) {
+    sky.update(NIGHT_SKY, 2, at, mul(from, rotateYLocal(identity(), yaw)), 0);
+    items.push(...sky.draw());
+  }
+  const [x, , z] = c.night.get(PLATFORM)?.model.center ?? [0, 0, 0];
+  items.push({ model: PLATFORM, world: translateLocal(identity(), at[0] - x, c.floor, at[2] - z) });
+  const box = { min: [at[0] - 4000, c.floor, at[2] - 4000], max: [at[0] + 4000, at[1] + 4000, at[2] + 4000] } as const;
+  c.renderer.captureScenery(at, box, { view, proj }, (f) => {
+    for (const pass of ['opaque', 'translucent'] as const) for (const d of items) {
+      const m = c.night!.get(d.model);
+      if (m) c.renderer.draw(m.gpu, m.tex, { ...f, world: d.world, lit: false, culling: true, eye: at, pass });
+    }
+  }, undefined, [0.05, 0.06, 0.19], 256);
+  c.nightTaken = true;
 }
 
 let pending = false;
@@ -299,22 +359,29 @@ export function redraw() {
     const light = (id: string) => Number($<HTMLInputElement>(`chr-light-${id}`).value);
     const lighting = own ? fixedLighting(light('around'), light('up'), light('bright') / 100) : camLight;
     if (room) drawRoom(ctx, view, proj, eye);
-    else dropRoom(ctx);
+    else if (ctx.room) dropRoom(ctx);
+    if (!room && hasGlass(ctx)) mirrorNight(ctx, view, proj);
     const lit = $<HTMLInputElement>('chr-lit').checked, culling = $<HTMLInputElement>('chr-cull').checked;
-    const posed = currentPose();
     const byJoint: Mat4[] = [];
-    for (const { node, matrix } of posed) {
+    let items: DrawItem[] = [];
+    for (const { node, matrix } of currentPose()) {
       byJoint[node.joint] = matrix;
-      const part = ctx.parts.get(node.model);
-      if (part && node.ref) r.draw(part.gpu, part.tex, { world: matrix, view, proj, lit, culling, lighting, eye });
+      if (node.ref) items.push({ model: node.model, world: matrix });
     }
-    for (const d of ctx.type ? skinItems(ctx.skins[ctx.type.index] ?? [], (j) => byJoint[j]) : []) {
-      const part = ctx.parts.get(d.model);
-      if (!part) continue;
-      const gpu = d.patch?.length ? r.upload([patchedModel(part.model, d.patch)]) : part.gpu;
-      r.draw(gpu, part.tex, { world: d.world, view, proj, lit, culling, lighting, eye });
-      if (gpu !== part.gpu) gpu.dispose();
-    }
+    if (ctx.parts.has(CHEST)) items = boss6Overlays(items, ctx.clock);
+    items.push(...(ctx.type ? skinItems(ctx.skins[ctx.type.index] ?? [], (j) => byJoint[j]) : []));
+    // (his heart beats, and lights the glass)
+    const heart = items.find((d) => d.model === HEART)?.world, beat = Math.max(0, Math.sin(((ctx.clock % 60) / 60) * 2 * Math.PI)) ** 2;
+    const o = { view, proj, lit, culling, lighting, eye, heart: heart && ([heart[12]!, heart[13]!, heart[14]!, 0.65 + 0.35 * beat] as [number, number, number, number]) };
+    const list = items.flatMap((d) => {
+      const part = ctx!.parts.get(d.model);
+      return part ? [{ part, world: d.world, gpu: d.patch?.length ? r.upload([patchedModel(part.model, d.patch)]) : part.gpu }] : [];
+    });
+    for (const d of list) r.draw(d.gpu, d.part.tex, { ...o, world: d.world, pass: 'opaque' });
+    const clear = list.filter((d) => d.gpu.meshes.some((m) => m.glass === Glass.BODY));
+    if (clear.length) r.grabScene(clear.map((d) => ({ at: [d.world[12]!, d.world[13]!, d.world[14]!], radius: 8 })), view, proj);
+    for (const d of list) r.draw(d.gpu, d.part.tex, { ...o, world: d.world, pass: 'translucent' });
+    for (const d of list) if (d.gpu !== d.part.gpu) d.gpu.dispose();
     // the light's place
     if (own) r.drawMarkers([{ pos: [0, 1, 2].map((k) => ctx!.middle[k]! + lighting.toLight[k]! * ctx!.size * 0.9) as [number, number, number], color: [1, 0.9, 0.3], size: ctx.size * 0.04 }], view, proj);
   });

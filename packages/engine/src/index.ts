@@ -49,6 +49,7 @@ export { Eel, Panel, createType40 } from './objects/t40-eels.ts';
 export { ChainRig } from './core/chain-rig.ts';
 export { BackgroundZombie, LyingBody } from './objects/t20-t24-figures.ts';
 export { Actor } from './objects/t25-actor.ts';
+export { boss6Overlays } from './objects/t2d-boss6.ts';
 export { BurningCar, ModelSet } from './objects/t28-t29.ts';
 export { Flipbook } from './objects/t12-flipbook.ts';
 export * from './objects/boot-logos.ts';
