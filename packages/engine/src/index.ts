@@ -17,7 +17,7 @@ export * from './objects/boss-file.ts';
 export * from './objects/life-bar.ts';
 export * from './objects/civilian-gift.ts';
 export * from './objects/effects.ts';
-export { HEAT_LIGHT, SMOKE_PUFF } from './objects/armour-heat.ts';
+export { SMOKE_PUFF } from './objects/armour-heat.ts';
 export * from './objects/results.ts';
 export * from './objects/name-entry.ts';
 export * from './objects/title.ts';

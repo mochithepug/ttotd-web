@@ -11,6 +11,7 @@ import { markFlesh } from './flesh.ts';
 import { markGloss } from './gloss.ts';
 import { markScales } from './scales.ts';
 import { markMetal, shadeMetal } from './metal.ts';
+import { Glass, HEART, markGlass, underLayer } from './glass.ts';
 import { markWater } from './water.ts';
 import { boxAround, trianglesOf } from './rays.ts';
 import { GameSound, audioAllowed, audioBlocked, unlockAudio } from './sound.ts';
@@ -72,7 +73,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { HEAT_LIGHT, SMOKE_PUFF, CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, stageWordGroups, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
+import { SMOKE_PUFF, CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, stageWordGroups, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { morphedModel, patchedModel, rippledModel } from './gl/patch';
@@ -239,7 +240,7 @@ const isChrome = (id: number) => (id >= 0xce && id <= 0x124) || (id >= 0x75c && 
 async function loadModel(a: Assets, id: number) {
   if (modelCache.has(id)) return;
   modelCache.set(id, null);
-  if (id === SMOKE_PUFF || id === HEAT_LIGHT) return loadFlat(a, id);
+  if (id === SMOKE_PUFF) return loadFlat(a, id);
   const ref = modelRef(a.pe, id);
   if (!ref) return;
   const m = (await a.models(ref.file))[ref.index];
@@ -248,6 +249,8 @@ async function loadModel(a: Assets, id: number) {
   if (m) markMetal(m, id);
   if (m) markGloss(m, id);
   if (m) markScales(m, id);
+  const under = underLayer(id), part = under && modelRef(a.pe, under);
+  if (m) markGlass(m, id, part && part.file === ref.file ? (await a.models(part.file))[part.index] : undefined);
   if (m) markWater(m, id);
   if (!m || !renderer) return;
   const loaded = { gpu: renderer.upload([m]), tex: await a.textures(ref.file), model: m };
@@ -260,13 +263,13 @@ async function loadModel(a: Assets, id: number) {
   });
 }
 
-/** The armour's smoke and light (objects/armour-heat.ts): a square with the picture of the dust 0x94, or of the flare 0x262. */
+/** The armour's smoke (objects/armour-heat.ts): a square with the picture of the dust 0x94. */
 async function loadFlat(a: Assets, id: number) {
-  const ref = modelRef(a.pe, id === SMOKE_PUFF ? 0x94 : 0x262)!, m = (await a.models(ref.file))[ref.index], me = m?.meshes[0], p = me?.prims[0];
+  const ref = modelRef(a.pe, 0x94)!, m = (await a.models(ref.file))[ref.index], me = m?.meshes[0], p = me?.prims[0];
   if (!me || !p || !renderer) return;
   const vertices = new Float32Array([0.5, 0.5, 0, 0, 0, 1, 1, 0, 0.5, -0.5, 0, 0, 0, 1, 1, -1, -0.5, 0.5, 0, 0, 0, 1, 0, 0, -0.5, -0.5, 0, 0, 0, 1, 0, -1]);
-  // (isp bit 26: it hides nothing behind it; tsp bit 23: the light, which is added, without the fog's colour)
-  const flat: PolModel = { ...m, unlit: true, center: [0, 0, 0], radius: 0.71, meshes: [{ ...me, isp: (me.isp | 0x4000000) >>> 0, tsp: (id === HEAT_LIGHT ? me.tsp | 0x800000 : me.tsp) >>> 0, alpha: 1, prims: [{ ...p, list: false, cull: 0, vertices, sources: new Int32Array(4) }] }] };
+  // (isp bit 26: it hides nothing behind it)
+  const flat: PolModel = { ...m, unlit: true, center: [0, 0, 0], radius: 0.71, meshes: [{ ...me, isp: (me.isp | 0x4000000) >>> 0, alpha: 1, prims: [{ ...p, list: false, cull: 0, vertices, sources: new Int32Array(4) }] }] };
   modelCache.set(id, { gpu: renderer.upload([flat]), tex: await a.textures(ref.file), model: flat });
 }
 
@@ -417,7 +420,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   await Promise.all(HeldItems.models(a.pe).map((id) => loadModel(a, id)));
   // ground effects and water rings (objects/effects.ts: FUN_00412080's kinds, model 0xe60)
   // (+ FUN_00412890's 0x5b–0x5d: the drill body's hit sparks, objects/t23-drill-body.ts)
-  await Promise.all(effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).concat(SMOKE_PUFF, HEAT_LIGHT).map((id) => loadModel(a, id)));
+  await Promise.all(effectModels([1, 2, 3, 5, 6, 0x46, 0x61, 0x62, 0x5b, 0x5c, 0x5d]).concat(SMOKE_PUFF).map((id) => loadModel(a, id)));
   for (let k = 0; k < 0x21; k++) {
     const id = a.pe.i16(0x00512a36 + k * 4);
     if (id > 0) await loadSprite(a, id);
@@ -2782,6 +2785,7 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
 function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
   let at: DrawItem | undefined;
   for (const items of objects) if ((at = items.find((d) => modelCache.get(d.model)?.model.metal))) break;
+  if (!at && mirrorGlass(r, g, area, opts, charLighting, scenery, objects, light2)) return;
   if (!scenery.length) return;
   if (!at) return mirrorAbove(r, g, area, opts, charLighting, scenery, objects, light2);
   const pos: [number, number, number] = [at.world[12]!, at.world[13]!, at.world[14]!], m = g.mirrorAt;
@@ -2792,6 +2796,18 @@ function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, char
     return s ? [{ model: s.model, world: d.world }] : [];
   });
   r.captureScenery(pos, boxAround(trianglesOf(around, (s) => meshState(s).opaque), pos), opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery], light2));
+}
+
+/** The scenery for the Stage 6 boss's glass (glass.ts), with the platform he fights over, from where he is; false: he is not there. */
+function mirrorGlass(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']): boolean {
+  const him = objects.flat().find((d) => d.model !== HEART && modelCache.get(d.model)?.model.glass)?.world;
+  if (!him) return false;
+  const pos: [number, number, number] = [him[12]!, him[13]!, him[14]!], m = g.mirrorAt;
+  if (m && m.area === area && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1], pos[2] - m.pos[2]) < 300) return true;
+  g.mirrorAt = { area, pos };
+  const pieces = objects.flat().filter((d) => d.model === 0x19c0 || d.model === 0x19c8);
+  r.captureScenery(pos, { min: pos, max: pos }, opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery, pieces], light2));
+  return true;
 }
 
 /** The scenery for the water, from a little above it at the eye; with no water, for the first glossy thing, from above its middle. */
@@ -2866,7 +2882,22 @@ function drawScene3D(
       if (hasTranslucent(gpu)) deferred.push({ gpu, tex: m.tex, world: d.world, lighting, color: d.color, uvTransform, unlit: m.model.unlit });
     }
   }
+  // the Stage 6 boss's glass: his heart lights it (it beats), and what is behind his body is seen through it
+  const heart = lists.flat().find((d) => d.model === HEART);
+  if (heart) {
+    const beat = Math.max(0, Math.sin(((game?.world.frame ?? 0) % 60) / 60 * 2 * Math.PI)) ** 2;
+    opts = { ...opts, heart: [heart.world[12]!, heart.world[13]!, heart.world[14]!, (0.65 + 0.35 * beat) * Math.max(0, Math.min(1, heart.alpha ?? 1))] };
+    for (const o of opaque) o.o.heart = opts.heart;
+  }
   r.drawOpaque(opaque);
+  // the Stage 1 boss's armour: light spills out of its hot cracks
+  const hot = opaque.filter((d) => (d.o.glow ?? 0) > 0);
+  if (hot.length) {
+    const mid = [0, 1, 2].map((k) => hot.reduce((s, d) => s + d.o.world[12 + k]!, 0) / hot.length) as [number, number, number];
+    r.spill(hot, mid, 7);
+  }
+  const clear = deferred.filter((d) => d.gpu.meshes.some((m) => m.glass === Glass.BODY));
+  if (clear.length) r.grabScene(clear.map((d) => ({ at: [d.world[12]!, d.world[13]!, d.world[14]!], radius: 8 })), opts.view, opts.proj);
   // (model_draw_deferred: in the order they came — see hasTranslucent)
   for (const d of deferred) r.draw(d.gpu, d.tex, { ...opts, lit: opts.lit && !d.unlit, lighting: d.lighting, world: d.world, pass: 'translucent', alphaScale: d.alpha, colorOverride: d.color, uvTransform: d.uvTransform });
   later.sort((a, b) => a.group - b.group);

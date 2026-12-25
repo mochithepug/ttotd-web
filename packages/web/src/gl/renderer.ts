@@ -153,6 +153,25 @@ vec3 bumped(vec3 n) {
 }
 `;
 
+/** The cracks in the shiny metal at a place on it (damage.ts): crack, the hot core in it, its light on the metal beside it, and its lips. */
+const CRACKED = `const float PERIOD = ${DAMAGE_PERIOD.toFixed(1)}, CRACK_RANGE = ${CRACK_RANGE.toFixed(1)};
+void cracked(vec4 shape, vec4 marks, float px, float facing, out float crack, out float core, out float halo, out float lip) {
+  // thin, of uneven width, and with gaps; how far off, along the surface (where one runs under it, the solid
+  // picture's own distance would make a wide stain)
+  float w = uWear, open = smoothstep(0.0, 0.6, w * 1.5 - 0.4 - 0.5 * marks.r), wide = (0.07 + 0.09 * w + 0.04 * min(uGlow, 1.0)) * open * smoothstep(0.36, 0.85, marks.g + 0.12 * open);
+  vec2 off = (vec2(shape.a, marks.a) - 0.50196) * CRACK_RANGE * 2.0;
+  vec2 slope = clamp(fwidth(off) / px, 0.25, 1.0);
+  off = abs(off + (marks.b - 0.5) * 0.3) / slope; // (jagged)
+  float d = min(off.x, off.y), there = smoothstep(0.0, 0.04, wide);
+  crack = there * (1.0 - smoothstep(wide, wide + px, d));
+  // hotter in some places than in others; not where the plate is seen edge-on (its rim would be drawn as a line)
+  float heat = there * mix(0.6, 1.0, smoothstep(0.8, 0.4, marks.r)) * smoothstep(0.05, 0.4, facing);
+  core = heat * (1.0 - smoothstep(0.0, wide + px, d));
+  halo = heat * pow(1.0 - min(max(d - wide, 0.0) / 1.2, 1.0), 2.0);
+  lip = there * smoothstep(wide, wide + px, d) * (1.0 - smoothstep(wide + px, wide + px + 0.15, d));
+}
+`;
+
 /**
  * Shiny metal (PolModel.metal: the armour of the Stage 1 boss) — not in the original, which lights the corners only.
  * On top of the game's own colour, for every pixel: the scenery around it (captureScenery; without one, a made-up scene:
@@ -163,7 +182,6 @@ vec3 bumped(vec3 n) {
 const METAL_VS = VS.replace('#version 300 es\n', '#version 300 es\n#define METAL\n');
 const METAL_FS = FS_SOLID.replace('out vec4 outColor;\n', `out vec4 outColor;
 const float BUMP = 0.09; // how high white stands over black, in the game's units
-const float PERIOD = ${DAMAGE_PERIOD.toFixed(1)}, CRACK_RANGE = ${CRACK_RANGE.toFixed(1)};
 in vec3 vNormal, vPos;
 in vec3 vAt; // the place on the piece
 in float vOpen; // 1 free … 0 closed in by other parts (metal.ts)
@@ -196,7 +214,7 @@ vec3 mirrored(vec3 r, vec3 light, float rough) {
   e = mix(e, vec3(0.16, 0.22, 0.34), smoothstep(0.05, 0.45, r.y));
   return (e + lamps) * light;
 }
-${BUMPED}vec3 metal(vec3 c, vec3 t) {
+${BUMPED}${CRACKED}vec3 metal(vec3 c, vec3 t) {
   vec3 n = bumped(normalize(vNormal)), v = normalize(uEye - vPos);
   float scratch = 0.0, soot = 0.0, crack = 0.0, lip = 0.0, dull = 0.0, core = 0.0, halo = 0.0;
   if (uWear > 0.0) {
@@ -210,19 +228,7 @@ ${BUMPED}vec3 metal(vec3 c, vec3 t) {
     scratch = smoothstep(0.0, 0.45, w * 1.35 + 0.6 - marks.r) * smoothstep(0.82, 0.92, g) * (1.0 - smoothstep(0.2, 0.6, px));
     float from = mix(0.72, 0.38, late);
     soot = min(1.0, 2.5 * late) * smoothstep(from, from + 0.3, marks.g);
-    // cracks: thin, of uneven width, and with gaps; how far off, along the surface (where one runs under it, the solid
-    // picture's own distance would make a wide stain)
-    float open = smoothstep(0.0, 0.6, w * 1.5 - 0.4 - 0.5 * marks.r), wide = (0.07 + 0.09 * w + 0.04 * min(uGlow, 1.0)) * open * smoothstep(0.36, 0.85, marks.g + 0.12 * open);
-    vec2 off = (vec2(shape.a, marks.a) - 0.50196) * CRACK_RANGE * 2.0;
-    vec2 slope = clamp(fwidth(off) / px, 0.25, 1.0);
-    off = abs(off + (marks.b - 0.5) * 0.3) / slope; // (jagged)
-    float d = min(off.x, off.y), there = smoothstep(0.0, 0.04, wide);
-    crack = there * (1.0 - smoothstep(wide, wide + px, d));
-    // hotter in some places than in others; not where the plate is seen edge-on (its rim would be drawn as a line)
-    float heat = there * mix(0.6, 1.0, smoothstep(0.8, 0.4, marks.r)) * smoothstep(0.05, 0.4, dot(normalize(vNormal), v));
-    core = heat * (1.0 - smoothstep(0.0, wide + px, d));
-    halo = heat * pow(1.0 - min(max(d - wide, 0.0) / 1.2, 1.0), 2.0);
-    lip = there * smoothstep(wide, wide + px, d) * (1.0 - smoothstep(wide + px, wide + px + 0.15, d));
+    cracked(shape, marks, px, dot(normalize(vNormal), v), crack, core, halo, lip);
     n = normalize(n + mat3(uWorld) * (shape.rgb * 2.0 - 1.0) * 1.7 * worn);
     dull = 0.6 * sqrt(w) + 0.2 * worn * late;
     t *= 1.0 - 0.85 * soot;
@@ -246,14 +252,74 @@ ${BUMPED}vec3 metal(vec3 c, vec3 t) {
   if (uWear > 0.0) {
     m += (scratch * (1.0 - 0.6 * soot) * 0.55 + lip * 0.1) * light * mix(0.3, 1.0, open);
     m *= 1.0 - 0.93 * crack;
-    // the hot core: dark red at a crack's sides, orange deeper in it, yellow at the deepest; its light on the metal beside
-    // it; and what shines out from inside between the plates
-    vec3 deep = mix(vec3(0.55, 0.04, 0.0), vec3(1.0, 0.45, 0.08), smoothstep(0.1, 0.6, core)) + vec3(0.35, 0.45, 0.25) * smoothstep(0.55, 1.0, core);
-    m += uGlow * (deep * smoothstep(0.0, 0.25, core) + vec3(1.0, 0.3, 0.05) * (halo * (1.0 - crack) * (0.2 + 1.3 * lum) + 0.45 * (1.0 - open) * (0.3 + lum)));
+    // the hot core: dark red at a crack's sides, orange deeper in it, nearly white at the deepest; and its light on the
+    // metal beside it, near it bright, on its bumps (what goes out into the air: spill)
+    vec3 deep = mix(vec3(0.6, 0.05, 0.0), vec3(1.0, 0.5, 0.1), smoothstep(0.08, 0.45, core)) + vec3(0.4, 0.5, 0.45) * smoothstep(0.45, 0.95, core);
+    m += uGlow * (deep * smoothstep(0.0, 0.25, core) + mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.5, 0.15), halo) * halo * (1.0 - crack) * (0.25 + 1.6 * lum));
   }
   return m;
 }
 `).replace('t.rgb * d.rgb + sp;', 'metal(t.rgb * d.rgb + sp * 0.6, t.rgb);');
+
+/** Only the light in the metal's cracks (black: what hides it), for what spills out of them (Renderer.spill). */
+const SPILL_FS = `#version 300 es
+precision highp float;
+in vec3 vNormal, vPos, vAt;
+uniform vec3 uEye;
+uniform float uWear, uGlow;
+uniform mediump sampler3D uShape, uMarks;
+out vec4 outColor;
+${CRACKED}void main() {
+  outColor = vec4(0.0, 0.0, 0.0, 1.0);
+  if (uGlow <= 0.0) return;
+  vec3 at = vAt / PERIOD;
+  float crack, core, halo, lip;
+  cracked(texture(uShape, at), texture(uMarks, at), max(length(fwidth(vAt)), 1e-4), dot(normalize(vNormal), normalize(uEye - vPos)), crack, core, halo, lip);
+  outColor.rgb = min(uGlow, 1.0) * core * mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.46, 0.12), core);
+}`;
+const FLAT_VS = `#version 300 es
+out vec2 vUV;
+void main() {
+  vUV = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0;
+  gl_Position = vec4(vUV * 2.0 - 1.0, 0.0, 1.0);
+}`;
+/** The cracks' light drawn out away from uFrom (the middle of him, where the heat is): rays through the air. */
+const RAYS_FS = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uTex;
+uniform vec2 uFrom, uSize; // uSize: the longest ray, in the picture's own widths and heights
+out vec4 outColor;
+void main() {
+  vec2 way = (uFrom - vUV) / uSize;
+  float far = length(way);
+  vec2 step = way / max(far, 1e-4) * min(1.0, far) * uSize / 20.0;
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 20; i++) c += texture(uTex, vUV + step * (float(i) + 0.5)).rgb * (1.0 - float(i) / 20.0);
+  outColor = vec4(c / 5.0, 1.0);
+}`;
+const BLUR_FS = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uTex;
+uniform vec2 uSize; // a step
+out vec4 outColor;
+void main() {
+  vec3 c = vec3(0.0);
+  for (int i = -7; i <= 7; i++) c += texture(uTex, vUV + uSize * float(i)).rgb * exp(-float(i * i) / 16.0);
+  outColor = vec4(c / 7.09, 1.0);
+}`;
+const SPILT_FS = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uTex, uRays;
+out vec4 outColor;
+void main() {
+  // (the soft light only where it is strong, or many cracks together make a fog)
+  vec3 soft = texture(uTex, vUV).rgb, rays = texture(uRays, vUV).rgb;
+  vec3 c = soft * soft * 2.2 + soft * 0.25 + rays * rays * 1.7 + rays * 0.35;
+  outColor = vec4(1.0 - exp(-c), 1.0);
+}`;
 
 /**
  * The demon's flesh (PolModel.flesh, web flesh.ts) — not in the original either. Skin: bumps, a damp shine and light around
@@ -447,8 +513,63 @@ vec3 scaly(vec3 c, vec3 t) {
 }
 `).replace('t.rgb * d.rgb + sp;', 'scaly(t.rgb * (d.rgb + sp * 0.2), t.rgb);');
 
+/**
+ * The Stage 6 boss's glass (PolModel.glass, web glass.ts) — not in the original either, which puts one picture of a blue
+ * sky on him. He mirrors the scenery around him (captureScenery, taken as endlessly far), most at his outline; through his
+ * body is seen what has been drawn behind it (grabScene), bent by its slope, a little more in blue than in red; through his
+ * balls, solid, the scenery bent. Some of the original's blue stays, and his heart glows and lights the glass around it.
+ */
+const GLASS_FS = FS.replace('out vec4 outColor;\n', `out vec4 outColor;
+in vec3 vNormal, vPos;
+uniform mat4 uView, uProj;
+uniform vec3 uEye, uLd, uAmbientRS, uToLight;
+uniform samplerCube uCube;
+uniform bool uHasCube;
+uniform float uCubeLight;
+uniform sampler2D uScene;
+uniform vec2 uSceneSize; // 0: no picture of what is behind
+uniform vec4 uHeart;     // where his heart is, and how strongly it glows
+uniform int uGlass;      // 1 see-through, 2 solid, 3 the heart
+float cover = 1.0;
+vec3 around(vec3 r, float blur) {
+  vec3 c = uHasCube ? textureLod(uCube, r, blur).rgb * uCubeLight : mix(vec3(0.03, 0.035, 0.05), vec3(0.2, 0.26, 0.38), smoothstep(-0.2, 0.5, r.y));
+  return c * (0.9 + 1.6 * dot(c, vec3(0.3, 0.59, 0.11)));
+}
+vec3 glass(vec3 t) {
+  vec3 n = normalize(vNormal), v = normalize(uEye - vPos), light = clamp(uLd + uAmbientRS, 0.0, 1.0);
+  const vec3 PINK = vec3(1.0, 0.24, 0.5);
+  if (uGlass == 3) {
+    float f = clamp(abs(dot(n, v)), 0.0, 1.0);
+    return t * (0.9 + 0.9 * uHeart.w) + PINK * uHeart.w * (0.25 + 0.5 * f * f) + vec3(1.0, 0.75, 0.8) * uHeart.w * 0.45 * pow(f, 6.0);
+  }
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 r = reflect(-v, n);
+  float facing = clamp(dot(n, v), 0.0, 1.0), edge = pow(1.0 - facing, 3.0), blur = max(0.5, log2(64.0 * length(fwidth(r)) + 1.0));
+  vec3 seen = around(r, blur) * 2.4;
+  // what glitters on cut glass: a cold light over the player's shoulder and one from the side, seen in the view (they stay as he turns)
+  vec3 rv = mat3(uView) * r;
+  float glint = 0.6 * smoothstep(0.9, 0.99, dot(rv, normalize(vec3(-0.45, 0.6, -0.66)))) + 0.4 * smoothstep(0.92, 0.99, dot(rv, normalize(vec3(0.75, 0.25, -0.6))));
+  vec3 through;
+  if (uGlass == 1 && uSceneSize.x > 0.0) {
+    vec2 at = gl_FragCoord.xy / uSceneSize, bend = (uProj * vec4(-(mat3(uView) * n).xy * (0.35 + 0.9 * edge), 0.0, 0.0)).xy * 0.5 / vW;
+    through = vec3(texture(uScene, at + bend * 0.9).r, texture(uScene, at + bend).g, texture(uScene, at + bend * 1.1).b);
+  } else through = vec3(around(refract(-v, n, 0.7), blur).r, around(refract(-v, n, 0.67), blur).g, around(refract(-v, n, 0.64), blur).b);
+  float f = 0.16 + 0.84 * edge;
+  vec3 blue = t * (uGlass == 1 ? 0.42 : 0.5) * light; // the original's look
+  // (a third of what is seen through is what is drawn already, unbent: his other arm behind this one)
+  float open = uGlass == 1 && uSceneSize.x > 0.0 ? 0.35 * (1.0 - 0.7 * f) : 0.0;
+  cover = 1.0 - open;
+  vec3 c = through * vec3(0.8, 0.92, 1.0) * (1.0 - 0.7 * f - open) + blue + seen * f + (edge * vec3(0.55, 0.75, 1.05) + glint * vec3(0.8, 0.9, 1.0)) * light;
+  vec3 h = uHeart.xyz - vPos;
+  float d2 = dot(h, h), side = 0.5 + 0.5 * abs(dot(n, h)) * inversesqrt(max(d2, 1e-4));
+  c += PINK * uHeart.w * (side * (0.3 + 0.7 * (1.0 - facing)) / (1.0 + 0.45 * d2));
+  return mix(c, 0.75 + (c - 0.75) * 0.35, step(0.75, c)); // (never all white)
+}
+`).replace('vec3 c = t.rgb * d.rgb + sp;', 'vec3 c = glass(t.rgb);').replace('c = mix(uFogColor, c, f);', 'c = mix(uFogColor * cover, c, f);').replace('outColor = vec4(c, a);', 'outColor = vec4(c, cover) * uAlpha;').replace('uniform bool uHasTex;', 'uniform bool uHasTex;\nuniform float uAlpha;')
+  .replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '');
+
 /** Which of Renderer.progs draws a mesh; `solid`: in the opaque pass. */
-const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : o.lit && m.scales && solid ? 6 : solid ? 1 : 0);
+const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.spill ? 8 : o.lit && m.glass ? 7 : o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : o.lit && m.scales && solid ? 6 : solid ? 1 : 0);
 
 /** How bright a lighting is, for the water's mirrored scenery. */
 const brightness = (l: D3DLighting = DEFAULT_LIGHTING) => Math.max(0.05, l.ambient[1]! + l.lightDiffuse[1]!);
@@ -497,6 +618,8 @@ interface GpuMesh {
   gloss: number;
   /** Drawn as the Stage 3 boss's scales or teeth (SCALES_FS): which, else 0. */
   scales: number;
+  /** Drawn as the Stage 6 boss's glass (GLASS_FS): which kind, else 0. */
+  glass: number;
   /** Drawn with the metal program (METAL_FS). */
   metal: boolean;
   /** Drawn with the water program (WATER_FS), given a waterTime. */
@@ -541,6 +664,10 @@ export interface DrawOptions {
   /** How worn the shiny metal is, and how hot in its cracks (DrawItem.wear, glow). */
   wear?: number;
   glow?: number;
+  /** Only the light in its cracks (Renderer.spill). */
+  spill?: boolean;
+  /** The Stage 6 boss's heart: its place, and how strongly it glows (glass.ts). */
+  heart?: [number, number, number, number];
   /** Seen the other way round (captureScenery's faces): the winding of what is culled turns over. */
   mirrored?: boolean;
 }
@@ -557,7 +684,7 @@ export function hasTranslucent(model: GpuModel): boolean {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), [5] glossy paint's (GLOSS_FS), [6] the Stage 3 boss's scales' (SCALES_FS), each with its uniforms. */
+  /** [0] the translucent meshes' program (FS), [1] the opaque ones' (FS_SOLID), [2] shiny metal's (METAL_FS), [3] the demon's (FLESH_FS), [4] the water's (WATER_FS), [5] glossy paint's (GLOSS_FS), [6] the Stage 3 boss's scales' (SCALES_FS), [7] the Stage 6 boss's glass (GLASS_FS), [8] the light in the metal's cracks alone (SPILL_FS), each with its uniforms. */
   private readonly progs: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[];
   /** The uniforms of the program in use. */
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -594,19 +721,20 @@ export class Renderer {
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
     gl.vertexAttrib1f(3, 1); // aOpen where a mesh has none
-    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS], [METAL_VS, SCALES_FS]].map(([vs, fs]) => {
+    this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS], [METAL_VS, SCALES_FS], [METAL_VS, GLASS_FS], [METAL_VS, SPILL_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks', 'uScales', 'uScaleMap']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uGlass', 'uScene', 'uSceneSize', 'uHeart', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks', 'uScales', 'uScaleMap']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
       // the cube map's unit, before any draw: two kinds of texture on one unit are an error
       if (u.uCube) gl.useProgram(prog), gl.uniform1i(u.uCube, 1);
       if (u.uRipples) gl.uniform1i(u.uRipples, 2);
-      if (u.uShape) gl.uniform1i(u.uShape, 3);
+      if (u.uShape) gl.useProgram(prog), gl.uniform1i(u.uShape, 3);
       if (u.uMarks) gl.uniform1i(u.uMarks, 4);
       if (u.uScaleMap) gl.useProgram(prog), gl.uniform1i(u.uScaleMap, 5);
+      if (u.uScene) gl.useProgram(prog), gl.uniform1i(u.uScene, 6);
       return { prog, u };
     });
   }
@@ -699,6 +827,7 @@ export class Renderer {
           flesh: m.flesh?.[mesh.texture] ?? 0,
           gloss: m.gloss?.[mesh.texture] ?? 0,
           scales: m.scales?.[mesh.texture] ?? 0,
+          glass: m.glass?.[mesh.texture] ?? 0,
           prims,
         });
       }
@@ -841,6 +970,125 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** The cracks' light by itself, a quarter as wide and high as the canvas, and what is made of it. */
+  private light?: { w: number; h: number; tex: WebGLTexture[]; fbo: WebGLFramebuffer[]; depth: WebGLRenderbuffer };
+  private flats?: { rays: WebGLProgram; blur: WebGLProgram; spilt: WebGLProgram; vao: WebGLVertexArrayObject };
+
+  /**
+   * The light that spills out of the hot cracks of `list` (what is drawn already, all of one figure with its middle at
+   * `from`), over the picture: a soft one around each crack, and rays away from his middle, `reach` of the game's units long.
+   */
+  spill(list: readonly { model: GpuModel; o: DrawOptions }[], from: V3, reach: number) {
+    const gl = this.gl, w = Math.max(1, this.canvas.width >> 2), h = Math.max(1, this.canvas.height >> 2), o = list[0]!.o;
+    const e = (m: Mat4, r: number, v: readonly number[]) => m[r]! * v[0]! + m[r + 4]! * v[1]! + m[r + 8]! * v[2]! + m[r + 12]!;
+    const at = [0, 1, 2].map((r) => e(o.view, r, from)), W = o.proj[11]! * at[2]!;
+    if (W < 1) return;
+    if (this.light?.w !== w || this.light.h !== h) {
+      this.dropLight();
+      const l = (this.light = { w, h, tex: [], fbo: [], depth: gl.createRenderbuffer()! } as NonNullable<Renderer['light']>);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, l.depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+      for (let i = 0; i < 3; i++) {
+        gl.bindTexture(gl.TEXTURE_2D, (l.tex[i] = gl.createTexture()!));
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+        for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+        for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, (l.fbo[i] = gl.createFramebuffer()!));
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, l.tex[i]!, 0);
+        if (!i) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, l.depth);
+      }
+    }
+    this.flats ??= { rays: this.link(FLAT_VS, RAYS_FS), blur: this.link(FLAT_VS, BLUR_FS), spilt: this.link(FLAT_VS, SPILT_FS), vao: gl.createVertexArray()! };
+    const l = this.light!, f = this.flats;
+    this.st.tex = undefined;
+    gl.viewport(0, 0, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, l.fbo[0]!);
+    this.depthMask(true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    for (const { model, o } of list) this.draw(model, undefined, { ...o, pass: 'opaque', spill: true });
+    gl.bindVertexArray(f.vao);
+    gl.bindSampler(0, null);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    const flat = (prog: WebGLProgram, from: number, to: number | null, size: [number, number], middle?: [number, number]) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to === null ? null : l.fbo[to]!);
+      gl.useProgram(prog);
+      gl.bindTexture(gl.TEXTURE_2D, l.tex[from]!);
+      gl.uniform2f(gl.getUniformLocation(prog, 'uSize'), ...size);
+      if (middle) gl.uniform2f(gl.getUniformLocation(prog, 'uFrom'), ...middle);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    // a unit of the game there, in the picture's widths and heights
+    const ux = Math.abs(o.proj[0]!) / W / 2, uy = Math.abs(o.proj[5]!) / W / 2, step = Math.min(1.8, (reach * 0.2 * uy * h) / 7);
+    flat(f.rays, 0, 1, [reach * ux, reach * uy], [(o.proj[0]! * at[0]! / W + 1) / 2, (o.proj[5]! * at[1]! / W + 1) / 2]);
+    flat(f.blur, 0, 2, [step / w, 0]);
+    flat(f.blur, 2, 0, [0, step / h]);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); // (it lightens what is there, but never past white)
+    gl.activeTexture(gl.TEXTURE6);
+    const kept = this.behind?.tex ?? null;
+    gl.bindTexture(gl.TEXTURE_2D, l.tex[1]!);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.useProgram(f.spilt);
+    gl.uniform1i(gl.getUniformLocation(f.spilt, 'uRays'), 6);
+    flat(f.spilt, 0, null, [0, 0]);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, kept);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindVertexArray(null);
+    this.st = {}; // its programs and state: draw() sets everything again
+  }
+
+  private dropLight() {
+    const gl = this.gl, l = this.light;
+    if (!l) return;
+    l.tex.forEach((t) => gl.deleteTexture(t));
+    l.fbo.forEach((f) => gl.deleteFramebuffer(f));
+    gl.deleteRenderbuffer(l.depth);
+    this.light = undefined;
+  }
+
+  /** What has been drawn so far, on texture unit 6, for the glass in front of it; `now`: it is this frame's. */
+  private behind?: { tex: WebGLTexture; w: number; h: number; now: boolean };
+
+  /** Keeps what has been drawn around `balls` (in the world) for the glass drawn after it; none: the glass has nothing to show. */
+  grabScene(balls: readonly { at: V3; radius: number }[], view: Mat4, proj: Mat4) {
+    const gl = this.gl, w = this.canvas.width, h = this.canvas.height;
+    let [x0, y0, x1, y1] = [w, h, 0, 0];
+    for (const { at: [x, y, z], radius } of balls) {
+      const e = (r: number) => view[r]! * x + view[r + 4]! * y + view[r + 8]! * z + view[r + 12]!;
+      const X = e(0), Y = e(1), Z = e(2), W = proj[11]! * Z;
+      if (W <= -radius) continue;
+      if (W <= radius + 1) [x0, y0, x1, y1] = [0, 0, w, h]; // right at the eye
+      else {
+        const cx = (X * proj[0]! / W + 1) * w / 2, cy = (Y * proj[5]! / W + 1) * h / 2;
+        const rx = Math.abs(proj[0]!) * radius / (W - radius) * w / 2, ry = Math.abs(proj[5]!) * radius / (W - radius) * h / 2;
+        [x0, y0, x1, y1] = [Math.min(x0, cx - rx), Math.min(y0, cy - ry), Math.max(x1, cx + rx), Math.max(y1, cy + ry)];
+      }
+    }
+    [x0, y0, x1, y1] = [Math.max(0, Math.floor(x0)), Math.max(0, Math.floor(y0)), Math.min(w, Math.ceil(x1)), Math.min(h, Math.ceil(y1))];
+    if (x1 <= x0 || y1 <= y0) {
+      if (this.behind) this.behind.now = false;
+      return;
+    }
+    gl.activeTexture(gl.TEXTURE6);
+    if (this.behind?.w !== w || this.behind.h !== h) {
+      if (this.behind) gl.deleteTexture(this.behind.tex);
+      this.behind = { tex: gl.createTexture()!, w, h, now: true };
+      gl.bindTexture(gl.TEXTURE_2D, this.behind.tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, w, h);
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    }
+    this.behind.now = true;
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0);
     gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -1014,8 +1262,12 @@ export class Renderer {
       const t = o.waterTime ?? 0;
       this.setV('uDrift', [0.021 * t, 0.034 * t, -0.052 * t, 0.037 * t].map((x) => x % 1), 'uniform4fv');
     }
-    if (i === 2) this.setF('uWear', o.wear ?? 0), this.setF('uGlow', o.glow ?? 0);
-    if (i === 4 || i === 5) this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
+    if (i === 2 || i === 8) this.setF('uWear', o.wear ?? 0), this.setF('uGlow', o.glow ?? 0);
+    if (i === 7) {
+      this.setV('uHeart', o.heart ?? [0, 0, 0, 0], 'uniform4fv');
+      this.setV('uSceneSize', this.behind?.now ? [this.behind.w, this.behind.h] : [0, 0], 'uniform2fv');
+    }
+    if (i === 4 || i === 5 || i === 7) this.setF('uCubeLight', this.cube ? Math.min(1.5, brightness(L) / this.cube.light) : 1);
   }
 
   private drawPass(model: GpuModel, textures: TextureSource | undefined, o: DrawOptions, pass: boolean) {
@@ -1034,7 +1286,7 @@ export class Renderer {
       this.depthMask(s.zWrite && !faded);
       if (!pass) {
         // faded (model_draw_fade: TSP & 0x3ffff7f | 0x94000080): always alpha blended, the texture's alpha modulated
-        const [src, dst] = faded ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
+        const [src, dst] = i === 7 ? [gl.ONE, gl.ONE_MINUS_SRC_ALPHA] : faded ? [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA] : [glBlend(gl, s.srcBlend), glBlend(gl, s.destBlend)];
         if (st.src !== src || st.dst !== dst) gl.blendFunc((st.src = src), (st.dst = dst));
       }
       const tex = textures && m.texture >= 0 ? this.texture(textures, m.texture) : null;
@@ -1045,13 +1297,15 @@ export class Renderer {
       this.setI('uAlphaSelect', s.alphaOp === 2 && !faded ? 1 : 0);
       this.setI('uAlphaTest', s.alphaTest ? 1 : 0);
       this.setV('uColor', o.colorOverride ?? m.color, 'uniform3fv');
-      this.setF('uAlpha', m.alpha * (o.alphaScale ?? 1));
+      this.setF('uAlpha', (i === 7 ? 1 : m.alpha) * (o.alphaScale ?? 1));
       this.setF('uAmbientScale', m.ambientScale);
       this.setV('uSpecular', m.specular, 'uniform3fv');
       this.setF('uPower', m.power);
       if (i === 3) this.setI('uFlesh', m.flesh);
       if (i === 5) this.setI('uGloss', m.gloss);
       if (i === 6) this.setI('uScales', m.scales);
+      if (i === 7) this.setI('uGlass', m.glass);
+      if (i === 8) this.setF('uGlow', m.metal ? o.glow ?? 0 : 0);
       this.setI('uFog', o.fog && s.fogEnable ? 1 : 0);
       for (const p of m.prims) {
         this.cullState(p, o.culling, o.mirrored);

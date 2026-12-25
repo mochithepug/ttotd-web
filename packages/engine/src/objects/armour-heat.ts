@@ -1,6 +1,6 @@
 /**
  * The port's own, not in the original: what comes off the Stage 1 boss's armour once it has cracked — smoke, lit from
- * below by the heat in the cracks, and a soft light behind him. The smoke goes on for a while after the heat is out.
+ * below by the heat in the cracks. It goes on for a while after the heat is out.
  * Only what is seen: it uses none of the game's random numbers and nothing of the fight reads it.
  */
 import { identity, invert, mul, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
@@ -10,8 +10,8 @@ import { partView } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 
-/** Two flat squares, 1 wide and facing +z, that the web layer makes from the game's own dust and flare pictures. */
-export const SMOKE_PUFF = 0x10000, HEAT_LIGHT = 0x10001;
+/** A flat square, 1 wide and facing +z, that the web layer makes from the game's own dust picture. */
+export const SMOKE_PUFF = 0x10000;
 
 /** The joints it rises from: the chest, the shoulders, the waist. */
 const FROM = [1, 3, 1, 6, 1, 9];
@@ -59,8 +59,6 @@ export class ArmourHeat {
     }
     this.items = [];
     const at = (p: Vec3, s: number, roll: number): Mat4 => mul(scaleLocal(rotateZLocal(translateLocal(identity(), ...p), roll & 0xffff), s, s, s), back);
-    const c = glow > 0.02 ? partView(rig, 1, w) : undefined;
-    if (c) this.items.push({ model: HEAT_LIGHT, world: at([c[0], c[1], c[2] - size], size * 6, 0), color: [0.55 * glow, 0.3 * glow, 0.18 * glow] });
     this.puffs = this.puffs.filter((p) => p.age < p.life);
     for (const p of this.puffs) {
       const t = p.age / p.life, hot = p.hot * Math.max(0, 1 - 4 * t);
