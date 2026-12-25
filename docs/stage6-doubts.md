@@ -57,11 +57,11 @@ hit flash, the parts' hits and trails, the death burst, the phase-two projectile
 1. Phase-two projectiles: variants 2 / 3 ease towards the player by a fixed 1 / (1 + n) a frame (the exe never advances
    that frame counter), so they slow as they come; the strike lands at their motion frame within 130 / 50 units.
 2. The last phase's answers: in the exe all three boxes do the same (no right / wrong flags): any answer typed hurts
-   the boss. Their danger colour follows the run's progress to its decision point — an approximation of
-   FUN_004b3da0's arguments.
-3. The boss's spin ring uses joint 0 and the "charge" point joint 4 (0-based, from the offsets +0x2c8 / +0x508).
-4. With two players several values differ (@004de15e: 7 hp per word, answers 31 hp; 4 parts in pattern 1) — only one
-   player is ported.
+   the boss.
+3. (Settled: the spin ring and the camera's aim are at joint 1, the "charge" point is joint 5; the answers' danger
+   colour is FUN_00415a50's, read from the machine code.)
+4. (Settled: the two-player numbers are in — @004de15e hp per word, answers 31 hp, 4 parts in pattern 1, the answers
+   needed, who typed what, pattern 2's hit by the side of the screen.) Not played by two people yet.
 5. The ending always starts at block 0 (one player, player 1's side); block 1 (player 2's side) and 2 (two players) are
    not reachable.
 6. Types 0x54 / 0x55 / 0x56 in the ending are spawned but their set-up is the empty FUN_00403090 — nothing to port.

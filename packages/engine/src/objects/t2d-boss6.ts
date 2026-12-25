@@ -18,7 +18,7 @@
  * a hit turns it (1, 0.25, 0.5)), hit flash (FUN_00416800), charge look (boss6Overlays) and the projectiles' effects
  * (Boss6Shot) are ported.
  */
-import { hitPlayersIn, playerCount } from '../core/two-players.ts';
+import { hitPlayersIn, playerCount, playersIn } from '../core/two-players.ts';
 import { identity, invert, lookAngles, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4, type PeImage, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
@@ -34,6 +34,8 @@ const f32 = Math.fround;
 /** FUN_0040c4c0(a, b, 1, n): ease a towards b. */
 const ease = (a: number, b: number, n: number) => f32((b + a * n) / (1 + n));
 const easeV = (p: Vec3, t: Vec3, n: number): Vec3 => [ease(p[0], t[0], n), ease(p[1], t[1], n), ease(p[2], t[2], n)];
+/** FUN_004af820(1, the camera's pitch / yaw, 1, 1, 1): a white light from the camera. */
+const camLight = (w: World): NonNullable<DrawItem['lightTint']> => ({ intensity: 1, color: [1, 1, 1], dir: [w.camPitch ?? 0, w.camYaw] });
 const at = (m: Mat4): Vec3 => [m[12]!, m[13]!, m[14]!];
 
 const OVERLAID = new Set([0x7e3, 0x7e4, 0x7ea, 0x7eb, 0x7ec, 0x7ed, 0x7ee, 0x7f1, 0x7f2, 0x7f3, 0x7f4, 0x7f8, 0x7f9, 0x7fa, 0x7fb]);
@@ -261,8 +263,8 @@ export class Stage6Boss implements GameObject, WordOwner {
     if (this.state >= 3 && this.state <= 5) {
       // FUN_004166f0: it faces the player
       const p = this.place.pos, pl = this.player(w);
-      const la = lookAngles(p[0]! - pl[0], p[1]! - pl[1], p[2]! - pl[2]);
-      if (this.state !== 5) this.place.angles = [la[0] & 0xffff, la[1] & 0xffff, 0];
+      const la = lookAngles(p[0]! - pl[0], this.state === 5 ? 0 : p[1]! - pl[1], p[2]! - pl[2]); // (the last phase: level)
+      this.place.angles = [la[0] & 0xffff, la[1] & 0xffff, 0];
     }
     if (this.hp > 0 && this.state >= 3 && this.state <= 5) w.bossBar = this.hp / this.maxHp;
     this.rig.pose(this.place);
@@ -286,7 +288,7 @@ export class Stage6Boss implements GameObject, WordOwner {
       w.active++;
       w.aims?.push({ pos: [...p], aim: a, slot: -1 }); // FUN_00436f00(5)
     }
-    if (this.state === 5) w.bossQuestion = this.question ? { text: this.question.text, slide: this.question.slide } : undefined;
+    if (this.state === 5) w.bossQuestion = this.question && playerCount(w) > 0 ? { text: this.question.text, slide: this.question.slide } : undefined;
   }
 
   /** State 0 (FUN_00413730). */
@@ -422,9 +424,9 @@ export class Stage6Boss implements GameObject, WordOwner {
             w.words?.setup(0, 0x15e);
           }
           if (rig.frame === w.motions.frames(0xa7) - 1) {
-            // FUN_00416750: the parts by view depth; the first three (four with two players) set out in that order
+            // FUN_00416750: the parts by view depth; the first three (four with two players playing) set out in that order
             const order = [...this.table].sort((a, b) => b.z - a.z);
-            for (let k = 0; k < 3; k++) {
+            for (let k = 0; k < (playersIn(w) === 2 ? 4 : 3); k++) {
               const e = order[k]!;
               e.active = 1;
               e.order = k;
@@ -482,8 +484,8 @@ export class Stage6Boss implements GameObject, WordOwner {
         } else flinch(0x9b);
         if (!(this.flags & 0x100)) this.wordFlags = (this.wordFlags | 0x200) >>> 0;
       } else {
-        this.flags = (this.flags & ~0x100) >>> 0;
         settle(0xaa, w.motions.frames(0xaa) - 1);
+        this.flags = (this.flags & ~0x100) >>> 0;
       }
       return;
     }
@@ -510,14 +512,15 @@ export class Stage6Boss implements GameObject, WordOwner {
             rig.blendTo(0x9d, 0, 10);
             w.sound?.(0x1b25a9);
             this.step = 1;
+            w.words?.setup(0, 0x352);
           }
-          if (rig.frame === 0x37) w.words?.setup(0, 0x352); // (the exe calls FUN_004b1510(0, 0x352) every frame here)
+          if (rig.frame === 0x37) w.words?.setup(0, 0x352); // (the exe calls FUN_004b1510(0, 0x352) every frame of this step)
         }
         break;
       case 1:
       case 2: {
         if (hit) this.count++;
-        const need = this.pe.i16(0x004de1ae + 2);
+        const need = this.pe.i16(0x004de1ae + playerCount(w) * 2);
         if (this.step === 1 && rig.motion === 0x9d && rig.frame === 0x1e) this.hold = 1;
         if (this.count >= need && (this.step === 1 || rig.frame < 0x2a)) {
           this.t = 0;
@@ -526,8 +529,8 @@ export class Stage6Boss implements GameObject, WordOwner {
           w.sound?.(0x2225a9);
           w.sound?.(0x1c25a9);
           this.hold = 0;
+          if (this.step === 1) this.wordFlags = (this.wordFlags | 0x200) >>> 0;
           this.step = 5;
-          this.wordFlags = (this.wordFlags | 0x200) >>> 0;
           break;
         }
         if (this.step === 1) {
@@ -574,10 +577,7 @@ export class Stage6Boss implements GameObject, WordOwner {
           this.dur = 0;
           rig.blendTo(0xa5, 0, 0x14);
         }
-        if (rig.motion === 0xa5 && this.dur++ === 0x14) {
-          this.flags = (this.flags & ~0x100) >>> 0;
-          this.nextPattern(w, this.th1, 4);
-        }
+        if (rig.motion === 0xa5 && this.dur++ === 0x14) this.nextPattern(w, this.th1, 4);
         break;
       case 5:
         if (this.motionEnd(w, 0xb2)) {
@@ -686,12 +686,18 @@ export class Stage6Boss implements GameObject, WordOwner {
   }
 
   /** Answers needed by the run's decision point (@004de210[spot][players]). */
-  get answersNeeded() {
-    return this.pe.i16(0x004de210 + this.spot * 0x18 + 2);
+  private answersNeeded(w: World) {
+    return this.pe.i16(0x004de210 + this.spot * 0x18 + playerCount(w) * 2);
   }
 
-  get runDecision() {
-    return this.run(3, 0);
+  /**
+   * The answers' danger (FUN_00415a50): 1 with the run's answers given; else the time left to its decision point, from 1
+   * at half of it down to 0 at 60 frames (FUN_004b3da0(end / 2, trunc(step · 60), end − t)).
+   */
+  answerDanger(w: World): number {
+    if (this.count >= this.answersNeeded(w)) return 1;
+    const end = Math.trunc(this.run(3, 0)), lo = Math.trunc(f32(this.run(0, 0) * 60)), hi = end >> 1, left = f32(end - this.runT);
+    return left < lo ? 0 : left > hi ? 1 : f32((left - lo) / (hi - lo));
   }
 
   /** State 5 (FUN_00415140): the last phase. */
@@ -756,7 +762,6 @@ export class Stage6Boss implements GameObject, WordOwner {
           this.flags = (this.flags & ~0x100) >>> 0;
           this.hold = 0;
           rig.blendTo(0xa4, 0, 2);
-          w.sound?.(0x1c2); // FUN_00415880
           newQuestion();
           this.runT = 0;
           this.step = 3;
@@ -776,7 +781,7 @@ export class Stage6Boss implements GameObject, WordOwner {
         this.runT = f32(this.runT + this.run(0, 0));
         if (this.run(3, 0) - 18 <= this.runT) this.runShow = 1;
         if (this.hold === 0 && this.run(3, 0) <= this.runT) {
-          if (this.count < this.answersNeeded) this.step = 4;
+          if (this.count < this.answersNeeded(w)) this.step = 4;
           else {
             this.dur = this.pe.i16(0x004de210 + this.spot * 0x18);
             this.spot = this.spot + 1 > 7 ? 0 : this.spot + 1;
@@ -844,7 +849,7 @@ export class Stage6Boss implements GameObject, WordOwner {
       if (e) this.question = { text: e.text, slide: -0x3c0 };
     }
     const q = this.question;
-    if (!q) return;
+    if (!q || playerCount(w) === 0) return; // (it waits while nobody plays: the continue countdown)
     if (q.slide < 0) q.slide += 8;
     if (q.slide >= 0) this.questionIn = true;
   }
@@ -986,17 +991,32 @@ export class Boss6Part implements GameObject, WordOwner {
     if (!(this.flags & 8)) return false;
     const b = this.boss;
     const pending = b.table.filter((e) => e.pending).length;
-    if ((b.sub === 1 && pending === 1) || (b.sub === 2 && (pending === 1 || (w.items?.used ?? 0) & 0x800) && !(b.flags & 0x40000000))) b.wordDone(w, 0);
+    if ((b.sub === 1 && pending === 1) || (b.sub === 2 && (pending === 1 || (w.items?.used ?? 0) & 0x800) && !(b.flags & 0x40000000))) b.wordDone(w, this.flags & 2 ? 0 : 1);
     this.entry.pending = 0;
-    w.addObject?.(new PartHit(transformPoint(w.view, this.pos) as Vec3)); // FUN_00419060 → FUN_00419130
+    const v = transformPoint(w.view, this.pos);
+    w.addObject?.(new PartHit([v[0]!, v[1]!, f32(v[2]! + 1)])); // FUN_00419060 → FUN_00419130, 1 in front of it
     w.sound?.(0x1116a9);
     return true;
   }
 
-  /** The fly target for a view point (x, y) at depth −2.5, `k` frames out. */
-  private flyPoint(w: World, k: number): Vec3 {
+  /** The fly target for a view point (x, y) at depth −2.5, `k` frames out (pattern 1 × 1/2, 1/3; pattern 2 × 1/3, 1/4). */
+  private flyPoint(w: World, k: number, kx: number, ky: number): Vec3 {
     const inv = invert(w.view);
-    return transformPoint(inv, [f32(k * this.aim[0] * 0.5), f32(k * this.aim[1] * f32(1 / 3)), this.aim[2]]) as Vec3;
+    return transformPoint(inv, [f32(k * this.aim[0] * kx), f32(k * this.aim[1] * ky), this.aim[2]]) as Vec3;
+  }
+
+  /** Its count from 0 on the next frame (the frame that sets it does not count: `update` adds 1 after each). */
+  private start() {
+    this.t = -1;
+  }
+
+  /** FUN_00484970: the hit by where it is on the screen (640 × 480, within ±304 / ±224) — with two players the one on its side. */
+  private hitSeen(w: World, n: number) {
+    const v = transformPoint(w.view, this.pos), k = -w.projScale / v[2]!;
+    const x = k * v[0]!, y = k * v[1]!;
+    if (Math.abs(x) >= 304 || Math.abs(y) >= 224) return;
+    if (playerCount(w) === 2) w.hitPlayer(x >= 0 ? 1 : 0, 1, n);
+    else hitPlayersIn(w, 1, n);
   }
 
   private moveTo(p: Vec3, n: number) {
@@ -1080,11 +1100,15 @@ export class Boss6Part implements GameObject, WordOwner {
         break;
       case 7: // FUN_00418bb0: the last phase
         this.typedHit(w);
+        if (this.sub === 0) {
+          this.startTrail(w);
+          this.sub = 1;
+        }
         this.spin += b.signal === 2 ? 2 : b.signal === 3 ? 1 : 0;
         if (b.signal === 4) this.state = 8;
         this.pos = this.ringPlace();
-        if (b.runShow) this.items.push(this.viewFlip(w, (w.frame % 0x18) + 0x1a50, [0.8, 0.8, 0.8]));
-        if (b.runHit) this.items.push(this.viewFlip(w, (w.frame % 0x18) + 0x16e4, [0.4, 4, 0.4]));
+        if (b.runShow) this.items.push(this.viewFlip(w, ((w.animFrame ?? w.frame) % 0x18) + 0x1a50, [0.8, 0.8, 0.8]));
+        if (b.runHit) this.items.push(this.viewFlip(w, ((w.animFrame ?? w.frame) % 0x18) + 0x16e4, [0.4, 4, 0.4]));
         break;
       case 8: // FUN_00418d40
         this.trailEnd = true;
@@ -1099,7 +1123,7 @@ export class Boss6Part implements GameObject, WordOwner {
     if (drawn && this.mode !== 1) {
       const s = this.state === 1 ? this.scale : 1;
       const m = scaleLocal(rotateYLocal(translateLocal(identity(), ...this.pos), (w.frame << 8) & 0xffff), s, s, s);
-      this.items.push({ model: this.mode === 2 ? 0x785 : 0x75d, world: m });
+      this.items.push({ model: this.mode === 2 ? 0x785 : 0x75d, world: m, lightTint: camLight(w) }); // FUN_00418df0
     }
   }
 
@@ -1139,7 +1163,7 @@ export class Boss6Part implements GameObject, WordOwner {
           break;
         }
         if (this.t < this.dur - 2) {
-          this.moveTo(this.flyPoint(w, this.dur - this.t), this.dur - this.t);
+          this.moveTo(this.flyPoint(w, this.dur - this.t, 0.5, f32(1 / 3)), this.dur - this.t);
           if (this.t !== 0 && this.t < this.dur - 10) this.wordFlags = (this.wordFlags | 0x200) >>> 0;
           break;
         }
@@ -1147,6 +1171,8 @@ export class Boss6Part implements GameObject, WordOwner {
         b.rankAdd(-3);
         this.t = 0;
         this.trailEnd = true;
+        // DAT_00a3b7c8 / cc = 180: nobody is hit again before the next part is past
+        for (const p of w.players ?? []) p.grace = 0xb4;
         this.sub = 3;
         break;
       case 3:
@@ -1179,14 +1205,14 @@ export class Boss6Part implements GameObject, WordOwner {
       case 0:
         this.pos = this.ringPlace();
         e.save = [...this.pos];
-        this.t = 0;
+        this.start();
         this.sub = 1;
         break;
       case 1:
         if (!odd) {
           if (mate.order) {
             e.order = 1;
-            this.t = 0;
+            this.start();
             this.sub = 2;
           }
         } else {
@@ -1201,9 +1227,9 @@ export class Boss6Part implements GameObject, WordOwner {
         if (!odd) {
           this.mode = 1;
           const [pitch, yaw] = lookAngles(mate.save[0] - this.pos[0], mate.save[1] - this.pos[1], mate.save[2] - this.pos[2]);
-          const m = translateLocal(rotateXLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...this.pos), pitch), yaw), 0x4000), 0, f32((0x28 - this.t) * 0.05), 0);
+          const m = translateLocal(rotateXLocal(rotateXLocal(rotateYLocal(translateLocal(identity(), ...this.pos), yaw), pitch), 0x4000), 0, f32((0x28 - this.t) * 0.05), 0);
           // FUN_004af820(1, the camera's pitch / yaw, white) around it
-          this.items.push({ model: 0x75e + this.t, world: m, lightTint: { intensity: 1, color: [1, 1, 1], dir: [w.camPitch ?? 0, w.camYaw] } });
+          this.items.push({ model: 0x75e + this.t, world: m, lightTint: camLight(w) });
           if (this.t > 0x28) {
             e.active = e.pending = 1;
             this.t = 0;
@@ -1216,6 +1242,7 @@ export class Boss6Part implements GameObject, WordOwner {
           this.mode = 2;
           if (b.signal === 3) {
             this.setOut(w, 0x004de3a8);
+            this.start();
             w.sound?.(0xe25a9);
             this.sub = 4;
           }
@@ -1234,11 +1261,11 @@ export class Boss6Part implements GameObject, WordOwner {
             break;
           }
           if (this.t < this.dur - 2) {
-            this.moveTo(this.flyPoint(w, this.dur - this.t), this.dur - this.t);
+            this.moveTo(this.flyPoint(w, this.dur - this.t, f32(1 / 3), 0.25), this.dur - this.t);
             if (this.t !== 0 && this.t < this.dur - 0x1e) this.wordFlags = (this.wordFlags | 0x200) >>> 0;
             break;
           }
-          b.hitPlayer(w, 7);
+          this.hitSeen(w, 7);
           b.rankAdd(-3);
           this.t = 0;
           this.sub = 5;
@@ -1279,7 +1306,7 @@ export class Boss6Part implements GameObject, WordOwner {
     switch (this.sub) {
       case 0:
         this.pos = this.ringPlace();
-        this.t = 0;
+        this.start();
         this.sub = 1;
         return true;
       case 1:
@@ -1292,14 +1319,14 @@ export class Boss6Part implements GameObject, WordOwner {
         return true;
       case 2:
         if (b.signal === 1) {
-          this.t = 0;
+          this.start();
           this.sub = 3;
         }
         return false;
       case 3:
         if (Math.trunc(this.t / 3) === this.idx) {
           this.pos = this.joint5();
-          this.t = 0;
+          this.start();
           this.sub = 4;
         }
         return false;
@@ -1323,7 +1350,7 @@ export class Boss6Part implements GameObject, WordOwner {
       case 0:
         this.pos = this.ringPlace();
         this.aim = e.save.some((v) => v !== 0) ? [...e.save] : [...this.pos];
-        this.t = 0;
+        this.start();
         this.sub = 1;
         return true;
       case 1:
@@ -1340,7 +1367,7 @@ export class Boss6Part implements GameObject, WordOwner {
       case 3:
         if (!b.shotOut) {
           this.pos = [...e.save]; // where the monster's joints were
-          this.t = 0;
+          this.start();
           this.sub = 4;
         }
         return false;
@@ -1657,7 +1684,7 @@ class Boss6Shot implements GameObject, WordOwner {
       }
     }
     this.items = [];
-    const tint = { intensity: 1, color: [1, 1, 1] as [number, number, number], dir: [w.camPitch ?? 0, w.camYaw] as [number, number] };
+    const tint = camLight(w);
     if (rig) {
       rig.pose(this.place);
       if (this.animate) rig.counter++;
@@ -1729,11 +1756,9 @@ class Boss6Answer implements GameObject, WordOwner {
   private readonly y: number;
   private v = 0;
   private readonly boss: Stage6Boss;
-  private readonly first: boolean;
 
   constructor(boss: Stage6Boss, i: number, w: World) {
     this.boss = boss;
-    this.first = i === 0;
     const k = f32(-40 / w.projScale);
     this.x = f32(k * -200);
     this.y = f32(k * (-0x78 + 0x50 * i));
@@ -1763,14 +1788,11 @@ class Boss6Answer implements GameObject, WordOwner {
       this.v = f32(this.v * f32(-0.6));
     }
     if (b.questionIn) this.wordFlags = ((this.wordFlags & ~0x400) | 0x200) >>> 0;
-    void this.first;
-    // the danger: the run's time towards its decision point
-    const end = b.runDecision;
-    this.danger = b.answersNeeded > 0 ? Math.max(0, Math.min(1, f32((end - b.runT) / Math.max(1, end / 2)))) : 1;
+    this.danger = b.answerDanger(w);
     this.anchor = [this.x, this.y, -40];
     if (this.flags & 8) {
-      b.hp -= 0x16; // two players: 0x1f
-      b.wordDone(w, 0);
+      b.hp -= playersIn(w) === 2 ? 0x1f : 0x16;
+      b.wordDone(w, this.flags & 2 ? 0 : 1);
       b.clearAnswers();
       this.dropWord = true;
       this.dead = true;
@@ -1831,7 +1853,7 @@ class PartTrail implements GameObject {
         const a = Math.max(0, f32(0.8 - i * f32(0.1)));
         if (a > 0) {
           const s = this.scale;
-          this.items.push({ model: 0x75c, world: scaleLocal(rotateYLocal(translateLocal(identity(), ...this.hist[i]!), (w.frame << 8) & 0xffff), s, s, s), alpha: a });
+          this.items.push({ model: 0x75c, world: scaleLocal(rotateYLocal(translateLocal(identity(), ...this.hist[i]!), (w.frame << 8) & 0xffff), s, s, s), alpha: a, lightTint: camLight(w) });
         }
       }
       this.hist[i] = [...this.hist[i - 1]!] as Vec3;
@@ -1904,8 +1926,8 @@ class Boss6Death implements GameObject {
 }
 
 /**
- * FUN_00416800 / FUN_00416830: the boss's hit flash — flipbook 0x2a7 + n (25 frames) at joint 1's view place, × (1 within
- * 20, else 0.25 + depth · 0.0375) · 0.3 (the joint's +0x288 added to its depth is taken as 0).
+ * FUN_00416800 / FUN_00416830: the boss's hit flash — flipbook 0x2a7 + n (25 frames) at the front of joint 1's sphere
+ * (@004ef874[0x4c]: its centre in the view, its radius nearer), × (1 beyond 20, else 0.25 + depth · 0.0375) · 0.3.
  */
 class BossHitFlash implements GameObject {
   dead?: boolean;
@@ -1919,9 +1941,10 @@ class BossHitFlash implements GameObject {
     const j = this.boss.rig.joints[1]?.matrix;
     this.items = [];
     if (j) {
-      const v = transformPoint(w.view, [j[12]!, j[13]!, j[14]!]);
-      const z = v[2]!;
-      const k = f32((z < -20 ? f32(-z * f32(0.0375) + 0.25) : 1) * 0.3);
+      const pe = this.boss.pe, e = pe.u32(0x004ef874 + 0x4c * 4); // joint 1's entry: model, centre x / y / z, radius
+      const v = transformPoint(w.view, transformPoint(j, [pe.f32(e + 4), pe.f32(e + 8), pe.f32(e + 12)]));
+      const z = f32(v[2]! + pe.f32(e + 16));
+      const k = f32((z < -20 ? 1 : f32(-z * f32(0.0375) + 0.25)) * 0.3);
       this.items.push({ model: 0x2a7 + this.n, world: scaleLocal(translateLocal(invert(w.view), v[0]!, v[1]!, z), k, k, k) });
     }
     if (++this.n > 0x18) this.dead = true;

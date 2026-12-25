@@ -94,3 +94,15 @@ DAT_00a3bacc = 1, and FUN_004b1f80 then hands category-2 boxes FUN_004b3f80(2, D
 The draw hook FUN_00416110: each joint's model with alpha +0x1374 and, for 0x7e3/4, 0x7ea–0x7ee, 0x7f1–0x7f4, 0x7f8–0x7fb,
 the overlay model + 0x1b; 0x7f4 also 0x817 and the orb 0x7c2 at joint · (2.3121, 0.1097, 0) · rotX(0x4000) · rotZ(n ·
 65536 / 60) (with +0x1368 a second flipbook 0x7c3 + n % 30); 0x7f9 by +0x1364: 0x814, or 0x786 + n growing / shrinking.
+
+## Checked again, function by function (0x4134f0–0x41ac10)
+
+- Pattern 2's beam: T(part) · rotY(yaw) · rotX(pitch) · rotX(0x4000) · T(0, (0x28 − t) · 0.05, 0), model 0x75e + t from t = 0.
+  Its way to the player: aim x · 1/3, y · 1/4 (pattern 1: 1/2, 1/3); its hit FUN_00484970: only within ±304 / ±224 of the
+  screen's middle, with two players the one on that side.
+- Pattern 1's hit sets both players' grace to 180 frames (DAT_00a3b7c8 / cc), not 90.
+- The parts' count +0x1334 goes up inside single cases only: the frame that starts one leaves it at 0.
+- State 7 (last phase): FUN_00419180 (trail) at sub 0; the boss is turned to the player level (FUN_00415140, dy 0).
+- FUN_00415a50, an answer's danger: 1 with enough answers; else FUN_004b3da0(end / 2, trunc(step · 60), end − t), end = the
+  run's decision frame (@004de20c + spot · 0x18), step @004de200. The question slides in only while a player plays.
+- Hit flash FUN_00416830: at joint 1's sphere centre, its radius nearer; × 1 beyond 20, else 0.25 + depth · 0.0375; × 0.3.
