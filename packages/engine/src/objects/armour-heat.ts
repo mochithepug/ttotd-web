@@ -6,7 +6,6 @@
 import { identity, invert, mul, rotateZLocal, scaleLocal, transformPoint, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
 import type { CharacterRig } from '../core/rig.ts';
-import { partView } from '../core/shot.ts';
 
 type Vec3 = [number, number, number];
 
@@ -48,8 +47,9 @@ export class ArmourHeat {
     this.due += 0.28 * this.smoke;
     if (this.due >= 1) {
       this.due--;
-      const j = FROM[this.made++ % FROM.length]!, v = partView(rig, j, w), m = rig.joints[j]?.node.model ?? 0;
-      const r = (m > 0 ? w.modelBounds?.(m)?.radius : undefined) ?? size / 2;
+      const j = FROM[this.made++ % FROM.length]!, p = rig.joints[j], m = p?.node.model ?? 0;
+      const b = m > 0 ? w.modelBounds?.(m) : undefined, r = b?.radius ?? size / 2;
+      const v = p && transformPoint(mul(p.matrix, w.view), b?.center ?? [0, 0, 0]);
       if (v) this.puffs.push({
         pos: transformPoint(back, [v[0] + (this.random() - 0.5) * r, v[1] + (0.2 + 0.7 * this.random()) * r, v[2] + r * 0.7]) as Vec3,
         drift: [(this.random() - 0.5) * 0.01 * size, (0.012 + 0.008 * this.random()) * size],

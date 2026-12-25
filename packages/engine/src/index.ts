@@ -6,6 +6,7 @@ export * from './core/fightcam.ts';
 export * from './core/player.ts';
 export * from './core/two-players.ts';
 export * from './core/frame.ts';
+export * from './core/quick-run.ts';
 export * from './core/shot.ts';
 export * from './core/stats.ts';
 export * from './core/push.ts';

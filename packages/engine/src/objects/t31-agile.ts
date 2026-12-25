@@ -603,7 +603,7 @@ export class AgileZombie implements GameObject, WordOwner {
     this.pushOutOfWalls(w);
     this.rig.pose(this.place);
     this.items = this.drawNodes(w, !w.drill && w.items && w.items.flags & 2 ? { joint: 2, s: [2, 2, 2] } : undefined); // FUN_004390b0: big heads
-    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+    this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
     // FUN_00438b20 → FUN_0043b420 in 7 / 8: stay on the surface
     if (this.behaviour === 7 || this.behaviour === 8) this.followSurface(w);
     if ((!(this.flags & 0x4000) && !this.waiting(w)) || (w.drill && w.block === 0xd)) {

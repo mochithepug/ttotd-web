@@ -363,7 +363,7 @@ export class TutorialScene {
     return this.done ? 'next' : undefined;
   }
 
-  /** The zombies (and their shadows), the shot markers, the hit flash. */
+  /** The zombies (and their shadows), the hit flash. */
   draw(): DrawItem[] {
     const out: DrawItem[] = [];
     for (const z of this.z) {
@@ -371,9 +371,13 @@ export class TutorialScene {
       out.push(...z.rig.draw(), ...z.rig.skinItems());
       out.push(...z.rig.shadow(z.place.pos));
     }
-    out.push(...this.marks.draw());
     if (this.flashItem) out.push(this.flashItem);
     return out;
+  }
+
+  /** The shot flashes: drawn after the word boxes, over them. */
+  drawFlashes(): DrawItem[] {
+    return this.marks.draw();
   }
 
   /** FUN_004aefb0: the word boxes (from frame 61, FUN_004aec20), then PERFECT and the gauge — game view space. */

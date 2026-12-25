@@ -11,8 +11,10 @@
  *     it moves back to z − 0.01·(8 − i) — the book opens like a folding screen.
  *   t ≥ 0x50 until the end time: the picture page grows by 0.001 a frame to 0.06 while it slides a 30th of the way to
  *     its place each frame; the others shrink by 0.005 to 0. The two sprites fade in over 60 frames (top-left).
- *   At the end time: FUN_00425150 (the light steps of the scroll that follows); next frame (Stage 1): the letterbox
- *     slides away (mode 1), the camera is put back, the task ends.
+ *   At the end time: FUN_00425150 (the light steps of the scroll that follows); then the boss's introduction scroll
+ *     for 0xb4 frames (FUN_00425330(@004dedf0[stage]): Stage 2 0xbdc, 4 0xe48, 5 0xdad; none in Stages 1 and 6 and in
+ *     Boss mode; Stage 3 has its own book), the camera left alone (scriptCamera); then the letterbox slides away (mode 1) — the bosses wait
+ *     for that —, the camera is put back, the task ends.
  */
 import { identity, invert, mul, rotateYLocal, scaleLocal, translateLocal, type PeImage } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
@@ -74,8 +76,14 @@ export class BossFile implements GameObject {
         });
         this.draw3d(w);
       } else if (this.state === 3) {
-        if (this.t === pe.i16(r + 4)) this.state = 4;
-        else {
+        if (this.t === pe.i16(r + 4)) {
+          this.state = 4;
+          if (this.hasCard(w)) {
+            w.bossCard = 0; // FUN_00425150
+            this.scriptCamera(w); // (from here on)
+            w.bossCardBase = pe.u32(0x004dedf0 + (w.stage! - 1) * 4);
+          }
+        } else {
           this.pages.forEach((p, i) => {
             if (i === 6) {
               if (p.s < f32(0.06)) {
@@ -94,7 +102,14 @@ export class BossFile implements GameObject {
           this.draw3d(w);
         }
       } else if (this.state === 4) {
-        // Stage 1 (DAT_00a10c08 = 0): no card here — the letterbox slides away, the camera goes back
+        // FUN_00425330: one step of the scroll; done after 0xb4 frames
+        if (this.hasCard(w) && (w.bossCard = (w.bossCard ?? 0) + 1) <= 0xb3) {
+          w.bossFile = undefined;
+          this.scriptCamera(w);
+          return;
+        }
+        // the letterbox slides away, the camera goes back
+        w.bossCard = undefined;
         w.setHudMode?.(1);
         w.cameraOverride = undefined;
         w.bossFile = undefined;
@@ -111,6 +126,26 @@ export class BossFile implements GameObject {
     }
     this.t++;
   }
+
+  /** The boss's introduction scroll follows the book (DAT_00a10c08 not 0 or 5; not in Boss mode). */
+  private hasCard(w: World): boolean {
+    return w.stage !== undefined && w.stage > 1 && w.stage < 6 && w.gameMode !== 4;
+  }
+
+  /**
+   * While the scroll shows, the book no longer writes the camera but the fights still do not either (DAT_00a3e768 = 1:
+   * FUN_0040cda0's state 6, empty): it stays where the book left it (Stages 2 and 4) until the script's next camera
+   * path puts it there (Stage 5: path 229 at 598 … 599, the boss before the building).
+   */
+  private scriptCamera(w: World) {
+    const at = `${w.camPath} ${w.camTime}`;
+    if (this.camAt !== undefined && this.camAt !== at) {
+      const s = w.sampleCamera?.(w.camPath, w.camTime);
+      if (s) w.cameraOverride = { eye: [s.eye[0]!, s.eye[1]!, s.eye[2]!], target: [s.target[0]!, s.target[1]!, s.target[2]!] };
+    }
+    this.camAt = at;
+  }
+  private camAt?: string;
 
   /** The camera on the record's path at t, and the eight models in its view space. */
   private draw3d(w: World) {

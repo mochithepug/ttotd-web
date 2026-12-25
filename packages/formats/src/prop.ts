@@ -25,7 +25,7 @@
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, translateLocal, scaling, mul, type Mat4 } from './d3dmath.ts';
 import type { PeImage } from './pe.ts';
-import { modelRef, type ModelRef, type MotionInfo } from './character.ts';
+import { modelRef, motionBlock, type ModelRef, type MotionInfo } from './character.ts';
 
 const PROP_SKELETONS = 0x004f7f0c;
 const PROP_JOINTS = 0x004f7f84;
@@ -98,18 +98,6 @@ export const GAME_PROP_MOTIONS: Readonly<Record<number, readonly number[]>> = {
 };
 
 export const propStride = (n: number) => (n * 18 - 15) & ~3;
-
-function motionBlock(file: Uint8Array, info: MotionInfo): { off: number; end: number } | undefined {
-  const v = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  if (file.length < 8) return undefined;
-  const first = v.getUint32(0, true);
-  const offsets: number[] = [];
-  for (let k = 0; k * 4 < first && k * 4 < file.length; k++) offsets.push(v.getUint32(k * 4, true));
-  const off = offsets[info.index];
-  if (off === undefined || off + 4 > file.length) return undefined;
-  const end = [...offsets, file.length].filter((o) => o > off).reduce((a, b) => Math.min(a, b), file.length);
-  return { off, end };
-}
 
 /** Does this motion's block have exactly the size of a prop motion with this n? */
 export function propMotionFits(file: Uint8Array, info: MotionInfo, n: number): boolean {

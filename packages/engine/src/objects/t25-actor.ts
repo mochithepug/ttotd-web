@@ -448,7 +448,7 @@ export class Actor implements GameObject {
       this.items.push({ model: 0x81e, world: scaleLocal(m, f32(0.15), f32(0.15), f32(0.15)) });
     }
     this.shots(joints);
-    this.flashes = impactFlashes(this.flashes, joints, w, this.items);
+    this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
     this.extras(w);
     if (!this.frozen) this.rig.counter++;
   }

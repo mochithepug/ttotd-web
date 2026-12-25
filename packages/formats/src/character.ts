@@ -135,19 +135,34 @@ export const motionStride = (joints: number) => (12 + 6 * joints + 3) & ~3;
 export const storedFrames = (frames: number) => Math.floor((frames - 1) / 2) + 2;
 
 /**
+ * Where motion `info` lies in its mot file: from its offset to the next one (or the file's end). The offset table has one
+ * entry more than the file has motions, and that last one points into the middle of some motion: it is no block's end.
+ */
+export function motionBlock(file: Uint8Array, info: MotionInfo): { off: number; end: number } | undefined {
+  if (file.length < 8) return undefined;
+  const v = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const count = Math.min(v.getUint32(0, true), file.length) >> 2;
+  if (info.index >= count - 1) return undefined;
+  const off = v.getUint32(info.index * 4, true);
+  if (off + 4 > file.length) return undefined;
+  let end = file.length;
+  for (let k = 0; k < count - 1; k++) {
+    const o = v.getUint32(k * 4, true);
+    if (o > off && o < end) end = o;
+  }
+  return { off, end };
+}
+
+/**
  * Does motion `info` in this mot file have exactly `joints` joints? Its block (up to the next offset
  * in the file, padded to 8 bytes) must equal 4 + stored × align4(12 + 6·joints).
  */
 export function motionFits(file: Uint8Array, info: MotionInfo, joints: number): boolean {
+  const b = motionBlock(file, info);
+  if (!b) return false;
   const v = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  const first = v.getUint32(0, true);
-  const offsets: number[] = [];
-  for (let k = 0; k * 4 < first; k++) offsets.push(v.getUint32(k * 4, true));
-  const off = offsets[info.index];
-  if (off === undefined || off + 4 > file.length) return false;
-  const end = [...offsets, file.length].filter((o) => o > off).reduce((a, b) => Math.min(a, b), file.length);
-  const size = 4 + v.getUint32(off, true) * motionStride(joints);
-  return size === end - off || ((size + 7) & ~7) === end - off;
+  const size = 4 + v.getUint32(b.off, true) * motionStride(joints);
+  return size === b.end - b.off || ((size + 7) & ~7) === b.end - b.off;
 }
 
 export class Motion {

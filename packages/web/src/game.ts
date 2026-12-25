@@ -73,7 +73,7 @@ import {
   asciiToSjis,
   type PeImage,
 } from '@ttotd/formats';
-import { SMOKE_PUFF, CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, stageWordGroups, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
+import { SMOKE_PUFF, CANCEL_KEY, ITEM_KEYS, ITEM_SLOT_MODELS, newChapters, startItemSlots, questionLine, CrtRand, FrameStepper, QuickRun, HeldItems, effectModels, Results, statsOf, addPoints, type ResultHistory, type ResultsView, type HighScore, type NameEntryView, hurtPlayer, startLives, OPENING_CAR_MODELS, Sky, TitleCard, WordBoxes, WordDeck, stageWordGroups, type GameObject, type HudItem, type MotionLib, type World, type DrawItem, TitleScene, TITLE_CAMERA_PATH, TITLE_SPRITES, TITLE_BACKDROP, titleIndex, TITLE_SCENERY, TITLE_TORSO, TITLE_LOGO, BootLogos, BOOT_LOGOS, OpeningCard, OPENING_CARD_TILES, openingCardTiles, TutorialScene, TUTORIAL_CAMERA_PATH, TUTORIAL_SCENERY, TUTORIAL_HUD, ModeSelect, MODE_MODEL, MODE_BACKGROUND, MODE_LOGO, SELECT_SPRITES, type ArcadeSelect, newRun, type RunStats, evaluate, FinalEvaluation, type EvaluationRecord, BossResult, raiseLevel, bossBlock, type BossModeState, type BossTime, OptionsScreen, GameOverScreen, defaultSettings, type GameSettings, type OptionsInput, PuzzleScreen, type PieceStore, accuracy, ScoreEntry, ScoreTableShow, scorePlace, insertScore, liveScore, speedClass, RankingsScreen, type RankingsInput, type RankingData, type ScoreRecord, resultValue, type ChapterSelect, newLessonState, type LessonState, type Sprite2D, newDrillState, type DrillState, type DrillRecord, DRILL_COUNT, playersIn, gameCount, playerCount, ResultsTwo, type WordBox, StaffRoll, staffRollModels, staffRollSprites, NAME_CARD_SPRITES } from '@ttotd/engine';
 import { Assets } from './assets';
 import type { GameFS } from './ingest/gamefs';
 import { morphedModel, patchedModel, rippledModel } from './gl/patch';
@@ -389,9 +389,10 @@ function placeName(stage: number, scene?: SceneSpec): string {
 
 /**
  * `at`: fast-forward this many 60 Hz frames before showing (for exact screenshots). `block`: start at this event
- * block (debug) — the blocks on the way are not played, only their lasting state is set (EventPlayer.prime).
+ * block (debug) — the blocks on the way are played quickly, undrawn (engine core/quick-run.ts), so what they placed is
+ * there; where that is not possible (`primed`, a scene, the network) only their lasting state is set (EventPlayer.prime).
  */
-export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?: SceneSpec) {
+export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?: SceneSpec, primed = false) {
   // Arcade: the run's chapter state goes on; the select (Stage 1 block 0's entry 0) when asked for
   const withSelect = arcadeSelect && !scene;
   arcadeSelect = false;
@@ -560,6 +561,9 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   // the boss cards' scrolls (FUN_004251d0): scr_tod_boss1 0xb85…0xb8c; phase two's run sprite 0xb8d and "3, 2, 1"
   // 0xb8e…0xb90 (FUN_004b54f0); 0xb84 the Stage 5 boss's warning (FUN_004b3e70)
   for (let id = 0xb84; id <= 0xb90; id++) await loadSprite(a, id);
+  // the other bosses' scrolls, four sprites each (@004dedf0 after the book, then the later phase's): Stage 2 0xbdc and
+  // 0xbe0, 3 0xe50 and 0xe54, 4 0xe48, 5 0xdad and 0xdb1
+  for (const base of { 2: [0xbdc, 0xbe0], 3: [0xe50, 0xe54], 4: [0xe48], 5: [0xdad, 0xdb1] }[stage] ?? []) for (let k = 0; k < 4; k++) await loadSprite(a, base + k);
   // G's file (FUN_00425420): the cover, the pages, Stage 1's picture page and the boss's name plates
   for (const id of [0x81e, 0x81f, 0x18d1]) await loadModel(a, id);
   // (each boss's own pair, from its record: Stage 1 … 6 = 0xcf … 0xd4 and 0xdd … 0xe2)
@@ -727,7 +731,8 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   if (!scene && arcade?.run?.mode === 1) startItemSlots(world, pieceStore().unlocks, arcade.slots);
   let note = '';
   // the demo (FUN_00411820 → FUN_0044e9c0) starts its block as it is: nothing of the blocks before
-  if (block > 0 && !scene?.demo && stage !== LESSON_STAGE && stage !== DRILL_STAGE && !(bossRun && !scene) && !player.prime(block).length) {
+  const quick = block > 0 && !primed && !scene && !bossRun && !net && !twoPlayers && stage <= 6 && player.takeRoute(block);
+  if (block > 0 && !quick && !scene?.demo && stage !== LESSON_STAGE && stage !== DRILL_STAGE && !(bossRun && !scene) && !player.prime(block).length) {
     note = `Stage ${stage} has no block ${block} reachable from the start — playing from the beginning.`;
     block = 0;
   }
@@ -744,7 +749,7 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
   if (my !== token) return;
   // (Drill mode: the select and a drill start their block at entry 0 — FUN_004a6830 leaves DAT_00a11850 0)
   // (Boss mode: the select and the bosses' blocks from entry 0 too — FUN_0044e780 with mode 4)
-  player.start(block, !!scene?.demo || withSelect || stage === LESSON_STAGE || stage === DRILL_STAGE || (!!bossRun && !scene));
+  player.start(quick ? 0 : block, !!scene?.demo || withSelect || stage === LESSON_STAGE || stage === DRILL_STAGE || (!!bossRun && !scene));
   const boxes = new WordBoxes(a.pe, deck);
   loading.say(`Loading ${place}: the ground…`);
   // load_coli(0) + load_coli(stage): the collision meshes event op 0x10 points into (the drill's coliT). Drill mode's
@@ -799,6 +804,31 @@ export async function startGame(fs: GameFS, stage = 1, at = 0, block = 0, scene?
     st.correct = 398;
     world.rescues = 2;
     stepper.objects.push({ obj: new Results(world, a.pe, stage - 1), type: 0x61 });
+  }
+  if (quick) {
+    const run = new QuickRun(player, world, boxes, stepper, block), prefetch = world.prefetchModels, running = game;
+    const text = `Playing the ${place} blocks before block ${block}`;
+    world.prefetchModels = undefined; // (nothing is drawn)
+    sound.hold(true);
+    await loading.show(`${text}…`);
+    let shown = performance.now();
+    while (!run.arrived && !run.failed) {
+      run.frame(() => stepFrame(running, false));
+      if (pendingLoads.size) await Promise.all([...pendingLoads]);
+      if (performance.now() - shown > 200) {
+        await loading.show(`${text}… ${Math.round(run.frames / 60)} s of play`);
+        shown = performance.now();
+      }
+      if (my !== token) return;
+    }
+    if (run.failed) return startGame(fs, stage, at, block, scene, true);
+    run.finish();
+    world.prefetchModels = prefetch;
+    sound.hold(false);
+    // the models in place now, so the first picture has them
+    await loading.models(a, `Loading ${place}: what stands in block ${block}`, stepper.objects.flatMap(({ obj }) => (obj.draw(world) ?? []).map((d) => d.model)).filter((id) => id > 0));
+    if (my !== token) return;
+    game.last = performance.now();
   }
   // dev: `autotype` types every shown word during the fast-forward (one word every 30 frames); `autotype=N` only
   // for the first N frames
@@ -1199,6 +1229,7 @@ function tutorialFrame(now: number) {
     const opts = { world: identity(), view: t.view.view, proj: cameraProjection(0x1d3b, w / h), lit: true, culling: true, lighting, eye: t.view.eye, fog: false as const };
     drawScene3D(r, opts, lighting, [[{ model: TUTORIAL_SCENERY, world: identity() }], t.scene.draw()]);
     drawTypingLayer(r, opts, t.view.game, (tw) => t.scene.drawTyping(tw));
+    drawScene3D(r, opts, lighting, [t.scene.drawFlashes()]);
   }
   const ov = $('game-overlay');
   const rect = canvas.getBoundingClientRect();
@@ -2527,7 +2558,7 @@ function draw(g: Game) {
     // second light set while it is on (FUN_004883c0)
     // (FUN_004031b0: the area's list with its special cases — formats/stagedraw.ts areaModels)
     const scenery = g.world.titleUp || roll ? [] : areaModels(g.areas, p.area, g.scene?.evt === 'endevtbl.bin').map((m) => ({ model: m.model, world: m.y ? translateLocal(identity(), 0, m.y, 0) : identity(), lightSet: light2 && m.flags === 1 ? (2 as const) : undefined }));
-    const objectItems = g.objects.map((o) => {
+    const objectItems = g.objects.filter((o) => (o as unknown) !== g.stepper.shotMarks).map((o) => {
       const items = o.draw(g.world);
       return light2 && o.secondLight ? items.map((d) => ({ ...d, lightSet: 2 as const })) : items;
     });
@@ -2583,6 +2614,10 @@ function draw(g: Game) {
       }
       drawTypingLayer(r, opts, g.view.game, (tw) => questionLine(pe, qn.text, qn.slide, P, tw));
     }
+    // the shot flashes (FUN_004876e0, at depth 1): nearer than the boxes and translucent, so over them. Drawn before the
+    // boxes, as part of the scene, they were hidden by them — or cut a hole into them where the depth was kept
+    const flashes = g.stepper.shotMarks.draw();
+    if (flashes.length) drawScene3D(r, opts, charLighting, [flashes]);
   }
   placeOverlay(g, canvas);
 }
@@ -2688,7 +2723,8 @@ function drawTypingLayer(r: Renderer, opts: SceneOpts, gameView: Mat4, items: (t
     let lighting = d.light ? lightAt(d.light[0], d.light[1]) : boxLight;
     // a word box that can't be typed (HudItem.lightLevel, FUN_004c2b30(0.1…)): the same light, dimmed
     if (d.lightLevel !== undefined) lighting = { ...lighting, lightDiffuse: [d.lightLevel, d.lightLevel, d.lightLevel] };
-    const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha) } : {};
+    // faded: every mesh blended once (a solid mesh, the box's centre, not drawn solid first)
+    const fade = d.alpha !== undefined && d.alpha < 1 ? { alphaScale: Math.max(0, d.alpha), pass: 'translucent' as const } : {};
     r.draw(m.gpu, m.tex, { ...opts, world: d.world, lighting, fog: false, colorOverride: d.color, normalizeNormals: true, ...fade });
   }
   return { toWorld, boxLight };

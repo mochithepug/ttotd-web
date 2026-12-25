@@ -219,7 +219,7 @@ export class Stage4Boss implements GameObject {
       m = rotateXLocal(rotateYLocal(rotateZLocal(m, pe.i32(base + 20)), pe.i32(base + 16)), pe.i32(base + 12));
       this.items.push({ model: 0x3c7, world: m, lightSet: 1 });
     }
-    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+    this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
     this.phases();
     // FUN_00436f00(+0x70): the aim point
     if (!(this.flags & 0x10000)) {

@@ -16,7 +16,8 @@ function play(stage: number, every: number) {
     for (const q of sc.world.players!) q.lives = 5;
     if (blocks.at(-1) !== p.block) blocks.push(p.block);
     if (f % every === 0 && !sc.stepper.keys.length) {
-      const open = sc.boxes.boxes.filter((b) => b.shown && b.word);
+      // (not the dimmed ones, which can't be typed: picking them in step with the Stage 4 boss's chain never ends)
+      const open = sc.boxes.boxes.filter((b) => b.shown && b.word && !(b.owner.wordFlags & 0x10000));
       const box = open.find((b) => b.typed > 0) ?? open[Math.trunc(f / every) % Math.max(1, open.length)];
       if (box) sc.type([...box.word!].slice(box.typed).filter((c) => c !== ' ').join(''));
     }

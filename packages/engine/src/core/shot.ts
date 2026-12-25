@@ -48,25 +48,53 @@ export function cursorAt(anchor: readonly number[], projScale: number): { x: num
   return { x: Math.trunc(-f32(f32(projScale * anchor[0]!) / z)), y: Math.trunc(-f32(f32(projScale * anchor[1]!) / z)) };
 }
 
-/** Body-part spheres of a character (FUN_0040ef00 → FUN_0040efd0): each joint model's bounds in view space. */
+/**
+ * A part's hit sphere in its joint's space (the part record's +0x7c..+0x84 and +0x78): not the model's bounds but the
+ * exe's own table @004ef874[skeleton], 0x14 bytes a joint {model, centre, radius} (FUN_00474740 at the set-up). A
+ * damaged part's model looks its own up in the rows after the joints' (from @00503464[skeleton], FUN_00436d30, then
+ * those of skeleton 7 — 0xb for 0xd); none there: as it was. A part shot off (model 0 / 1) keeps its centre, radius 0.
+ * undefined where the table has no row for the joint's model (some bosses).
+ */
+export function partSphere(rig: Pick<CharacterRig, 'joints' | 'skel' | 'modelOverride'>, joint: number, w: World): { center: Vec3; radius: number } | undefined {
+  const pe = w.pe, base = rig.joints[joint]?.node.model ?? 0;
+  const tableOf = (sk: number) => (pe && sk >= 0 && sk < 0x48 ? pe.u32(0x004ef874 + sk * 4) : 0);
+  const table = tableOf(rig.skel);
+  if (!pe || !table || joint < 1 || base <= 0) return undefined;
+  const row = (a: number) => ({ center: [pe.f32(a + 4), pe.f32(a + 8), pe.f32(a + 12)] as Vec3, radius: pe.f32(a + 16) });
+  let at = table + (joint - 1) * 0x14;
+  if (pe.i32(at) !== base) return undefined;
+  const now = rig.modelOverride.get(joint);
+  if (now === undefined || now === base) return row(at);
+  if (now <= 1) return { ...row(at), radius: 0 };
+  for (const sk of [rig.skel, rig.skel === 0xd ? 0xb : 7]) {
+    for (let a = tableOf(sk) + (pe.i16(0x00503464 + sk * 2) - 1) * 0x14; pe.i32(a) !== -1; a += 0x14)
+      if (pe.i32(a) === now) {
+        at = a;
+        break;
+      }
+  }
+  return row(at);
+}
+
+/** Body-part spheres of a character (FUN_0040ef00 → FUN_0040efd0), in view space. */
 export function partTargets(obj: { flags: number; rig: CharacterRig }, w: World): ShotTarget[] {
   const out: ShotTarget[] = [];
   const rig = obj.rig;
   for (let j = 1; j < rig.joints.length; j++) {
     const p = rig.joints[j], model = rig.joints[j]?.node.model ?? 0;
     if (!p || model <= 0) continue;
-    const b = w.modelBounds?.(model);
+    const b = partSphere(rig, j, w) ?? w.modelBounds?.(model);
     if (!b || b.radius === 0) continue;
     out.push({ view: transformPoint(mul(p.matrix, w.view), b.center) as Vec3, radius: b.radius, obj });
   }
   return out;
 }
 
-/** A joint's part centre in view space (FUN_0040efd0's +0x278..+0x280: the joint model's bounds centre). */
+/** A joint's part centre in view space (the part record's +0x278..+0x280). */
 export function partView(rig: CharacterRig, joint: number, w: World): Vec3 | undefined {
   const p = rig.joints[joint], model = p?.node.model ?? 0;
   if (!p) return undefined;
-  const b = model > 0 ? w.modelBounds?.(model) : undefined;
+  const b = partSphere(rig, joint, w) ?? (model > 0 ? w.modelBounds?.(model) : undefined);
   return transformPoint(mul(p.matrix, w.view), b ? b.center : [0, 0, 0]) as Vec3;
 }
 

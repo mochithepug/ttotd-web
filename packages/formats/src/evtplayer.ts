@@ -308,13 +308,8 @@ export class EventPlayer {
     }
   }
 
-  /**
-   * Debug start part-way through a stage: a route of blocks from block 0 to `block` (following the block rules;
-   * a branch's other targets are tried too), and the lasting state those blocks would leave — stage area, sky,
-   * light (fades finished), word set-up, approach bands — without running them; the log names the route taken
-   * at the last branch on the way. Returns that route (empty: `block` cannot be reached). Then call `start(block)`.
-   */
-  prime(block: number): number[] {
+  /** The blocks from block 0 to `block`, each with the branch it takes there (−1: no branch); undefined: not reachable. */
+  private routeTo(block: number): { block: number; choice: number }[] | undefined {
     const rules = this.opts.rules, n = this.ef.blocks().length;
     // breadth-first over the block rules, remembering how each block was reached
     const from = new Map<number, { prev: number; choice: number }>([[0, { prev: -1, choice: -1 }]]);
@@ -330,15 +325,33 @@ export class EventPlayer {
           todo.push(t);
         }
     }
-    if (!from.has(block)) return [];
-    const route: number[] = [];
-    let choice = 0, branched = false;
-    for (let t = block; from.get(t)!.prev >= 0; t = from.get(t)!.prev) {
-      const f = from.get(t)!;
-      route.unshift(f.prev);
-      // walking back, the first branch met is the last one taken
-      if (!branched && f.choice >= 0) [choice, branched] = [f.choice, true];
-    }
+    if (!from.has(block)) return undefined;
+    const route: { block: number; choice: number }[] = [];
+    for (let t = block; from.get(t)!.prev >= 0; t = from.get(t)!.prev) route.unshift({ block: from.get(t)!.prev, choice: from.get(t)!.choice });
+    return route;
+  }
+
+  /** The branches to take whatever the play says (a debug start that plays its way to a block: engine core/quick-run.ts). */
+  private forced = new Map<number, number>();
+  /** The branches taken so far against what the play chose. */
+  diverted = 0;
+  /** Take the branches that lead to `block`. false: it cannot be reached. */
+  takeRoute(block: number): boolean {
+    const route = this.ef.blocks()[block] ? this.routeTo(block) : undefined; // (a rule may name a block that is not there)
+    this.forced = new Map(route?.filter((r) => r.choice >= 0).map((r) => [r.block, r.choice]));
+    return route !== undefined;
+  }
+
+  /**
+   * Debug start part-way through a stage: a route of blocks from block 0 to `block` (following the block rules;
+   * a branch's other targets are tried too), and the lasting state those blocks would leave — stage area, sky,
+   * light (fades finished), word set-up, approach bands — without running them; the log names the route taken
+   * at the last branch on the way. Returns that route (empty: `block` cannot be reached). Then call `start(block)`.
+   */
+  prime(block: number): number[] {
+    const steps = this.routeTo(block);
+    if (!steps) return [];
+    const route = steps.map((r) => r.block), choice = steps.filter((r) => r.choice >= 0).at(-1)?.choice ?? 0;
     for (const b of route)
       for (const sc of this.ef.blocks()[b]?.scripts ?? []) {
         let cmds;
@@ -588,7 +601,11 @@ export class EventPlayer {
     const rule = this.opts.rules[this.block];
     let next = -1;
     if (rule?.kind === 0) next = rule.targets[0]!;
-    else if (rule?.kind === 1) next = rule.targets[this.opts.choice] ?? rule.targets[0]!;
+    else if (rule?.kind === 1) {
+      const forced = this.forced.get(this.block);
+      if (forced !== undefined && forced !== this.opts.choice) this.diverted++;
+      next = rule.targets[forced ?? this.opts.choice] ?? rule.targets[0]!;
+    }
     else if (rule?.kind === 2) next = this.block + 1;
     const exists = next >= 0 && this.ef.blocks()[next] !== undefined; // a −1 entry (a hole) ends the stage
     this.add('flow', `block ${this.block} done → ${exists ? `block ${next}` : 'end of stage'}`);

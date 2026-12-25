@@ -458,7 +458,7 @@ export class Boss3Head implements GameObject, WordOwner {
     this.items = this.rig.draw();
     for (const d of this.items) d.lightSet = 1;
     this.items.push(...this.rig.shadow(this.place.pos, this.flags));
-    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+    this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
     // the question line (FUN_004b1b60(…, 0)), drawn by the big head's frame
     if (this.big) w.bossQuestion = s.question && s.quiz !== -1 ? { text: s.question.text, slide: s.question.slide } : undefined;
     void pe;
@@ -951,6 +951,8 @@ export class Boss3Victim implements GameObject {
 export class Boss3Book implements GameObject {
   dead?: boolean;
   private state = 0;
+  /** DAT_005fa5c4: the card's frames held (FUN_00425150 sets 0x78). */
+  private hold = 0x78;
   private t = 0;
   private pages: { x: number; y: number; z: number; rot: number; s: number; model: number }[] = [];
   private items: DrawItem[] = [];
@@ -993,8 +995,12 @@ export class Boss3Book implements GameObject {
         this.drawPages(w);
       }
     } else if (this.state === 3) {
-      // FUN_00425370(0xe50, 0): one step of the card; done after 0xb4
-      const i = (w.bossCard ?? 0) + 1;
+      // FUN_00425370(0xe50, 0): one step of the card, held at 0x1f for 0x78 frames (DAT_005fa5c4); done after 0xb4
+      let i = (w.bossCard ?? 0) + 1;
+      if (i === 0x20 && this.hold > 0) {
+        this.hold--;
+        i = 0x1f;
+      }
       w.bossCard = i;
       if (i > 0xb3) {
         w.bossCard = undefined;

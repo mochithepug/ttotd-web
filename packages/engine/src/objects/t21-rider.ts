@@ -167,7 +167,7 @@ export class Rider implements GameObject, WordOwner {
       this.drillRide(w);
       this.items = [];
       if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags));
-      this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+      this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
       return;
     }
     if (w.flags[0] === 1 && this.stage !== 0) {
@@ -202,7 +202,7 @@ export class Rider implements GameObject, WordOwner {
     }
     this.items = [];
     if (this.visible) this.items.push(...this.rig.draw(), ...this.rig.skinItems(), ...this.rig.shadow(this.place.pos, this.flags));
-    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+    this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
   }
 
   /** Drill mode: FUN_004415e0 (waiting) and FUN_004416a0 (riding). */
@@ -264,11 +264,7 @@ export class Rider implements GameObject, WordOwner {
     }
     this.pose(w);
     this.rig.counter++;
-    const j = this.rig.joints[1]?.matrix;
-    if (j && this.visible) {
-      this.worldAnchor = [j[12]!, j[13]!, j[14]!];
-      this.anchor = transformPoint(w.view, this.worldAnchor) as Vec3;
-    }
+    if (this.visible && this.worldAnchor) this.anchor = transformPoint(w.view, this.worldAnchor) as Vec3;
     if (pathLength(pe, id) <= this.t) {
       // FUN_00437090: off the table and the counts, gone
       this.leave(w);
@@ -314,11 +310,7 @@ export class Rider implements GameObject, WordOwner {
       this.pose(w);
       this.rig.counter++;
       if (w.camPath !== 0x49 || w.camTime < 0x122) {
-        const j = this.rig.joints[1]?.matrix;
-        if (j) {
-          this.worldAnchor = [j[12]!, j[13]!, j[14]!];
-          this.anchor = transformPoint(w.view, this.worldAnchor) as Vec3;
-        }
+        if (this.worldAnchor) this.anchor = transformPoint(w.view, this.worldAnchor) as Vec3;
         return;
       }
       // riding on out of play: off the counts, its box gone (FUN_004209e0)
@@ -365,7 +357,11 @@ export class Rider implements GameObject, WordOwner {
   private pose(w: World) {
     const v = transformPoint(w.view, this.place.pos);
     this.visible = v[2] < 0;
-    if (this.visible) this.rig.pose(this.place);
+    if (!this.visible) return;
+    this.rig.pose(this.place);
+    // FUN_00475420: the aim point +0x100 is joint 1 whenever the body is posed — in the fall too, so the pool is where it ends
+    const j = this.rig.joints[1]?.matrix;
+    if (j) this.worldAnchor = [j[12]!, j[13]!, j[14]!];
   }
 
   draw(): DrawItem[] {

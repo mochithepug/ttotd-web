@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { classifyBin } from '../src/container.ts';
-import { Motion, motionStride, poseCharacter, readCharacterTypes, readMotionTable, storedFrames, type CharNode } from '../src/character.ts';
+import { Motion, motionFits, motionStride, poseCharacter, readCharacterTypes, readMotionTable, storedFrames, type CharNode } from '../src/character.ts';
 import { PeImage } from '../src/pe.ts';
 import { parsePolFile } from '../src/pol.ts';
 
@@ -49,6 +49,18 @@ describe.skipIf(!dir)('characters (real data)', () => {
       walk(t.root);
     }
     expect(missing).toEqual([]);
+  });
+
+  it('every motion of the player files is one of 16 joints (the offset table ends in an entry that is no motion)', () => {
+    const files = new Map<string, Uint8Array>();
+    const misfit: string[] = [];
+    for (const m of readMotionTable(pe())) {
+      if (!/^player\d?\.bin$/.test(m.file)) continue;
+      if (!files.has(m.file)) files.set(m.file, new Uint8Array(readFileSync(join(dir!, 'mot', m.file))));
+      if (!motionFits(files.get(m.file)!, m, 16)) misfit.push(`${m.file} ${m.id.toString(16)}`);
+    }
+    expect(files.size).toBe(7);
+    expect(misfit).toEqual([]);
   });
 
   it("player1's head sits on its torso when posed (rest offset of the neck joint)", () => {

@@ -178,11 +178,27 @@ export class GameSound {
     }
   }
 
+  /** While held: the music and the looping effects that would be playing, by kind (nothing is heard). */
+  private held?: Map<string, number>;
+  /** Hold every sound (a debug start playing its way to a block); let go: what would be playing by now starts. */
+  hold(on: boolean) {
+    const ids = [...(this.held?.values() ?? [])];
+    this.held = on ? new Map() : undefined;
+    if (!on) for (const id of ids) this.play(id);
+  }
+
   /** FUN_00495660(id). */
   play(id: number) {
     if (this.muted) return;
     const r = resolveSound(this.tables, id, this.arcadeMusic);
     if (!r) return;
+    if (this.held) {
+      if (r.kind === 'music') this.held.set('music', id);
+      else if (r.kind === 'stop' && r.what === 'music') this.held.delete('music');
+      else if (r.kind === 'stopLoop') this.held.delete(`loop ${r.loop}`);
+      else if (r.kind === 'effect' && r.loop) this.held.set(`loop ${id}`, id);
+      return;
+    }
     if (r.kind === 'stop') {
       if (r.what === 'music') this.stopMusic();
       else this.stopVoice();

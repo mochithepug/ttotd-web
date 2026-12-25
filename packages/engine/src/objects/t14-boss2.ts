@@ -256,7 +256,7 @@ export class Stage2Boss implements GameObject, WordOwner {
     const j1 = this.rig.joints[1]?.matrix;
     if (j1) this.items.push({ model: this.eye.cur, world: j1 }, { model: this.gate.cur, world: j1 });
     this.items.push(...this.rig.skinItems());
-    this.flashes = impactFlashes(this.flashes, this.rig.joints, w, this.items);
+    this.flashes = impactFlashes(this.flashes, this.rig, w, this.items);
   }
 
   /** FUN_00467a20 / FUN_00467ad0. */
@@ -911,6 +911,7 @@ export class Stage2Boss implements GameObject, WordOwner {
 
   /** State 11 (FUN_0046ad00): the phase change scene — it walks off to (270 / 190, −2150) behind the camera paths. */
   private retreat(w: World) {
+    w.bossScroll = this.sub > 2 && this.sub < 0xb ? 0xbe0 : undefined; // the same scroll again, without the dimming (FUN_00493d60)
     switch (this.sub) {
       case 0:
         this.wordFlags |= 0x400;

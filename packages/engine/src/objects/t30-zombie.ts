@@ -31,7 +31,7 @@ import { HeldItem, onScreen } from './held-item.ts';
 import { BloodPool, poolFloor } from './blood-pool.ts';
 import { Splash } from './water.ts';
 import { FlyingHead, GroundEffect, WaterRing } from './effects.ts';
-import { partView } from '../core/shot.ts';
+import { partSphere, partView } from '../core/shot.ts';
 import { ThrownItem } from './thrown-item.ts';
 import { ChestCreature } from './chest-creature.ts';
 import type { WordOwner } from './wordbox.ts';
@@ -275,8 +275,10 @@ export class Zombie implements GameObject, WordOwner {
     const pair = Zombie.PART_PAIRS[w.rand() % (far ? 5 : 3)]!;
     let i = 1;
     while (i > 0 && this.partsHit.has(pair[i]!)) i--;
-    this.partsHit.add(pair[i]!);
-    this.hitPart[player] = pair[i]!;
+    // skeleton 10: a letter never hits the chest (the head instead) — only the finished word opens it (wordDone)
+    const part = this.skeleton === 10 && pair[i] === 1 ? 2 : pair[i]!;
+    this.partsHit.add(part);
+    this.hitPart[player] = part;
   }
 
   /** FUN_004b31f0's cursor: the part this letter hit. */
@@ -285,11 +287,19 @@ export class Zombie implements GameObject, WordOwner {
     return j > 0 ? partView(this.rig, j, w) : undefined;
   }
 
-  /** The word is complete: head hit, hp 0, dead flag. */
-  wordDone(_w: World, player: number) {
+  /**
+   * The word is complete: head hit, hp 0, dead flag. Skeleton 10 (word flag 0x20000000): the chest is hit instead and
+   * it is not dead yet — the hit opens it (hitEntry → behaviour 0x19); the attack timer goes on (false).
+   */
+  wordDone(_w: World, player: number): boolean {
+    if (this.skeleton === 10 && this.wordFlags & 0x20000000) {
+      this.hitPart[player] = 1;
+      return false;
+    }
     this.hitPart[player] = 2;
     this.hp = 0;
     this.flags = ((this.flags & ~0x1001) | 0x4000000) >>> 0;
+    return true;
   }
 
   /** FUN_00442f30 (with FUN_00436750): process this frame's hits; a dead flag starts the death. */
@@ -310,8 +320,8 @@ export class Zombie implements GameObject, WordOwner {
       if (part <= 0) continue;
       this.lastResult = this.hitResult[p]!; // +0x1368
       this.flags2 &= ~0x400;
-      this.sparks.push({ part, frame: 0 }); // FUN_004430d0 weapon 1 → FUN_00411bc0(obj, part, 0.75)
       const res = this.hitResult[p];
+      this.hitEffect(w, part, res);
       if (res === 1 || res === 3 || res === 4) this.kindByArms(w); // FUN_004430d0 → FUN_004432f0
       if (res === 5) w.sound?.(this.skeleton === 2 ? 0xf16a9 : 0x1116a9); // FUN_004430d0: a part already done
       if (this.flags2 & 0x80000000) continue;
@@ -327,6 +337,27 @@ export class Zombie implements GameObject, WordOwner {
         this.behaviour = this.behaviour === 0x34 || this.flags2 & 0x100000 || this.kind === 5 || this.kind === 6 ? 9 : 6;
       }
     }
+  }
+
+  /**
+   * FUN_004430d0 (weapon 1) at the hit part, by the result: 1 (a new wound) the flash at 0.75, 2 (nothing new) at 0.5,
+   * 3 / 4 (the part comes off) at 1; 5 (a part already done) no flash but sparks of kind 3 (skeleton 3: 0x51); 0 nothing.
+   * A helmet knocked off (the head's model now 0x210f): it flies (0x210e), sparks of kind 2, the voice, no flash.
+   */
+  private hitEffect(w: World, part: number, res: number | undefined) {
+    const v = partView(this.rig, part, w), at = v && (transformPoint(invert(w.view), v) as Vec3);
+    const j = this.rig.joints[2]?.matrix;
+    if (res === 1 && part === 2 && this.rig.modelOverride.get(2) === 0x210f && j) {
+      zombieVoice(w, this.skeleton, 3);
+      const [ax, ay] = anglesFromMatrix(j);
+      w.addObject?.(new FlyingHead(w, [j[12]!, j[13]!, j[14]!], [ax, ay], 0x210e, this.skeleton));
+      if (at) w.addObject?.(new GroundEffect(w, { pos: at, kind: 2, facing: 1 }));
+      w.sound?.(0x1116a9);
+      return;
+    }
+    const scale = res === 1 ? 0.75 : res === 2 ? 0.5 : res === 3 || res === 4 ? 1 : 0;
+    if (scale) this.sparks.push({ part, frame: 0, scale });
+    if (res === 5 && at) w.addObject?.(new GroundEffect(w, { pos: at, kind: this.skeleton === 3 ? 0x51 : 3, facing: 1 }));
   }
 
   /**
@@ -3359,7 +3390,7 @@ export class Zombie implements GameObject, WordOwner {
 
   /** FUN_00411ae0: model 0x3a + frame at the hit part, in view space, sized by depth; 25 frames. */
   private drawSparks(w: World) {
-    this.sparks = impactFlashes(this.sparks, this.rig.joints, w, this.items);
+    this.sparks = impactFlashes(this.sparks, this.rig, w, this.items);
   }
 
   draw(): DrawItem[] {
@@ -3386,12 +3417,13 @@ export function turnHead(h: { pitch: number; yaw: number }, w: World, bodyYaw: n
 
 /**
  * FUN_00411bc0 → task FUN_00411ae0, the impact flash of a hit (zombies FUN_004430d0, the agile zombie FUN_00438910):
- * model 0x3A + frame at the hit part's joint, in view space, sized by depth (1 within 20, else 0.25 + depth · 0.0375)
+ * model 0x3A + frame at the hit part's centre, moved its radius towards the eye (partSphere: +0x278 / +0x27c, +0x280 +
+ * +0x288), in view space, sized by that depth (1 beyond 20, else 0.25 + depth · 0.0375)
  * · 0.15 (DAT_005fa150 is never set: 0.3 would be with it) · the caller's scale (0.75 for typing); 25 frames.
  */
 export function impactFlashes(
   flashes: { part: number; frame: number; scale?: number }[],
-  joints: readonly ({ matrix: Mat4 } | undefined)[],
+  rig: Pick<CharacterRig, 'joints' | 'skel' | 'modelOverride'>,
   w: World,
   out: DrawItem[],
 ): { part: number; frame: number; scale?: number }[] {
@@ -3400,9 +3432,11 @@ export function impactFlashes(
   if ((w.settings?.blood ?? 0) >= 2) return [];
   const inv = invert(w.view);
   for (const s of flashes) {
-    const j = joints[s.part]?.matrix;
+    const j = rig.joints[s.part]?.matrix;
     if (!j) continue;
-    const [x, y, z] = transformPoint(w.view, [j[12]!, j[13]!, j[14]!]); // part radius (+0x288) taken as 0
+    const b = partSphere(rig, s.part, w); // (none: the joint itself)
+    const v = transformPoint(mul(j, w.view), b?.center ?? [0, 0, 0]);
+    const x = v[0], y = v[1], z = f32(v[2] + (b?.radius ?? 0));
     const k = f32((z < -20 ? 1 : f32(-z * f32(0.0375)) + 0.25) * 0.15 * (s.scale ?? 0.75));
     if (k > 0) out.push({ model: 0x3a + s.frame, world: mul(scaleLocal(translateLocal(identity(), x, y, z), k, k, k), inv) });
     s.frame++;

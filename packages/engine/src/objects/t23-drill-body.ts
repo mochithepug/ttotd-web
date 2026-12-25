@@ -28,7 +28,7 @@ import { invert, transformPoint, type SpawnRecord } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 import { restartAttackTimer } from '../core/player.ts';
 import { CharacterRig, type Placement } from '../core/rig.ts';
-import { partView } from '../core/shot.ts';
+import { partSphere, partView } from '../core/shot.ts';
 import { statsOf } from '../core/stats.ts';
 import { GroundEffect } from './effects.ts';
 import { heading } from './t30-zombie.ts';
@@ -59,9 +59,9 @@ function spark(w: World, pos: Vec3, kind: number) {
 export function armourSparks(w: World, rig: CharacterRig, j: number): boolean {
   const v = partView(rig, j, w);
   if (!v) return false;
-  // the part's view centre, its radius (+0x288: the joint model's bounds) nearer the eye, back to the world
+  // the part's view centre, its radius (+0x288) nearer the eye, back to the world
   const model = rig.joints[j]?.node.model ?? 0;
-  const r = model > 0 ? (w.modelBounds?.(model)?.radius ?? 0) : 0;
+  const r = partSphere(rig, j, w)?.radius ?? (model > 0 ? (w.modelBounds?.(model)?.radius ?? 0) : 0);
   const pos = transformPoint(invert(w.view), [v[0], v[1], f32(v[2] + r)]) as Vec3;
   for (const kind of BIG_SPARK.includes(j) ? [0x5b, 0x5c, 0x5d] : [0x5c]) spark(w, pos, kind);
   return true;

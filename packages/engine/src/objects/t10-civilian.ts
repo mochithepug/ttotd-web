@@ -696,6 +696,12 @@ export class Civilian implements GameObject {
     w.civilians = (w.civilians ?? 1) - 1;
   }
 
+  /** Out of the game at once (a debug start that took the other branch: core/quick-run.ts). */
+  remove(w: World) {
+    this.leaveCount(w);
+    this.dead = true;
+  }
+
   /** An attacker sets segment bits (behaviour 34 sets 0x800 on reaching her: "met" for a 0x800 segment). */
   signal(bits: number) {
     this.segFlags = (this.segFlags | bits) >>> 0;

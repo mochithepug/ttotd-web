@@ -50,7 +50,8 @@ export interface WordOwner {
   /** A correct letter from `player` reached it (the +0x34 hit bits, part +0x190). */
   letterHit?(w: World, player: number): void;
   /** The word is complete (hp 0, dead flag 0x4000000). */
-  wordDone?(w: World, player: number): void;
+  /** The word is complete. false: the attack timer is not restarted. */
+  wordDone?(w: World, player: number): boolean | void;
   /** The view position of the part `player`'s last letter hit (+0x190: the joint's +0x278..+0x280), if any. */
   hitPartView?(w: World, player: number): Vec3 | undefined;
   /** Set by the owner (FUN_004b3cb0): drop the target on it, its word and its letter; the box clears it. */
@@ -401,21 +402,24 @@ export class WordBox {
   private accept(w: World, p: 0 | 1, to = this.typedBy[p] + 1): boolean {
     const t = this.word ?? '';
     this.typedBy[p] = to;
-    // FUN_004b31f0: the letter first (FUN_004b32f0 → the part hit), then the cursor — on that part (word flags
-    // 0x20000000, not 0x10, a part set) or else on the owner's anchor; a correct letter pulls the trigger
-    // (DAT_00839c70) — core/shot.ts
+    // FUN_004b31f0: all of the letter first (FUN_004b32f0 → the part hit; the word's last one: the head, wordDone), then
+    // the cursor — on that part (word flags 0x20000000, not 0x10, a part set) or else on the owner's anchor; a correct
+    // letter pulls the trigger (DAT_00839c70) — core/shot.ts
     this.owner.letterHit?.(w, p);
-    const f = this.owner.wordFlags, part = f & 0x20000000 && !(f & 0x10) ? this.owner.hitPartView?.(w, p) : undefined;
-    const at = part ?? this.owner.anchor;
-    if (at) (w.shots ??= []).push({ player: p, ...cursorAt(at, w.projScale) });
-    if (this.typedBy[p] >= t.length) {
+    const aim = () => {
+      const f = this.owner.wordFlags, part = f & 0x20000000 && !(f & 0x10) ? this.owner.hitPartView?.(w, p) : undefined;
+      const at = part ?? this.owner.anchor;
+      if (at) (w.shots ??= []).push({ player: p, ...cursorAt(at, w.projScale) });
+    };
+    if (this.typedBy[p] < t.length) aim();
+    else {
       // FUN_004b32f0: both players lose the box as a target
       for (const q of [0, 1]) if (w.targets[q] === this.slot) w.targets[q] = -1;
       // FUN_004b32f0: an owner shown by word flag 0x8000 loses it and takes no more words (Reflex 2's zombies — a dead one
       // would get a new box as it sinks)
       if (this.owner.wordFlags & 0x8000) this.owner.wordFlags = ((this.owner.wordFlags & ~0x8000) | 0x400) >>> 0;
-      this.owner.wordDone?.(w, p);
-      restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
+      if (this.owner.wordDone?.(w, p) !== false) restartAttackTimer(w); // FUN_004b32f0, word complete → FUN_004b1410(2)
+      aim();
       this.deck.release(this.slot); // FUN_004b23e0
       this.finish = 0x5b; // FUN_0040aef0(box, 3)
       statsOf(w, p).wordsDone++; // DAT_00839c9c
@@ -491,7 +495,13 @@ export class WordBox {
     // The centre is set black once at start-up (FUN_004afd90) and left out of the danger colouring.
     const piece = (model: number, x: number, y: number, sx: number, sy: number, tint = true) => {
       const local = scaleLocal(translateLocal(identity(), x * K, y * K, p.z * K), sx * s * K, sy * s * K, s * K);
-      items.push({ model, world: toWorld(local), color: tint ? color : [0, 0, 0], overlay: true });
+      const item: DrawItem = { model, world: toWorld(local), color: tint ? color : [0, 0, 0], overlay: true };
+      // the black centre lets a little of the scene through. The PC exe v1.0 sets an alpha for it (+0x44: 0.45, 0.85 once
+      // it is a player's target, FUN_004b2a30), but FUN_004b0490 never uses it: solid there. A sharp picture of the
+      // original game (Stage 1 block 0), laid over ours: 0.20 of the scene through an untyped box; nothing to be seen
+      // through typed ones in others
+      if (!tint) item.alpha = this.targeted || this.targeted2 ? 0.98 : 0.8;
+      items.push(item);
     };
     const lh = this.twoLines ? f32(1.3) : 1;
     piece(FRAME.tl, left, y, 0.25, 0.25);
@@ -500,7 +510,7 @@ export class WordBox {
     y = f32(lh * s + y);
     const h = f32(lh + 0.25);
     piece(FRAME.l, left, y, 0.25, h);
-    piece(FRAME.c, mid, y, f32((f32((w - 0.5) * 0.5) - f32(w * 0.08) - 0.03) * 0.5), f32(h * 0.5 + 0.025), false); // FUN_004b0490 ignores the alpha (+0x44)
+    piece(FRAME.c, mid, y, f32((f32((w - 0.5) * 0.5) - f32(w * 0.08) - 0.03) * 0.5), f32(h * 0.5 + 0.025), false);
     piece(FRAME.r, right, y, 0.25, h);
     y = f32(lh * s + y);
     piece(FRAME.bl, left, y, 0.25, 0.25);

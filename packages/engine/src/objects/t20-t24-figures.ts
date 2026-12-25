@@ -93,9 +93,9 @@ export class BackgroundZombie implements GameObject {
       if (this.rig.frame === w.motions.frames(this.rig.motion)) {
         this.rig.counter = c;
         this.sink = 0x78;
-        // FUN_00412a70: the green pool under it
-        const a = (this as { worldAnchor?: readonly number[] }).worldAnchor ?? p;
-        w.addObject?.(new BloodPool([a[0]!, f32(p[1] + f32(0.05)), a[2]!], this.place.angles[1]));
+        // FUN_00412a70: the green pool under it, at joint 1 (+0x100, FUN_00475420)
+        const j = this.rig.joints[1]?.matrix;
+        w.addObject?.(new BloodPool([j?.[12] ?? p[0], f32(p[1] + f32(0.05)), j?.[14] ?? p[2]], this.place.angles[1]));
         this.state = 2;
       }
       return;

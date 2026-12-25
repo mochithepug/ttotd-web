@@ -160,7 +160,8 @@ export class FrameStepper {
   /** What the last shot hit (tests). */
   lastShot?: unknown;
   private challenged = 0;
-  private readonly marks = new ShotMarks();
+  /** The shot flashes: at depth 1, in front of the word boxes — the renderer draws them after those. */
+  readonly shotMarks = new ShotMarks();
   /** FUN_00484640: DAT_00a3b84c (frames of shake left) and DAT_00a3e7a4 (this frame's value). */
   private shakeTimer = 0;
   private shake = 0;
@@ -249,7 +250,7 @@ export class FrameStepper {
       world.prefetchModels?.(this.body2.rig.modelIds());
     }
     // FUN_00487aa0 / FUN_004876e0: the shot markers (drawn by the player task)
-    this.objects.push({ obj: this.marks, type: -1 });
+    this.objects.push({ obj: this.shotMarks, type: -1 });
     // FUN_00451f60 → FUN_0047f3c0: the rain's drops (150 rand calls at the stage's start), task FUN_0047f1c0
     this.objects.push({ obj: new Rain(world.rand), type: -1 });
     for (const obj of this.hitOverlays) this.objects.push({ obj, type: -1 });
@@ -478,7 +479,7 @@ export class FrameStepper {
       const targets = collectTargets(this.objects.map((o) => o.obj), w);
       for (const s of shots) {
         (w.cursors ??= [])[s.player] = { x: s.x, y: s.y };
-        this.marks.add(s.x, s.y, w.projScale, s.player);
+        this.shotMarks.add(s.x, s.y, w.projScale, s.player);
         this.lastShot = resolveShot(s, targets, w, (o) => this.boxes.hasWordBox(o));
       }
     }

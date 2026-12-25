@@ -223,7 +223,7 @@ export class Boss3Serpent implements GameObject, WordOwner {
     if (this.state !== 8 && this.state !== 9) {
       this.items = rig.draw();
       for (const d of this.items) d.lightSet = 1;
-      this.flashes = impactFlashes(this.flashes, rig.joints, w, this.items);
+      this.flashes = impactFlashes(this.flashes, rig, w, this.items);
     }
     const head = this.jointWorld(HEAD);
     this.worldAnchor = head;
@@ -280,7 +280,7 @@ export class Boss3Serpent implements GameObject, WordOwner {
       w.setHudMode?.(5); // DAT_00a3e7b4 = 5: the letterbox in
     }
     if (i === 0xb4) w.setHudMode?.(1); // and out
-    w.bossScroll = i > 0x3c && i < 0xb4 ? 0xe54 : undefined;
+    w.bossScroll = w.gameMode !== 4 && i > 0x3c && i < 0xb4 ? 0xe54 : undefined; // (not in Boss mode)
     const m = rig.motion, fr = rig.frame;
     if (this.mode === 0) {
       if ((m === 0x3f && fr === 0x36 && this.n !== 3) || ((m === 0x3d || m === 0x3e) && fr === this.hitFrame + 4 && this.n !== 3)) {

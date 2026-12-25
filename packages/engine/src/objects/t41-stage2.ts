@@ -26,7 +26,8 @@
  *   16  FUN_00456320 / FUN_0045b010   six floats 0xa81 at y −1.9 (@005b5a78 ×0.1, random yaw); shot → 0xa87 flies
  *                                     off (along the camera's yaw + 0x8000) and floats, 0xa86 left at the spot.
  *   17  FUN_004563f0 / FUN_0045b680   three pieces 0x873 + i (×0.05) falling (−0.05444) to the floor.
- *   18  case 0x12 / FUN_0045b7b0      the prop skeleton type 1 motion 0x1ff, played with flag 0x5f (0x6b frames).
+ *   18  case 0x12 / FUN_0045b7b0      what the boss breaks through: the prop skeleton type 1 motion 0x1ff, played with
+ *                                     flag 0x5f (0x6b frames), then gone. Stage 5's bridge: type 0x19, flag 0xb.
  *   19  case 0x13 / FUN_0045b860      a chest 0x1f6 and its lid 0x1110 with a word (flags 8): the lid opens at 30 /
  *                                     70 frames (yaw sin · 1536, lid sin(a − 0x2000) · −4096); open once → 0x200 (the word
  *                                     shows); typed → route 1, the lid falls; four openings untyped → gone.
@@ -240,13 +241,14 @@ export function createStage2Prop(rec: SpawnRecord, w: World, pe: PeImage): GameO
     }
     case 18: {
       const s = new Scenery();
+      const type = w.stage === 2 ? 1 : 0x19;
       let frame = 0;
       s.react = (w2) => {
-        s.parts = [{ model: 0, m: T(pos), prop: { type: 1, motion: 0x1ff } }];
+        s.parts = [{ model: 0, m: T(pos), prop: { type, motion: 0x1ff } }];
         s.breakFrame = frame;
-        if (!w2.flags[0x5f]) return;
+        if (!(w2.stage === 2 ? w2.flags[0x5f] : w2.stage === 5 && w2.flags[0xb])) return;
         if (++frame > 0x6b) {
-          if (w2.block !== 0x25) w2.flags[0x5f] = 0;
+          if (w2.stage === 2 && w2.block !== 0x25) w2.flags[0x5f] = 0;
           s.dead = true;
         }
       };
