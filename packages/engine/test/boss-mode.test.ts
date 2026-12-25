@@ -77,6 +77,19 @@ describe('Boss mode (re/notes/boss-mode.md)', () => {
     expect(st.selecting).toBe(false);
   }, 120000);
 
+  it.skipIf(!dir).each([[8, true, false], [9, true, true], [10, false, false]])('nothing beaten yet: card %i (the Emperor and the run in a row are open, the endings not)', (card, open, chain) => {
+    const s = loadScene(dir!, 1, 16, Infinity, false, undefined, true), st = state();
+    [s.world.gameMode, s.world.bossMode] = [4, st];
+    for (let f = 0; f < 10; f++) s.step(false);
+    for (let k = card; k < 12; k++) {
+      s.key('ArrowLeft');
+      for (let f = 0; f < 12; f++) s.step(false);
+    }
+    s.step(true);
+    expect(st.result).toEqual(!open ? undefined : card === 8 ? { kind: 'boss', stage: 6, block: 19 } : { kind: 'boss', stage: 1, block: 16 });
+    expect(st.chain).toBe(chain);
+  }, 120000);
+
   it.skipIf(!dir)('boss 1: the letterbox is up during the book, and its body only swings after walking up', () => {
     const s = loadScene(dir!, 1, 16, Infinity, false, undefined, true), w = s.world, st = state();
     [w.gameMode, w.bossMode] = [4, st];

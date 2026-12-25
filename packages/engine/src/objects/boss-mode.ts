@@ -70,10 +70,10 @@ export function raiseLevel(st: BossModeState) {
   st.save();
 }
 
-/** The cards shown (+0x1334): 7, 9 with 8 cards reached, 11 with all 10. */
+/** The cards shown (+0x1334): 7, 9 with 8 cards reached, 11 with all 10. The port shows the Emperor and the run in a row (9) from the start. */
 function shownCards(st: BossModeState): number {
   const n = st.levels.slice(0, 10).filter((v) => v !== 0).length;
-  return n < 8 ? 7 : n < 10 ? 9 : 11;
+  return n < 10 ? 9 : 11;
 }
 
 /** Type 0x6c (`FUN_004090a0`): the select. */
