@@ -108,9 +108,10 @@ export class WordBox {
   targeted2 = false;
   /**
    * FUN_0040a760 (FUN_0040aef0(box, 0)): its frame since a player took the box as the target — for 15 frames the
-   * brackets close in on the corners (zoomBrackets) instead of standing there (+0x4c & 0x80); 15: over.
+   * brackets close in on the corners (zoomBrackets) instead of standing there (+0x4c & 0x80); 16: over. The box is drawn
+   * before that task runs: on its first frame (0) the standing ones are there too — six sets — and on 15 there are none.
    */
-  zoom = 15;
+  zoom = 16;
   /** Wrong keys while targeted. */
   misses = 0;
   /** +0x4c & 2 / 4: a wrong key since player 1 / 2 took it as the target (FUN_004b32f0; cleared by FUN_004b3080). */
@@ -188,7 +189,7 @@ export class WordBox {
       this.dead = true;
       return;
     }
-    if (this.zoom < 15) this.zoom++;
+    if (this.zoom < 16) this.zoom++;
     if (this.finish > 0) {
       // FUN_0040aa90: 0x5a frames, then +0x4c & ~0x10 and the word cleared (FUN_00401260) — an owner that lives on
       // (word flag 4: the agile zombie) gets a new word
@@ -446,7 +447,10 @@ export class WordBox {
     const bare = (this.owner.wordFlags & 0x2000000) !== 0; // FUN_004b1100: no frame, no brackets
     if (!bare) this.frame(p, items, toWorld);
     p.z = f32(p.z + 0.01);
-    if (!bare && (this.shownTarget(0) || this.shownTarget(1))) this.zoom < 15 ? this.zoomBrackets(at, items, toWorld) : this.brackets(p, items, toWorld);
+    if (!bare && (this.shownTarget(0) || this.shownTarget(1))) {
+      if (this.zoom === 0 || this.zoom > 15) this.brackets(p, items, toWorld);
+      this.zoomBrackets(at, items, toWorld);
+    }
     const { centre } = lineMetrics(this.pe, this.word);
     const n = [...this.word].length;
     const x0 = p.x, y0 = p.y, s = p.s;

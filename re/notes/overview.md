@@ -765,6 +765,10 @@ Characters have extra **skin models** whose vertices follow two joints, filling 
   counter = random late frame), then the task ends (FUN_00437090).
 - Brackets (`FUN_004b0530`): model 0x1ccb ×4 at (x ± (w + 0.2)·s/2, y ± 2.1·s), rotZ 0xA000 / 0xE000 / 0x6000 /
   0x2000, rotY = DAT_00a11a48 · 1092, scale 0.075·s, colour (1,0,0) player 1 / (0,0,1) player 2.
+  As a box is taken (`FUN_0040aef0(box, 0)` → task `FUN_0040a760`, count i from 0): sets at s = 2 − k/15, k = i, i + 3 … < 15,
+  the box's flag 0x80 hiding the standing one. The box list is drawn before that task runs, so its first frame has six
+  sets (checked against a capture of the original), i = 15 none. Sideways they lie w·s/2 out and the clamp of
+  FUN_004affd0 moves their middle too: far apart on a long phrase, overlapping on a two-letter word.
 - **Cancel** (user report): at the top of `FUN_004b2a30`, a player with a target whose key this frame is ')' —
   the code the key table @008479f0 gives **Esc** (scan code 1; filled in FUN_004b7580) — or flag 2 in
   DAT_00839cb0[p] loses the target: buffer emptied (FUN_00401310), box line reset (FUN_00401ce0(line, 0)),
