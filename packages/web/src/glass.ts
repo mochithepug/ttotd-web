@@ -38,7 +38,7 @@ function uncovered(m: PolModel, under: PolModel) {
     me.texture = under.meshes[0]!.texture;
     me.prims = me.prims.map((p) => {
       const left = triangles(p).filter((t) => !has.has(key(p, t))).flat();
-      return { ...p, list: true, open: undefined, vertices: Float32Array.from(left.flatMap((i) => [...p.vertices.subarray(i * 8, i * 8 + 8)])) };
+      return { ...p, list: true, open: undefined, vertices: Float32Array.from(left.flatMap((i) => [...p.vertices.subarray(i * 8, i * 8 + 8)])), sources: Int32Array.from(left, (i) => p.sources[i]!) };
     });
   }
   m.glass = { [under.meshes[0]!.texture]: Glass.BODY };

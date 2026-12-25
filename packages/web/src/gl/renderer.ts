@@ -544,8 +544,8 @@ vec3 glass(vec3 t) {
   }
   if (dot(n, v) < 0.0) n = -n;
   vec3 r = reflect(-v, n);
-  float facing = clamp(dot(n, v), 0.0, 1.0), edge = pow(1.0 - facing, 3.0), blur = max(0.5, log2(64.0 * length(fwidth(r)) + 1.0));
-  vec3 seen = around(r, blur) * 2.4;
+  float facing = clamp(dot(n, v), 0.0, 1.0), edge = pow(1.0 - facing, 3.0), blur = log2(64.0 * length(fwidth(r)) + 1.0);
+  vec3 seen = around(r, blur) * 3.2;
   // what glitters on cut glass: a cold light over the player's shoulder and one from the side, seen in the view (they stay as he turns)
   vec3 rv = mat3(uView) * r;
   float glint = 0.6 * smoothstep(0.9, 0.99, dot(rv, normalize(vec3(-0.45, 0.6, -0.66)))) + 0.4 * smoothstep(0.92, 0.99, dot(rv, normalize(vec3(0.75, 0.25, -0.6))));
@@ -554,15 +554,20 @@ vec3 glass(vec3 t) {
     vec2 at = gl_FragCoord.xy / uSceneSize, bend = (uProj * vec4(-(mat3(uView) * n).xy * (0.35 + 0.9 * edge), 0.0, 0.0)).xy * 0.5 / vW;
     through = vec3(texture(uScene, at + bend * 0.9).r, texture(uScene, at + bend).g, texture(uScene, at + bend * 1.1).b);
   } else through = vec3(around(refract(-v, n, 0.7), blur).r, around(refract(-v, n, 0.67), blur).g, around(refract(-v, n, 0.64), blur).b);
-  float f = 0.16 + 0.84 * edge;
-  vec3 blue = t * (uGlass == 1 ? 0.42 : 0.5) * light; // the original's look
-  // (a third of what is seen through is what is drawn already, unbent: his other arm behind this one)
-  float open = uGlass == 1 && uSceneSize.x > 0.0 ? 0.35 * (1.0 - 0.7 * f) : 0.0;
-  cover = 1.0 - open;
-  vec3 c = through * vec3(0.8, 0.92, 1.0) * (1.0 - 0.7 * f - open) + blue + seen * f + (edge * vec3(0.55, 0.75, 1.05) + glint * vec3(0.8, 0.9, 1.0)) * light;
+  // his heart is seen well through the glass before it
   vec3 h = uHeart.xyz - vPos;
+  float past = dot(h, -v), clear = uGlass == 1 && uHeart.w > 0.0 ? (1.0 - smoothstep(1.0, 2.2, length(h + v * past))) * smoothstep(0.0, 0.8, past) : 0.0;
+  // a mirror first, and glass only a little
+  float f = ((uGlass == 1 ? 0.72 : 0.85) + (uGlass == 1 ? 0.28 : 0.15) * edge) * (1.0 - 0.6 * clear);
+  // what he mirrors: the original's own picture of this sky and floor, and the real ones around him; dark stays dark
+  vec3 mirror = t * light * 0.95 + seen * 0.42;
+  mirror *= 0.45 + 0.75 * smoothstep(0.05, 0.6, dot(mirror, vec3(0.3, 0.59, 0.11)));
+  // (some of what is seen through is what is drawn already, unbent: his other arm behind this one)
+  float open = uGlass == 1 && uSceneSize.x > 0.0 ? 0.5 * (1.0 - f) : 0.0;
+  cover = 1.0 - open;
+  vec3 c = through * vec3(0.7, 0.82, 1.0) * (1.0 - f - open) + mirror * f + (0.35 * edge * vec3(0.45, 0.65, 1.0) + 0.7 * glint * vec3(0.8, 0.9, 1.0)) * light;
   float d2 = dot(h, h), side = 0.5 + 0.5 * abs(dot(n, h)) * inversesqrt(max(d2, 1e-4));
-  c += PINK * uHeart.w * (side * (0.3 + 0.7 * (1.0 - facing)) / (1.0 + 0.45 * d2));
+  c += PINK * uHeart.w * (side * (0.2 + 0.5 * (1.0 - facing)) / (1.0 + 0.6 * d2));
   return mix(c, 0.75 + (c - 0.75) * 0.35, step(0.75, c)); // (never all white)
 }
 `).replace('vec3 c = t.rgb * d.rgb + sp;', 'vec3 c = glass(t.rgb);').replace('c = mix(uFogColor, c, f);', 'c = mix(uFogColor * cover, c, f);').replace('outColor = vec4(c, a);', 'outColor = vec4(c, cover) * uAlpha;').replace('uniform bool uHasTex;', 'uniform bool uHasTex;\nuniform float uAlpha;')

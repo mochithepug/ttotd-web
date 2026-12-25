@@ -61,7 +61,7 @@ export function readSkins(pe: PeImage, skeletons = 86): SkinPiece[][] {
     const entry = pe.u32(SKIN_TABLE + s * 4);
     if (!entry) continue;
     const count = pe.u32(entry), list = pe.u32(entry + 4);
-    if (!count || count > 16 || !list) continue;
+    if (!count || count > 32 || !list) continue; // (the most: 18, the Stage 6 boss)
     const drawFns = pe.u32(DRAW_TABLE + s * 4);
     for (let k = 0; k < count; k++) {
       const p = pe.u32(list + k * 4);

@@ -23,6 +23,11 @@ describe.skipIf(!dir)('skin pieces (real data)', () => {
     expect(Array.from(belly!.groups[0]!.slotEntry).filter((e) => e >= 0).length).toBe(8);
   });
 
+  it('the Stage 6 boss (skeleton 0x4c) has all 18 of his: neck, belly, shoulders, elbows … twice at the legs', () => {
+    expect(skins[0x4c]!.map((p) => p.model)).toEqual([0x7e5, 0x7f5, 0x7e7, 0x7e6, 0x7f7, 0x7f6, 0x7f0, 0x7ef, 0x7e9, 0x7e8, 0x7e2, 0x7e1, 0x80b, 0x80a, 0x804, 0x803, 0x7fd, 0x7fc]);
+    expect(skins[0x4c]!.every((p) => p.apply.length === 4 && p.slots.length > 0)).toBe(true);
+  });
+
   it('zskamere (skeleton 0x17) has its belly piece (draw function 0x490290 = the standard A0 one), model 0x2378', () => {
     const pieces = skins[0x17]!;
     expect(pieces.map((p) => p.model)).toEqual([0x2378]);
