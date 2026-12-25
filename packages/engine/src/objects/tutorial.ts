@@ -32,7 +32,7 @@ import { CharacterRig, type Placement } from '../core/rig.ts';
 import type { DrawItem, MotionLib, World } from '../core/object.ts';
 import type { WordDeck } from '../core/words.ts';
 import { ShotMarks } from './shot-marks.ts';
-import { separateBoxes, WordBox, type WordOwner } from './wordbox.ts';
+import { largeWords, separateBoxes, WordBox, type WordOwner } from './wordbox.ts';
 import { TypingHud } from './typing-hud.ts';
 
 export const TUTORIAL_CAMERA_PATH = 0x2e;
@@ -50,6 +50,7 @@ export interface TutorialDeps {
   deck: WordDeck;
   /** 240 · cot(fov / 2). */
   projScale: number;
+  settings?: World['settings'];
 }
 
 /** An instruction panel (FUN_004ace30): sprite top-left at (x, y), drawn for frames + 1 frames. */
@@ -144,7 +145,7 @@ export class TutorialScene {
       skeletons: d.skeletons, skins: d.skins, motions: d.motions, eye: [0, 0, 0], bands: [],
       motionSet: () => undefined, rand: d.rand, attackTable: () => undefined, attackSlots: [0, 0], hitPlayer: () => {},
       view: identity(), projScale: d.projScale, inFight: true, words: d.deck, wordPickedFrame: -1, targets: [-1, -1],
-      typingFlags: 0, camYaw: 0, enemies: 0, attackers: 0, active: 0, screen: 9, pe: d.pe, sound: d.sound,
+      typingFlags: 0, camYaw: 0, enemies: 0, attackers: 0, active: 0, screen: 9, pe: d.pe, sound: d.sound, settings: d.settings,
     } as World;
     d.deck.setup(0, 100, true); // FUN_004aef70 → FUN_004b1510(−1, 100)
   }
@@ -384,6 +385,7 @@ export class TutorialScene {
       for (const b of shown) {
         b.frameCounter = w.frame;
         b.projScale = w.projScale;
+        b.large = largeWords(w);
         items.push(...b.draw(toWorld));
       }
     }

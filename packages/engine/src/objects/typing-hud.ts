@@ -32,7 +32,7 @@
  */
 import { identity, rotateXLocal, rotateYLocal, rotateZLocal, scaleLocal, translateLocal, type Mat4 } from '@ttotd/formats';
 import type { DrawItem, World } from '../core/object.ts';
-import { fitToScreen } from './wordbox.ts';
+import { fitToScreen, largeWords, sizeAtDepth } from './wordbox.ts';
 import { addLife, statsOf } from '../core/stats.ts';
 
 const f32 = Math.fround;
@@ -82,14 +82,14 @@ export class RankPopup {
   }
 
   /** FUN_004adda0 for this frame. */
-  draw(projScale: number, toWorld: (m: Mat4) => Mat4, out: HudItem[], side = 0) {
+  draw(projScale: number, toWorld: (m: Mat4) => Mat4, out: HudItem[], side = 0, large = false) {
     const n = 0x5a - this.t;
     const p: HudPos = { x: this.pos[0], y: this.pos[1], z: f32(this.pos[2] + f32(0.01)), s: f32(1.2), alpha: f32(1.5 - this.t * f32(1 / 90)), sx: 1, sy: 1 };
     if (n < 15) {
       p.sx = f32(n * f32(1 / 15));
       p.sy = f32(15 / (n + f32(0.01)) + 1);
     }
-    fitToScreen(p, 8, projScale, side);
+    fitToScreen(p, 8, projScale, side, large);
     const s = p.s;
     p.s = f32(s * 0.75);
     p.z = f32(p.z - f32(0.01));
@@ -208,7 +208,7 @@ export class TypingHud {
   shatter(w: World, pos: [number, number, number], width: number, size: number) {
     const s = f32(size * f32(0.95));
     const p = { x: pos[0], y: pos[1], z: pos[2], s };
-    fitToScreen(p, width, w.projScale, w.sideRoom);
+    fitToScreen(p, width, w.projScale, w.sideRoom, largeWords(w));
     const c = Math.trunc((width - 1) / 2) - Math.trunc(width / 2);
     for (let r = 1; r > -4; r--) {
       for (let k = Math.trunc(width / 2), n = width; n > 0; n--, k--) {
@@ -304,16 +304,14 @@ export class TypingHud {
     for (const g of this.shards) {
       if (g.t === 0) continue;
       const z = g.pos[2];
-      let s = g.scale;
-      if (z < -32) s = f32((f32(-32 - z) / 32 + 1) * s);
-      if (-28 < z) s = f32((1 - f32(z + 28) / 28) * s);
+      const s = sizeAtDepth(g.scale, z, largeWords(w));
       const k = f32(0.1);
       let m = translateLocal(identity(), g.pos[0] * k, g.pos[1] * k, z * k);
       m = rotateZLocal(rotateYLocal(rotateXLocal(m, Math.trunc(g.rot[0]) & 0xffff), Math.trunc(g.rot[1]) & 0xffff), Math.trunc(g.rot[2]) & 0xffff);
       const f = g.t * f32(1 / 60);
       out.push({ model: g.model, world: toWorld(scaleLocal(m, s * k, s * k, s * k)), overlay: true, alpha: f32(1 - f * f) });
     }
-    for (const p of this.popups) p.draw(w.projScale, toWorld, out, w.sideRoom);
+    for (const p of this.popups) p.draw(w.projScale, toWorld, out, w.sideRoom, largeWords(w));
     // widescreen: out at the sides (the 1UP is at depth 5.12)
     const out5 = ((w.sideRoom ?? 0) * 5.12) / w.projScale;
     this.ps.forEach((h, p) => {

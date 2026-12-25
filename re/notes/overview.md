@@ -708,6 +708,13 @@ Characters have extra **skin models** whose vertices follow two joints, filling 
 - **Rank** DAT_00a3b856 (`FUN_00437c60`, capped 12 in Stage 1 (DAT_00a10c08 = 0), 14 in Stage 2): starts at
   @004f43cc[difficulty DAT_00a3b99c] (−3, −1, 1, 4, 8) + 4·players (FUN_00409f70; FUN_00451fc0 sets 1), +1 every
   0x708 frames (+2 with ≥ 4 lives), + DAT_00a11d14 (performance), clamped 0–15 (FUN_00451ff0).
+- **Checked again 2026-12-25 (word selection, function by function)**, ported then: the difficulty's scale @0058e410
+  (0.6 0.8 1 1 1: Hard / Very Hard only change the attack timer and the score); DAT_00a143a8 (op 0x2f's number, until
+  the next op 0x4d or the script's end) makes FUN_004b16b0 set the clamp to budget · scale ± 20, which stays until op
+  0x68; FUN_0044e980 puts the saved rank back at a stage's end; FUN_00437c60 writes its cap into the rank, not in
+  Boss mode; FUN_004954e0: rank 7 when a game begins at another chapter than the first; word size (DAT_00a3c1e7) 1 =
+  Large: FUN_004affd0's depths 28 / 32 → 23 / 27, centred over 23 characters instead of 25. Not ported: FUN_004affd0
+  keeps no box on the screen in Stage 4 while DAT_00a143a8 is set (its boss's fight).
 - **Box per frame** (`FUN_004b2a30`): follows the owner's view-space anchor +0x10c..+0x114 — stored in the rig
   draw (`FUN_00475420`) at **joint 1** (torso; 9 or 2 in special modes) as view position (+0x100..+0x108 = world)
   — with smoothing (0.? per frame, @004dec48) and depth +0x114 + @004dd6c4; per player: targeting

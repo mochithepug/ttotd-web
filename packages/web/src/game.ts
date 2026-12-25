@@ -1151,6 +1151,7 @@ export async function startTutorial(fs: GameFS) {
     rand: () => rng.next(), sound: (id) => sound.play(id),
     deck: new WordDeck(a.pe, (name) => wordFiles.get(name), rng, 10),
     projScale: 240 * cameraProjection(0x1d3b, 4 / 3)[5]!,
+    settings: gameSettings(a.pe),
   });
   const camIndex = slot.ids.indexOf(TUTORIAL_CAMERA_PATH);
   tutorial = { fs, scene, cam, camIndex, light: { ...DEFAULT_SCENE_LIGHT, color: [...DEFAULT_SCENE_LIGHT.color], fogColor: [...DEFAULT_SCENE_LIGHT.fogColor] }, enter: false, acc: 0, last: performance.now() };
@@ -2360,6 +2361,8 @@ function stepFrame(g: Game, enter: boolean, enter2 = false) {
     const r = ar.result;
     ar.result = undefined;
     ar.rank = g.world.words?.keepRank();
+    // FUN_004954e0: a game that begins at another chapter than the first (none cleared in it yet) begins at rank 7
+    if (ar.rank && (r.kind === 'story' || r.kind === 'training') && !ar.cleared.includes(1)) ar.rank.rank = 7;
     if (r.kind === 'story') void startGame(assets!.fs, r.stage + 1);
     else if (r.kind === 'training') void startGame(assets!.fs, TRAINING_STAGE);
     else backToModes();

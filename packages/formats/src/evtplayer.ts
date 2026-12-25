@@ -157,9 +157,11 @@ export class EventPlayer {
    */
   bands: number[][] = [];
   /** Word setup for the next words (op 0x61 → FUN_004b1510(group, time budget)); `count` goes up with each. */
-  words = { group: 0, budget: 25, count: 0 };
+  words: { group: number; budget: number; count: number; op2f?: number; clamp?: [number, number] } = { group: 0, budget: 25, count: 0 };
   /** Event op 0x2f (FUN_004b3de0): the rank's save (1) / restore (0), counted by seq. */
   rankSave = { n: -1, seq: 0 };
+  /** DAT_00a143a8: op 0x2f's number until the next segment (FUN_0044eab0) or the script's end (FUN_0044e980). */
+  op2f = 0;
   /** Event op 0x0F (FUN_00420340): zombies allowed per distance band, DAT_00a3b7f0.. (defaults 2 3 4, FUN_00420480). */
   attackCounts = [2, 3, 4];
   /** Event op 0x1A (FUN_0044eeb0): the default floor height DAT_00a3b80c (the float the command points at). */
@@ -598,6 +600,7 @@ export class EventPlayer {
       return true;
     }
     this.done = true;
+    this.op2f = 0;
     return false;
   }
 
@@ -617,6 +620,7 @@ export class EventPlayer {
           this.fightEyeGlide = false; // FUN_0044eab0: DAT_00a39473 = 0
           this.remaining = 0x7fffffff;
           this.add('flow', 'segment start (camera time = 0)');
+          this.op2f = 0; // FUN_0044eab0: DAT_00a143a8 = 0
           this.segmentStarts++; // FUN_0044eab0 also resets DAT_00a143b0 (the animation counter)
           this.cameraRoll = 0; // FUN_0044eab0: DAT_00a110b0 = 0
           advance();
@@ -624,6 +628,7 @@ export class EventPlayer {
         case 0x2f:
           // FUN_0044f990: DAT_00a143a8 = n; FUN_004b3de0(n) — 1 saves the rank (once), 0 puts the saved one back
           this.rankSave = { n: w(1) << 16 >> 16, seq: this.rankSave.seq + 1 };
+          this.op2f = this.rankSave.n;
           this.add('flow', `rank ${w(1) === 1 ? 'saved' : 'restored'} (op 0x2f ${w(1)})`);
           advance();
           break;
@@ -1013,7 +1018,7 @@ export class EventPlayer {
         case 0x65:
           // FUN_0044fa90 / FUN_0044fab0: op 0x61's word setup only with one / two players (DAT_00a3b844)
           if ((op === 0x64 ? 1 : 2) === this.playersN()) {
-            this.words = { group: w(1), budget: w(2), count: this.words.count + 1 };
+            this.words = { group: w(1), budget: w(2), count: this.words.count + 1, op2f: this.op2f, clamp: this.wordClamp };
             this.add('other', `words: group ${w(1)}, time ${w(2)} (op 0x${op.toString(16)})`);
           }
           advance();
@@ -1077,7 +1082,7 @@ export class EventPlayer {
           break;
         }
         case 0x61:
-          this.words = { group: w(1), budget: w(2), count: this.words.count + 1 };
+          this.words = { group: w(1), budget: w(2), count: this.words.count + 1, op2f: this.op2f, clamp: this.wordClamp };
           this.add('other', `words: group ${w(1)}, time ${w(2)}`);
           advance();
           break;

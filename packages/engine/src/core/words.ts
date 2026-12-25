@@ -127,10 +127,31 @@ export class WordDeck {
     this.tables = readWordLevelTables(pe);
   }
 
-  /** Rank as read by the word code (FUN_00437c60). */
+  /** DAT_00a3e760 = 4: Boss mode keeps the rank by its level (FUN_0040a0f0), not by the stage. */
+  bossMode = false;
+  /**
+   * DAT_005ea9e4 (FUN_004aea10): the level value of a budget — 0.1, in Arcade and Original by the Options' difficulty
+   * (`difficultyScale`).
+   */
+  scale = 0.1;
+  /** DAT_00a143a8 ≠ 0 (event op 0x2f, a boss's fight): no items' lists, the level kept near the budget's own. */
+  op2f = false;
+  private scriptClamp?: [number, number];
+
+  /** @0058e410[difficulty] · 0.1: 0.06, 0.08, then 0.1 — Hard and Very Hard have Normal's words. */
+  difficultyScale(difficulty: number): number {
+    return this.stageIndex < 7 ? Math.fround(this.pe.f32(0x0058e410 + difficulty * 4) * Math.fround(0.1)) : 0.1;
+  }
+
+  /** Event op 0x68's clamp, once for each time the script sets it: the set-ups and the drill body put their own over it. */
+  putClamp(c: [number, number]) {
+    if (c !== this.scriptClamp) this.scriptClamp = this.clamp = c;
+  }
+
+  /** Rank as read by the word code and the enemies (FUN_00437c60): 12 at most in Stage 1, 14 in Stage 2 — and it stays so. */
   get effectiveRank() {
-    const cap = this.stageIndex === 0 ? 12 : this.stageIndex === 1 ? 14 : 15;
-    return Math.max(0, Math.min(cap, this.rank));
+    if (!this.bossMode && this.stageIndex < 2) this.rank = Math.min(this.stageIndex === 0 ? 12 : 14, this.rank);
+    return Math.max(0, Math.min(15, this.rank));
   }
 
   /** DAT_00a11d14: rank change waiting for the next update (−2 per hit). */
@@ -161,8 +182,8 @@ export class WordDeck {
    * (DAT_00a39540 0 / 1) or 6 of both together (2).
    */
   tick(lives = 0, two?: { set: number; lives2: number; count: number }) {
-    if (two && this.lastCount !== 0) this.rank += (two.count - this.lastCount) * 4;
     const before = this.rank;
+    if (two && this.lastCount !== 0) this.rank += (two.count - this.lastCount) * 4;
     let r = this.rank;
     const bonus = !two || two.set === 0 ? lives >= 4 : two.set === 1 ? two.lives2 >= 4 : two.set === 2 && lives + two.lives2 >= 6;
     if (this.rankTimer % 0x708 === 0) r += bonus ? 2 : 1;
@@ -208,7 +229,7 @@ export class WordDeck {
    * FUN_004b16b0(budget, 1) takes the level from the budget alone (no rank, no clamp).
    */
   setup(group: number, budget: number, rankFree = false) {
-    if (this.savedRank === -1 && group === 0) {
+    if (!this.op2f && group === 0) {
       // (DAT_00a143a8 = 0) item 11: the lists of group 5; item 6: a bonus list (group 7) in order, once
       const f = this.items?.()?.flags ?? 0;
       if (f & 8) [group, budget] = [5, -2];
@@ -236,8 +257,10 @@ export class WordDeck {
       return;
     }
     this.forceDefault = false; // DAT_00839c94
-    const p = Math.fround(Math.trunc(budget) * Math.fround(0.1));
-    const level = rankFree ? (p < 3 ? 0 : Math.min(19, Math.trunc((p + 5) * Math.fround(0.1)))) : wordLevel(this.tables, budget, this.effectiveRank, 0.1, this.clamp);
+    const p = Math.fround(Math.trunc(budget) * Math.fround(this.scale));
+    // FUN_004b16b0 with DAT_00a143a8: the level value at most 20 from the budget's own, whatever the rank (it stays set)
+    if (!rankFree && this.op2f) this.clamp = [Math.trunc(Math.trunc((p + 20) * 10) / 10), Math.trunc(Math.trunc((p - 20) * 10) / 10)];
+    const level = rankFree ? (p < 3 ? 0 : Math.min(19, Math.trunc((p + 5) * Math.fround(0.1)))) : wordLevel(this.tables, budget, this.effectiveRank, this.scale, this.clamp);
     this.level = level;
     if (level === 0) this.category = 1;
     else this.useFile(group, level);
@@ -283,18 +306,21 @@ export class WordDeck {
 
   /**
    * FUN_004b1f80 for a box in `slot` whose owner has word flags `flags` and hp `hp`. `drillKeys`: Drill mode's blocks
-   * 1, 7 and 0x17 (DAT_00a10c08 = 7) — their one-key words.
+   * 1, 7 and 0x17 (DAT_00a10c08 = 7) — their one-key words. `block`: the script's (DAT_00a11874).
    */
-  pick(slot: number, ownerFlags: number, hp: number, frame = 0, drillKeys = false): PickedWord | undefined {
+  pick(slot: number, ownerFlags: number, hp: number, frame = 0, drillKeys = false, block = -1): PickedWord | undefined {
     const { category, flags } = this.categoryFor(ownerFlags, hp);
     const list = this.list(category);
     if (!list.length) return undefined;
     // FUN_004b1f80 with DAT_00a3bac0 & 0x104: the next entry in order (FUN_004b3f80(category, DAT_00a3bacc++))
     if (this.ordered >= 0 && (category === 2 || category === 3 || category === 4 || ownerFlags & 0x2000000)) {
+      // (Stage 4's block 1 passes over a word that starts as another box's; elsewhere it is taken as it comes, and its
+      // key is not kept from the other boxes)
+      const free = this.stageIndex === 3 && block === 1;
+      while (free && list[this.ordered] && !this.claim(list[this.ordered]!, slot)) this.ordered++;
       const e = list[this.ordered];
       if (e) {
         this.ordered++;
-        this.slots[slot] = firstKey(e);
         return { entry: e, category };
       }
       this.endOrder();
@@ -334,7 +360,7 @@ export class WordDeck {
     }
     if (this.exclude) {
       const ex = this.exclude;
-      for (let n = 0; n < list.length * 2; n++) {
+      for (let n = 0; n < hi * 2; n++) {
         const e = list[this.randomIndex(lo, hi)];
         if (e && ![...e.text].some((c) => ex.includes(c)) && this.claim(e, slot)) return { entry: e, category };
       }

@@ -374,13 +374,21 @@ export class FrameStepper {
     this.bodySeq = { routine: p.bodyRoutine.seq, shown: p.bodyShown.seq, hidden: p.bodyHidden };
     w.clearChallenge = () => (p.challengeOn = 0); // FUN_004846d0: a hit clears DAT_0087b95c
     w.inFight = p.shot?.fight !== undefined;
-    if (w.words) w.words.clamp = p.wordClamp; // event op 0x68
+    if (w.words) {
+      w.words.bossMode = w.gameMode === 4;
+      w.words.scale = w.gameMode === 4 ? 0.1 : w.words.difficultyScale(w.settings?.difficulty ?? 2);
+    }
     this.boxes.applySetup(p.words, w);
+    if (w.words) {
+      w.words.putClamp(p.wordClamp); // event op 0x68
+      w.words.op2f = p.op2f !== 0;
+    }
+    w.op2f = p.op2f; // DAT_00a143a8
     if (p.rankSave.seq !== this.rankSaveSeq) {
       this.rankSaveSeq = p.rankSave.seq;
       w.words?.saveRank(p.rankSave.n);
-      w.op2f = p.rankSave.n; // DAT_00a143a8
     }
+    if (p.done) w.words?.saveRank(0); // FUN_0044e980: a rank saved for the boss is back for the next chapter
     w.sceneryWords = p.sceneryWords;
     w.rain = p.rain;
     if (p.fightCommands !== this.fightCommands) {

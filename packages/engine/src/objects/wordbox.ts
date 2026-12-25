@@ -234,7 +234,7 @@ export class WordBox {
     }
     if (this.word === undefined) {
       if (w.wordPickedFrame === w.frame) return; // one new word per frame (DAT_00839d24)
-      const picked = this.deck.pick(this.slot, f, o.hp, w.frame, !!w.drill && [1, 7, 0x17].includes(w.block ?? -1));
+      const picked = this.deck.pick(this.slot, f, o.hp, w.frame, !!w.drill && [1, 7, 0x17].includes(w.block ?? -1), w.block);
       if (!picked) return;
       this.word = picked.entry.text;
       this.value = picked.entry.value & 0xffff;
@@ -478,7 +478,7 @@ export class WordBox {
 
   /** FUN_004b01a0 (with FUN_004affd0 / FUN_004afd50 applied to `p`): the nine frame pieces. */
   private frame(p: { x: number; y: number; z: number; s: number }, items: DrawItem[], toWorld: (m: Mat4) => Mat4) {
-    fitToScreen(p, this.width, this.projScale, this.sideRoom);
+    fitToScreen(p, this.width, this.projScale, this.sideRoom, this.large);
     const w = this.width, s = p.s;
     const span = f32((w - 2) * s), half = f32(span * 0.5);
     const left = f32(p.x - half), right = f32(left + span), mid = f32(half + left);
@@ -512,7 +512,7 @@ export class WordBox {
   private zoomBrackets(at: { x: number; y: number; z: number }, items: DrawItem[], toWorld: (m: Mat4) => Mat4) {
     for (let i = this.zoom; i < 15; i += 3) {
       const p = { x: at.x, y: at.y, z: f32(at.z - f32(0.01)), s: f32(2 - i * f32(1 / 15)) };
-      fitToScreen(p, this.width, this.projScale, this.sideRoom);
+      fitToScreen(p, this.width, this.projScale, this.sideRoom, this.large);
       this.brackets(p, items, toWorld);
     }
   }
@@ -535,6 +535,8 @@ export class WordBox {
   projScale = 1;
   /** World.sideRoom. */
   sideRoom = 0;
+  /** The Options' word size Large (DAT_00a3c1e7 = 1). */
+  large = false;
 }
 
 /** FUN_004b3bc0: 0 within 20 of the player, 1 beyond 60. */
@@ -548,8 +550,22 @@ function dangerOf(o: WordOwner, w: World): number {
   return f32(f32(d - 20) * f32(0.025));
 }
 
+/** DAT_00a3c1e7: the Options' word size, 1 Large. */
+export const largeWords = (w: World) => w.settings?.wordSize === 1;
+
+/**
+ * FUN_004affd0's size by depth: as at the depth 28 when nearer, as at 32 when farther — with word size Large 5 less,
+ * which is some 20 % bigger on the screen.
+ */
+export function sizeAtDepth(s: number, z: number, large: boolean): number {
+  const near = large ? 23 : 28, far = large ? 27 : 32;
+  if (z < -far) s = f32((f32(-far - z) / far + 1) * s);
+  if (-near < z) s = f32((1 - f32(z + near) / near) * s);
+  return s;
+}
+
 /** FUN_004afd50 + FUN_004affd0: bring a near box to depth 10, size by depth, keep it on screen. */
-export function fitToScreen(p: { x: number; y: number; z: number; s: number }, width: number, projScale: number, side = 0) {
+export function fitToScreen(p: { x: number; y: number; z: number; s: number }, width: number, projScale: number, side = 0, large = false) {
   if (-10 < p.z) {
     const z = p.z;
     p.z = -10;
@@ -557,10 +573,9 @@ export function fitToScreen(p: { x: number; y: number; z: number; s: number }, w
     p.y = f32(f32(p.y / z) * -10);
   }
   const room = f32(270 + side - f32(width + width) * p.s * 4);
-  if (p.z < -32) p.s = f32((f32(-32 - p.z) / 32 + 1) * p.s);
-  if (-28 < p.z) p.s = f32((1 - f32(p.z + 28) / 28) * p.s);
+  p.s = sizeAtDepth(p.s, p.z, large);
   const r = f32(p.z / projScale);
-  if (width > 25) p.x = 0;
+  if (width > (large ? 23 : 25)) p.x = 0;
   else {
     const lim = f32(r * room);
     if (p.x <= -lim) {
@@ -700,9 +715,12 @@ export class WordBoxes {
   }
 
   /** Event op 0x61 since the last frame → FUN_004b1510. */
-  applySetup(words: { group: number; budget: number; count: number }, w?: World) {
+  applySetup(words: { group: number; budget: number; count: number; op2f?: number; clamp?: [number, number] }, w?: World) {
     for (; this.setups < words.count; this.setups++) {
       if (w) this.deck.items ??= () => w.items;
+      // (as they were at the op: the script may set them again in the same frame)
+      if (words.clamp) this.deck.putClamp(words.clamp);
+      if (words.op2f !== undefined) this.deck.op2f = words.op2f !== 0;
       this.deck.setup(words.group, words.budget);
     }
   }
@@ -743,6 +761,7 @@ export class WordBoxes {
       b.frameCounter = w.frame;
       b.projScale = w.projScale;
       b.sideRoom = w.sideRoom ?? 0;
+      b.large = largeWords(w);
     }
     this.boxes = this.boxes.filter((b) => !b.dead);
     // FUN_004aec20: the overlap separation runs once a game frame — it moves each box's position, so doing it in the
