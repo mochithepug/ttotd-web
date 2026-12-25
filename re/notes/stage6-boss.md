@@ -67,14 +67,17 @@ radius 2.7), then fly at the player like state 3 (@004de3a8[rank] frames, sound 
 boss's joint 5 over 40 frames (active, hidden while there), and when its +0x1370 = 1 leave one every 3 frames and
 glide back to their places over 40 → state 2. 6 FUN_00418830 (phase two): to their saved
 place over 10 frames (inactive), wait for the boss's +0x1370 = 3, hidden while the projectile is out (DAT_00a11348),
-then from joint 4 back to the ring over 20 frames (inactive) → state 2 at +0x1370 = 1. 7 FUN_00418bb0 (the last phase):
+then from the monster's joints (the same saved places) back to the ring over 20 frames (inactive) → state 2 at +0x1370 = 1. 7 FUN_00418bb0 (the last phase):
 the ring spins 2 (+0x1370 = 2) or 1 (3) a frame; flipbooks 0x1a50 + n % 24 ×0.8 with the boss's +0x135c, 0x16e4 + n %
 24 ×(0.4, 4, 0.4) with +0x1360; +0x1370 = 4 → 8 FUN_00418d40 (gone).
-The ring (FUN_00418ee0): P = joint 0 · (2.3121, 0.1097, 0); T(P) · rotY(boss yaw) · rotX(boss pitch) · rotZ(a) ·
+The ring (FUN_00418ee0): P = joint 1 (+0x2c8 = +0x210 + 1 · 0x90 + 0x28) · (2.3121, 0.1097, 0); T(P) · rotY(boss yaw) · rotX(boss pitch) · rotZ(a) ·
 rotY(trunc((a − 0x4000) · 1.75 + 4096)) · (0, 0, d) for a = (index · 16 + spin) · 0x200 (unmasked; the other branch, for
 a in [0xc000, 0x4000), is dead).
 Projectiles (phase two, word flags 0x30000008, all wait for the boss's +0x1370 = 3; typed (FUN_00419ec0): the boss hp −
-2 · @004de15e[players], rank + 1, sound 0x1117a9; done: the boss's 0x10000 cleared, DAT_00a11348 = 0):
+2 · @004de15e[players], rank + 1, sound 0x1117a9; done: the boss's 0x10000 cleared, DAT_00a11348 = 0). Each registers with the
+fight camera every frame (FUN_00436f00, joint 1 + 2 / 15 / 0 / 15 by kind) — the boss, with 0x10000, does not — and its
+draw hook (FUN_004199b0 / FUN_0041a590) writes its joints' places into DAT_00a14864[part] (@004de428: joints 1, 2, 4, 5,
+7, 9, 11, 14 → parts 0–7; variant 2 @004de438: 26 … 19), the "saved place" the parts fly to and come out of:
 - 0 FUN_00419350 / FUN_00419440 (skeleton 0x4d motion 0x445, with a second model skeleton 0x4e motion 0xf): object
   path 0x1b4 + rand & 1 from @004de424[i] (70 / 56) to @00598a90[i] (130 / 120) at @00598d2c[rank] a frame, in the frame
   T(player) · rotY · rotX (player − boss) · T(0, 0, −10) (FUN_00419770); 30 frames gliding there first (box | 0x4200);

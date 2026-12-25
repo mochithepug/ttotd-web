@@ -276,9 +276,12 @@ export class Stage6Boss implements GameObject, WordOwner {
     this.items.push(...this.rig.shadow(this.place.pos, this.flags, w));
     this.flags = (this.flags & ~0xe) >>> 0;
     const p = this.place.pos;
-    const a: Vec3 = [p[0]!, f32(p[1]! + 5), p[2]!];
+    // FUN_00475420: the box on joint 1 (+0x10c), the camera's aim its world position (+0x100) 5 higher
+    const j1 = this.rig.joints[1]?.matrix;
+    const at1: Vec3 = j1 ? at(j1) : [p[0]!, p[1]!, p[2]!];
+    const a: Vec3 = [at1[0], f32(at1[1] + 5), at1[2]];
     this.worldAnchor = a;
-    this.anchor = transformPoint(w.view, a) as Vec3;
+    this.anchor = transformPoint(w.view, at1) as Vec3;
     if (this.state >= 3 && this.state <= 5 && !(this.flags & 0x10000)) {
       w.active++;
       w.aims?.push({ pos: [...p], aim: a, slot: -1 }); // FUN_00436f00(5)
@@ -956,11 +959,11 @@ export class Boss6Part implements GameObject, WordOwner {
   }
 
   /**
-   * FUN_00418ee0: its place 15 out from a point by the boss's joint 0 (joint · (2.3121, 0.1097, 0)), turned with the
+   * FUN_00418ee0: its place 15 out from a point by the boss's joint 1 (+0x2c8: joint · (2.3121, 0.1097, 0)), turned with the
    * boss, then rotZ(a), rotY((a − 0x4000) · 1.75 + 4096) for a = (index · 16 + spin) · 0x200.
    */
   private ringPlace(): Vec3 {
-    const b = this.boss, j = b.rig.joints[0]?.matrix;
+    const b = this.boss, j = b.rig.joints[1]?.matrix;
     const c = j ? transformPoint(j, [f32(2.3121), f32(0.1097), 0]) : ([...b.place.pos] as Vec3);
     let m = translateLocal(identity(), ...c);
     m = rotateYLocal(m, b.place.angles[1]!);
@@ -972,8 +975,9 @@ export class Boss6Part implements GameObject, WordOwner {
     return transformPoint(m, [0, 0, -15]) as Vec3;
   }
 
-  private joint4(): Vec3 {
-    const j = this.boss.rig.joints[4]?.matrix;
+  /** The boss's joint 5 (+0x508). */
+  private joint5(): Vec3 {
+    const j = this.boss.rig.joints[5]?.matrix;
     return j ? at(j) : ([...this.boss.place.pos] as Vec3);
   }
 
@@ -1279,9 +1283,9 @@ export class Boss6Part implements GameObject, WordOwner {
         this.sub = 1;
         return true;
       case 1:
-        this.pos = easeV(this.pos, this.joint4(), 0x28 - this.t);
+        this.pos = easeV(this.pos, this.joint5(), 0x28 - this.t);
         if (this.t > 0x28) {
-          this.pos = this.joint4();
+          this.pos = this.joint5();
           e.active = e.pending = 1;
           this.sub = 2;
         }
@@ -1294,7 +1298,7 @@ export class Boss6Part implements GameObject, WordOwner {
         return false;
       case 3:
         if (Math.trunc(this.t / 3) === this.idx) {
-          this.pos = this.joint4();
+          this.pos = this.joint5();
           this.t = 0;
           this.sub = 4;
         }
@@ -1335,7 +1339,7 @@ export class Boss6Part implements GameObject, WordOwner {
         return true;
       case 3:
         if (!b.shotOut) {
-          this.pos = this.joint4();
+          this.pos = [...e.save]; // where the monster's joints were
           this.t = 0;
           this.sub = 4;
         }
@@ -1383,7 +1387,7 @@ class Boss6Flash implements GameObject {
  * for the boss's +0x1370 = 3, is lit by a white light of 1 (FUN_004af820) and, typed (FUN_00419ec0 in its subs 2–4),
  * takes 2 · @004de15e[players] from the boss (rank + 1; sounds 0x3425a9 / 0x1117a9 / 0x3e25a9 / 0x316a9 by kind); its end clears the boss's 0x10000 and
  * DAT_00a11348.
- *   0 (skeleton 0x4d motion 0x445, with skeleton 0x4e motion 0xf riding its joint 0): object path 0x1b4 + rand & 1 from
+ *   0 (skeleton 0x4d motion 0x445, with skeleton 0x4e motion 0xf riding its joint 1): object path 0x1b4 + rand & 1 from
  *     @004de424[i] (70 / 56), 30 frames gliding to its start (FUN_00419770: the path in the frame T(player) · rotY ·
  *     rotX(player − boss) · T(0, 0, −10)), then along it at @00598d2c[rank] a frame (box | 0x4200); past @00598a90[i]
  *     (130 / 120) a hit (1, 7).
@@ -1395,9 +1399,14 @@ class Boss6Flash implements GameObject {
  *   3 / 4 (0x51 / 0x7b, sound 0x4d17a9): animates, held at frame 0xd; after 30 frames eases by 1 / (1 + @004de404[rank]);
  *     within 50 it animates again and hits (1, 8) at frame 0x2c.
  * Drawn (FUN_004199b0 / FUN_0041a590) as their joints — or, while waiting for the boss (their +0x1328 still 0), only a
- * glow flipbook at joint 1 (0x16); variant 2's strike adds flipbooks 0x9ab / 0x1a50 at its joint 23. Their light
+ * glow flipbook at joint 1 (0x16); variant 2's strike adds flipbooks 0x9ab / 0x1a50 at its joint 24. Their light
  * (FUN_004af820(1, …)) points along the camera.
  */
+/** FUN_00436f00's argument by kind: how far over joint 1 the camera aims. */
+const SHOT_AIM = [2, 15, 0, 15];
+/** @004de428 / @004de438 turned round: the joint each part 0–7 makes (kinds 0, 1 and 3; kind 2). */
+const SHOT_PARTS = [1, 2, 4, 5, 7, 9, 11, 14], SHOT_PARTS_2 = [26, 25, 24, 23, 22, 21, 20, 19];
+
 class Boss6Shot implements GameObject, WordOwner {
   dead?: boolean;
   wordFlags = 0x30000008;
@@ -1474,6 +1483,7 @@ class Boss6Shot implements GameObject, WordOwner {
     b.shotOut = false;
     this.dropWord = true;
     this.dead = true;
+    this.register(w);
     if (this.kind === 3) w.sound?.(0x4e17a9);
   }
 
@@ -1663,25 +1673,40 @@ class Boss6Shot implements GameObject, WordOwner {
         }
       } else this.items = rig.draw().map((d) => ({ ...d, lightTint: tint }));
       this.items.push(...rig.shadow(this.place.pos, this.flags, w));
-      // variant 2's strike (FUN_0041a050 sub 3, motion frame < 0x32): at joint 23 · T(7, −4.5, 0) · rotY 0x4000 · rotX
+      // variant 2's strike (FUN_0041a050 sub 3, motion frame < 0x32): at joint 24 · T(7, −4.5, 0) · rotY 0x4000 · rotX
       // 0x2000 × 1.5 the flipbooks 0x9ab + n % 39 and 0x1a50 + (n & 31)
-      const j23 = rig.joints[0x17]?.matrix;
-      if (this.kind === 2 && this.sub === 3 && rig.frame < 0x32 && j23) {
-        const m = scaleLocal(rotateXLocal(rotateYLocal(translateLocal(j23, 7, f32(-4.5), 0), 0x4000), 0x2000), 1.5, 1.5, 1.5);
+      const j24 = rig.joints[0x18]?.matrix; // +0xfb8
+      if (this.kind === 2 && this.sub === 3 && rig.frame < 0x32 && j24) {
+        const m = scaleLocal(rotateXLocal(rotateYLocal(translateLocal(j24, 7, f32(-4.5), 0), 0x4000), 0x2000), 1.5, 1.5, 1.5);
         this.items.push({ model: 0x9ab + (w.frame % 0x27), world: m, lightTint: tint }, { model: 0x1a50 + (w.frame & 0x1f), world: m, lightTint: tint });
       }
-      // variant 0's rider at its joint 0 (FUN_00419880: drawn once its +0x1328 is set)
-      const j0 = rig.joints[0]?.matrix;
-      if (this.rider && j0) {
-        this.rider.pose({ pos: [j0[12]!, j0[13]!, j0[14]!], angles: anglesFromMatrix(j0) });
+      // variant 0's rider at its joint 1 (+0x2c8; FUN_00419880: drawn once its +0x1328 is set)
+      const j1 = rig.joints[1]?.matrix;
+      if (this.rider && j1) {
+        this.rider.pose({ pos: at(j1), angles: anglesFromMatrix(j1) });
         if (this.animate) this.rider.counter++;
         if (this.sub > 0) this.items.push(...this.rider.draw().map((d) => ({ ...d, lightTint: tint }))); // once +0x1328 is set
       }
     }
     this.flags = (this.flags & ~0xe) >>> 0;
-    const a: Vec3 = [this.place.pos[0]!, f32(this.place.pos[1]! + 2), this.place.pos[2]!];
-    this.worldAnchor = a;
-    this.anchor = transformPoint(w.view, a) as Vec3;
+    // FUN_00475420: the box on joint 1 (+0x10c), the aim point its world position (+0x100) higher by its kind
+    const j1 = rig?.joints[1]?.matrix;
+    const at1: Vec3 = j1 ? at(j1) : ([...this.place.pos] as Vec3);
+    this.anchor = transformPoint(w.view, at1) as Vec3;
+    this.worldAnchor = [at1[0], f32(at1[1] + SHOT_AIM[this.kind]!), at1[2]];
+    this.register(w);
+    // the draw hooks (FUN_004199b0 / FUN_0041a590) store its joints as the parts' places: they fly there to make it
+    // (FUN_00418830) and come out of there when it is gone
+    for (const [k, j] of (this.kind === 2 ? SHOT_PARTS_2 : SHOT_PARTS).entries()) {
+      const m = rig?.joints[j]?.matrix;
+      if (m) b.table[k]!.save = at(m);
+    }
+  }
+
+  /** FUN_00436f00 (every frame, the last one too): the fight camera looks at it — the boss itself is out of the fight. */
+  private register(w: World) {
+    w.active++;
+    w.aims?.push({ pos: [...this.place.pos] as Vec3, aim: [...(this.worldAnchor ?? this.place.pos)] as Vec3, slot: -1 });
   }
 
   draw(): DrawItem[] {
