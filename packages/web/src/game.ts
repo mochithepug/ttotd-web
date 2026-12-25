@@ -125,6 +125,8 @@ interface Game {
   scene?: SceneSpec;
   /** Where the shiny metal's picture of the scenery was taken (mirrorScenery). */
   mirrorAt?: { area: number; pos: [number, number, number] };
+  /** Which side of it is drawn anew next (mirrorGlass). */
+  mirrorTurn?: number;
   /** Stage scenery by area (FUN_004031b0's tables); the event script picks the area (op 0x29). */
   areas: StageAreas;
   sky: Sky;
@@ -2785,7 +2787,7 @@ function secondLighting(g: Game, sl: SceneLight): SceneOpts['lighting'] {
 function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']) {
   let at: DrawItem | undefined;
   for (const items of objects) if ((at = items.find((d) => modelCache.get(d.model)?.model.metal))) break;
-  if (!at && mirrorGlass(r, g, area, opts, charLighting, scenery, objects, light2)) return;
+  if ((!at || objects.some((o) => o.some((d) => d.model === CHEST))) && mirrorGlass(r, g, area, opts, charLighting, scenery, objects, light2)) return;
   if (!scenery.length) return;
   if (!at) return mirrorAbove(r, g, area, opts, charLighting, scenery, objects, light2);
   const pos: [number, number, number] = [at.world[12]!, at.world[13]!, at.world[14]!], m = g.mirrorAt;
@@ -2798,15 +2800,48 @@ function mirrorScenery(r: Renderer, g: Game, area: number, opts: SceneOpts, char
   r.captureScenery(pos, boxAround(trianglesOf(around, (s) => meshState(s).opaque), pos), opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery], light2));
 }
 
-/** The scenery for the Stage 6 boss's glass (glass.ts), with the platform he fights over, from where he is; false: he is not there. */
+/** The platform the Stage 6 boss fights over, and what his glass does not mirror: himself, his heart, his balls' trails, shadows. */
+const PLATFORM = [0x19c0, 0x19c8], CHEST = 0x7f4;
+const unmirrored = (d: DrawItem) => (d.model >= 0x786 && d.model <= 0x817) || d.model === 0x75c || d.model === 0x110d || (d.group ?? 0) > 8 || !!d.sheet || !!d.ripple;
+
+/**
+ * What the Stage 6 boss's glass (glass.ts) mirrors, from where he is: the sky, the scenery, and what flies around him, as
+ * they are now. All six sides when he is first drawn; then two a frame: the one towards the eye, which most of what is
+ * seen of him mirrors, and one of the others in turn. false: he is not there.
+ */
 function mirrorGlass(r: Renderer, g: Game, area: number, opts: SceneOpts, charLighting: SceneOpts['lighting'], scenery: readonly DrawItem[], objects: readonly (readonly DrawItem[])[], light2?: SceneOpts['lighting']): boolean {
-  const him = objects.flat().find((d) => d.model !== HEART && modelCache.get(d.model)?.model.glass)?.world;
+  const all = objects.flat(), glass = all.filter((d) => d.model !== HEART && modelCache.get(d.model)?.model.glass);
+  const him = (glass.find((d) => d.model === CHEST) ?? glass[0])?.world;
   if (!him) return false;
   const pos: [number, number, number] = [him[12]!, him[13]!, him[14]!], m = g.mirrorAt;
-  if (m && m.area === area && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1], pos[2] - m.pos[2]) < 300) return true;
+  const first = !m || m.area !== area || Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1], pos[2] - m.pos[2]) > 60;
+  const seen = (d: DrawItem) => {
+    const v = transformPoint(opts.view, [d.world[12]!, d.world[13]!, d.world[14]!]), z = v[2]! * opts.proj[11]!, R = 15;
+    return z > -R && Math.abs(v[0]! * opts.proj[0]!) < z + R * 2 && Math.abs(v[1]! * opts.proj[5]!) < z + R * 2;
+  };
+  if (!first && !glass.some(seen)) return true;
   g.mirrorAt = { area, pos };
-  const pieces = objects.flat().filter((d) => d.model === 0x19c0 || d.model === 0x19c8);
-  r.captureScenery(pos, { min: pos, max: pos }, opts, (o) => drawScene3D(r, { ...opts, ...o, eye: pos }, charLighting, [g.sky.draw(), scenery, pieces], light2));
+  let faces: number[] | undefined;
+  if (!first && opts.eye) {
+    const e = opts.eye.map((x, k) => x - pos[k]!), k = [0, 1, 2].reduce((a, b) => (Math.abs(e[b]!) > Math.abs(e[a]!) ? b : a)), front = k * 2 + (e[k]! < 0 ? 1 : 0);
+    g.mirrorTurn = ((g.mirrorTurn ?? 0) + 1) % 5;
+    faces = [front, (front + 1 + g.mirrorTurn) % 6];
+  }
+  const floor = all.find((d) => PLATFORM.includes(d.model))?.world[13] ?? -1e4, about = all.filter((d) => !unmirrored(d));
+  const box = { min: [pos[0] - 4000, floor, pos[2] - 4000] as const, max: [pos[0] + 4000, pos[1] + 4000, pos[2] + 4000] as const };
+  // (his sky is there only before the player: behind the player, the same turned round)
+  const sky = g.sky.draw(), eye = opts.eye ?? pos;
+  const behind = sky.slice(0, 1).map((d) => ({ ...d, world: mul(d.world, translateLocal(rotateYLocal(translateLocal(identity(), ...eye), 0x8000), -eye[0], -eye[1], -eye[2])) }));
+  r.captureScenery(pos, box, opts, (o, [R, U, F]) => {
+    // only what this side sees: nothing lies wholly beyond one of its four edges
+    const within = (d: DrawItem) => {
+      const s = modelCache.get(d.model)?.model, c = s ? transformPoint(d.world, s.center) : [d.world[12]!, d.world[13]!, d.world[14]!];
+      const rad = (s?.radius ?? 0) * Math.max(...[0, 4, 8].map((k) => Math.hypot(d.world[k]!, d.world[k + 1]!, d.world[k + 2]!))) * Math.SQRT2;
+      const [x, y, z] = [R, U, F].map((a) => a[0] * (c[0]! - pos[0]) + a[1] * (c[1]! - pos[1]) + a[2] * (c[2]! - pos[2])) as [number, number, number];
+      return z + rad > Math.abs(x) && z + rad > Math.abs(y);
+    };
+    drawScene3D(r, { ...opts, ...o, eye: pos, plain: true }, charLighting, [behind, sky, scenery, about.filter(within)], light2);
+  }, faces, [0.05, 0.06, 0.19], 256); // (the night sky's own blue)
   return true;
 }
 

@@ -31,6 +31,7 @@ uniform float uPower;
 uniform int uPType[8];
 uniform vec3 uPPos[8], uPDir[8], uPDiff[8], uPAtt[8];
 uniform float uPRange[8];
+uniform float uEnvUp;    // -1: in a picture taken upside down (captureScenery)
 uniform bool uEnv;        // FUN_004c2e90: the texture coordinates from the normal in the view (chrome)
 uniform vec4 uUVX;        // the texture coordinates scaled and moved (models whose vertex UVs the exe rewrites)
 out vec4 vDiffuse;
@@ -58,7 +59,7 @@ void main() {
   vUV = aUV * uUVX.xy + uUVX.zw;
   if (uEnv) {
     vec3 en = mat3(uView) * (mat3(uWorld) * aNormal);
-    vUV = vec2(1.0 - en.x, 1.0 + en.y) * 0.5;
+    vUV = vec2(1.0 - en.x, 1.0 + en.y * uEnvUp) * 0.5;
   }
   vec4 col = vec4(uColor, uAlpha);
   vec3 spec = vec3(0.0);
@@ -515,9 +516,9 @@ vec3 scaly(vec3 c, vec3 t) {
 
 /**
  * The Stage 6 boss's glass (PolModel.glass, web glass.ts) — not in the original either, which puts one picture of a blue
- * sky on him. He mirrors the scenery around him (captureScenery, taken as endlessly far), most at his outline; through his
+ * sky on him. He mirrors what is around him (captureScenery, always anew: game.ts mirrorGlass), most at his outline; through his
  * body is seen what has been drawn behind it (grabScene), bent by its slope, a little more in blue than in red; through his
- * balls, solid, the scenery bent. Some of the original's blue stays, and his heart glows and lights the glass around it.
+ * balls, solid, the scenery bent. Nothing of the original's picture stays, and his heart glows and lights the glass around it.
  */
 const GLASS_FS = FS.replace('out vec4 outColor;\n', `out vec4 outColor;
 in vec3 vNormal, vPos;
@@ -526,14 +527,17 @@ uniform vec3 uEye, uLd, uAmbientRS, uToLight;
 uniform samplerCube uCube;
 uniform bool uHasCube;
 uniform float uCubeLight;
+uniform vec3 uCubeAt, uBoxMin; // where the cube map was taken, and (y) how high the floor is
 uniform sampler2D uScene;
 uniform vec2 uSceneSize; // 0: no picture of what is behind
 uniform vec4 uHeart;     // where his heart is, and how strongly it glows
 uniform int uGlass;      // 1 see-through, 2 solid, 3 the heart
 float cover = 1.0;
 vec3 around(vec3 r, float blur) {
+  // the floor is met where it really is, under him; all else is taken as endlessly far
+  if (r.y < -1e-3 && uBoxMin.y < vPos.y) r = vPos + r * ((uBoxMin.y - vPos.y) / r.y) - uCubeAt;
   vec3 c = uHasCube ? textureLod(uCube, r, blur).rgb * uCubeLight : mix(vec3(0.03, 0.035, 0.05), vec3(0.2, 0.26, 0.38), smoothstep(-0.2, 0.5, r.y));
-  return c * (0.9 + 1.6 * dot(c, vec3(0.3, 0.59, 0.11)));
+  return c;
 }
 vec3 glass(vec3 t) {
   vec3 n = normalize(vNormal), v = normalize(uEye - vPos), light = clamp(uLd + uAmbientRS, 0.0, 1.0);
@@ -544,8 +548,8 @@ vec3 glass(vec3 t) {
   }
   if (dot(n, v) < 0.0) n = -n;
   vec3 r = reflect(-v, n);
-  float facing = clamp(dot(n, v), 0.0, 1.0), edge = pow(1.0 - facing, 3.0), blur = log2(64.0 * length(fwidth(r)) + 1.0);
-  vec3 seen = around(r, blur) * 3.2;
+  float facing = clamp(dot(n, v), 0.0, 1.0), edge = pow(1.0 - facing, 3.0), blur = log2(float(textureSize(uCube, 0).x) * 0.4 * length(fwidth(r)) + 1.0);
+  vec3 seen = around(r, blur + (uGlass == 1 ? 1.2 : 0.3));
   // what glitters on cut glass: a cold light over the player's shoulder and one from the side, seen in the view (they stay as he turns)
   vec3 rv = mat3(uView) * r;
   float glint = 0.6 * smoothstep(0.9, 0.99, dot(rv, normalize(vec3(-0.45, 0.6, -0.66)))) + 0.4 * smoothstep(0.92, 0.99, dot(rv, normalize(vec3(0.75, 0.25, -0.6))));
@@ -559,13 +563,19 @@ vec3 glass(vec3 t) {
   float past = dot(h, -v), clear = uGlass == 1 && uHeart.w > 0.0 ? (1.0 - smoothstep(1.0, 2.2, length(h + v * past))) * smoothstep(0.0, 0.8, past) : 0.0;
   // a mirror first, and glass only a little
   float f = ((uGlass == 1 ? 0.72 : 0.85) + (uGlass == 1 ? 0.28 : 0.15) * edge) * (1.0 - 0.6 * clear);
-  // what he mirrors: the original's own picture of this sky and floor, and the real ones around him; dark stays dark
-  vec3 mirror = t * light * 0.95 + seen * 0.42;
-  mirror *= 0.45 + 0.75 * smoothstep(0.05, 0.6, dot(mirror, vec3(0.3, 0.59, 0.11)));
+  // what he mirrors is what is really around him now, not the original's painted sky; with the light and contrast of that
+  // picture, which make it chrome: the night sky deep blue above and bright at the horizon, its clouds pale, the floor dark
+  float bright = dot(seen, vec3(0.3, 0.59, 0.11)), up = clamp(r.y, 0.0, 1.0), down = clamp(-r.y, 0.0, 1.0);
+  float cloud = smoothstep(0.085, 0.19, bright);
+  vec3 above = seen * vec3(0.8, 0.95, 1.45) + vec3(0.02, 0.05, 0.14) * pow(1.0 - up, 3.0)
+    + cloud * vec3(0.3, 0.41, 0.58) * (0.3 + 0.7 * (1.0 - up)) + pow(1.0 - up, 20.0) * vec3(0.66, 0.8, 0.95);
+  vec3 below = seen * mix(0.5, 1.35, smoothstep(0.1, 0.36, bright)) * (0.55 + 0.75 * pow(1.0 - down, 3.0)) + pow(1.0 - down, 24.0) * vec3(0.4, 0.48, 0.56);
+  vec3 mirror = mix(below, above, smoothstep(-0.02, 0.02, r.y)) * light;
+  mirror *= (uGlass == 1 ? 0.4 : 1.0) + (uGlass == 1 ? 0.85 : 0.35) * smoothstep(0.08, 0.6, dot(mirror, vec3(0.3, 0.59, 0.11)));
   // (some of what is seen through is what is drawn already, unbent: his other arm behind this one)
   float open = uGlass == 1 && uSceneSize.x > 0.0 ? 0.5 * (1.0 - f) : 0.0;
   cover = 1.0 - open;
-  vec3 c = through * vec3(0.7, 0.82, 1.0) * (1.0 - f - open) + mirror * f + (0.35 * edge * vec3(0.45, 0.65, 1.0) + 0.7 * glint * vec3(0.8, 0.9, 1.0)) * light;
+  vec3 c = through * vec3(0.7, 0.82, 1.0) * (1.0 - f - open) + mirror * f + (0.28 * edge * vec3(0.45, 0.65, 1.0) + 1.1 * glint * vec3(0.8, 0.9, 1.0)) * light;
   float d2 = dot(h, h), side = 0.5 + 0.5 * abs(dot(n, h)) * inversesqrt(max(d2, 1e-4));
   c += PINK * uHeart.w * (side * (0.2 + 0.5 * (1.0 - facing)) / (1.0 + 0.6 * d2));
   return mix(c, 0.75 + (c - 0.75) * 0.35, step(0.75, c)); // (never all white)
@@ -574,7 +584,7 @@ vec3 glass(vec3 t) {
   .replace('  if (uAlphaTest && a * 255.0 < 0.5) discard;\n', '');
 
 /** Which of Renderer.progs draws a mesh; `solid`: in the opaque pass. */
-const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.spill ? 8 : o.lit && m.glass ? 7 : o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : o.lit && m.scales && solid ? 6 : solid ? 1 : 0);
+const programOf = (m: GpuMesh, o: DrawOptions, solid: boolean) => (o.spill ? 8 : o.lit && m.glass && !o.plain ? 7 : o.lit && m.metal ? 2 : o.lit && m.flesh ? 3 : o.lit && m.water && o.waterTime !== undefined ? 4 : o.lit && m.gloss ? 5 : o.lit && m.scales && solid ? 6 : solid ? 1 : 0);
 
 /** How bright a lighting is, for the water's mirrored scenery. */
 const brightness = (l: D3DLighting = DEFAULT_LIGHTING) => Math.max(0.05, l.ambient[1]! + l.lightDiffuse[1]!);
@@ -669,6 +679,8 @@ export interface DrawOptions {
   /** How worn the shiny metal is, and how hot in its cracks (DrawItem.wear, glow). */
   wear?: number;
   glow?: number;
+  /** Glass as the original draws it: how it is seen in what mirrors it. */
+  plain?: boolean;
   /** Only the light in its cracks (Renderer.spill). */
   spill?: boolean;
   /** The Stage 6 boss's heart: its place, and how strongly it glows (glass.ts). */
@@ -729,7 +741,7 @@ export class Renderer {
     this.progs = [[VS, FS], [VS, FS_SOLID], [METAL_VS, METAL_FS], [METAL_VS, FLESH_FS], [METAL_VS, WATER_FS], [METAL_VS, GLOSS_FS], [METAL_VS, SCALES_FS], [METAL_VS, GLASS_FS], [METAL_VS, SPILL_FS]].map(([vs, fs]) => {
       const prog = this.link(vs!, fs!), u: Record<string, WebGLUniformLocation | null> = {};
       for (const n of ['uWorld', 'uView', 'uProj', 'uLit', 'uAmbientRS', 'uLd', 'uLs', 'uLa', 'uToLight', 'uEye', 'uColor', 'uAlpha', 'uAmbientScale', 'uNormalize', 'uSpecular', 'uPower',
-        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uFlesh', 'uGloss', 'uGlass', 'uScene', 'uSceneSize', 'uHeart', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks', 'uScales', 'uScaleMap']) {
+        'uTex', 'uHasTex', 'uFlat', 'uAlphaSelect', 'uAlphaTest', 'uFog', 'uFogColor', 'uFogRange', 'uUVX', 'uEnv', 'uEnvUp', 'uFlesh', 'uGloss', 'uGlass', 'uScene', 'uSceneSize', 'uHeart', 'uCube', 'uHasCube', 'uCubeAt', 'uBoxMin', 'uBoxMax', 'uCubeLight', 'uRipples', 'uDrift', 'uWear', 'uGlow', 'uShape', 'uMarks', 'uScales', 'uScaleMap']) {
         u[n] = gl.getUniformLocation(prog, n);
       }
       for (const n of ['uPType', 'uPPos', 'uPDir', 'uPDiff', 'uPAtt', 'uPRange']) u[n] = gl.getUniformLocation(prog, n + '[0]');
@@ -926,19 +938,20 @@ export class Renderer {
   }
 
   /** The scenery as the shiny metal mirrors it: a cube map on texture unit 1. */
-  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer; at: V3; box: { min: V3; max: V3 }; light: number };
+  private cube?: { tex: WebGLTexture; fbo: WebGLFramebuffer; depth: WebGLRenderbuffer; at: V3; box: { min: V3; max: V3 }; light: number; size: number };
 
   /**
    * Takes the six pictures of the scenery around `eye` for the shiny metal: `draw` draws it with each face's view and
-   * projection. `box`: where its walls about are. `like`: a view and projection of the game, for the winding. The canvas is
+   * projection. `faces`: only these are drawn anew; `empty`: the colour where nothing is. `box`: where its walls about are. `like`: a view and projection of the game, for the winding. The canvas is
    * the target again after.
    */
-  captureScenery(eye: V3, box: { min: V3; max: V3 }, like: { view: Mat4; proj: Mat4; lighting?: D3DLighting }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }) => void) {
-    const gl = this.gl, S = CUBE_SIZE;
+  captureScenery(eye: V3, box: { min: V3; max: V3 }, like: { view: Mat4; proj: Mat4; lighting?: D3DLighting }, draw: (o: { view: Mat4; proj: Mat4; mirrored: boolean }, axes: readonly [V3, V3, V3]) => void, faces?: readonly number[], empty: V3 = [0, 0, 0], size = CUBE_SIZE) {
+    const gl = this.gl, S = size;
+    if (this.cube && this.cube.size !== S) this.dropScenery();
     let c = this.cube;
     gl.activeTexture(gl.TEXTURE1);
     if (!c) {
-      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()!, at: eye, box, light: 1 };
+      c = this.cube = { tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, depth: gl.createRenderbuffer()!, at: eye, box, light: 1, size: S };
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, c.tex);
       gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(S) + 1, gl.RGBA8, S, S);
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -958,9 +971,10 @@ export class Renderer {
     const det = v[0]! * (v[5]! * v[10]! - v[6]! * v[9]!) - v[4]! * (v[1]! * v[10]! - v[2]! * v[9]!) + v[8]! * (v[1]! * v[6]! - v[2]! * v[5]!);
     const mirrored = det * P[0]! * P[5]! * P[11]! > 0; // the faces' own is −1
     CUBE_FACES.forEach(([R, U, F], i) => {
+      if (faces && !faces.includes(i)) return;
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, c.tex, 0);
       this.depthMask(true);
-      gl.clearColor(0, 0, 0, 1);
+      gl.clearColor(...empty, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const m = new Float32Array(16);
       [R, U, F].forEach((a, r) => {
@@ -968,7 +982,7 @@ export class Renderer {
         m[r + 12] = -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
       });
       m[15] = 1;
-      draw({ view: m, proj, mirrored });
+      draw({ view: m, proj, mirrored }, [R, U, F]);
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1316,6 +1330,7 @@ export class Renderer {
         this.cullState(p, o.culling, o.mirrored);
         this.setI('uFlat', p.smooth ? 0 : 1);
         this.setI('uEnv', p.env ? 1 : 0);
+        if (p.env) this.setF('uEnvUp', o.plain ? -1 : 1);
         if (st.vao !== p.vao) gl.bindVertexArray((st.vao = p.vao));
         gl.drawArrays(p.list ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, p.count);
       }
