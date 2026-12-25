@@ -3002,6 +3002,10 @@ function drawScene3D(
         later.push({ group: d.group, gpu, tex: m.tex, world: d.world, alpha: a, lighting, uvTransform });
         continue;
       }
+      if (d.strength !== undefined) {
+        deferred.push({ gpu, tex: m.tex, world: d.world, alpha: d.strength, lighting, color: d.color, uvTransform, unlit: true });
+        continue;
+      }
       if (d.alpha !== undefined && d.alpha < 1) {
         // faded (FUN_00488360): every mesh blended at that alpha, with the translucent ones
         deferred.push({ gpu, tex: m.tex, world: d.world, alpha: Math.max(0, d.alpha), lighting, color: d.color, uvTransform, unlit: m.model.unlit });

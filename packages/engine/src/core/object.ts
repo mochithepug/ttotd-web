@@ -36,6 +36,8 @@ export interface DrawItem {
   overlay?: boolean;
   /** Drawn with this alpha (FUN_00488360 → FUN_004c2de0: every mesh blended, e.g. the fading blood pool). */
   alpha?: number;
+  /** A translucent model drawn this many times as strong (its own alpha × this) and not shaded: the shot's glow. */
+  strength?: number;
   /** Render group (FUN_004c0260, default 8): later groups are drawn after the scene — 0xd shadows, 0xe rain. */
   group?: number;
   /** Lit by light set 1, the characters' light (FUN_004af880 around a rig's draw); else the scene's set 0. */

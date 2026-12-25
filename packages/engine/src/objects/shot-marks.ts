@@ -10,6 +10,12 @@
 import { identity, invert, lookAngles, mul, rotateXLocal, rotateYLocal, scaleLocal, translateLocal } from '@ttotd/formats';
 import type { DrawItem, GameObject, World } from '../core/object.ts';
 
+/**
+ * The glow (0xBAD…) is stronger than the exe's: it starts at 0.8 instead of 0.44 and fades at the same pace (0.14 → 0.25
+ * at the end), as the user asked — pictures of the original on another machine show it far brighter than the PC exe does.
+ */
+const GLOW = 0.8 / 0.44;
+
 interface Mark {
   pos: [number, number, number];
   yaw: number;
@@ -47,7 +53,7 @@ export class ShotMarks implements GameObject {
       // the second scale is applied on top of the first (no pop in between): 0.05 · 0.25
       const s1 = scaleLocal(base, 0.05, 0.05, 0.05);
       this.items.push({ model: inner + m.frame, world: mul(s1, inv) });
-      this.items.push({ model: outer + m.frame, world: mul(scaleLocal(s1, 0.25, 0.25, 0.25), inv) });
+      this.items.push({ model: outer + m.frame, world: mul(scaleLocal(s1, 0.25, 0.25, 0.25), inv), strength: GLOW });
       m.frame++;
     }
   }
